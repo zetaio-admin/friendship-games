@@ -166,9 +166,9 @@ async function load() {
   }
 }
 
-async function act(action, { confirmText = '', okMessage = '' } = {}) {
+async function act(action, { okMessage = '' } = {}) {
+  // No native browser confirm/alert dialogs: admin actions apply immediately.
   if (busy) return { ok: false };
-  if (confirmText && !window.confirm(confirmText)) return { ok: false };
   busy = true;
   const res = await apiPost(base, '/admin/action', action);
   busy = false;

@@ -11,6 +11,7 @@ import {
   handleAction,
   handleHostAction,
   onTimer,
+  excludePlayer,
   describePlayerAction,
   isEnded,
   publicView,
@@ -975,4 +976,40 @@ test('describePlayerAction produces privileged action-log lines for play and kee
   assert.equal(d.kind, 'keep');
   assert.ok(d.text.startsWith(`kept card ${keep}`), d.text);
   assert.equal(describePlayerAction(state, 'nope', { type: 'play', cards: [1, 2] }), null);
+});
+
+test('host excludePlayer: removes a player mid-round and resolves when everyone left has submitted', () => {
+  const T = 1_000_000;
+  const { state, ids } = newGame({ seed: 7, now: T });
+  const [a, b] = ids;
+  const cardsA = availableCards(state.players[a]).slice(0, 2);
+  assert.equal(handleAction(state, a, { type: 'play', cards: cardsA }, T).ok, true);
+  assert.equal(excludePlayer(state, b, T + 1).ok, true);
+  assert.equal(state.players[b], undefined);
+  assert.equal(state.order.includes(b), false);
+  assert.equal(state.step, 'play', 'still waiting for the rest');
+  for (const id of state.order) {
+    if (id === a) continue;
+    const cards = availableCards(state.players[id]).slice(0, 2);
+    assert.equal(handleAction(state, id, { type: 'play', cards }, T + 2).ok, true);
+  }
+  assert.equal(state.step, 'keep', 'all remaining players played → keep step');
+  const firstKeep = state.order[0];
+  assert.equal(
+    handleAction(state, firstKeep, { type: 'keep', card: Math.min(...state.roundState.played[firstKeep]) }, T + 3).ok,
+    true,
+  );
+  const excludedDuringKeep = state.order[1];
+  assert.equal(excludePlayer(state, excludedDuringKeep, T + 4).ok, true);
+  assert.equal(state.order.includes(excludedDuringKeep), false);
+  for (const id of state.order) {
+    if (state.pendingKeep[id] != null) continue;
+    assert.equal(
+      handleAction(state, id, { type: 'keep', card: Math.min(...state.roundState.played[id]) }, T + 5).ok,
+      true,
+    );
+  }
+  assert.equal(state.step, 'result');
+  assert.equal(state.lastRound.kept.length, state.order.length);
+  assert.equal(state.players[excludedDuringKeep], undefined);
 });

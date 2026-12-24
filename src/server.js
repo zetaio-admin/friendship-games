@@ -1178,6 +1178,72 @@ export function createAppServer(options = {}) {
       return ok();
     }
 
+    if (type === 'excludePlayer') {
+      // Remove a player from the session — and, if a game is in progress,
+      // exclude them from the live game state via the game's excludePlayer hook.
+      if (session.finalizedAt) return fail('The session has ended.');
+      const userId = String(action.userId || '');
+      if (!session.members.includes(userId)) return fail('That player is not in the session.');
+      const user = await data.getUser(userId);
+      const displayName = user?.name || 'Player';
+      let room = null;
+      if (session.gameCode) {
+        room = await getLiveRoom(session.gameCode);
+        if (!room) return fail('No game is running.');
+        if (room.gameState?.ended) return fail('The game has ended — finish the game first.');
+        if (room.players.has(userId)) {
+          const mod = getGame(room.gameId);
+          if (!mod || typeof mod.excludePlayer !== 'function') {
+            return fail(`${mod?.meta?.title || 'This game'} does not support excluding a player mid-game — restart the game or wait until it ends.`);
+          }
+          const res = await mod.excludePlayer(room.gameState, userId, Date.now(), actionCtx);
+          if (!res || !res.ok) return res && res.ok === false ? res : fail('Could not exclude that player.');
+          room.players.delete(userId);
+          recordHostAction(room, `excluded ${displayName} from the game`, 'host');
+        }
+      }
+      session.members = (session.members || []).filter((id) => id !== userId);
+      if (session.scores) delete session.scores[userId];
+      if (user && user.sessionId === session.id) {
+        user.sessionId = null;
+        await data.saveUser(user);
+      }
+      await data.saveSession(session);
+      io.to(`user:${userId}`).emit('session:kicked', { message: `The host excluded you from "${session.name}".` });
+      io.in(`user:${userId}`).socketsLeave(`user:${userId}`);
+      if (user?.bot && session.sandbox) await data.deleteUser(user).catch(() => {});
+      if (room) await afterRoomMutation(room);
+      else await broadcastSession(session);
+      return ok();
+    }
+
+    if (type === 'restartGame') {
+      // Discard the running game (no points awarded) and start the same game
+      // fresh with the current session members and options (everyone redraws).
+      if (session.finalizedAt) return fail('The session has ended — return to the lobby first.');
+      if (!session.gameCode) return fail('No game is running.');
+      const room = await getLiveRoom(session.gameCode);
+      if (!room) return fail('No game is running.');
+      if (room.gameState?.ended) return fail('The game has ended — return everyone to the waiting room instead.');
+      const gameId = room.gameId;
+      const mod = getGame(gameId);
+      const members = await sessionMembers(session);
+      if (!mod) return fail('Unknown game.');
+      if (members.length < mod.meta.minPlayers) {
+        return fail(`Need at least ${mod.meta.minPlayers} members to restart ${mod.meta.title} (currently ${members.length}).`);
+      }
+      if (members.length > mod.meta.maxPlayers) {
+        return fail(`Too many members to restart ${mod.meta.title} (max ${mod.meta.maxPlayers}).`);
+      }
+      await deleteRoom(room);
+      session.gameCode = null;
+      await data.saveSession(session);
+      const started = await startGameOnSession(session, gameId);
+      if (!started.ok) return started;
+      recordHostAction(started.room, 'restarted the game mid-play', 'host');
+      return ok({ code: started.room.code });
+    }
+
     if (type === 'startGame') {
       const started = await startGameOnSession(session, String(action.gameId || session.defaultGameId || 'virus'));
       return started.ok ? ok() : started;

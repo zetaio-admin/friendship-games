@@ -842,6 +842,34 @@ export function playerView(state, playerId, ctx = {}) {
   };
 }
 
+/**
+ * Host action: exclude a player from a round mid-play. Removes them from the
+ * order/round, drops any pending play/keep, and resolves the current step
+ * immediately if everyone remaining has already submitted.
+ */
+export function excludePlayer(state, playerId, now = Date.now()) {
+  if (state.ended) return fail('The game has ended.');
+  if (!state.players?.[playerId] || !state.order?.includes(playerId)) return ok();
+  if (state.order.length <= 1) return fail('Cannot exclude the last remaining player.');
+  const roundState = state.roundState || null;
+  const played = roundState?.played || null;
+  state.order = state.order.filter((id) => id !== playerId);
+  delete state.players[playerId];
+  if (state.pendingPlay) delete state.pendingPlay[playerId];
+  if (state.pendingKeep) delete state.pendingKeep[playerId];
+  if (played) delete played[playerId];
+  if (state.order.length <= 1) {
+    endGame(state, now);
+    return ok();
+  }
+  if (state.step === 'play') {
+    if (state.order.every((id) => state.pendingPlay?.[id])) resolvePlay(state, now);
+  } else if (state.step === 'keep') {
+    if (state.order.every((id) => state.pendingKeep?.[id] != null)) resolveKeep(state, now);
+  }
+  return ok();
+}
+
 // Human-readable description of a successful player action for the privileged
 // action log (admin always; host when the admin shares the log).
 export function describePlayerAction(state, playerId, action) {
@@ -877,6 +905,7 @@ export default {
   handleAction,
   handleHostAction,
   onTimer,
+  excludePlayer,
   describePlayerAction,
   isEnded,
   publicView,

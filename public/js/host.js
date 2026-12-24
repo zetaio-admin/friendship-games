@@ -166,9 +166,9 @@ function reconnectSocket() {
   socket.connect();
 }
 
-async function hostAct(action, { confirmText = '', okMessage = '' } = {}) {
+async function hostAct(action, { okMessage = '' } = {}) {
+  // No native browser confirm/alert dialogs: host actions apply immediately.
   if (busy) return { ok: false, error: 'busy' };
-  if (confirmText && !window.confirm(confirmText)) return { ok: false, error: 'cancelled' };
   busy = true;
   const res = await emitAck(socket, 'host:action', action);
   busy = false;
@@ -343,7 +343,7 @@ function renderDashboard() {
           ${renderHistoryCard(s)}
         </div>
         <div class="col">
-          ${renderMembersCard(s, selectedMeta, !!g)}
+          ${renderMembersCard(s, selectedMeta, g)}
           ${renderStandingsCard(p, memberIds)}
         </div>
       </div>
@@ -446,7 +446,10 @@ function renderJoinCard(s, joinUrl, tvUrl) {
     </section>`;
 }
 
-function renderMembersCard(s, meta, gameActive) {
+function renderMembersCard(s, meta, g) {
+  const gameActive = !!g;
+  const midGame = !!g && !g.ended;
+  const removeLocked = !!g && g.ended;
   const members = s.members;
   const n = members.length;
   return `
@@ -468,7 +471,7 @@ function renderMembersCard(s, meta, gameActive) {
               <div class="m-sub">${m.gamesPlayed} game${m.gamesPlayed === 1 ? '' : 's'} · ${m.wins || 0} win${(m.wins || 0) === 1 ? '' : 's'} · ${m.globalPoints ?? 0} all-time</div>
             </div>
             <span class="m-pts">${m.points}</span>
-            <button class="btn small ghost" data-remove-member="${esc(m.id)}" ${gameActive ? 'disabled title="Removing members is only available between games"' : ''}>Remove</button>
+            <button class="btn small ghost" data-remove-member="${esc(m.id)}" ${removeLocked ? 'disabled title="Finish the game first"' : ''} title="${midGame ? 'Exclude this player from the running game' : 'Remove from session'}">${midGame ? 'Exclude' : 'Remove'}</button>
           </div>`,
                 )
                 .join('')
@@ -480,7 +483,7 @@ function renderMembersCard(s, meta, gameActive) {
         </label>
         <button class="btn small ${gameActive ? '' : 'primary'}" id="save-points-btn" ${gameActive ? 'disabled' : ''}>Save</button>
       </div>
-      <p class="hint">Everyone starts their game night with this many points when they join. Changing it applies to players who join from now on; current players keep tonight’s scores.</p>
+      <p class="hint">Everyone starts their game night with this many points when they join. Changing it applies to players who join from now on; current players keep tonight’s scores. ${midGame ? '<b>Exclude</b> removes a player from the running game and the session immediately.' : ''}</p>
     </section>`;
 }
 
@@ -654,6 +657,7 @@ function renderGamePanel(p, g) {
           </div>
           <div class="live-controls">
             <button class="btn primary big" id="start-round-btn">▶ Start Round ${nextRound}</button>
+            <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
           </div>
           <p class="hint" style="margin-top:0">Round ${Math.max(1, nextRound - 1)} is over — the TV and phones are paused until you start Round ${nextRound}.</p>
           <div>
@@ -683,6 +687,7 @@ function renderGamePanel(p, g) {
           <div class="live-controls">
             <button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
             <button class="btn ghost" id="end-round-btn">⏭ End round now</button>
+            <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
           </div>
           <p class="hint" style="margin-top:0">When the clock hits zero (or you end the round early) the round resolves: cure result, virus spread, virus deaths, TV announcements — then the game waits for you to start the next round.</p>
           <div>
@@ -780,6 +785,7 @@ function renderGenericLivePanel(p, g) {
               : `<button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
           <button class="btn ghost" id="end-round-btn">⏭ Force this step to resolve</button>`
           }
+          <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
         </div>
         <p class="hint" style="margin-top:0">${awaiting ? `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.` : 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.'}</p>
         <div>
@@ -947,9 +953,19 @@ function bindDashboard(p, joinUrl, tvUrl) {
     btn.addEventListener('click', async () => {
       const m = s.members.find((x) => x.id === btn.dataset.removeMember);
       if (!m) return;
-      await hostAct({ type: 'removeMember', userId: m.id }, { confirmText: `Remove ${m.name} from this session?`, okMessage: `${m.name} was removed.` });
+      const midGame = !!p.game && !p.game.ended;
+      if (midGame) {
+        await hostAct({ type: 'excludePlayer', userId: m.id }, { okMessage: `${m.name} was excluded from the game.` });
+      } else {
+        await hostAct({ type: 'removeMember', userId: m.id }, { okMessage: `${m.name} was removed.` });
+      }
     });
   });
+
+  const restartBtn = document.getElementById('restart-game-btn');
+  if (restartBtn) {
+    restartBtn.addEventListener('click', () => hostAct({ type: 'restartGame' }, { okMessage: 'Game restarted — everyone draws again.' }));
+  }
 
   const savePts = document.getElementById('save-points-btn');
   if (savePts) {
@@ -1006,10 +1022,7 @@ function bindDashboard(p, joinUrl, tvUrl) {
   const endRoundBtn = document.getElementById('end-round-btn');
   if (endRoundBtn) {
     endRoundBtn.addEventListener('click', () => {
-      const msg = p.game?.host
-        ? `Force "${p.game.host.stepLabel || 'this step'}" to resolve now? Missing choices are filled automatically.`
-        : `End round ${p.game.round} now? Results are revealed and the game waits for you to start the next round.`;
-      hostAct({ type: 'endRound' }, { confirmText: msg });
+      hostAct({ type: 'endRound' });
     });
   }
 

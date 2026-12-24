@@ -254,7 +254,7 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.deepEqual(hs.games.map((g) => g.id), ['virus', 'remove-one', 'hidden-word']);
     assert.equal(hs.games[0].optionDefs[0].key, 'roundMinutes');
     assert.ok(hs.games[1].optionDefs.some((d) => d.key === 'cycles'), 'Remove One options are exposed');
-    assert.ok(hs.games[2].optionDefs.some((d) => d.key === 'threshold'), 'Hidden Word options are exposed');
+    assert.ok(hs.games[2].optionDefs.some((d) => d.key === 'clueSeconds'), 'Hidden Word options are exposed');
     assert.equal(hs.game, null);
     // A socket without the host cookie cannot open a dashboard
     const badHost = env.track(new Peer(env.url, { role: 'host', events: ['host:state'] }));
@@ -1466,6 +1466,53 @@ test('action log: admin always sees it for any game, host only when shared, snap
     assert.equal(log.json.games.length, 1);
     assert.ok(log.json.games[0].entries.length > 0);
     assert.equal((await adminAction(env, adminCookie, { type: 'setHostLog', sessionId: info.id, enabled: true })).status, 400);
+  } finally {
+    await env.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Host mid-game controls: restartGame + excludePlayer
+// ---------------------------------------------------------------------------
+
+test('host mid-game controls: restartGame resets without awarding points; excludePlayer removes a seat mid-play', async () => {
+  const env = await startServer(new MemoryStore(), {
+    testTiming: { dealStartMs: 0, drawMs: 5, beginRoundMs: 5, tickMs: 5, stepMs: 12 },
+  });
+  try {
+    const adminCookie = await adminLogin(env);
+    const created = await adminAction(env, adminCookie, { type: 'testSession', gameId: 'virus', bots: 8, botSpeed: 'fast' });
+    assert.equal(created.json.ok, true, created.json.error);
+    const info = created.json.session;
+    const host = await connectHost(env, created.cookie);
+    let hs = await host.wait((s) => s.session.code === info.code);
+    const startPts = hs.session.startingPoints;
+    assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
+    hs = await host.wait((s) => s.game && s.game.phase === 'dealing', 6000);
+    const firstCode = hs.game.code;
+
+    // Restart mid-play: new room code, no points settled, history untouched.
+    const rs = await host.ack('host:action', { type: 'restartGame' });
+    assert.equal(rs.ok, true, rs.error);
+    hs = await host.wait((s) => s.game && s.game.code !== firstCode && (s.game.phase === 'dealing' || s.game.phase === 'playing'), 6000);
+    assert.equal(hs.session.history.length, 0, 'restart awards no points');
+    assert.ok(hs.session.members.every((m) => m.points === startPts), 'scores unchanged by restart');
+
+    // Wait for play to start, then exclude a bot mid-play.
+    hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 9000);
+    const bot = hs.game.players.find((p) => p.name.startsWith('Bot '));
+    assert.ok(bot, 'found a bot seat');
+    const ex = await host.ack('host:action', { type: 'excludePlayer', userId: bot.id });
+    assert.equal(ex.ok, true, ex.error);
+    hs = await host.wait((s) => s.session.members.length === 7 && !s.game.players.some((p) => p.id === bot.id), 6000);
+    assert.equal(hs.game.totalPlayers, 7);
+    assert.equal(await env.srv.data.getUser(bot.id), null, 'excluded sandbox bot profile removed');
+    if (!hs.game.ended) {
+      // 7 < 8 minimum: restarting is rejected cleanly without disturbing the running game.
+      const bad = await host.ack('host:action', { type: 'restartGame' });
+      assert.equal(bad.ok, false);
+      assert.match(bad.error, /at least 8/);
+    }
   } finally {
     await env.close();
   }

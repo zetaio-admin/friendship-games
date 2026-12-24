@@ -871,7 +871,7 @@ export function computeResult(state, { winner, reason, round }) {
     breakdown[p.id] = [];
   }
   const add = (p, value, label) => {
-    if (!value) return;
+    if (!value || !p || p.excluded) return;
     points[p.id] += value;
     breakdown[p.id].push({ label, value });
   };
@@ -896,7 +896,7 @@ export function computeResult(state, { winner, reason, round }) {
   const guesses = (state.guesses || []).map((g) => {
     const guesser = state.players[g.guesserId];
     const target = state.players[g.targetId];
-    if (!guesser || !target) return null;
+    if (!guesser || !target || guesser.excluded || target.excluded) return null;
     const correct = g.role === target.role;
     if (correct) {
       add(guesser, GUESS_CORRECT_BONUS, `Correct role guess on #${target.number} ${target.name}`);
@@ -923,12 +923,13 @@ export function computeResult(state, { winner, reason, round }) {
   // Count correct guesses made against each player; everyone tied for the fewest
   // (zero if nobody guessed their role right) receives SECRET_KEEPER_BONUS points.
   const correctAgainst = {};
+  const scoredPlayers = all.filter((p) => !p.excluded);
   for (const p of all) correctAgainst[p.id] = 0;
   for (const g of guesses) {
     if (g.correct) correctAgainst[g.targetId] = (correctAgainst[g.targetId] || 0) + 1;
   }
-  const minCorrect = Math.min(...all.map((p) => correctAgainst[p.id]));
-  const secretRecipients = all.filter((p) => correctAgainst[p.id] === minCorrect).map((p) => p.id);
+  const minCorrect = scoredPlayers.length ? Math.min(...scoredPlayers.map((p) => correctAgainst[p.id])) : 0;
+  const secretRecipients = scoredPlayers.filter((p) => correctAgainst[p.id] === minCorrect).map((p) => p.id);
   for (const id of secretRecipients) {
     add(state.players[id], SECRET_KEEPER_BONUS, 'Secret Keeper bonus (least-guessed role)');
   }
@@ -976,6 +977,7 @@ export function computeResult(state, { winner, reason, round }) {
       alive: p.alive,
       deathRound: p.deathRound,
       deathCause: p.deathCause,
+      excluded: !!p.excluded,
       killedByOfficer: p.killedByOfficer,
       points: points[p.id],
       breakdown: breakdown[p.id],
@@ -1165,6 +1167,26 @@ export function playerView(state, playerId, ctx = {}) {
   };
 }
 
+/**
+ * Host action: exclude a player from the game mid-play. They are eliminated
+ * (role revealed like any elimination sensibly — the TV/phones see a death
+ * event), their infection is cleared, and win conditions are checked
+ * immediately. The server also removes them from the session and disconnects
+ * their phone. Excluded players score 0 at game end.
+ */
+export function excludePlayer(state, playerId, now = Date.now()) {
+  if (state.ended) return fail('The game has ended.');
+  const target = state.players[playerId];
+  if (!target) return ok();
+  target.excluded = true;
+  if (target.alive) {
+    killPlayer(state, target, 'excluded', state.round, now);
+    pushEvent(state, { type: 'death', round: state.round, deaths: [deathInfo(target)], excluded: true }, now);
+    checkWin(state, state.round, now);
+  }
+  return ok();
+}
+
 // Human-readable description of a successful player action for the privileged
 // action log (admin always; host when the admin shares the log). Called after
 // handleAction, so the state already reflects the outcome.
@@ -1238,6 +1260,7 @@ export default {
   handleAction,
   handleHostAction,
   onTimer,
+  excludePlayer,
   describePlayerAction,
   isEnded,
   publicView,

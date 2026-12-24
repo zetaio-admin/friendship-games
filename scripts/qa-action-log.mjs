@@ -268,6 +268,19 @@ async function main() {
     await admin.click('.log-modal [data-close-log]');
     await waitFor(async () => (await admin.locator('.log-modal').count()) === 0, 5000, 'modal closed');
 
+    // ---------------- Host mid-game controls: Restart game + Exclude a player ----------------
+    await host.waitForSelector('#restart-game-btn', { timeout: 6000 });
+    assert.equal(await host.locator('#restart-game-btn').isVisible(), true, 'host has Restart game mid-play');
+    const beforeMembers = await host.locator('.member-row').count();
+    assert.equal(beforeMembers, 8);
+    const firstExclude = host.locator('.member-row [data-remove-member]').first();
+    assert.match((await firstExclude.innerText()).trim(), /exclude/i, 'mid-game member button is Exclude');
+    const deadBefore = await tv.locator('.circle-node.dead').count();
+    await firstExclude.click();
+    await waitFor(async () => (await host.locator('.member-row').count()) === beforeMembers - 1, 8000, 'player excluded from game');
+    await waitFor(async () => (await tv.locator('.circle-node.dead').count()) > deadBefore, 8000, 'excluded player shown eliminated on TV');
+    log('host excluded a player; members now', beforeMembers - 1);
+
     // ---------------- Admin test-bench hint mentions joining alongside bots ----------------
     const benchText = await admin.locator('.test-bench').innerText();
     assert.ok(/Phone join/i.test(benchText), 'test bench keeps Phone join affordance');

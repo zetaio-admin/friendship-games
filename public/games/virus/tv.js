@@ -92,7 +92,7 @@ function mount(el, c) {
     else if (action === 'rules') toggleRules();
     else if (action === 'fullscreen') toggleFullscreen();
     else if (action === 'close') {
-      if (phase === 'lobby' && window.confirm('Close this room and go back to the game picker?')) ctx.closeRoom();
+      if (phase === 'lobby') ctx.closeRoom();
     }
   });
 

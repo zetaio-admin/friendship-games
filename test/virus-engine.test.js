@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, beginRound1, advanceRound, onTimer, handleAction, handleHostAction,
+  createGame, beginRound1, advanceRound, onTimer, handleAction, handleHostAction, excludePlayer,
   describePlayerAction, publicView, playerView, computeResult, roleTableFor, ROLE_NAMES,
 } from '../public/games/virus/engine.js';
 import virusBot from '../public/games/virus/bot.js';
@@ -1119,4 +1119,36 @@ test('round results report the infected count of the just-concluded round (round
   ev = s2.events.filter((e) => e.type === 'round_ended').at(-1);
   assert.equal(ev.round, 3);
   assert.equal(ev.infectedCount, 3);
+});
+
+test('host excludePlayer: immediately eliminates, reveals role, applies win checks and scores 0', () => {
+  const s = setup(10);
+  const citizen = all(s).find((p) => p.role === 'citizen' && !p.antibody);
+  assert.equal(excludePlayer(s, citizen.id, 1500).ok, true);
+  assert.equal(citizen.alive, false);
+  assert.equal(citizen.deathCause, 'excluded');
+  assert.equal(citizen.excluded, true);
+  const ev = s.events.at(-1);
+  assert.equal(ev.type, 'death');
+  assert.equal(ev.excluded, true);
+  assert.equal(ev.deaths[0].playerId, citizen.id);
+  assert.equal(ev.deaths[0].role, 'citizen');
+  assert.equal(s.ended, false);
+  // Excluding every remaining citizen (incl. holder/researchers/journalist) ends it for Terrorists.
+  for (const p of all(s).filter((x) => x.team === 'citizen' && x.alive)) excludePlayer(s, p.id, 1600);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.winner, 'terrorists');
+  assert.equal(s.result.reason, 'citizens_dead');
+  assert.equal(s.result.points[citizen.id], 0, 'excluded players score 0');
+  assert.equal(s.result.players.find((p) => p.id === citizen.id).points, 0);
+
+  const s2 = setup(10);
+  const [t1, t2] = byRole(s2, 'terrorist');
+  excludePlayer(s2, t1.id, 1700);
+  assert.equal(s2.ended, false);
+  excludePlayer(s2, t2.id, 1710);
+  assert.equal(s2.ended, true);
+  assert.equal(s2.result.winner, 'citizens');
+  assert.equal(s2.result.reason, 'terrorists_dead');
+  assert.equal(s2.result.points[t1.id], 0);
 });
