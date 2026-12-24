@@ -317,15 +317,43 @@ test('admin keys → host session → join members → TV → full game → glob
 
     const startAck = await host.ack('host:action', { type: 'startGame', gameId: 'virus' });
     assert.equal(startAck.ok, true, startAck.error);
-    hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
+    // Real sessions open on the pre-game briefing gate — not the draw.
+    hs = await host.wait((s) => s.game && s.game.phase === 'briefing');
     const gameCode = hs.game.code;
     assert.equal(hs.game.title, 'The Virus Game');
-    // A second game cannot start while one is active
+    assert.equal(hs.game.round, 0);
+    assert.equal(hs.game.host, null, 'no game public view while briefing');
+    // A second game cannot start while the briefing is up
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'virus' })).ok, false);
-    // Session close blocked while game active
+    // Session close blocked while a game room is active (briefing included)
     assert.equal((await host.ack('host:action', { type: 'closeSession' })).ok, false);
+    // The draw + round controls stay locked until the host opens the draw
+    assert.equal((await host.ack('host:action', { type: 'revealAll' })).ok, false);
+    assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, false);
+    assert.equal((await host.ack('host:action', { type: 'pause' })).ok, false);
+    assert.equal((await host.ack('host:action', { type: 'excludePlayer', userId: players[0].id })).ok, false, 'excluding a seat stays locked during briefing');
 
-    // TV + players see dealing
+    // TV + players see the briefing (rules), and no phone can draw yet.
+    tvs = await tv.wait((s) => s.phase === 'briefing');
+    assert.equal(tvs.game.code, gameCode);
+    assert.equal(tvs.game.title, 'The Virus Game');
+    assert.equal(tvs.game.room.phase, 'briefing');
+    assert.equal(tvs.game.room.playerCount, 8);
+    assert.equal(tvs.game.view, null);
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'game' && s.room.phase === 'briefing');
+      assert.equal(st.view.phase, 'dealing', 'safe pre-draw view during briefing');
+      assert.equal(st.view.drawn, false);
+      assert.equal(st.view.you, null, 'no secret data during the briefing');
+      assert.equal(st.room.you.isHost, false);
+      assert.equal((await p.peer.ack('game:draw')).ok, false, 'draw is locked during the briefing');
+    }
+    assert.equal((await players[0].peer.ack('game:action', { type: 'test' })).ok, false, 'game actions are locked during the briefing');
+
+    // Host clicks "Start game — open the draw": briefing → dealing.
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
+    hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, false, 'startDealing is only valid during briefing');
     tvs = await tv.wait((s) => s.phase === 'dealing');
     assert.equal(tvs.game.room.phase, 'dealing');
     assert.equal(tvs.game.view.phase, 'dealing');
@@ -594,14 +622,14 @@ test('admin keys → host session → join members → TV → full game → glob
     // ---- Second game in the same session: start, then admin force-delete session ----
     const startAck2 = await host.ack('host:action', { type: 'startGame', gameId: 'virus' });
     assert.equal(startAck2.ok, true, startAck2.error);
-    hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
+    hs = await host.wait((s) => s.game && s.game.phase === 'briefing');
     const game2Code = hs.game.code;
     assert.notEqual(game2Code, gameCode);
-    // Admin overview shows the active game
+    // Admin overview shows the active game (briefing is an active game room)
     const ov3 = await get(env.url, '/api/admin/overview', adminCookie);
     const row = ov3.json.sessions.find((s) => s.code === code);
     assert.equal(row.activeGame.gameId, 'virus');
-    assert.equal(row.activeGame.phase, 'dealing');
+    assert.equal(row.activeGame.phase, 'briefing');
     assert.equal(row.memberCount, 8);
     // Admin cannot delete a user who is playing in an active game
     assert.equal((await adminAction(env, adminCookie, { type: 'deleteUser', userId: players[0].id })).status, 409);
@@ -757,13 +785,17 @@ test('session setup: starting points default/override, removal, host setup, memb
     assert.equal((await host.ack('host:action', { type: 'setGameSetup', gameId: 'virus', options: { roundMinutes: 10 } })).ok, true);
     await host.wait((s) => s.session.gameOptions.roundMinutes === 10);
 
-    // Start → dealing → revealAll (host) → beginRound1
+    // Start → briefing → startDealing → dealing → revealAll (host) → beginRound1
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'virus' })).ok, true);
+    await host.wait((s) => s.game && s.game.phase === 'briefing');
+    assert.equal(host.last.game.totalPlayers, 9);
+    assert.equal((await host.ack('host:action', { type: 'revealAll' })).ok, false, 'draw locked during briefing');
+    assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, false, 'round 1 locked during briefing');
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
     await host.wait((s) => s.game && s.game.phase === 'dealing');
     assert.equal(host.last.game.totalPlayers, 9);
     // leave blocked while playing
     const firstPeer = p1;
-    // find a player socket who is in this game and try leaving during dealing
     assert.equal((await host.ack('host:action', { type: 'revealAll' })).ok, true);
     await host.wait((s) => s.game.allDrawn === true);
     assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, true);
@@ -831,46 +863,57 @@ test('admin actions and hydration from the shared store (simulated second instan
     }
     await hostA.wait((s) => s.session.members.length === 8);
 
-    // Host starts the game on instance A
+    // Host starts the game on instance A → briefing gate persisted
     assert.equal((await hostA.ack('host:action', { type: 'startGame', gameId: 'virus' })).ok, true);
-    await hostA.wait((s) => s.game && s.game.phase === 'dealing');
+    await hostA.wait((s) => s.game && s.game.phase === 'briefing');
     const gameCode = hostA.last.game.code;
     await sleep(80);
     // Snapshot is in the shared store
     const snap = await store.get('dp:room:' + gameCode);
     assert.ok(snap);
-    assert.equal(snap.phase, 'dealing');
+    assert.equal(snap.phase, 'briefing');
     assert.equal(snap.players.length, 8);
 
     // ---- Instance B (fresh process) sees everything from the store ----
     const ovB = await get(envB.url, '/api/admin/overview', adminCookie);
     assert.equal(ovB.status, 200, 'admin session persisted in store');
-    assert.equal(ovB.json.sessions.some((s) => s.code === code && s.activeGame?.phase === 'dealing'), true);
+    assert.equal(ovB.json.sessions.some((s) => s.code === code && s.activeGame?.phase === 'briefing'), true);
     assert.equal(ovB.json.users.length, 8);
 
     const hostB = await connectHost(envB, hostCookie);
     const hb = await hostB.wait((s) => s.session.code === code);
     assert.equal(hb.session.members.length, 8);
     assert.equal(hb.game.code, gameCode);
-    assert.equal(hb.game.phase, 'dealing');
+    assert.equal(hb.game.phase, 'briefing');
 
     const { peer: tvB, ack: tvAck } = await connectTv(envB, code);
     assert.equal(tvAck.ok, true);
     const tvStateB = await tvB.wait((s) => s.session.code === code);
-    assert.equal(tvStateB.phase, 'dealing');
+    assert.equal(tvStateB.phase, 'briefing');
     assert.equal(tvStateB.game.code, gameCode);
+    assert.equal(tvStateB.game.view, null);
 
-    // Player socket on instance B gets the game; can draw there (room rehydrated from snapshot)
+    // Player socket on instance B gets the briefing; draw stays locked until the host opens it.
     const playerB = await connectPlayer(envB, joined[0].cookie);
-    const stB = await playerB.wait((s) => s.mode === 'game' && s.room.phase === 'dealing');
+    const stB = await playerB.wait((s) => s.mode === 'game' && s.room.phase === 'briefing');
     assert.equal(stB.room.code, gameCode);
     assert.equal(stB.you.name, 'P1');
+    assert.equal(stB.view.phase, 'dealing');
+    assert.equal(stB.view.you, null);
+    assert.equal((await playerB.ack('game:draw')).ok, false, 'draw locked during briefing');
+
+    // Host B opens the draw on the rehydrated room; P1 can now draw.
+    assert.equal((await hostB.ack('host:action', { type: 'startDealing' })).ok, true);
+    await hostB.wait((s) => s.game && s.game.phase === 'dealing');
+    const stB2 = await playerB.wait((s) => s.mode === 'game' && s.room.phase === 'dealing');
+    assert.equal(stB2.room.code, gameCode);
     const drawAck = await playerB.ack('game:draw');
     assert.equal(drawAck.ok, true, drawAck.error);
     await playerB.wait((s) => s.view?.drawn === true);
-    // Snapshot in store updated
+    // Snapshot in store updated (dealing phase + drawn seat)
     await sleep(80);
     const snap2 = await store.get('dp:room:' + gameCode);
+    assert.equal(snap2.phase, 'dealing');
     assert.equal(snap2.players.filter((p) => p.drawn).length, 1);
 
     // Remove a non-playing / waiting user via admin
@@ -932,10 +975,22 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     assert.equal((await host.ack('host:action', { type: 'setGameSetup', gameId: 'remove-one', options: { cycles: 1, playSeconds: 45, keepSeconds: 20 } })).ok, true);
     await host.wait((s) => s.session.defaultGameId === 'remove-one');
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'remove-one' })).ok, true);
-    let hs = await host.wait((s) => s.game && s.game.gameId === 'remove-one' && s.game.phase === 'dealing');
+    let hs = await host.wait((s) => s.game && s.game.gameId === 'remove-one' && s.game.phase === 'briefing');
+    assert.equal(hs.game.title, 'Remove One');
+    let tvs = await tv.wait((s) => s.phase === 'briefing');
+    assert.equal(tvs.game.gameId, 'remove-one');
+    assert.equal(tvs.game.view, null);
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'game' && s.room.phase === 'briefing');
+      assert.equal(st.view.phase, 'dealing');
+      assert.equal(st.view.you, null, 'no secret data during briefing');
+    }
+    assert.equal((await players[0].peer.ack('game:draw')).ok, false, 'draw locked during briefing');
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
+    hs = await host.wait((s) => s.game && s.game.gameId === 'remove-one' && s.game.phase === 'dealing');
     assert.equal(hs.game.title, 'Remove One');
     assert.ok(hs.game.host?.hint, 'host dealing hint comes from the game');
-    let tvs = await tv.wait((s) => s.phase === 'dealing');
+    tvs = await tv.wait((s) => s.phase === 'dealing');
     assert.equal(tvs.game.view.phase, 'dealing');
     for (const p of players) {
       const st = await p.peer.wait((s) => s.mode === 'game' && s.room.phase === 'dealing');
@@ -1052,6 +1107,8 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
 
     // ---- Second game in the same session: points accumulate ----
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'remove-one' })).ok, true);
+    await host.wait((s) => s.game && s.game.phase === 'briefing');
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
     await host.wait((s) => s.game && s.game.phase === 'dealing');
     assert.equal((await host.ack('host:action', { type: 'revealAll' })).ok, true);
     await host.wait((s) => s.game.allDrawn === true);
@@ -1513,6 +1570,147 @@ test('host mid-game controls: restartGame resets without awarding points; exclud
       assert.equal(bad.ok, false);
       assert.match(bad.error, /at least 8/);
     }
+  } finally {
+    await env.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Briefing gate: host can return everyone to the waiting room before the draw
+// ---------------------------------------------------------------------------
+
+test('pre-game briefing gate: finishGame from briefing returns to waiting room without points', async () => {
+  const env = await startServer();
+  try {
+    const adminCookie = await adminLogin(env);
+    const { hostCookie, session } = await createSession(env, adminCookie, {
+      hostName: 'Brief Host',
+      sessionName: 'Briefing Night',
+      startingPoints: 15,
+    });
+    const host = await connectHost(env, hostCookie);
+    await host.wait((s) => s.session.code === session.code);
+    let firstPlayer = null;
+    for (const name of ['Ana', 'Ben', 'Cid', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal']) {
+      const j = await joinPlayer(env, session.code, name);
+      assert.equal(j.status, 200);
+      if (!firstPlayer) {
+        firstPlayer = await connectPlayer(env, j.cookie);
+        await firstPlayer.wait((s) => s.mode === 'waiting');
+      }
+    }
+    await host.wait((s) => s.session.members.length === 8);
+    const { peer: tv, ack: tvAck } = await connectTv(env, session.code);
+    assert.equal(tvAck.ok, true);
+    await tv.wait((s) => s.phase === 'waiting');
+
+    assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'virus' })).ok, true);
+    let hs = await host.wait((s) => s.game && s.game.phase === 'briefing');
+    assert.equal(hs.game.round, 0);
+    await firstPlayer.wait((s) => s.mode === 'game' && s.room.phase === 'briefing');
+    await tv.wait((s) => s.phase === 'briefing');
+    // endSession during briefing is allowed too (no game is in progress), but
+    // here we test finishGame → waiting room.
+    assert.equal((await host.ack('host:action', { type: 'finishGame' })).ok, true);
+    await host.wait((s) => s.game === null);
+    await tv.wait((s) => s.phase === 'waiting');
+    const st = await firstPlayer.wait((s) => s.mode === 'waiting');
+    assert.equal(st.you.points, 15, 'cancelling the briefing awards no points');
+    assert.equal(host.last.session.history.length, 0);
+    assert.equal(host.last.session.members.length, 8);
+    // Room snapshot cleaned up; a fresh game can start afterwards.
+    await sleep(40);
+    assert.equal(await env.srv.data.getRoomSnapshot(hs.game.code), null);
+    assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'virus' })).ok, true);
+    await host.wait((s) => s.game && s.game.phase === 'briefing');
+  } finally {
+    await env.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Admin test bench: Hidden Word has a bot brain and runs in the sandbox
+// ---------------------------------------------------------------------------
+
+function fakeHiddenWordSim() {
+  let seq = 0;
+  const name = (n) => {
+    let s = '';
+    let x = n;
+    do {
+      s = String.fromCharCode(97 + (x % 26)) + s;
+      x = Math.floor(x / 26) - 1;
+    } while (x >= 0);
+    return 'clue' + s + 'word';
+  };
+  return {
+    describe: () => ({ mode: 'test', provider: 'test', model: null, label: 'Test similarity' }),
+    prepare: async () => {},
+    score: async (target, clue) => ({
+      score: String(target).toLowerCase() === String(clue).toLowerCase() ? 100 : 97,
+      mode: 'test',
+    }),
+    closest: async (target, exclude = []) => {
+      const used = new Set((exclude || []).map((w) => String(w).toLowerCase()));
+      used.add(String(target).toLowerCase());
+      let w = name(seq++);
+      let guard = 0;
+      while (used.has(w) && guard < 200) {
+        w = name(seq++);
+        guard += 1;
+      }
+      return { word: w, score: 97, mode: 'test' };
+    },
+  };
+}
+
+test('admin test bench: Hidden Word bots pick words, clue, guess and pause at the word result', async () => {
+  const env = await startServer(new MemoryStore(), {
+    similarity: fakeHiddenWordSim(),
+    testTiming: { dealStartMs: 0, drawMs: 4, beginRoundMs: 4, tickMs: 4, stepMs: 12 },
+  });
+  try {
+    const adminCookie = await adminLogin(env);
+    const games = await get(env.url, '/api/games');
+    const hw = games.json.games.find((g) => g.id === 'hidden-word');
+    assert.equal(hw.bots, true, 'Hidden Word advertises bot support');
+
+    const created = await adminAction(env, adminCookie, {
+      type: 'testSession',
+      gameId: 'hidden-word',
+      bots: 8,
+      botSpeed: 'fast',
+    });
+    assert.equal(created.json.ok, true, JSON.stringify(created.json));
+    const info = created.json.session;
+    assert.equal(info.gameId, 'hidden-word');
+    assert.equal(info.bots, 8);
+
+    const host = await connectHost(env, created.cookie);
+    await host.wait((s) => s.session.code === info.code);
+    assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
+
+    // Bots draw, Round 1 (Word 1) begins automatically, and the bots play the
+    // first word through its clue + guess stages until the host-paced reveal.
+    let hs = await host.wait(
+      (s) => s.game && s.game.phase === 'playing' && s.game.awaitingNextRound === true && s.game.host?.stepLabel === 'WORD REVEAL',
+      12000,
+    );
+    assert.equal(hs.game.round, 1);
+    assert.equal(hs.game.host.stepLabel, 'WORD REVEAL');
+    const labels = host.states.map((s) => s.game?.host?.stepLabel).filter(Boolean);
+    assert.ok(labels.includes('GIVE CLUES'), 'setter bot gave at least one clue');
+    assert.ok(labels.includes('GUESS THE WORD'), 'guessers were asked to guess');
+    assert.equal((await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id })).json.ok, true);
+    // Next word starts after the host presses Start next word.
+    hs = await host.wait((s) => s.game && s.game.round === 2 && s.game.awaitingNextRound === false, 8000);
+    const ov = await get(env.url, '/api/admin/overview', adminCookie);
+    const row = ov.json.sessions.find((s) => s.id === info.id);
+    assert.ok(row, 'sandbox room listed');
+    // Bot moves are logged for the admin test bench (pick / clue / guess).
+    const logText = JSON.stringify(row.botLog || []);
+    assert.ok(/clued|guessed|picked/.test(logText), 'bot moves described in the test bench log: ' + logText.slice(0, 160));
+    assert.equal((await adminAction(env, adminCookie, { type: 'closeSession', sessionId: info.id })).json.ok, true);
   } finally {
     await env.close();
   }

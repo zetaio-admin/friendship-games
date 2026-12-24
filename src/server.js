@@ -538,7 +538,13 @@ export function createAppServer(options = {}) {
     try {
       const view = mod.playerView(room.gameState, bot.id, ctx);
       if (!view) return [];
-      out = brain.actions(view, { round: room.gameState?.round ?? 0, rng: Math.random });
+      // Bots may be async (e.g. Hidden Word asks the similarity scorer for a
+      // related clue). `similarity` is the same scorer real players' clues use.
+      out = await brain.actions(view, {
+        round: room.gameState?.round ?? 0,
+        rng: Math.random,
+        similarity: actionCtx.similarity,
+      });
     } catch {
       return [];
     }
@@ -753,7 +759,7 @@ export function createAppServer(options = {}) {
       const list = [...room.players.values()];
       const drawnCount = list.filter((p) => p.drawn).length;
       const ctx = { phase: room.phase, drawnCount, totalPlayers: list.length, now: Date.now() };
-      const pub = st ? mod.publicView(st, ctx) : null;
+      const pub = st && room.phase !== 'briefing' ? mod.publicView(st, ctx) : null;
       game = {
         code: room.code,
         gameId: room.gameId,
@@ -884,6 +890,20 @@ export function createAppServer(options = {}) {
       };
     }
     const mod = getGame(room.gameId);
+    if (room.phase === 'briefing') {
+      return {
+        ...base,
+        phase: 'briefing',
+        game: {
+          code: room.code,
+          gameId: room.gameId,
+          title: mod.meta.title,
+          tagline: mod.meta.tagline || null,
+          room: roomWrapper(room, mod),
+          view: null,
+        },
+      };
+    }
     const list = [...room.players.values()];
     const drawnCount = list.filter((p) => p.drawn).length;
     const ctx = { phase: room.phase, drawnCount, totalPlayers: list.length, now: Date.now() };
@@ -967,10 +987,13 @@ export function createAppServer(options = {}) {
       };
     }
     const drawnCount = list.filter((p) => p.drawn).length;
+    const briefing = room.phase === 'briefing';
     const ctx = {
-      phase: room.phase,
-      drawn: room.players.get(user.id)?.drawn || false,
-      drawnCount,
+      // Pre-game briefing: hand engines the pre-draw view so no role/card is
+      // ever sent to phones before the host opens the draw.
+      phase: briefing ? 'dealing' : room.phase,
+      drawn: briefing ? false : room.players.get(user.id)?.drawn || false,
+      drawnCount: briefing ? 0 : drawnCount,
       totalPlayers: list.length,
       now: Date.now(),
     };
@@ -1094,7 +1117,10 @@ export function createAppServer(options = {}) {
       code,
       gameId,
       sessionId: session.id,
-      phase: 'dealing',
+      // Real sessions open on the pre-game briefing on the TV + phones; the
+      // host starts the card draw with { type: 'startDealing' }. Sandbox
+      // (admin test bench) rooms keep the immediate card draw.
+      phase: session.sandbox ? 'dealing' : 'briefing',
       options,
       gameState: state,
       settled: false,
@@ -1191,6 +1217,7 @@ export function createAppServer(options = {}) {
         room = await getLiveRoom(session.gameCode);
         if (!room) return fail('No game is running.');
         if (room.gameState?.ended) return fail('The game has ended — finish the game first.');
+        if (room.phase === 'briefing') return fail('Finish the briefing and start the game before excluding a player.');
         if (room.players.has(userId)) {
           const mod = getGame(room.gameId);
           if (!mod || typeof mod.excludePlayer !== 'function') {
@@ -1238,9 +1265,10 @@ export function createAppServer(options = {}) {
       await deleteRoom(room);
       session.gameCode = null;
       await data.saveSession(session);
+      const wasBriefing = room.phase === 'briefing';
       const started = await startGameOnSession(session, gameId);
       if (!started.ok) return started;
-      recordHostAction(started.room, 'restarted the game mid-play', 'host');
+      recordHostAction(started.room, wasBriefing ? 'restarted the briefing' : 'restarted the game mid-play', 'host');
       return ok({ code: started.room.code });
     }
 
@@ -1249,9 +1277,22 @@ export function createAppServer(options = {}) {
       return started.ok ? ok() : started;
     }
 
+    if (type === 'startDealing') {
+      // Host clicked "Start game" on the TV briefing: close the briefing and
+      // open the card draw. Until this fires no phone can draw and no timer
+      // or bot runs.
+      const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
+      if (!room) return fail('No game is running.');
+      if (room.phase !== 'briefing') return fail('The game has already started.');
+      room.phase = 'dealing';
+      recordHostAction(room, 'started the game — opened the card draw', 'round');
+      return ok();
+    }
+
     if (type === 'revealAll') {
       const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
       if (!room) return fail('No game is running.');
+      if (room.phase === 'briefing') return fail('Start the game from the briefing first.');
       if (room.phase !== 'dealing') return fail('Cards are not being drawn right now.');
       for (const p of room.players.values()) p.drawn = true;
       recordHostAction(room, 'revealed all remaining cards', 'deal');
@@ -1262,6 +1303,7 @@ export function createAppServer(options = {}) {
     if (type === 'beginRound1') {
       const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
       if (!room) return fail('No game is running.');
+      if (room.phase === 'briefing') return fail('Start the game from the briefing first.');
       if (room.phase !== 'dealing') return fail('Round 1 has already begun.');
       const undrawn = [...room.players.values()].filter((p) => !p.drawn).length;
       if (undrawn > 0) return fail(`Waiting for ${undrawn} player(s) to draw their card.`);
@@ -1293,7 +1335,7 @@ export function createAppServer(options = {}) {
     if (type === 'finishGame') {
       if (!session.gameCode) return fail('There is no game to finish.');
       const room = await getLiveRoom(session.gameCode);
-      if (room && !room.gameState?.ended) return fail('The game is still in progress.');
+      if (room && room.phase !== 'briefing' && !room.gameState?.ended) return fail('The game is still in progress.');
       if (room) await deleteRoom(room);
       session.gameCode = null;
       await data.saveSession(session);
@@ -1308,7 +1350,7 @@ export function createAppServer(options = {}) {
         // A finished (settled) game may still be sitting on its result screen;
         // clean its room up so the host can end the night straight from there.
         const room = await getLiveRoom(session.gameCode);
-        if (room && !room.gameState?.ended) return fail('Finish the current game before ending the session.');
+        if (room && room.phase !== 'briefing' && !room.gameState?.ended) return fail('Finish the current game before ending the session.');
         if (room) await deleteRoom(room);
         session.gameCode = null;
       }

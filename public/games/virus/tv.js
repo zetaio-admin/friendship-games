@@ -1067,4 +1067,10 @@ export function waitingSlides({ memberCount = 10 } = {}) {
   return tvSlides(roleTableForClient(Math.max(8, Math.min(12, Number(memberCount) || 10))));
 }
 
-export default { mount, update, unmount, waitingSlides };
+// Pre-game briefing guide on the TV (phase 'briefing'): the same detailed
+// how-to-play slides the lobby plays, sized to the current player count.
+export function briefingSlides({ memberCount = 10 } = {}) {
+  return waitingSlides({ memberCount });
+}
+
+export default { mount, update, unmount, waitingSlides, briefingSlides };

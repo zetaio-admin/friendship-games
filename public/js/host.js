@@ -448,8 +448,9 @@ function renderJoinCard(s, joinUrl, tvUrl) {
 
 function renderMembersCard(s, meta, g) {
   const gameActive = !!g;
-  const midGame = !!g && !g.ended;
-  const removeLocked = !!g && g.ended;
+  const briefing = !!g && g.phase === 'briefing';
+  const midGame = !!g && !g.ended && !briefing;
+  const removeLocked = !!g && (g.ended || briefing);
   const members = s.members;
   const n = members.length;
   return `
@@ -471,7 +472,7 @@ function renderMembersCard(s, meta, g) {
               <div class="m-sub">${m.gamesPlayed} game${m.gamesPlayed === 1 ? '' : 's'} · ${m.wins || 0} win${(m.wins || 0) === 1 ? '' : 's'} · ${m.globalPoints ?? 0} all-time</div>
             </div>
             <span class="m-pts">${m.points}</span>
-            <button class="btn small ghost" data-remove-member="${esc(m.id)}" ${removeLocked ? 'disabled title="Finish the game first"' : ''} title="${midGame ? 'Exclude this player from the running game' : 'Remove from session'}">${midGame ? 'Exclude' : 'Remove'}</button>
+            <button class="btn small ghost" data-remove-member="${esc(m.id)}" ${removeLocked ? `disabled title="${briefing ? 'Start the game first, then you can exclude a player' : 'Finish the game first'}"` : ''} title="${midGame ? 'Exclude this player from the running game' : 'Remove from session'}">${midGame || briefing ? 'Exclude' : 'Remove'}</button>
           </div>`,
                 )
                 .join('')
@@ -483,7 +484,7 @@ function renderMembersCard(s, meta, g) {
         </label>
         <button class="btn small ${gameActive ? '' : 'primary'}" id="save-points-btn" ${gameActive ? 'disabled' : ''}>Save</button>
       </div>
-      <p class="hint">Everyone starts their game night with this many points when they join. Changing it applies to players who join from now on; current players keep tonight’s scores. ${midGame ? '<b>Exclude</b> removes a player from the running game and the session immediately.' : ''}</p>
+      <p class="hint">Everyone starts their game night with this many points when they join. Changing it applies to players who join from now on; current players keep tonight’s scores. ${midGame ? '<b>Exclude</b> removes a player from the running game and the session immediately.' : briefing ? 'Start the game to exclude a player mid-play.' : ''}</p>
     </section>`;
 }
 
@@ -610,6 +611,22 @@ function feedLines(events) {
 }
 
 function renderGamePanel(p, g) {
+  if (g.phase === 'briefing') {
+    return `
+      <section class="card">
+        <div class="live-head">
+          <div><div class="eyebrow">PRE-GAME BRIEFING</div><h2>${esc(g.title)}</h2></div>
+          <span class="pill gold">Briefing on TV</span>
+        </div>
+        <p class="hint" style="margin-bottom:10px">Pre-game briefing on TV — players read the rules on their phones and the TV guide. Start the game when ready.</p>
+        <div class="live-controls" style="margin-top:12px">
+          <button class="btn primary big" id="start-dealing-btn">▶ Start game — open the draw</button>
+          <button class="btn ghost" id="finish-game-btn">Return everyone to the waiting room</button>
+        </div>
+        <p class="hint">The card draw and Round 1 stay locked until you start the game. Players can read the full rules on their phone during the briefing and at any point in the game.</p>
+      </section>`;
+  }
+
   if (g.phase === 'dealing') {
     return `
       <section class="card">
@@ -953,7 +970,7 @@ function bindDashboard(p, joinUrl, tvUrl) {
     btn.addEventListener('click', async () => {
       const m = s.members.find((x) => x.id === btn.dataset.removeMember);
       if (!m) return;
-      const midGame = !!p.game && !p.game.ended;
+      const midGame = !!p.game && !p.game.ended && p.game.phase !== 'briefing';
       if (midGame) {
         await hostAct({ type: 'excludePlayer', userId: m.id }, { okMessage: `${m.name} was excluded from the game.` });
       } else {
@@ -998,7 +1015,15 @@ function bindDashboard(p, joinUrl, tvUrl) {
     startBtn.addEventListener('click', async () => {
       const gameId = gameSel ? gameSel.value : s.defaultGameId;
       const res = await hostAct({ type: 'startGame', gameId });
-      if (res.ok) toast('Game started — players are drawing their cards.', 'ok');
+      if (res.ok) toast(s.sandbox ? 'Game started — players are drawing their cards.' : 'Game started — the pre-game briefing is on the TV and phones.', 'ok');
+    });
+  }
+
+  const startDealingBtn = document.getElementById('start-dealing-btn');
+  if (startDealingBtn) {
+    startDealingBtn.addEventListener('click', async () => {
+      const res = await hostAct({ type: 'startDealing' }, { okMessage: 'Game started — everyone can draw.' });
+      if (res.ok) toast('Game started — the draw is open on every phone.', 'ok');
     });
   }
 

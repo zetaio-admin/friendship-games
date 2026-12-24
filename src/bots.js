@@ -6,10 +6,12 @@
 // still be played normally — they just don't offer simulated players.
 import virusBot from '../public/games/virus/bot.js';
 import removeOneBot from '../public/games/remove-one/bot.js';
+import hiddenWordBot from '../public/games/hidden-word/bot.js';
 
 const bots = {
   virus: virusBot,
   'remove-one': removeOneBot,
+  'hidden-word': hiddenWordBot,
 };
 
 export function getBot(gameId) {

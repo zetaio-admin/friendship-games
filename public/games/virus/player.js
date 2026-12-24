@@ -263,6 +263,10 @@ function soundBtnHTML() {
   return `<button type="button" class="snd-btn" data-sound-toggle aria-pressed="${muted ? 'true' : 'false'}" aria-label="${muted ? 'Unmute sound' : 'Mute sound'}">${muted ? '🔇' : '🔊'}</button>`;
 }
 
+function rulesBtnHTML() {
+  return `<button type="button" class="icon-btn rules-btn" id="v-rules-btn" data-open-rules aria-label="How to play" title="How to play">?</button>`;
+}
+
 // ---------------------------------------------------------------------------
 // Update loop
 // ---------------------------------------------------------------------------
@@ -586,6 +590,7 @@ function renderHeader() {
           <span class="v-stage-name">${!you.alive ? 'SPECTATING' : waiting ? 'WAITING' : t.paused ? 'PAUSED' : 'PLAY'}</span>
         </div>
         <div class="v-head-right">
+          ${rulesBtnHTML()}
           ${soundBtnHTML()}
           <div class="v-clock ${t.paused ? 'paused' : ''} ${waiting ? 'waiting' : ''}">
             <div class="v-clock-time" ${timerAttrs(t, view.roundMs, skew)}>--:--</div>
@@ -634,7 +639,7 @@ function renderDealing() {
           <span class="round-pill gold">STAGE 1 OF 3</span>
           <span class="v-stage-name">THE DRAW</span>
         </div>
-        <div class="v-head-right">${soundBtnHTML()}</div>
+        <div class="v-head-right">${rulesBtnHTML()}${soundBtnHTML()}</div>
       </div>
       <div class="v-steps">${stageSteps(STAGES, 0)}</div>
     </header>`;
@@ -691,6 +696,7 @@ function renderDealTeammates() {
 
 function bindDealing() {
   syncSound();
+  bindRulesButtons();
   const btn = root.querySelector('#draw-btn');
   if (btn) {
     btn.addEventListener('click', async () => {
@@ -1214,7 +1220,7 @@ function renderResult() {
           <span class="round-pill gold">STAGE 3 OF 3</span>
           <span class="v-stage-name">VERDICT</span>
         </div>
-        <div class="v-head-right">${soundBtnHTML()}</div>
+        <div class="v-head-right">${rulesBtnHTML()}${soundBtnHTML()}</div>
       </div>
       <div class="v-steps">${stageSteps(STAGES, 2)}</div>
     </header>`;
@@ -1331,8 +1337,21 @@ function syncSound() {
   });
 }
 
+function bindRulesButtons() {
+  root?.querySelectorAll('[data-open-rules]').forEach((b) => {
+    b.addEventListener('click', () => {
+      sfx('playTap');
+      showRules({
+        roleTable: view?.roleTable,
+        playersCount: payload?.room?.playerCount || view?.totalPlayers || view?.players?.length || 8,
+      });
+    });
+  });
+}
+
 function bindPlaying() {
   syncSound();
+  bindRulesButtons();
   root.querySelectorAll('[data-sound-toggle]').forEach((b) => {
     b.addEventListener('click', () => {
       const muted = ctx?.sound?.toggleMute?.();
@@ -1450,6 +1469,7 @@ function bindPlaying() {
 
 function bindResult() {
   syncSound();
+  bindRulesButtons();
   root.querySelectorAll('[data-sound-toggle]').forEach((b) => {
     b.addEventListener('click', () => {
       const muted = ctx?.sound?.toggleMute?.();
@@ -1557,6 +1577,13 @@ function showCharacters(opts = {}) {
   overlay.querySelector('[data-close-chars]')?.focus({ preventScroll: true });
 }
 
+// Full rules HTML for the phone pre-game briefing screen (shell calls this
+// while the room is in the `briefing` phase).
+export function briefingHTML(opts = {}) {
+  const n = Math.max(8, Math.min(12, Number(opts.playersCount) || 8));
+  return renderRulesHTML(roleTableForClient(n));
+}
+
 export default {
   mount,
   update,
@@ -1564,5 +1591,6 @@ export default {
   closeOverlays,
   showRules,
   showCharacters,
+  briefingHTML,
   roleTableForClient,
 };
