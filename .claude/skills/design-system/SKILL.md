@@ -122,8 +122,9 @@ npm run qa:remove-one
 npm run qa:hidden-word
 npm run qa:bench
 npm run qa:log       # privileged action log + TV public log / circle geometry
-npm run qa:redesign  # capture matrix → ./qa/redesign (both games, 4 viewports)
-npm test             # 105+ engine/store/socket tests
+npm run qa:rules-race # full Rules Race bot-driven race → ./qa/rules-race (TV + phone)
+npm run qa:redesign  # capture matrix → ./qa/redesign (virus + remove-one, 4 viewports)
+npm test             # 150+ engine/store/socket tests
 ```
 
 Screenshot matrix:

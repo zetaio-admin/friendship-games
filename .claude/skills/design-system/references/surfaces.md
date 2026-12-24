@@ -212,7 +212,61 @@ per screen — phone hero + ≤2–3 supporting chips/rows; TV one focal area + 
   - Ended `.ro-ended`: "X wins" banner, your finish line, final standings list.
   - Rules overlay from waiting room + `?` button.
 
-## 5. Hidden Word — `public/games/hidden-word/`
+## 5. Rules Race — `public/games/rules-race/`
+
+Phones draft a secret personal rule (letter count = turn order), then race tokens
+along a serpentine tile track from GO to FINISH; landing on an office by die roll
+grants a benefit or replaces the public group rule.
+
+- **TV** (`tv.js`, `tv.css`): default `{ mount, update, unmount, waitingSlides,
+  briefingSlides }`; `briefingSlides()` = 7 slides from `tvSlides()` (`content.js`,
+  shared `.tv-briefing` + `.rr-slide-*`).
+  - Deal `.rr-deal-tv` → `.rr-deal-grid` (`--rr-deal-cols`: 4 for 8 players, 5 for
+    10, 6 for 12 — balanced rows, never an orphan card).
+  - Game `.rr-tv-stage.is-game`: `.rr-tv-top` (brand + TURN / clock / FINISHED
+    chips), `.rr-now-ribbon#rr-now-ribbon` ("NOW ON STAGE …"), `.rr-tv-grid` =
+    focal `.rr-board-wrap` + rail (`.rr-group-card#rr-group-card` `.has-rule` /
+    `.is-empty`, `.rr-finish-card`, `.rr-ticker-card` latest-first 5 lines) and the
+    `.rr-dice-panel#rr-dice-panel` (`.is-rolling` panel lift + `.rr-die-face`
+    `.is-prison`/`.is-escape`/`.is-rolling`; PRISON/ESCAPE words use text + icon).
+  - Board: `.rr-prison#rr-prison` (`.has-prisoners`, bars icon, "N inside", tokens
+    overlay the cell) + `.rr-track#rr-track` of `.rr-tile[data-tile][data-kind=
+    start|office|finish|plain]` (`.is-office` briefcase icon + OFFICE, `.is-finish`
+    flat mint + flag + FINISH, `.is-current-tile` indigo ring) + `.rr-token-layer
+    #rr-token-layer` of `.rr-token[data-player-id]` (`.is-current` ring + caret +
+    indigo name, `.in-prison` dashed ring, `.is-dense` tight grid for ≥5 on a tile
+    or ≥3 in prison — names hidden except the current player, `.is-finished`).
+    Token spacing is computed in `rem` so 1366 and 1920 never overlap.
+  - Reveals `.rr-tv-reveal`: group rule changed ("THE RULES HAVE CHANGED", spot) /
+    finisher ("NAME FINISHES", mint). Result `.rr-tv-result` → `.rr-tv-res-list
+    .rr-res-row` (rank, cameo, rule + letters, points) + FINAL GROUP RULE + note.
+- **Phone** (`player.js`, `player.css`): default `{ mount, update, unmount,
+  closeOverlays, showRules }` + named `briefingHTML()`; `stageSteps(['Draw',
+  'Draft','Race','Verdict'])`; header `.rr-head` (`.rr-round` pill, `.rr-step`
+  name, 44px `?` `[data-rr-rules]` + sound, `.rr-clock`; at ≤360px pill/step/clock
+  tighten so nothing clips).
+  - Prep `.rr-hero.rr-prep`: 4 `.rr-rule-card[data-pick-rule]` (`role=radio`,
+    `.is-selected`), `#rr-confirm-rule` inside `.rr-confirm-dock` (sticky bottom
+    dock with fade so scrolling cards slide under it; `.rr-step-prep` lifts the
+    shell Reconnect button clear of the dock).
+  - Race `.rr-playing .rr-body` scrolls; sticky `.rr-my-rule` (secret rule: lock
+    pill "ONLY YOU SEE THIS", `.rr-armed-badge` until fired, `.rr-fired-badge
+    FIRED ×N` + `.has-fired` only after firing) sits above `.rr-group-strip`
+    (`.has-rule` lime tint), one hero (`.rr-hero.rr-turn` `#rr-roll-btn` 64px +
+    `#rr-escape-btn`; `.rr-hero.rr-office` `[data-office]` / `[data-office-group]`;
+    `.rr-hero.rr-waiting`; `.rr-hero.rr-finished`), `.rr-you-strip` 3 chips.
+  - Alerts `.rr-alert-overlay[data-dismiss-alert]`: own rule fired = `.is-dramatic`
+    full overlay (takes focus, Enter/Space/Escape or tap dismisses, restores focus);
+    other players' news / group rule / finishes = `.is-calm` non-blocking (`role=
+    status`, `pointer-events: none`) flash bar anchored just under the pinned
+    secret-rule card, auto-dismiss 1.6s (group 2.6s).
+  - Ended `.rr-ending` `.rr-result-banner` (mint when you win) + `.rr-result-you` +
+    FINAL RANKING `.rr-res-row` (all rules revealed) + GROUP RULE. Rules overlay
+    `.rr-rules-overlay` (`.rr-rules-doc`, 44px close, Esc + Tab trap + focus return).
+- Icons are inline SVG from `ICONS` in `content.js` (lock, ticket, die, again,
+  briefcase, bars, flag) + `RACER_ICON` — no emoji.
+
+## 6. Hidden Word — `public/games/hidden-word/`
 
 Same contract: `stageSteps(['Draw','Pick','Clue','Guess','Result'])`, phone stage
 bar (`TURN n/total` + short step chip Pick/Clues/Guess/Reveal — chip hides ≤360px),
@@ -222,7 +276,7 @@ TV: focal gauge + clue ladder (centered when few clues) + standings rail, Big Re
 on every scored clue / word reveal, final result centred on `.hw-tv-result-wrap`.
 Tone bands: flame ≥90 / spot (indigo) ≥70 / mint ≥45 / sky ≥20 / paper below.
 
-## 6. New games
+## 7. New games
 
 Follow the remove-one layout contract: prefix all classes, use `kit.css` tokens +
 `bigReveal`/`stageSteps`/`confetti`, phone stage bar with `stageSteps`, TV header +

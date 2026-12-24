@@ -904,7 +904,7 @@ function renderGenericLivePanel(p, g) {
           }
           <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
         </div>
-        <p class="hint" style="margin-top:0">${awaiting ? `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.` : 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.'}</p>
+        <p class="hint" style="margin-top:0">${awaiting ? `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.` : esc(g.host.hint || 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.')}</p>
         <div>
           <div class="eyebrow" style="margin-bottom:6px">Announcements</div>
           <div class="feed">${feed || '<div class="feed-line">No announcements yet.</div>'}</div>

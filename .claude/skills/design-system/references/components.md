@@ -115,6 +115,23 @@ One primary action per screen. Press state translates down 1–2px; no hard-offs
   instead of a blocking layer; the round result is the step panel (`.ro-result-step`,
   `.ro-winner-line` authored case) with checkpoint card.
 
+## Rules Race — board, tokens, alerts
+
+- **Tile kinds are icon + label, never colour alone**: plain tiles carry a big
+  number, offices a briefcase icon (top-right) + OFFICE label, the finish tile a
+  flag + FINISH on a flat mint-tint panel, GO/START on indigo. No hazard stripes.
+- **Tokens** are positioned by `tv.js` (`positionTokens`) in `rem` units: normal
+  groups use a 2-col grid with name plates, dense groups (≥5 on a tile, ≥3 in
+  prison) switch to a tight nameless grid with only the current player's name.
+  Current player = indigo ring + caret above + indigo name; prison = dashed ring.
+- **Dice roll** is the signature moment: the die hops (`rr-dice-roll`, 0.55s), the
+  panel lifts (`.rr-dice-panel.is-rolling` border + glow for ~0.85s), tokens glide
+  with a spring transition. All of it is off under `prefers-reduced-motion`.
+- **Calm vs dramatic alerts** (phone): own personal rule = `.rr-alert-overlay
+  .is-dramatic` (blurred overlay, alertdialog, focus + Enter/Space/Esc/tap); other
+  players' events = `.is-calm` slim status bar pinned just under the sticky secret
+  rule card, `pointer-events: none`, auto-dismiss, no "tap to dismiss" hint.
+
 ## Win explanation (Virus verdict)
 
 - Copy + evidence comes from `winExplanation(res)` in `public/games/virus/content.js`

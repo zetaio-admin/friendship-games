@@ -21,7 +21,7 @@ The full list of excluded games and the reason for each is in [`_excluded.md`](.
 | 02 | [Either Or](./02-either-or.md) | S3 · Day 1 | 16 | A | Brief | S–M |
 | 03 | [Secret Number](./03-secret-number.md) | S1 · Day 3 | 11–12 | A | Brief | M |
 | 04 | [Mystery Exchange](./04-mystery-exchange.md) | S3 · Day 2 | 12 | A | Brief | M |
-| 05 | [Rules Race](./05-rules-race.md) | S1 · Day 2 | 12 | A | Brief | M |
+| 05 | [Rules Race](./05-rules-race.md) | S1 · Day 2 | 12 | A | **Implemented** | — |
 | 06 | [Laying Grass](./06-laying-grass.md) | S1 · Day 5 (+ S3 variant) | 9 · 16 | A | Brief | M–L / M |
 | 07 | [Hidden Word](./07-hidden-word.md) | S3 · Day 5 (Ep 11) | 6 → 8–12 | B | **Implemented** | — |
 | 08 | [Zoo](./08-zoo.md) | S1 · Day 4 | 9 | A | Brief | M–L |

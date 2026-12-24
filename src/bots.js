@@ -7,11 +7,13 @@
 import virusBot from '../public/games/virus/bot.js';
 import removeOneBot from '../public/games/remove-one/bot.js';
 import hiddenWordBot from '../public/games/hidden-word/bot.js';
+import rulesRaceBot from '../public/games/rules-race/bot.js';
 
 const bots = {
   virus: virusBot,
   'remove-one': removeOneBot,
   'hidden-word': hiddenWordBot,
+  'rules-race': rulesRaceBot,
 };
 
 export function getBot(gameId) {
