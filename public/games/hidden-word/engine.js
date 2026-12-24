@@ -1,51 +1,63 @@
 // Hidden Word — rules engine (async: clues are scored by the similarity service).
 // Adapted from The Devil's Plan: Dead Again (Season 3, Day 5) for 8–12 players
-// on phones + a shared TV, with no eliminations: every player takes turns as
-// setter and the final ranking pays out game-night points.
+// on phones + a shared TV, with no eliminations: every player takes one setter
+// run and the final ranking pays out game-night points.
 //
-// Turn flow:
-//   1. SETTER PICK (20s) — the setter gets an envelope of 5 random common
-//      nouns and secretly picks the hidden word. Timeout auto-picks one.
-//   2. CLUES (clueSeconds per stage, max 3 stages, max 10 clues per stage) —
-//      the setter gives one-word clues; each clue is scored 0–100% by the AI
-//      similarity service (ctx.similarity). Reaching the threshold (default
-//      95%) ends the clue phase immediately and opens guessing. If a stage
-//      runs out of clues or time without reaching the threshold, the closest
-//      unused reference word is auto-revealed as the last clue.
-//   3. GUESS (guessSeconds) — every non-setter submits a guess (simultaneous).
-//      Each guesser may buy ONE extra answer slot for 1 point during this
-//      phase. All guesses reveal at once.
-//   4. SCORING — if anyone guessed correctly, each correct guesser scores
-//      1 point (×2 in round 2+, i.e. after the setter order has wrapped).
-//      If nobody guessed, the setter banks that stage's points: stage 1 = 1,
-//      stage 2 = 2, stage 3 = 3 (×2 in round 2+). Setter keeps earlier-stage
-//      points if guessed in a later stage; an unguessed word can be worth
-//      1+2+3 = 6 (12 in round 2+). After stage 3 with no correct guess, the
-//      next turn begins.
-//   5. RESULT (REVEAL_MS) — hidden word + guesses reveal, then the next setter
-//      takes over. After the final turn the game ends.
+// Flow (v2 — "5 given words, keep going until 95%"):
+//   • Draw: every player draws a private setter order position (1..N).
+//   • Setter run: each setter receives an envelope of 5 "given words" (common
+//     nouns). They work through ALL 5 words, one word-round at a time, choosing
+//     the order from their remaining given words (20s pick; timeout picks one
+//     at random). A setter's run ends after they play all 5 words — or early if
+//     they fail a clue stage (see below); the next player in the draw order
+//     then becomes setter with a fresh envelope of 5 words. The game ends
+//     after every player's setter run.
+//   • Clue phase (per stage): the setter MUST keep giving one-word clues until a
+//     clue scores ≥ 95% (fixed threshold, AI similarity service ctx.similarity)
+//     or the stage fails: 20 clues without reaching 95%, the 5-minute default
+//     overall clue clock (configurable) running out, or the host forcing the
+//     step. A failed clue phase costs the setter −2 hidden-word points, ends
+//     their setter run (remaining given words are forfeited), and the next
+//     player starts. No auto-reveal, no manual "open guessing" button.
+//     The moment a clue hits ≥ 95%, guessing opens immediately.
+//   • Guess phase (guessSeconds, default 45s): every non-setter submits a guess
+//     simultaneously; exact words / simple plurals count; each guesser may buy
+//     ONE extra answer slot for 1 point per guess phase. If anyone is right,
+//     each correct guesser scores +1 and the word ends (the setter keeps any
+//     points banked earlier in the word). If nobody is right, the setter bank
+//     grows cumulatively by stage:
+//         stage 1 failed → 1 point total   (+1)
+//         stage 2 failed → 2 points total  (+1, previous ×2)
+//         stage 3 failed → 6 points total  (+4, previous ×3)
+//     If the stage was 1 or 2 the SAME word continues into the next stage:
+//     a fresh clue phase (fresh 20-clue budget + fresh clock) on the same
+//     hidden word; the setter must reach 95% again to reopen guessing. After
+//     stage 3 fails the setter has 6 for that word; they move on to their next
+//     given word (or the next setter if that was their 5th).
+//   • Result screen: shows the hidden word, answers, the setter's bank/penalty
+//     and waits for the host to press Start next word (host-paced).
+//   • Ranking: hidden-word score (ties: more correct guesses → fewer extras
+//     bought → lower draw). Payout: 1st +4, 2nd +2, 3rd +1, second-last −1,
+//     last −2, minus 1 point per extra answer bought.
 //
-// Final ranking by hidden-word score (ties: more correct guesses, fewer
-// extras bought, lower draw). Payout: 1st +4, 2nd +2, 3rd +1, second-last −1,
-// last −2, minus 1 point per extra answer bought.
-//
-// All secret material (envelope, hidden word, pending guesses) lives only in
-// server-side state; publicView/playerView redact it until reveal.
+// All secret material (future envelope words, hidden word, pending guesses)
+// lives only in server-side state; publicView/playerView redact it until reveal.
 
 import { WORDS } from './words.js';
 
 export const MIN_PLAYERS = 8;
 export const MAX_PLAYERS = 12;
-export const ENVELOPE_SIZE = 5;
+export const ENVELOPE_SIZE = 5; // "5 given words" per setter run
+export const WORDS_PER_SETTER = ENVELOPE_SIZE;
 export const MAX_STAGES = 3;
-export const MAX_CLUES_PER_STAGE = 10;
+export const MAX_CLUES_PER_STAGE = 20;
+export const THRESHOLD = 95; // fixed: a clue at/above this opens guessing
+export const STAGE_BANK = Object.freeze([0, 1, 2, 6]); // cumulative setter points after 0/1/2/3 failed stages
+export const PENALTY = 2; // setter loses 2 points on a 20-clue / timeout / forced clue failure
 export const PICK_MS = 20_000;
-export const REVEAL_MS = 9_000;
 export const EXTRA_ANSWER_COST = 1;
-export const MAX_EXTRA_PER_TURN = 1;
-export const TURN_CHOICES = Object.freeze([3, 4, 5, 6, 8, 12]);
-export const THRESHOLD_CHOICES = Object.freeze([85, 90, 95, 98]);
-export const CLUE_SECOND_CHOICES = Object.freeze([45, 60, 90, 120, 180]);
+export const MAX_EXTRA_PER_TURN = 1; // per guess phase
+export const CLUE_SECOND_CHOICES = Object.freeze([120, 180, 300, 420, 600]);
 export const GUESS_SECOND_CHOICES = Object.freeze([30, 45, 60, 90]);
 
 export const POINTS_PAYOUT = Object.freeze({
@@ -62,52 +74,26 @@ const fail = (error) => ({ ok: false, error });
 export const meta = {
   id: 'hidden-word',
   title: 'Hidden Word',
-  tagline: 'One secret word. Clues that get hotter. How close to 95% can you get?',
+  tagline: 'Five given words. Clues must reach 95% — or the setter pays.',
   description:
-    'A setter hides one secret noun and gives one-word clues. An AI rates every clue 0–100% for how close it is to the hidden word — reach the threshold and everyone races to guess. Correct guessers score; an unguessed word pays the setter stage by stage.',
+    'Each setter works through five given nouns. For every word they keep giving one-word clues until a clue scores 95% or more — then the table guesses. Fail three guesses and the setter banks 1 → 2 → 6; run out of 20 clues (or time) without hitting 95% and they lose 2 points as the next player steps up.',
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
   playersLabel: '8–12 players',
-  durationLabel: '15–25 min',
+  durationLabel: '30–60 min',
   accent: '#6a94ff',
   optionDefs: [
     {
-      key: 'turns',
-      label: 'Setter turns',
-      type: 'select',
-      default: 4,
-      choices: [
-        { value: 3, label: '3 turns (quick)' },
-        { value: 4, label: '4 turns' },
-        { value: 5, label: '5 turns' },
-        { value: 6, label: '6 turns' },
-        { value: 8, label: '8 turns' },
-        { value: 12, label: '12 turns (full rotation)' },
-      ],
-    },
-    {
-      key: 'threshold',
-      label: 'Guess threshold',
-      type: 'select',
-      default: 95,
-      choices: [
-        { value: 85, label: '85% · gentle' },
-        { value: 90, label: '90% · relaxed' },
-        { value: 95, label: '95% · show standard' },
-        { value: 98, label: '98% · brutal' },
-      ],
-    },
-    {
       key: 'clueSeconds',
-      label: 'Clue stage timer',
+      label: 'Clue timer (per stage)',
       type: 'select',
-      default: 90,
+      default: 300,
       choices: [
-        { value: 45, label: '45 seconds' },
-        { value: 60, label: '60 seconds' },
-        { value: 90, label: '90 seconds' },
         { value: 120, label: '2 minutes' },
         { value: 180, label: '3 minutes' },
+        { value: 300, label: '5 minutes (default)' },
+        { value: 420, label: '7 minutes' },
+        { value: 600, label: '10 minutes' },
       ],
     },
     {
@@ -190,14 +176,10 @@ export function payoutFor(rank, totalPlayers) {
   return 0;
 }
 
-/** Points multiplier for a turn: round 2+ (after the setter order wraps) doubles. */
-export function multiplierForTurn(turnIndex, totalPlayers) {
-  return Math.floor((turnIndex - 1) / totalPlayers) >= 1 ? 2 : 1;
-}
-
-/** Stage points a setter banks for a failed stage: 1 / 2 / 3 × multiplier. */
-export function stagePoints(stage, multiplier = 1) {
-  return stage * multiplier;
+/** Cumulative setter points after `failedStages` failed guess stages (0–3): 0 / 1 / 2 / 6. */
+export function stageBankFor(failedStages) {
+  const k = Math.max(0, Math.min(MAX_STAGES, Number(failedStages) || 0));
+  return STAGE_BANK[k];
 }
 
 function pushEvent(state, ev, ts = Date.now()) {
@@ -244,7 +226,7 @@ function pointsForTurn(turn, playerId) {
   let pts = 0;
   for (const p of turn.turnPoints || []) {
     if (p.type === 'correct_guesses' && p.playerIds.includes(playerId)) pts += p.pointsEach;
-    if (p.type === 'setter_stage' && p.playerId === playerId) pts += p.points;
+    if ((p.type === 'setter_stage' || p.type === 'setter_penalty') && p.playerId === playerId) pts += p.points;
   }
   return pts;
 }
@@ -258,9 +240,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
-  const turns = TURN_CHOICES.includes(Number(options.turns)) ? Number(options.turns) : 4;
-  const threshold = THRESHOLD_CHOICES.includes(Number(options.threshold)) ? Number(options.threshold) : 95;
-  const clueSeconds = CLUE_SECOND_CHOICES.includes(Number(options.clueSeconds)) ? Number(options.clueSeconds) : 90;
+  const clueSeconds = CLUE_SECOND_CHOICES.includes(Number(options.clueSeconds)) ? Number(options.clueSeconds) : 300;
   const guessSeconds = GUESS_SECOND_CHOICES.includes(Number(options.guessSeconds)) ? Number(options.guessSeconds) : 45;
   const draws = shuffle(
     Array.from({ length: n }, (_, i) => i + 1),
@@ -275,8 +255,8 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     startedAt: null,
     endedAt: null,
     ended: false,
-    round: 0,
-    totalRounds: turns,
+    round: 0, // global word-round counter (1..N*5 max)
+    totalRounds: n * WORDS_PER_SETTER, // planned words (shrinks if a setter fails a clue stage)
     step: 'idle', // idle | pick | clue | guess | result | ended
     stage: 1,
     roundMs: 0,
@@ -284,17 +264,21 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
       pick: PICK_MS,
       clue: clueSeconds * 1000,
       guess: guessSeconds * 1000,
-      result: REVEAL_MS,
     },
     timer: { endsAt: null, remainingMs: null, paused: false },
-    options: { turns, threshold, clueSeconds, guessSeconds },
+    options: { clueSeconds, guessSeconds },
+    threshold: THRESHOLD,
+    wordsPerSetter: WORDS_PER_SETTER,
     scorer: options.scorerInfo || null,
     order: [],
     players: {},
     setterOrder: [],
+    setterIndex: -1,
+    run: null, // current setter run: { setterIndex, setterId, words[5], remaining, used }
     bank,
     bankCursor: 0,
     hiddenUsed: [],
+    envelopeUsed: [],
     turn: null,
     turnsLog: [],
     events: [],
@@ -302,6 +286,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     rngState: seed,
     awaitingNextRound: false,
     awaitingRound: null,
+    awaitingNextSetter: false,
     result: null,
   };
 
@@ -309,25 +294,25 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     state.players[pl.id] = {
       id: pl.id,
       name: pl.name,
-      draw: draws[i], // 1..N = setter position in round 1 (secret until drawn)
+      draw: draws[i], // 1..N = position in the setter order (private until drawn)
       score: 0,
       correctGuesses: 0,
       extrasPaid: 0,
     };
     state.order.push(pl.id);
   });
-  // Setter order follows the draws: draw 1 sets turn 1, draw 2 turn 2, etc.
+  // Setter order follows the draws: draw 1 sets first, draw 2 second, etc.
   state.setterOrder = state.order.slice().sort((a, b) => state.players[a].draw - state.players[b].draw);
 
   return state;
 }
 
 // ---------------------------------------------------------------------------
-// Turn lifecycle
+// Setter runs & word lifecycle
 // ---------------------------------------------------------------------------
 
 function drawEnvelope(state) {
-  const used = new Set(state.hiddenUsed);
+  const used = new Set([...state.hiddenUsed, ...state.envelopeUsed]);
   const picked = [];
   let guard = 0;
   const maxGuard = Math.max(50, state.bank.length * 3);
@@ -339,24 +324,45 @@ function drawEnvelope(state) {
     if (!w || used.has(w) || picked.includes(w)) continue;
     picked.push(w);
   }
+  for (const w of picked) state.envelopeUsed.push(w);
   return picked;
 }
 
-function startTurn(state, turnNo, now) {
+function beginSetterRun(state, setterIdx, now) {
+  const setterId = state.setterOrder[setterIdx];
+  const words = drawEnvelope(state);
+  state.setterIndex = setterIdx;
+  state.run = {
+    setterIndex: setterIdx,
+    setterId,
+    words, // the setter's 5 given words
+    remaining: [...words], // not yet chosen as hidden word (includes the current pick)
+    used: [], // words already played from this envelope
+  };
+  startNextWord(state, now);
+}
+
+function startNextWord(state, now) {
+  const run = state.run;
   const n = state.order.length;
-  const setterId = state.setterOrder[(turnNo - 1) % n];
-  const roundNumber = Math.floor((turnNo - 1) / n) + 1;
-  const multiplier = multiplierForTurn(turnNo, n);
-  const envelope = drawEnvelope(state);
-  state.round = turnNo;
+  state.round += 1;
   state.stage = 1;
   state.awaitingNextRound = false;
   state.awaitingRound = null;
+  state.awaitingNextSetter = false;
+  const remaining = [...run.remaining];
+  const setterId = run.setterId;
+  const wordsAfter = Math.max(0, remaining.length - 1);
+  const remainingSetters = Math.max(0, n - 1 - run.setterIndex);
+  state.totalRounds = state.round + wordsAfter + remainingSetters * WORDS_PER_SETTER;
   state.turn = {
-    index: turnNo,
+    round: state.round,
     setterId,
     setterName: state.players[setterId].name,
-    envelope,
+    setterIndex: run.setterIndex,
+    wordIndex: run.used.length + 1,
+    wordsPerSetter: WORDS_PER_SETTER,
+    envelope: remaining, // the setter's remaining given words to pick from
     hiddenWord: null,
     clues: [],
     stage: 1,
@@ -366,10 +372,12 @@ function startTurn(state, turnNo, now) {
     correctIds: [],
     guessRows: [],
     turnPoints: [],
-    setterPoints: 0,
+    setterPoints: 0, // banked points for the current word (0 / 1 / 2 / 6)
     stageAwards: [],
-    multiplier,
-    roundNumber,
+    multiplier: 1,
+    roundNumber: 1,
+    penalty: 0,
+    clueFailReason: null,
     turnResult: null,
     resolvedReason: null,
   };
@@ -378,12 +386,20 @@ function startTurn(state, turnNo, now) {
     state,
     {
       type: 'turn_started',
-      round: turnNo,
+      round: state.round,
       totalRounds: state.totalRounds,
       setterId,
       setterName: state.players[setterId].name,
-      multiplier,
-      roundNumber,
+      setterIndex: run.setterIndex,
+      setterPosition: run.setterIndex + 1,
+      setterCount: n,
+      wordIndex: state.turn.wordIndex,
+      wordsPerSetter: WORDS_PER_SETTER,
+      multiplier: 1,
+      roundNumber: 1,
+      stage: 1,
+      threshold: THRESHOLD,
+      clueLimit: MAX_CLUES_PER_STAGE,
     },
     now,
   );
@@ -393,7 +409,7 @@ export function beginRound1(state, now = Date.now()) {
   if (state.ended) throw new Error('Game already ended.');
   if (state.round !== 0) throw new Error('Turn 1 has already begun.');
   state.startedAt = now;
-  startTurn(state, 1, now);
+  beginSetterRun(state, 0, now);
 }
 
 function enterClueStep(state, now) {
@@ -409,7 +425,9 @@ function enterClueStep(state, now) {
       stage: turn.stage,
       setterId: turn.setterId,
       setterName: turn.setterName,
-      multiplier: turn.multiplier,
+      multiplier: 1,
+      threshold: THRESHOLD,
+      clueLimit: MAX_CLUES_PER_STAGE,
     },
     now,
   );
@@ -418,6 +436,10 @@ function enterClueStep(state, now) {
 function chooseWord(state, turn, word, now) {
   turn.hiddenWord = word;
   state.hiddenUsed.push(normalizeWord(word));
+  const norm = normalizeWord(word);
+  const idx = state.run.remaining.findIndex((w) => normalizeWord(w) === norm);
+  if (idx >= 0) state.run.remaining.splice(idx, 1);
+  state.run.used.push(word);
   turn.stage = 1;
   state.stage = 1;
   enterClueStep(state, now);
@@ -428,59 +450,12 @@ function autoChooseWord(state, turn) {
   return turn.envelope[Math.max(0, idx)] || turn.envelope[0];
 }
 
-async function finalizeClues(state, now, ctx, reason) {
+function openGuessing(state, now) {
   const turn = state.turn;
-  const stageClues = turn.clues.filter((c) => c.stage === turn.stage);
-  const last = stageClues[stageClues.length - 1] || null;
-  const thresholdMet = !!last && !last.auto && last.score >= state.options.threshold;
-
-  if (!thresholdMet) {
-    // Auto-reveal the closest unused reference word as an extra clue.
-    const sim = ctx?.similarity;
-    let close = null;
-    if (sim && typeof sim.closest === 'function') {
-      try {
-        const exclude = [...turn.clues.map((c) => normalizeWord(c.word)), normalizeWord(turn.hiddenWord)];
-        close = await sim.closest(turn.hiddenWord, exclude);
-      } catch {
-        close = null;
-      }
-    }
-    if (close && close.word) {
-      const cw = displayWord(close.word);
-      const cnorm = normalizeWord(cw);
-      const alreadyUsed = turn.clues.some((c) => normalizeWord(c.word) === cnorm);
-      if (cw && cnorm && !alreadyUsed && !wordsMatch(cnorm, turn.hiddenWord) && validClueShape(cw)) {
-        const clue = {
-          id: ++state.seq,
-          word: cw,
-          score: clampScore(close.score),
-          stage: turn.stage,
-          auto: true,
-          at: now,
-        };
-        turn.clues.push(clue);
-        pushEvent(
-          state,
-          {
-            type: 'clue_scored',
-            round: state.round,
-            stage: turn.stage,
-            word: clue.word,
-            score: clue.score,
-            auto: true,
-            clueIndex: turn.clues.length,
-            threshold: state.options.threshold,
-            autoReason: reason === 'timeout' ? 'timeout' : reason === 'finish' ? 'finish' : 'limit',
-          },
-          now,
-        );
-      }
-    }
-  }
-
   turn.guesses = {};
+  turn.extrasBought = {};
   turn.guessRows = [];
+  turn.correctIds = [];
   setStep(state, 'guess', state.durations.guess, now);
   pushEvent(
     state,
@@ -488,24 +463,34 @@ async function finalizeClues(state, now, ctx, reason) {
       type: 'guess_started',
       round: state.round,
       stage: turn.stage,
-      thresholdMet,
+      thresholdMet: true,
       clues: turn.clues.length,
-      threshold: state.options.threshold,
+      threshold: THRESHOLD,
     },
     now,
   );
 }
 
+/** Clue stage failed (20 clues / clue timeout / host force): setter loses 2, run ends, next player starts. */
+function failClues(state, now, cause = 'limit') {
+  const turn = state.turn;
+  if (!turn || state.step !== 'clue') return;
+  turn.clueFailReason = cause;
+  state.players[turn.setterId].score -= PENALTY;
+  turn.penalty += PENALTY;
+  turn.turnPoints.push({ type: 'setter_penalty', playerId: turn.setterId, points: -PENALTY });
+  finishTurn(state, now, 'clue_fail');
+}
+
 async function resolveGuesses(state, now) {
   const turn = state.turn;
-  const mult = turn.multiplier;
   const guessers = guessersOf(state);
   const rows = [];
   const correctIds = [];
   for (const id of guessers) {
     const words = Array.isArray(turn.guesses[id]) ? turn.guesses[id] : [];
     const correct = words.some((w) => wordsMatch(w, turn.hiddenWord));
-    const pts = correct ? 1 * mult : 0;
+    const pts = correct ? 1 : 0;
     rows.push({ playerId: id, name: state.players[id].name, words, correct, points: pts });
     if (correct) {
       correctIds.push(id);
@@ -517,17 +502,19 @@ async function resolveGuesses(state, now) {
   turn.guessRows = rows;
 
   if (correctIds.length > 0) {
-    turn.turnPoints.push({ type: 'correct_guesses', playerIds: correctIds, pointsEach: 1 * mult });
+    turn.turnPoints.push({ type: 'correct_guesses', playerIds: correctIds, pointsEach: 1 });
     finishTurn(state, now, 'guessed');
     return;
   }
 
-  // Nobody guessed: the setter banks this stage's points.
-  const stagePts = stagePoints(turn.stage, mult);
-  state.players[turn.setterId].score += stagePts;
-  turn.setterPoints += stagePts;
-  turn.turnPoints.push({ type: 'setter_stage', stage: turn.stage, playerId: turn.setterId, points: stagePts });
-  turn.stageAwards.push({ stage: turn.stage, points: stagePts });
+  // Nobody guessed: cumulative setter bank — stage 1 → 1, stage 2 → 2 (×2), stage 3 → 6 (×3).
+  const failedStage = turn.stage;
+  const bank = STAGE_BANK[failedStage];
+  const added = bank - turn.setterPoints;
+  state.players[turn.setterId].score += added;
+  turn.setterPoints = bank;
+  turn.turnPoints.push({ type: 'setter_stage', stage: failedStage, playerId: turn.setterId, points: added, total: bank });
+  turn.stageAwards.push({ stage: failedStage, points: added, total: bank });
 
   if (turn.stage < MAX_STAGES) {
     const prevStage = turn.stage;
@@ -535,6 +522,7 @@ async function resolveGuesses(state, now) {
     state.stage = turn.stage;
     turn.stageClues = 0;
     turn.guesses = {};
+    turn.extrasBought = {};
     turn.guessRows = [];
     turn.correctIds = [];
     setStep(state, 'clue', state.durations.clue, now);
@@ -547,9 +535,10 @@ async function resolveGuesses(state, now) {
         prevStage,
         setterId: turn.setterId,
         setterName: turn.setterName,
-        setterPoints: stagePts,
-        multiplier: mult,
-        stageWorth: stagePoints(turn.stage, mult),
+        setterPoints: bank, // banked so far for this word
+        added, // points just added
+        multiplier: 1,
+        stageWorth: STAGE_BANK[turn.stage], // setter total if the NEXT stage also goes unguessed (2, then 6)
       },
       now,
     );
@@ -561,40 +550,63 @@ async function resolveGuesses(state, now) {
 
 function finishTurn(state, now, reason) {
   const turn = state.turn;
+  const n = state.order.length;
   turn.resolvedReason = reason;
+  const runEnds = reason === 'clue_fail';
+  const remainingAfter = runEnds ? 0 : state.run.remaining.length;
+  const nextSetterExists = state.setterIndex + 1 < n;
+  const continuingSameSetter = !runEnds && remainingAfter > 0;
+  const gameOver = !continuingSameSetter && !nextSetterExists;
+  if (runEnds) {
+    // A clue-stage failure forfeits the setter's remaining given words.
+    state.run.remaining = [];
+  }
   const result = {
     round: state.round,
-    roundNumber: turn.roundNumber,
+    roundNumber: 1,
     totalRounds: state.totalRounds,
     hiddenWord: turn.hiddenWord,
     setterId: turn.setterId,
     setterName: turn.setterName,
+    setterIndex: turn.setterIndex,
+    setterPosition: turn.setterIndex + 1,
+    setterCount: n,
+    wordIndex: turn.wordIndex,
+    wordsPerSetter: WORDS_PER_SETTER,
     stage: turn.stage,
-    multiplier: turn.multiplier,
+    multiplier: 1,
     reason,
+    clueFailReason: turn.clueFailReason,
     correctIds: turn.correctIds.slice(),
     guesses: turn.guessRows.map((g) => ({ ...g })),
     setterPoints: turn.setterPoints,
+    penalty: turn.penalty,
     stageAwards: turn.stageAwards.map((a) => ({ ...a })),
     points: turn.turnPoints.map((p) => ({ ...p })),
-    clues: turn.clues.map((c) => ({ word: c.word, score: c.score, stage: c.stage, auto: !!c.auto })),
+    clues: turn.clues.map((c) => ({ word: c.word, score: c.score, stage: c.stage, auto: false })),
+    nextSetter: continuingSameSetter ? turn.setterId : nextSetterExists ? state.setterOrder[state.setterIndex + 1] : null,
+    nextWordIndex: continuingSameSetter ? turn.wordIndex + 1 : nextSetterExists ? 1 : null,
   };
   turn.turnResult = result;
   state.turnsLog.push(result);
   pushEvent(state, { type: 'turn_resolved', ...result }, now);
 
-  if (state.round >= state.totalRounds) {
-    // Final turn: the game ends as soon as the guesses resolve.
+  if (gameOver) {
+    state.totalRounds = state.round;
+    state.awaitingNextSetter = false;
     endGame(state, now);
     return;
   }
 
-  // Show the turn reveal and wait for the host to start the next turn.
+  state.awaitingNextSetter = !continuingSameSetter;
+  state.awaitingRound = state.round + 1;
+  state.totalRounds = continuingSameSetter
+    ? state.round + remainingAfter + (n - 1 - state.setterIndex) * WORDS_PER_SETTER
+    : state.round + (n - state.setterIndex - 1) * WORDS_PER_SETTER;
   state.step = 'result';
   state.roundMs = 0;
   state.timer = { endsAt: null, remainingMs: null, paused: false };
   state.awaitingNextRound = true;
-  state.awaitingRound = state.round + 1;
 }
 
 function endGame(state, now) {
@@ -604,6 +616,7 @@ function endGame(state, now) {
   state.step = 'ended';
   state.awaitingNextRound = false;
   state.awaitingRound = null;
+  state.awaitingNextSetter = false;
   state.timer = { endsAt: null, remainingMs: null, paused: false };
   state.roundMs = 0;
 
@@ -637,10 +650,11 @@ function endGame(state, now) {
     winnerName: top.name,
     winnerLabel: `${top.name} wins`,
     headline: `${top.name.toUpperCase()} WINS`,
-    subline: `Top score after ${state.totalRounds} turn${state.totalRounds === 1 ? '' : 's'} — ${top.score} pts`,
+    subline: `Top score after ${state.round} word${state.round === 1 ? '' : 's'} — ${top.score} pts`,
     reason: 'highest_score',
     round: state.round,
-    totalRounds: state.totalRounds,
+    totalRounds: state.round,
+    wordsPlayed: state.round,
     points,
     players,
   };
@@ -650,10 +664,11 @@ function endGame(state, now) {
 
 /**
  * Force the current step to resolve early (timer expiry or host "next step").
- * pick → auto-pick; clue → open guessing; guess → reveal.
- * The result screen is host-paced: startRound / endRound begins the next turn.
+ * pick → auto-pick; clue → failed clue stage (−2, run ends, next setter);
+ * guess → reveal. The result screen is host-paced: startRound / endRound
+ * begins the next word or the next setter's run.
  */
-async function forceStep(state, now, ctx) {
+async function forceStep(state, now, ctx, cause = 'host') {
   if (state.ended) return;
   const turn = state.turn;
   if (!turn) return;
@@ -668,7 +683,7 @@ async function forceStep(state, now, ctx) {
     return;
   }
   if (state.step === 'clue') {
-    await finalizeClues(state, now, ctx, 'timeout');
+    failClues(state, now, cause);
     return;
   }
   if (state.step === 'guess') {
@@ -680,7 +695,18 @@ export async function onTimer(state, now = Date.now(), ctx = {}) {
   if (state.ended) return;
   const t = state.timer;
   if (!t || t.paused || !t.endsAt || now < t.endsAt) return;
-  await forceStep(state, now, ctx);
+  await forceStep(state, now, ctx, 'timeout');
+}
+
+function advanceAfterResult(state, now) {
+  if (state.awaitingNextSetter) {
+    const nextIdx = state.setterIndex + 1;
+    if (nextIdx >= state.order.length) return fail('There is no next setter.');
+    beginSetterRun(state, nextIdx, now);
+    return ok();
+  }
+  startNextWord(state, now);
+  return ok();
 }
 
 export async function handleHostAction(state, action, now = Date.now(), ctx = {}) {
@@ -688,8 +714,7 @@ export async function handleHostAction(state, action, now = Date.now(), ctx = {}
   if (type === 'startRound') {
     if (state.ended) return fail('The game has ended.');
     if (state.step !== 'result' || !state.awaitingNextRound) return fail('There is no turn waiting to start.');
-    startTurn(state, state.awaitingRound, now);
-    return ok();
+    return advanceAfterResult(state, now);
   }
   if (type === 'pause' || type === 'resume') {
     if (state.ended) return fail('The game has ended.');
@@ -715,10 +740,9 @@ export async function handleHostAction(state, action, now = Date.now(), ctx = {}
     if (state.step === 'idle' || state.round < 1) return fail('The game has not started yet.');
     if (state.step === 'result') {
       if (!state.awaitingNextRound) return fail('There is no turn waiting to start.');
-      startTurn(state, state.awaitingRound, now);
-      return ok();
+      return advanceAfterResult(state, now);
     }
-    await forceStep(state, now, ctx);
+    await forceStep(state, now, ctx, 'host');
     return ok();
   }
   return fail('Unknown host action.');
@@ -738,10 +762,10 @@ export async function handleAction(state, playerId, action, now = Date.now(), ct
 
   if (state.step === 'pick') {
     if (playerId !== turn.setterId) return fail('Only the setter picks the hidden word.');
-    if (action.type !== 'pick_word') return fail('Pick one of your five envelope words.');
+    if (action.type !== 'pick_word') return fail('Pick one of your remaining given words.');
     const word = normalizeWord(action.word);
     const found = turn.envelope.find((w) => normalizeWord(w) === word);
-    if (!found) return fail('Choose one of the words in your envelope.');
+    if (!found) return fail('Choose one of your remaining given words.');
     chooseWord(state, turn, found, now);
     try {
       await ctx?.similarity?.prepare?.(found);
@@ -754,8 +778,7 @@ export async function handleAction(state, playerId, action, now = Date.now(), ct
   if (state.step === 'clue') {
     if (playerId !== turn.setterId) return fail('Only the setter gives clues.');
     if (action.type === 'finish_clues') {
-      await finalizeClues(state, now, ctx, 'finish');
-      return ok();
+      return fail(`Keep giving clues until a clue reaches ${THRESHOLD}%.`);
     }
     if (action.type !== 'clue') return fail('Send a clue word.');
     return await actClue(state, actor, action, now, ctx);
@@ -816,15 +839,16 @@ async function actClue(state, actor, action, now, ctx) {
       score,
       auto: false,
       clueIndex: turn.clues.length,
-      threshold: state.options.threshold,
+      stageClueIndex: turn.stageClues,
+      threshold: THRESHOLD,
     },
     now,
   );
 
-  if (score >= state.options.threshold) {
-    await finalizeClues(state, now, ctx, 'threshold');
+  if (score >= THRESHOLD) {
+    openGuessing(state, now);
   } else if (turn.stageClues >= MAX_CLUES_PER_STAGE) {
-    await finalizeClues(state, now, ctx, 'limit');
+    failClues(state, now, 'limit');
   }
   return ok({ score });
 }
@@ -834,7 +858,7 @@ function actBuyExtra(state, actor) {
   if (turn.guesses[actor.id]) return fail('You already locked in your guess.');
   const bought = turn.extrasBought[actor.id] || 0;
   if (bought >= MAX_EXTRA_PER_TURN) {
-    return fail(`You can buy at most ${MAX_EXTRA_PER_TURN} extra answer${MAX_EXTRA_PER_TURN === 1 ? '' : 's'} per turn.`);
+    return fail(`You can buy at most ${MAX_EXTRA_PER_TURN} extra answer${MAX_EXTRA_PER_TURN === 1 ? '' : 's'} per guess.`);
   }
   turn.extrasBought[actor.id] = bought + 1;
   state.players[actor.id].extrasPaid += EXTRA_ANSWER_COST;
@@ -914,14 +938,16 @@ function stageNoticeFor(state) {
   if (!turn || state.step !== 'clue' || turn.stage <= 1 || turn.stageClues !== 0) return null;
   if (turn.clues.some((c) => c.stage === turn.stage)) return null;
   const prevStage = turn.stage - 1;
+  const award = turn.stageAwards[turn.stageAwards.length - 1];
   return {
     stage: turn.stage,
     prevStage,
     setterId: turn.setterId,
     setterName: turn.setterName,
-    setterPoints: stagePoints(prevStage, turn.multiplier),
-    stageWorth: stagePoints(turn.stage, turn.multiplier),
-    multiplier: turn.multiplier,
+    setterPoints: turn.setterPoints, // banked so far for this word
+    added: award?.points ?? 0,
+    stageWorth: STAGE_BANK[turn.stage], // total if this next stage also goes unguessed (2, then 6)
+    multiplier: 1,
   };
 }
 
@@ -939,34 +965,42 @@ function hostFeed(state) {
   const cur = state.turn;
   if (cur && !state.ended) {
     if (state.step === 'pick') {
-      lines.push({ tone: 'round', text: `Turn ${state.round}/${state.totalRounds}: ${cur.setterName} is picking a hidden word…` });
+      lines.push({
+        tone: 'round',
+        text: `Word ${state.round}/${Math.max(state.totalRounds, state.round)}: ${cur.setterName} (setter ${cur.setterIndex + 1}/${state.order.length}, word ${cur.wordIndex}/${WORDS_PER_SETTER}) is picking a hidden word…`,
+      });
     } else if (state.step === 'clue') {
       const last = cur.clues[cur.clues.length - 1];
       lines.push({
         tone: 'round',
-        text: `Turn ${state.round} · Stage ${cur.stage}/${MAX_STAGES}: ${cur.setterName} is giving clues${last ? ` — last "${last.word}" scored ${last.score}%` : ''}`,
+        text: `Word ${state.round} · Stage ${cur.stage}/${MAX_STAGES}: ${cur.setterName} is giving clues${last ? ` — last "${last.word}" scored ${last.score}%` : ''} (${cur.stageClues}/${MAX_CLUES_PER_STAGE} this stage, needs ${THRESHOLD}%)`,
       });
     } else if (state.step === 'guess') {
       lines.push({
         tone: 'gold',
-        text: `Turn ${state.round} · Stage ${cur.stage}: guessing open — ${Object.keys(cur.guesses).length}/${guessersOf(state).length} locked in`,
+        text: `Word ${state.round} · Stage ${cur.stage}: guessing open — ${Object.keys(cur.guesses).length}/${guessersOf(state).length} locked in`,
       });
     } else if (state.step === 'result') {
-      lines.push({ tone: 'round', text: `Turn ${state.round} resolved — hidden word was "${cur.hiddenWord}"` });
+      lines.push({ tone: 'round', text: `Word ${state.round} resolved — hidden word was "${cur.hiddenWord}"` });
     }
   }
   const log = state.turnsLog.slice().reverse();
   for (const t of log) {
     const names = (t.guesses || []).filter((g) => g.correct).map((g) => g.name);
-    if (t.reason === 'exhausted') {
+    if (t.reason === 'clue_fail') {
       lines.push({
         tone: 'flame',
-        text: `Turn ${t.round}: nobody guessed "${t.hiddenWord}" — ${t.setterName} banked +${t.setterPoints}`,
+        text: `Word ${t.round}: "${t.hiddenWord}" — ${t.setterName} failed to reach ${THRESHOLD}% (${t.clueFailReason || 'limit'}) and lost ${t.penalty || PENALTY} pts; next setter starts`,
+      });
+    } else if (t.reason === 'exhausted') {
+      lines.push({
+        tone: 'flame',
+        text: `Word ${t.round}: nobody guessed "${t.hiddenWord}" — ${t.setterName} banked ${t.setterPoints} pts across 3 stages`,
       });
     } else {
       lines.push({
         tone: 'round',
-        text: `Turn ${t.round}: "${t.hiddenWord}" — ${names.join(', ') || 'no one'} guessed (+${t.multiplier} each)${t.setterPoints ? `; ${t.setterName} also banked +${t.setterPoints}` : ''}`,
+        text: `Word ${t.round}: "${t.hiddenWord}" — ${names.join(', ') || 'no one'} guessed (+1 each)${t.setterPoints ? `; ${t.setterName} kept ${t.setterPoints} pt${t.setterPoints === 1 ? '' : 's'}` : ''}`,
       });
     }
     if (lines.length >= 7) break;
@@ -974,7 +1008,7 @@ function hostFeed(state) {
   if (!lines.length) {
     lines.push({
       tone: 'round',
-      text: state.round < 1 ? 'Waiting for the host to begin Turn 1.' : 'Turn in progress — clues and results appear here.',
+      text: state.round < 1 ? 'Waiting for the host to begin Word 1.' : 'Word in progress — clues and results appear here.',
     });
   }
   return lines;
@@ -983,26 +1017,39 @@ function hostFeed(state) {
 function commonPublic(state) {
   const turn = state.turn;
   const step = state.step;
+  const n = state.order.length;
   return {
     phase: state.ended ? 'ended' : 'playing',
     ended: state.ended,
     round: state.round,
-    totalRounds: state.totalRounds,
+    totalRounds: Math.max(state.totalRounds, state.round),
     awaitingNextRound: !!state.awaitingNextRound,
     nextRound: state.awaitingRound ?? null,
     step,
     stage: turn?.stage ?? 1,
     maxStages: MAX_STAGES,
-    threshold: state.options.threshold,
+    threshold: THRESHOLD,
     maxClues: MAX_CLUES_PER_STAGE,
-    multiplier: turn?.multiplier ?? 1,
+    multiplier: 1,
+    wordsPerSetter: WORDS_PER_SETTER,
+    penalty: PENALTY,
     roundMs: state.roundMs,
     timer: state.timer,
     durations: state.durations,
-    setter: turn ? { id: turn.setterId, name: turn.setterName } : null,
+    setter: turn
+      ? {
+          id: turn.setterId,
+          name: turn.setterName,
+          position: turn.setterIndex + 1,
+          count: n,
+          wordIndex: turn.wordIndex,
+          wordsPerSetter: WORDS_PER_SETTER,
+        }
+      : null,
     clues: publicClues(turn),
     stageClues: turn ? turn.stageClues : 0,
     clueLimit: MAX_CLUES_PER_STAGE,
+    setterPoints: turn?.setterPoints ?? 0,
     stageNotice: stageNoticeFor(state),
     scorer: state.scorer,
   };
@@ -1014,13 +1061,14 @@ export function publicView(state, ctx = {}) {
     return {
       phase: 'dealing',
       totalRounds: state.totalRounds,
+      wordsPerSetter: WORDS_PER_SETTER,
+      totalPlayers: ctx.totalPlayers ?? state.order.length,
       durations: state.durations,
       roundMs: state.durations.pick,
       timer: state.timer,
       drawnCount: ctx.drawnCount ?? 0,
-      totalPlayers: ctx.totalPlayers ?? state.order.length,
       host: {
-        hint: 'Everyone taps the card on their phone to draw their setter position (1–N). Once every phone has drawn, begin Turn 1.',
+        hint: 'Everyone taps the card on their phone to draw their setter order (1–N). Each setter works through five given words. Once every phone has drawn, begin Word 1.',
       },
     };
   }
@@ -1033,6 +1081,7 @@ export function publicView(state, ctx = {}) {
   const submittedCount = lockedIds.length;
   const stageClues = turn ? turn.clues.filter((c) => c.stage === turn.stage).length : 0;
   const setterPlayer = turn ? state.players[turn.setterId] : null;
+  const n = state.order.length;
 
   return {
     ...commonPublic(state),
@@ -1051,13 +1100,18 @@ export function publicView(state, ctx = {}) {
     host: {
       stepLabel: stepLabel(step),
       stats: [
-        { label: 'Turn', value: `${state.round} / ${state.totalRounds}` },
+        { label: 'Word', value: `${state.round} / ${Math.max(state.totalRounds, state.round)}` },
         { label: 'Stage', value: `${turn?.stage ?? 1} / ${MAX_STAGES}` },
         {
-          label: step === 'guess' ? 'Guesses in' : step === 'pick' ? 'Envelope' : 'Clues (stage)',
-          value: step === 'guess' ? `${submittedCount} / ${guessers.length}` : step === 'pick' ? '5 words' : `${stageClues} / ${MAX_CLUES_PER_STAGE}`,
+          label: step === 'guess' ? 'Guesses in' : step === 'pick' ? 'Given words left' : 'Clues (stage)',
+          value:
+            step === 'guess'
+              ? `${submittedCount} / ${guessers.length}`
+              : step === 'pick'
+                ? `${turn?.envelope?.length ?? 0} / ${WORDS_PER_SETTER}`
+                : `${stageClues} / ${MAX_CLUES_PER_STAGE}`,
         },
-        { label: 'Setter', value: turn?.setterName ?? '—' },
+        { label: 'Setter', value: turn ? `${turn.setterName} (${turn.setterIndex + 1}/${n})` : '—' },
       ],
       feed: hostFeed(state),
       roster: sortedPlayers(state).map((p, i) => ({
@@ -1080,12 +1134,13 @@ export function playerView(state, playerId, ctx = {}) {
     const view = {
       phase: 'dealing',
       totalRounds: state.totalRounds,
+      wordsPerSetter: WORDS_PER_SETTER,
+      totalPlayers: ctx.totalPlayers ?? state.order.length,
       durations: state.durations,
       roundMs: state.durations.pick,
       timer: state.timer,
       drawn: !!ctx.drawn,
       drawnCount: ctx.drawnCount ?? 0,
-      totalPlayers: ctx.totalPlayers ?? state.order.length,
       you: null,
     };
     if (ctx.drawn) {
@@ -1094,7 +1149,9 @@ export function playerView(state, playerId, ctx = {}) {
         name: actor.name,
         draw: actor.draw,
         setterPosition: actor.draw,
-        willSet: actor.draw <= state.totalRounds,
+        setterCount: state.order.length,
+        wordsPerSetter: WORDS_PER_SETTER,
+        willSet: true,
       };
     }
     return view;
@@ -1109,6 +1166,7 @@ export function playerView(state, playerId, ctx = {}) {
   const waitingIds = guessers.filter((id) => !turn?.guesses?.[id]);
   const submitted = !!turn?.guesses?.[playerId];
   const bought = turn?.extrasBought?.[playerId] || 0;
+  const run = state.run;
 
   const you = {
     id: actor.id,
@@ -1119,11 +1177,22 @@ export function playerView(state, playerId, ctx = {}) {
     extrasPaid: actor.extrasPaid,
     isSetter,
     pointsThisTurn: pointsForTurn(turn, playerId),
-    // Pick phase (setter only)
+    pointsThisWord: pointsForTurn(turn, playerId),
+    wordIndex: turn?.wordIndex ?? null,
+    wordsPerSetter: WORDS_PER_SETTER,
+    setterPosition: turn ? turn.setterIndex + 1 : null,
+    // Pick phase (setter only): remaining given words to choose from.
     envelope: step === 'pick' && isSetter ? turn.envelope : null,
+    envelopeAll: isSetter && run ? run.words.map((w) => ({ word: w, used: run.used.includes(w) })) : null,
+    wordsLeftInRun: isSetter && run ? run.remaining.length : 0,
     // Clue phase (setter only)
     hiddenWord: isSetter && step !== 'pick' && step !== 'idle' && turn?.hiddenWord ? turn.hiddenWord : null,
     cluesRemaining: isSetter && step === 'clue' ? MAX_CLUES_PER_STAGE - turn.stageClues : null,
+    // Points context for the current word
+    wordPoints: turn?.setterPoints ?? 0, // banked so far for this word
+    potentialPoints: turn && step !== 'result' ? STAGE_BANK[turn.stage] : null, // bank if this stage goes unguessed
+    nextStageTotal: turn && turn.stage < MAX_STAGES ? STAGE_BANK[turn.stage + 1] : null,
+    maxWordPoints: STAGE_BANK[MAX_STAGES],
     // Guess phase
     canGuess: !ended && step === 'guess' && !isSetter && !submitted,
     submitted: step === 'guess' && !isSetter ? submitted : false,
@@ -1164,6 +1233,77 @@ export function playerView(state, playerId, ctx = {}) {
   return view;
 }
 
+/**
+ * Host action: exclude a player from the game mid-turn.
+ * - If a guesser is excluded, their locked guess is dropped and guessing
+ *   resolves immediately if everyone remaining has already locked in.
+ * - If the current setter is excluded, their remaining words are abandoned
+ *   and the next setter starts (or, if they were on the result screen, the
+ *   host's next Start advances to the next setter); if no setter remains the
+ *   game ends. Setter order/indices are kept consistent for later turns.
+ */
+export async function excludePlayer(state, playerId, now = Date.now(), ctx = {}) {
+  if (state.ended) return fail('The game has ended.');
+  if (!state.players?.[playerId] || !state.order?.includes(playerId)) return ok();
+  if (state.order.length <= 1) return fail('Cannot exclude the last remaining player.');
+  const idxInSetters = state.setterOrder.indexOf(playerId);
+  const oldSetterIndex = state.setterIndex;
+  const wasCurrentSetter = !!state.turn && state.turn.setterId === playerId;
+  const turnRef = state.turn;
+
+  state.order = state.order.filter((id) => id !== playerId);
+  state.setterOrder = state.setterOrder.filter((id) => id !== playerId);
+  delete state.players[playerId];
+
+  if (state.order.length <= 1) {
+    endGame(state, now);
+    return ok();
+  }
+
+  if (wasCurrentSetter) {
+    if (state.step === 'result') {
+      // Keep the host-paced result screen; the next Start goes to the next setter.
+      const nextIdx = idxInSetters;
+      if (nextIdx >= state.setterOrder.length) {
+        endGame(state, now);
+        return ok();
+      }
+      state.awaitingNextSetter = true;
+      state.setterIndex = nextIdx - 1;
+      state.totalRounds = state.round + (state.setterOrder.length - nextIdx) * WORDS_PER_SETTER;
+      return ok();
+    }
+    if (state.run) state.run.remaining = [];
+    const nextIdx = idxInSetters;
+    if (nextIdx >= state.setterOrder.length) {
+      endGame(state, now);
+      return ok();
+    }
+    beginSetterRun(state, nextIdx, now);
+    return ok();
+  }
+
+  if (idxInSetters >= 0 && idxInSetters < oldSetterIndex) {
+    const newIdx = oldSetterIndex - 1;
+    state.setterIndex = newIdx;
+    if (state.run) state.run.setterIndex = newIdx;
+    if (state.turn) state.turn.setterIndex = newIdx;
+  }
+  if (turnRef) {
+    if (turnRef.guesses) delete turnRef.guesses[playerId];
+    if (turnRef.extrasBought) delete turnRef.extrasBought[playerId];
+    if (Array.isArray(turnRef.guessRows)) turnRef.guessRows = turnRef.guessRows.filter((r) => r.playerId !== playerId);
+    if (Array.isArray(turnRef.correctIds)) turnRef.correctIds = turnRef.correctIds.filter((id) => id !== playerId);
+    if (state.step === 'guess' && state.turn) {
+      const guessers = guessersOf(state);
+      if (guessers.length && guessers.every((id) => state.turn.guesses?.[id])) {
+        await resolveGuesses(state, now);
+      }
+    }
+  }
+  return ok();
+}
+
 // Human-readable description of a successful player action for the privileged
 // action log (admin always; host when the admin shares the log).
 export function describePlayerAction(state, playerId, action) {
@@ -1182,7 +1322,7 @@ export function describePlayerAction(state, playerId, action) {
       return { kind: 'clue', text: `clued “${word}”${score}${mine?.stage ? ` (stage ${mine.stage})` : ''}` };
     }
     case 'finish_clues':
-      return { kind: 'clue', text: `finished giving clues (stage ${turn?.stage ?? '?'})` };
+      return { kind: 'clue', text: `tried to stop giving clues (stage ${turn?.stage ?? '?'})` };
     case 'buy_extra':
       return { kind: 'guess', text: `bought an extra answer slot (+${EXTRA_ANSWER_COST} pts)` };
     case 'guess': {
@@ -1210,6 +1350,7 @@ export default {
   handleAction,
   handleHostAction,
   onTimer,
+  excludePlayer,
   describePlayerAction,
   isEnded,
   publicView,

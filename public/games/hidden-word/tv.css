@@ -815,3 +815,13 @@
   .hw-result-grid { grid-template-columns: 18rem minmax(0, 1fr); }
   .hw-backs .hw-back { width: 4.2rem; height: 5.6rem; }
 }
+
+/* v2: clue-stage failure card */
+.hw-result-word.failed { border-color: var(--on-gold); background: var(--flame); }
+.hw-result-word.failed .lbl,
+.hw-result-word.failed .awards { color: #4a1408; }
+.hw-result-word.failed b { color: var(--on-gold); }
+.hw-result-word.failed p { color: #3a0f06; }
+.hw-result-word.failed p b { color: #1a0703; }
+.hw-ladder-head h3 { white-space: nowrap; }
+.hw-ladder-head span { max-width: 30rem; }

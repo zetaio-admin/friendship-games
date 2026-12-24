@@ -223,7 +223,7 @@ function onStepChange(prev, next) {
   if (step === 'pick') {
     sfx('playRound');
     vibe([30, 40, 30]);
-    setFlash(`TURN ${view.round} · ${String(view.setter?.name || '').toUpperCase()} SETS`, 'spot');
+    setFlash(`WORD ${view.round} · ${String(view.setter?.name || '').toUpperCase()} SETS`, 'spot');
   } else if (step === 'clue') {
     if (you?.isSetter) {
       sfx('playSelect');
@@ -238,10 +238,16 @@ function onStepChange(prev, next) {
     vibe([30, 50, 30]);
     setFlash(you?.isSetter ? 'GUESSING IS OPEN' : 'GUESS THE WORD', 'spot');
   } else if (step === 'result') {
+    flash = null;
+    if (flashTimer) {
+      clearTimeout(flashTimer);
+      flashTimer = null;
+    }
     const tr = view.turnResult;
     if (you?.isSetter) {
-      if (tr?.correctIds?.length) sfx('playLose');
-      else sfx('playCheckpoint');
+      if (tr?.reason === 'clue_fail') sfx('playLose');
+      else if (tr?.reason === 'exhausted') sfx('playCheckpoint');
+      else sfx('playLose');
     } else if (you?.correct) {
       sfx('playReveal');
     } else {
@@ -343,11 +349,11 @@ function alertHTML(a) {
     const ev = a.ev;
     return bigReveal({
       tone: 'spot',
-      kicker: ev.round === 1 ? 'HIDDEN WORD · LIVE' : `TURN ${ev.round} OF ${ev.totalRounds}`,
-      title: `TURN ${ev.round}`,
+      kicker: ev.round === 1 ? 'HIDDEN WORD · LIVE' : `WORD ${ev.round} OF ${ev.totalRounds}`,
+      title: `WORD ${ev.round}`,
       name: ev.setterName,
-      sub: `takes the envelope${ev.multiplier > 1 ? ' · round 2 — all points doubled' : ''}.`,
-      foot: ev.round === 1 ? 'Five common nouns. One hidden word.' : '',
+      sub: `sets given word ${ev.wordIndex} of ${ev.wordsPerSetter || 5}${ev.round === 1 ? '' : ` · setter ${ev.setterPosition} of ${ev.setterCount}`}.`,
+      foot: ev.round === 1 ? 'Five given words each · keep clueing until 95%' : '',
     });
   }
   if (a.kind === 'stage') {
@@ -357,8 +363,8 @@ function alertHTML(a) {
       kicker: `STAGE ${ev.prevStage} FAILED · NO CORRECT GUESS`,
       title: `STAGE ${ev.stage}`,
       name: ev.setterName,
-      sub: `banks +${ev.setterPoints} point${ev.setterPoints === 1 ? '' : 's'}. This stage is worth +${ev.stageWorth}.`,
-      foot: 'Clue count resets — keep going.',
+      sub: `now has ${ev.setterPoints} point${ev.setterPoints === 1 ? '' : 's'} for this word (+${ev.added}). Next failed stage → ${ev.stageWorth} points.`,
+      foot: 'Same hidden word · fresh 20 clues and clock',
     });
   }
   if (a.kind === 'reveal') {
@@ -368,17 +374,34 @@ function alertHTML(a) {
     const someoneRight = correctNames.length > 0;
     const myCorrect = (ev.correctIds || []).includes(mine?.id);
     const iAmSetter = ev.setterId === mine?.id;
+    if (ev.reason === 'clue_fail') {
+      const cause =
+        ev.clueFailReason === 'timeout'
+          ? 'The clue clock ran out'
+          : ev.clueFailReason === 'host'
+            ? 'The host ended the clue stage'
+            : '20 clues without reaching 95%';
+      return bigReveal({
+        tone: 'flame',
+        kicker: `WORD ${ev.round} · CLUE STAGE FAILED`,
+        tag: `−${ev.penalty} PTS`,
+        title: String(ev.hiddenWord || '').toUpperCase(),
+        name: ev.setterName,
+        sub: `${cause} — the setter loses ${ev.penalty} points and their run ends.`,
+        foot: iAmSetter ? 'Next player becomes setter.' : 'Next player becomes setter.',
+      });
+    }
     let foot = '';
-    if (iAmSetter) foot = someoneRight ? 'Your word was cracked.' : `You banked +${ev.setterPoints} as setter.`;
-    else foot = myCorrect ? `You guessed right · +${ev.multiplier} point${ev.multiplier === 1 ? '' : 's'}` : 'Not this time.';
+    if (iAmSetter) foot = someoneRight ? `Your word was cracked${ev.setterPoints ? ` — you keep ${ev.setterPoints} point${ev.setterPoints === 1 ? '' : 's'}` : ''}.` : `You banked ${ev.setterPoints} points for this word.`;
+    else foot = myCorrect ? 'You guessed right · +1 point' : 'Not this time.';
     return bigReveal({
-      tone: someoneRight ? 'mint' : 'flame',
-      kicker: `TURN ${ev.round} · WORD REVEAL`,
-      tag: ev.multiplier > 1 ? '×2 ROUND' : `STAGE ${ev.stage}`,
+      tone: someoneRight ? 'mint' : 'spot',
+      kicker: `WORD ${ev.round} · WORD REVEAL`,
+      tag: `STAGE ${ev.stage}`,
       title: String(ev.hiddenWord || '').toUpperCase(),
       sub: someoneRight
-        ? `${correctNames.join(', ')} guessed it${correctNames.length === 1 ? '' : ' — each'} +${ev.multiplier} point${ev.multiplier === 1 ? '' : 's'}.`
-        : `Nobody guessed it — ${ev.setterName} banked +${ev.setterPoints}.`,
+        ? `${correctNames.join(', ')} guessed it (+1 each)${ev.setterPoints ? ` · ${ev.setterName} keeps ${ev.setterPoints}` : ''}.`
+        : `Nobody guessed it — ${ev.setterName} banked ${ev.setterPoints} points across 3 stages.`,
       foot,
     });
   }
@@ -438,10 +461,10 @@ function renderHead() {
   const idx = view.step === 'pick' ? 1 : view.step === 'clue' ? 2 : view.step === 'guess' ? 3 : 4;
   return `
     <header class="hw-head">
-      <h1 class="sr-only">Hidden Word — turn ${view.round} of ${view.totalRounds}</h1>
+      <h1 class="sr-only">Hidden Word — word ${view.round} of ${view.totalRounds}</h1>
       <div class="hw-head-top">
         <div class="hw-head-l">
-          <span class="hw-round">TURN ${view.round}<small> / ${view.totalRounds}</small></span>
+          <span class="hw-round">WORD ${view.round}<small> / ${view.totalRounds}</small></span>
           <span class="hw-step step-${esc(view.step)}">${esc(STEP_CHIPS[view.step] || view.step)}</span>
         </div>
         <div class="hw-head-r">
@@ -495,6 +518,7 @@ function renderPickStep() {
   const n = view.totalPlayers;
   if (you.isSetter) {
     const env = you.envelope || [];
+    const all = you.envelopeAll || [];
     const cards = env
       .map(
         (w) => `<button type="button" class="hw-word-card${pickedWord === w ? ' selected' : ''}" data-word="${esc(w)}" aria-pressed="${pickedWord === w}" ${busy ? 'disabled' : ''}>
@@ -502,10 +526,20 @@ function renderPickStep() {
         </button>`,
       )
       .join('');
+    const given = all.length
+      ? `<div class="hw-given" aria-label="Your 5 given words">${all
+          .map((g) => {
+            if (g.used) return `<span class="hw-given-chip used">${esc(g.word)} ✓</span>`;
+            if (g.word === pickedWord) return `<span class="hw-given-chip now">${esc(g.word)}</span>`;
+            return `<span class="hw-given-chip">${esc(g.word)}</span>`;
+          })
+          .join('')}</div>`
+      : '';
     return `<section class="hw-panel hw-pick">
-      <div class="eyebrow">TURN ${view.round} OF ${view.totalRounds} · YOU SET</div>
+      <div class="eyebrow">WORD ${view.round} OF ${view.totalRounds} · YOU SET</div>
       <h2 class="hw-h2">Pick your hidden word</h2>
-      <p class="hw-sub">Five common nouns. Choose one — the table only sees your clues.</p>
+      <p class="hw-sub">Setter ${view.setter?.position ?? 1} of ${view.setter?.count ?? n} · given word ${you.wordIndex} of ${you.wordsPerSetter}. Choose which remaining word to hide.</p>
+      ${given}
       <div class="hw-envelope">${cards}</div>
       <button type="button" class="btn primary big" id="hw-pick-confirm" ${pickedWord && !busy ? '' : 'disabled'}>
         ${pickedWord ? `HIDE “${esc(pickedWord.toUpperCase())}”` : 'CHOOSE ONE WORD'}
@@ -513,9 +547,9 @@ function renderPickStep() {
     </section>`;
   }
   return `<section class="hw-panel hw-wait-panel">
-    <div class="eyebrow">TURN ${view.round} OF ${view.totalRounds}${view.multiplier > 1 ? ' · ROUND 2 ×2' : ''}</div>
+    <div class="eyebrow">WORD ${view.round} OF ${view.totalRounds}</div>
     <h2 class="hw-h2">${esc(view.setter?.name || 'The setter')} is choosing a secret word</h2>
-    <p class="hw-sub">An envelope of five common nouns — one becomes the hidden word. Then the clues begin.</p>
+    <p class="hw-sub">Setter ${view.setter?.position ?? '—'} of ${view.setter?.count ?? n} is on given word ${view.setter?.wordIndex ?? 1} of ${view.setter?.wordsPerSetter ?? 5}. Then the clues begin — and must reach ${view.threshold}%.</p>
     <div class="hw-envelope-back" aria-hidden="true"><i>?</i><i>?</i><i>?</i><i>?</i><i>?</i></div>
     <p class="hw-progress-text">${n} PLAYERS · GUESSING OPENS AT ${view.threshold}%</p>
   </section>`;
@@ -532,12 +566,17 @@ function renderClueStep() {
     const stageLast = last && last.stage === view.stage ? last : null;
     const band = stageLast ? bandOf(stageLast.score) : null;
     const remaining = view.clueLimit - view.stageClues;
+    const potential = you.potentialPoints ?? view.setterPoints ?? 0;
     return `<section class="hw-panel hw-setter-clue">
-      <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · YOU SET${view.multiplier > 1 ? ' · ×2' : ''}</div>
+      <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · YOU SET</div>
       <div class="hw-secret">
         <span class="lbl">HIDDEN WORD — KEEP IT SECRET</span>
         <b class="hw-secret-word">${esc(you.hiddenWord || '')}</b>
-        <span class="meta">${view.stageClues} / ${view.clueLimit} clues this stage · opens at ${view.threshold}%</span>
+        <span class="meta">${view.stageClues} / ${view.clueLimit} clues this stage · must reach ${view.threshold}%</span>
+      </div>
+      <div class="hw-points-note">
+        <span>If nobody guesses: <b>${potential} pt${potential === 1 ? '' : 's'}</b></span>
+        <span>20 clues or clock out: <b>−${view.penalty} pts</b></span>
       </div>
       ${
         stageLast
@@ -554,10 +593,10 @@ function renderClueStep() {
         <button type="submit" class="btn primary big" id="hw-clue-send" ${busy ? 'disabled' : ''}>${busy ? 'SCORING…' : 'SCORE THIS CLUE'}</button>
       </form>
       <div class="hw-quick-row">
-        <button type="button" class="btn ghost" id="hw-open-guess" ${busy ? 'disabled' : ''}>OPEN GUESSING NOW</button>
-        <span class="hw-clue-remain">${remaining} clue${remaining === 1 ? '' : 's'} left</span>
+        <span class="hw-clue-remain">${remaining} clue${remaining === 1 ? '' : 's'} left this stage</span>
+        <span class="hw-clue-remain">given word ${you.wordIndex} / ${you.wordsPerSetter}</span>
       </div>
-      ${stageClues.length ? renderClueList(stageClues) : `<p class="hw-hintline">Clues already given in earlier stages stay on the board for guessers.</p>`}
+      ${stageClues.length ? renderClueList(stageClues) : `<p class="hw-hintline">Keep giving clues until one scores ${view.threshold}% or more.</p>`}
       ${
         clues.length > stageClues.length
           ? `<details class="hw-fold"><summary>Earlier clues (${clues.length - stageClues.length})</summary>${renderClueList(clues.filter((c) => c.stage !== view.stage))}</details>`
@@ -569,11 +608,11 @@ function renderClueStep() {
     ? renderClueList(clues)
     : `<div class="hw-clue-empty"><span class="pulse-dot"></span>Waiting for the first clue…</div>`;
   return `<section class="hw-panel">
-    <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · ${esc(view.setter?.name || 'SETTER')} SETS${view.multiplier > 1 ? ' · ×2' : ''}</div>
+    <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · ${esc(view.setter?.name || 'SETTER')} SETS</div>
     <h2 class="hw-h2">${clues.length ? 'Clues are coming in' : `${esc(view.setter?.name || 'The setter')} is thinking of a clue`}</h2>
-    <p class="hw-sub">Clues stop the moment one hits ${view.threshold}%. Then the guessing opens.</p>
+    <p class="hw-sub">The setter must keep giving clues until one reaches ${view.threshold}%. ${view.clueLimit} tries and a ${Math.round((view.durations?.clue || 300000) / 60000)}-minute clock per stage.</p>
     ${cluesHTML}
-    <p class="hw-progress-text">${view.stageClues} of ${view.clueLimit} clues this stage</p>
+    <p class="hw-progress-text">${view.stageClues} of ${view.clueLimit} clues this stage · given word ${view.setter?.wordIndex ?? 1} of ${view.setter?.wordsPerSetter ?? 5}</p>
   </section>`;
 }
 
@@ -592,12 +631,13 @@ function renderGuessStep() {
 
   if (you.isSetter) {
     return `<section class="hw-panel hw-wait-panel">
-      <div class="eyebrow">STAGE ${view.stage} · GUESSING OPEN</div>
+      <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · GUESSING OPEN</div>
       <h2 class="hw-h2">Everyone is guessing your word</h2>
       <div class="hw-secret small">
         <span class="lbl">HIDDEN WORD</span>
         <b class="hw-secret-word">${esc(you.hiddenWord || '')}</b>
       </div>
+      <p class="hw-points-note"><span>If nobody guesses: <b>${you.potentialPoints ?? view.setterPoints} pt${(you.potentialPoints ?? view.setterPoints) === 1 ? '' : 's'}</b></span>${view.stage < view.maxStages ? `<span>then stage ${view.stage + 1} keeps the same word</span>` : '<span>word ends after stage 3</span>'}</p>
       <div class="hw-progress"><div class="hw-progress-bar" style="width:${pct}%"></div></div>
       <p class="hw-progress-text">${view.submittedCount} of ${guessers} locked in${waiting.length ? ` · choosing: ${esc(waiting.join(', '))}` : ''}</p>
       ${cluesBlock}
@@ -620,7 +660,7 @@ function renderGuessStep() {
 
   const twoSlots = you.slots >= 2;
   return `<section class="hw-panel">
-    <div class="eyebrow">STAGE ${view.stage} · GUESS THE WORD${view.multiplier > 1 ? ' · ×2' : ''}</div>
+    <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · GUESS THE WORD</div>
     <h2 class="hw-h2">What is the hidden word?</h2>
     <p class="hw-sub">Guesses reveal together. Exact words or simple plurals count.</p>
     ${cluesBlock}
@@ -644,7 +684,7 @@ function renderGuessStep() {
           ? `<p class="hw-cost-note">Extra slot bought — −1 point at payout.</p>`
           : ''
     }
-    <p class="hw-progress-text">${view.submittedCount} of ${guessers} locked in${locked.length ? ` · in: ${esc(locked.join(', '))}` : ''}</p>
+    <p class="hw-progress-text">${view.submittedCount} of ${guessers} locked in${locked.length ? ` · in: ${esc(locked.join(', '))}` : ''} · a right guess is +1</p>
   </section>`;
 }
 
@@ -655,6 +695,7 @@ function renderResultStep() {
   if (!tr) return '';
   const you = view.you;
   const someoneRight = (tr.correctIds || []).length > 0;
+  const clueFail = tr.reason === 'clue_fail';
   const rows = (tr.guesses || [])
     .map((g) => {
       const mine = g.playerId === you.id;
@@ -669,34 +710,41 @@ function renderResultStep() {
 
   let outcome = '';
   let outcomeTone = 'paper';
-  if (you.isSetter) {
+  if (clueFail) {
+    outcomeTone = 'flame';
+    if (you.isSetter) outcome = `Failed to reach ${view.threshold}% — you lose ${tr.penalty} points. Next setter starts.`;
+    else outcome = `${tr.setterName} failed to reach ${view.threshold}% (−${tr.penalty} pts). Next setter starts.`;
+  } else if (you.isSetter) {
     outcomeTone = someoneRight ? 'sky' : 'spot';
     outcome = someoneRight
-      ? `Your word was cracked${tr.setterPoints ? ` — you still banked +${tr.setterPoints}` : ''}.`
-      : `Nobody guessed it — you bank +${tr.setterPoints} as setter.`;
+      ? `Your word was cracked${tr.setterPoints ? ` — you keep ${tr.setterPoints} point${tr.setterPoints === 1 ? '' : 's'}` : ''}.`
+      : `Nobody guessed it — you bank ${tr.setterPoints} points.`;
   } else if (you.correct) {
     outcomeTone = 'mint';
-    outcome = `Correct! +${tr.multiplier} point${tr.multiplier === 1 ? '' : 's'} this turn.`;
+    outcome = 'Correct! +1 point.';
   } else {
     outcomeTone = 'paper';
-    outcome = someoneRight ? 'Not this time.' : 'Nobody guessed it.';
+    outcome = someoneRight ? 'Not this time.' : `Nobody guessed it — ${tr.setterName} banks ${tr.setterPoints} points.`;
   }
 
-  const awards = (tr.stageAwards || []).length
-    ? `<p class="hw-awards">Setter banked: ${tr.stageAwards.map((a) => `stage ${a.stage} +${a.points}`).join(' · ')}</p>`
-    : '';
-  const hitNames = (tr.guesses || []).filter((g) => g.correct).map((g) => g.name);
+  const awardsList = (tr.stageAwards || []).map(
+    (a) => `stage ${a.stage}: +${a.points} → ${a.total}`,
+  );
+  if (clueFail) awardsList.push(`penalty −${tr.penalty}`);
+  const awards = awardsList.length ? `<p class="hw-awards">Setter: ${awardsList.join(' · ')}</p>` : '';
+  const nextName = (view.players || []).find((p) => p.id === tr.nextSetter)?.name || 'the next setter';
+  const nextLabel = !view.awaitingNextRound ? '' : tr.nextSetter === you.id ? `Waiting for the host to start Word ${view.nextRound ?? tr.round + 1} — you set next…` : `Waiting for the host to start Word ${view.nextRound ?? tr.round + 1} — ${nextName} sets next…`;
 
   return `<section class="hw-panel hw-result-step tone-${outcomeTone}">
-    <div class="eyebrow">TURN ${tr.round} · WORD REVEAL${tr.multiplier > 1 ? ' · ROUND 2 ×2' : ''}</div>
+    <div class="eyebrow">WORD ${tr.round} · WORD REVEAL · STAGE ${tr.stage} OF ${view.maxStages}</div>
     <div class="hw-reveal-word">
       <span class="lbl">THE HIDDEN WORD WAS</span>
       <b>${esc(tr.hiddenWord)}</b>
     </div>
     <div class="hw-outcome">${esc(outcome)}</div>
     ${awards}
-    <div class="hw-guess-rows">${rows}</div>
-    <p class="hw-next-line waiting">Waiting for the host to start Turn ${view.nextRound ?? tr.round + 1}…</p>
+    ${rows ? `<div class="hw-guess-rows">${rows}</div>` : ''}
+    ${nextLabel ? `<p class="hw-next-line waiting">${esc(nextLabel)}</p>` : ''}
   </section>`;
 }
 
@@ -711,9 +759,9 @@ function renderPlaying() {
   return `
     <div class="hw-shell step-${esc(view.step)}">
       ${renderHead()}
-      ${view.awaitingNextRound ? `<div class="hw-banner waiting"><b>TURN ${view.nextRound ?? view.round + 1} IS READY</b><span>Waiting for the host to start it.</span></div>` : ''}
+      ${view.awaitingNextRound ? `<div class="hw-banner waiting"><b>WORD ${view.nextRound ?? view.round + 1} IS READY</b><span>Waiting for the host to start it.</span></div>` : ''}
       ${view.timer?.paused ? '<div class="hw-banner paused"><b>PAUSED</b><span>The host stopped the clock.</span></div>' : ''}
-      ${stageNotice && view.you?.isSetter ? `<div class="hw-banner stage"><b>STAGE ${stageNotice.stage}</b><span>${esc(stageNotice.setterName)} banked +${stageNotice.setterPoints} · this stage is worth +${stageNotice.stageWorth}.</span></div>` : ''}
+      ${stageNotice && view.you?.isSetter ? `<div class="hw-banner stage"><b>STAGE ${stageNotice.stage}</b><span>${esc(stageNotice.setterName)} now has ${stageNotice.setterPoints} pt${stageNotice.setterPoints === 1 ? '' : 's'} · next failed stage → ${stageNotice.stageWorth}.</span></div>` : ''}
       <main class="hw-main">
         ${renderStrip()}
         ${flash ? `<div class="hw-flash ${esc(flash.tone)}" aria-hidden="true">${esc(flash.text)}</div>` : ''}
@@ -739,15 +787,15 @@ function renderSheet() {
   return `<div class="hw-sheet-backdrop" data-close-sheet="1">
     <div class="hw-sheet" role="dialog" aria-modal="true" aria-label="Standings">
       <div class="hw-sheet-head">
-        <div><div class="eyebrow">TURN ${view.round} / ${view.totalRounds}${view.multiplier > 1 ? ' · ROUND 2 ×2' : ''}</div><h3>Standings</h3></div>
+        <div><div class="eyebrow">WORD ${view.round} / ${view.totalRounds}</div><h3>Standings</h3></div>
         <button class="icon-btn" data-close-sheet="1" aria-label="Close standings">✕</button>
       </div>
       <p class="hint">Score = correct guesses + stage points banked as setter. Extras cost 1 point at payout.</p>
       <div class="hw-stand-list">${rows}</div>
       <div class="hw-schedule">
-        <span>Threshold ${view.threshold}%</span>
+        <span>${view.threshold}% opens guessing</span>
         <span>${view.maxStages} stages · ${view.clueLimit} clues each</span>
-        <span>Setter turns ${view.totalRounds}</span>
+        <span>${view.wordsPerSetter ?? 5} given words per setter</span>
       </div>
     </div>
   </div>`;
@@ -784,7 +832,7 @@ function renderDealing() {
       <main class="hw-deal-body">
         <div class="eyebrow">HIDDEN WORD</div>
         <h1 class="hw-deal-h1">THE <em>DRAW</em></h1>
-        <p class="hw-deal-p">A private setter position. Draw 1 sets first — on your turn you hide the word and give the clues.</p>
+        <p class="hw-deal-p">A private setter position. Draw 1 sets first — on your run you work through 5 given words, giving clues until one hits 95%.</p>
         <button type="button" class="hw-draw-card" id="hw-draw-btn" aria-label="Tap to draw your setter position">
           <span class="hw-draw-q">?</span>
           <span class="hw-draw-t">TAP TO DRAW</span>
@@ -796,16 +844,14 @@ function renderDealing() {
   }
   const all = view.drawnCount >= view.totalPlayers;
   const pos = you.setterPosition;
-  const note = you.willSet
-    ? `You set Turn ${pos}. Keep it to yourself — everyone else will guess your word.`
-    : `You're a guesser every turn this game — the envelope never reaches you.`;
+  const note = `You set ${pos}${pos === 1 ? 'st' : pos === 2 ? 'nd' : pos === 3 ? 'rd' : 'th'}. When your run starts you get 5 given words — keep it to yourself.`;
   return `<div class="hw-deal drawn">
     <h1 class="sr-only">Hidden Word — the draw</h1>
     ${bar}
     <main class="hw-deal-body">
-      <div class="eyebrow">${you.willSet ? 'YOU SET' : 'YOU GUESS'}</div>
+      <div class="eyebrow">YOU SET</div>
       <div class="hw-draw-reveal">
-        <b>${you.willSet ? pos : '?'}</b>
+        <b>${pos}</b>
         <p>${esc(note)}</p>
       </div>
       <div class="hw-deal-progress">${all ? 'ALL DRAWN — WAITING FOR THE HOST' : `${view.drawnCount} OF ${view.totalPlayers} DRAWN`}</div>
@@ -856,7 +902,7 @@ function renderEnded() {
       </div>
       <div class="hw-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with a score of <b>${youRow?.score ?? 0}</b> — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} game point${Math.abs(delta) === 1 ? '' : 's'}</span>${youRow?.extrasPaid ? ` (after −${youRow.extrasPaid} for extra answer${youRow.extrasPaid === 1 ? '' : 's'})` : ''}.</div>
       <section class="card hw-end-card">
-        <div class="card-head"><h3>Final standings</h3><span class="muted small">${res.totalRounds} turn${res.totalRounds === 1 ? '' : 's'}</span></div>
+        <div class="card-head"><h3>Final standings</h3><span class="muted small">${res.wordsPlayed ?? res.totalRounds} word${(res.wordsPlayed ?? res.totalRounds) === 1 ? '' : 's'}</span></div>
         <div class="hw-end-list">${rows}</div>
       </section>
       <p class="footnote">Waiting for the host to return everyone to the session lobby…</p>
@@ -981,24 +1027,6 @@ function bindPlaying() {
       if (root) render();
     });
   }
-  const openBtn = root.querySelector('#hw-open-guess');
-  if (openBtn) {
-    openBtn.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      render();
-      const res = await ctx.send({ type: 'finish_clues' });
-      busy = false;
-      if (!res.ok) {
-        ctx?.toast?.(res.error || 'Could not open guessing.', 'error');
-        sfx('playLose');
-      } else {
-        sfx('playLock');
-      }
-      if (root) render();
-    });
-  }
-
   // GUESS
   const g1 = root.querySelector('#hw-guess-1');
   if (g1) g1.addEventListener('input', () => (guess1 = g1.value));

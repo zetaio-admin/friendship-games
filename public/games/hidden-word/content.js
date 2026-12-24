@@ -18,6 +18,13 @@ export const PAYOUT_LINES = [
   { rank: 'Extra answer', pts: '−1', note: 'Per extra slot bought' },
 ];
 
+// Cumulative setter bank for a word after 0 / 1 / 2 / 3 failed guess stages:
+// stage 1 → 1, stage 2 → previous ×2 = 2, stage 3 → previous ×3 = 6.
+export const STAGE_BANK = [0, 1, 2, 6];
+export const THRESHOLD = 95;
+export const MAX_CLUES_PER_STAGE = 20;
+export const PENALTY = 2;
+
 // Score bands used everywhere (TV ladder + phone badges). Colour is never the
 // only signal — always print the % and the band label too.
 export const BANDS = [
@@ -39,22 +46,18 @@ export function fmtScore(score) {
   return `${Math.round(n * 10) / 10}%`;
 }
 
-export function stagePointsFor(stage, mult = 1) {
-  return stage * mult;
-}
-
 export const rulesSections = () => [
   {
     heading: 'The idea',
-    html: `<p>One player is the <b>setter</b>. They receive an envelope of <b>5 common nouns</b> and secretly pick one as the <b>hidden word</b>.</p>
-      <p>The setter then gives <b>one-word clues</b>. An AI scores each clue <b>0–100%</b> for how close it is to the hidden word. Once a clue reaches the <b>threshold</b> (default 95%), clues stop and everyone else races to <b>guess the hidden word</b>.</p>`,
+    html: `<p>Every player takes one <b>setter run</b>. A setter receives an envelope of <b>5 given words</b> (common nouns) and works through all five, one word at a time, choosing the order from their remaining given words.</p>
+      <p>For each word the setter gives <b>one-word clues</b>. An AI scores every clue <b>0–100%</b>. The setter <b>must keep giving clues until a clue reaches 95%</b> — then guessing opens for the table.</p>`,
   },
   {
     heading: 'How the AI score works',
     html: `<p>Each word is turned into an <b>embedding</b> — a list of numbers that captures its meaning. The AI compares the clue and the hidden word by <b>semantic similarity</b>, then places that similarity on a <b>0–100% scale</b> against a fixed vocabulary of common nouns.</p>
-      <p>In plain terms: a clue scores 95% when it is closer to the hidden word than 95% of common nouns are. Your setter can&rsquo;t say the hidden word itself (or a plural of it).</p>
+      <p>In plain terms: a clue scores 95% when it is closer to the hidden word than 95% of common nouns are. A setter can&rsquo;t say the hidden word itself (or a plural of it).</p>
       <ul>
-        <li><b>90%+</b> — very close (guessing opens at the threshold)</li>
+        <li><b>90%+</b> — very close (95%+ opens guessing)</li>
         <li><b>70–89%</b> — close</li>
         <li><b>45–69%</b> — related</li>
         <li><b>20–44%</b> — a bit far</li>
@@ -62,33 +65,41 @@ export const rulesSections = () => [
       </ul>`,
   },
   {
-    heading: 'Clues, stages & the auto-reveal',
-    html: `<p>Each turn has up to <b>3 stages</b>. In a stage the setter has a clock and at most <b>10 clues</b>.</p>
+    heading: 'Clues · 20 tries · the 5-minute clock',
+    html: `<p>Each <b>clue stage</b> has a <b>20-clue limit</b> and an overall clue clock (default <b>5 minutes</b> per stage). The setter can&rsquo;t stop early or pass — clues must reach <b>95%</b>.</p>
       <ul>
-        <li>If a clue reaches the <b>threshold</b>, guessing opens immediately.</li>
-        <li>If the stage ends without reaching it (10 clues, the clock runs out, or the setter stops), the <b>closest unused word</b> is revealed as a final clue and guessing opens.</li>
-        <li>Clues must be 1–3 plain words; no repeats and no hidden word.</li>
+        <li>Clues must be 1–3 plain words; no repeats (across stages of the same word) and no hidden word.</li>
+        <li>If <b>20 clues</b> pass without 95%, or the clock runs out, the clue stage <b>fails</b>: the setter <b>loses 2 points</b>, their setter run ends (remaining given words are forfeited), and the <b>next player</b> becomes setter.</li>
+        <li>The moment a clue hits <b>95% or more</b>, guessing opens immediately.</li>
+        <li>There is no auto-revealed word.</li>
       </ul>`,
   },
   {
-    heading: 'Scoring a turn',
-    html: `<p><b>If someone guesses right:</b> every correct guesser scores <b>1 point</b> (×2 in round 2). The setter keeps any points banked from earlier failed stages.</p>
-      <p><b>If nobody guesses right:</b> the setter banks the stage — <b>stage 1 = +1</b>, <b>stage 2 = +2</b>, <b>stage 3 = +3</b> (×2 in round 2). A word that survives all three stages pays the setter <b>1 + 2 + 3 = 6</b> points (12 in round 2).</p>
-      <p>The setter does not guess their own word. Guesses are revealed together; exact words or simple plurals count.</p>`,
+    heading: 'Guessing & the setter bank (1 → 2 → 6)',
+    html: `<p>Every non-setter locks in a guess simultaneously (default 45s). Exact words or simple plurals count; the setter never guesses their own word.</p>
+      <p><b>If someone guesses right:</b> each correct guesser scores <b>+1</b>; the word ends and the setter keeps any points already banked from earlier failed stages of that word.</p>
+      <p><b>If nobody guesses right:</b> the setter&rsquo;s bank for the word grows cumulatively by stage —</p>
+      <ul>
+        <li><b>Stage 1 fails → 1 point</b> (setter has 1)</li>
+        <li><b>Stage 2 fails → 2 points</b> (previous ×2)</li>
+        <li><b>Stage 3 fails → 6 points</b> (previous ×3)</li>
+      </ul>
+      <p>After stage 1 or 2 fails, the <b>same word continues</b> into the next stage: a fresh clue stage (new 20-clue budget and clock) on the same hidden word — the setter must reach 95% again to reopen guessing. After stage 3 fails the setter has <b>6</b> for that word and moves on to their next given word.</p>`,
   },
   {
     heading: 'Extra answers',
-    html: `<p>During the guess phase you may buy <b>one extra answer slot</b> for <b>1 point</b> — you can then submit two guesses.</p>
-      <p>The cost is deducted from your <b>final game-night payout</b>. Max one extra slot per turn, and it must be bought before you lock in.</p>`,
+    html: `<p>During a guess phase you may buy <b>one extra answer slot</b> for <b>1 point</b> to submit two guesses. Max one per guess phase, and it must be bought before locking in.</p>
+      <p>The cost is deducted from your <b>final game-night payout</b>.</p>`,
   },
   {
     heading: 'Final score & game points',
-    html: `<p>After the last turn, players rank by total hidden-word score. Ties break by: more correct guesses → fewer extras bought → lower pre-game draw (the number each player drew at the start).</p>
-      <p>Final rank pays game-night points: <b>1st +4</b>, <b>2nd +2</b>, <b>3rd +1</b>; <b>second-last −1</b>, <b>last −2</b>; everyone else 0. Subtract <b>1 per extra answer</b> you bought.</p>`,
+    html: `<p>The game ends after every player has had their setter run (5 given words — or earlier if they fail a clue stage). Players rank by total hidden-word score. Ties break by: more correct guesses → fewer extras bought → lower pre-game draw.</p>
+      <p>Final rank pays game-night points: <b>1st +4</b>, <b>2nd +2</b>, <b>3rd +1</b>; <b>second-last −1</b>, <b>last −2</b>; everyone else 0. Subtract <b>1 per extra answer</b> bought.</p>`,
   },
   {
     heading: 'Timeouts & the host',
-    html: `<p>If the pick timer runs out a word from the envelope is chosen at random. If the clue or guess timer runs out the phase resolves automatically. The host can pause the clock, force the current step, and starts each new turn from their dashboard.</p>`,
+    html: `<p>If the pick timer runs out, one of the setter&rsquo;s remaining given words is chosen at random. If the clue clock runs out, the clue stage fails (setter −2, next player starts). If the guess timer runs out, the guess phase resolves with whatever was locked in.</p>
+      <p>The host can pause the clock, force the current step (forcing a clue stage counts as a failed stage), and starts each next word or setter run from the dashboard.</p>`,
   },
 ];
 
@@ -105,20 +116,20 @@ export function tvSlides() {
   return [
     {
       kicker: 'HIDDEN WORD · THE SECRET',
-      title: 'One secret word. Clues that get hotter.',
-      html: `<p class="tv-lead">The setter gets <b>5 common nouns</b>, secretly picks one as the hidden word, then gives <b>one-word clues</b>. An AI rates every clue from <b>0% to 100%</b> for how close it is to the hidden word.</p>
+      title: 'Five given words. Keep clueing until 95%.',
+      html: `<p class="tv-lead">Each player takes one <b>setter run</b>: an envelope of <b>5 given nouns</b>, worked through one word at a time. For each word the setter gives <b>one-word clues</b> until a clue scores <b>95% or more</b> — then the table guesses.</p>
         <div class="tv-two-col">
-          <div class="tv-pill gold"><strong>Threshold</strong><span>Reach the line (default 95%) and guessing opens</span></div>
-          <div class="tv-pill blue"><strong>3 stages</strong><span>Clues get hotter — or the closest word is auto-revealed</span></div>
+          <div class="tv-pill gold"><strong>95% opens guessing</strong><span>Keep giving clues until one hits the line</span></div>
+          <div class="tv-pill blue"><strong>5 given words</strong><span>Every setter works through them all</span></div>
         </div>
-        <p class="tv-note">The setter can&rsquo;t say the hidden word. Three stages, ten clues per stage.</p>`,
+        <p class="tv-note">An AI rates every clue from 0% to 100%. No auto-reveal — the setter must get there.</p>`,
     },
     {
       kicker: 'THE AI SCORE',
       title: 'How close is your clue?',
       html: `<p class="tv-lead">Each word becomes an <b>embedding</b> — numbers that capture meaning. The AI measures how close the clue sits to the hidden word, scaled against a common-noun vocabulary.</p>
         <ul class="tv-rules">
-          <li><b>90%+</b> — very close (opens guessing at 95%)</li>
+          <li><b>90%+</b> — very close (95%+ opens guessing)</li>
           <li><b>70–89%</b> — close</li>
           <li><b>45–69%</b> — related</li>
           <li><b>20–44%</b> — a bit far</li>
@@ -127,31 +138,31 @@ export function tvSlides() {
         <p class="tv-note">Only the word matters, not the clue giver&rsquo;s acting.</p>`,
     },
     {
-      kicker: 'GUESSING',
-      title: 'Everyone locks in at once',
-      html: `<p class="tv-lead">When a clue hits the threshold — or a stage runs out — the whole table guesses <b>simultaneously</b>.</p>
-        <ul class="tv-rules">
-          <li>Exact word or a simple plural counts.</li>
-          <li>The setter never guesses their own word.</li>
-          <li>One <b>extra answer slot</b> can be bought for <b>1 point</b> before locking in.</li>
-          <li>Correct guessers score <b>1 point</b>; round 2 doubles it.</li>
-        </ul>`,
+      kicker: '20 CLUES · 5 MINUTES',
+      title: 'Reach 95% — or the setter pays',
+      html: `<p class="tv-lead">Each clue stage gives the setter <b>20 clues</b> and an overall <b>5-minute</b> clock. The setter must keep going until a clue reaches 95%.</p>
+        <div class="tv-points">
+          <div><b>20 clues, no 95%</b><span>Setter loses 2 points</span></div>
+          <div><b>Clock runs out</b><span>Setter loses 2 points</span></div>
+        </div>
+        <p class="tv-note">A failed clue stage ends that setter&rsquo;s run — their remaining given words are forfeited and the next player steps up.</p>`,
     },
     {
-      kicker: 'SCORING A TURN',
-      title: 'Guessers score — or the setter banks',
-      html: `<div class="tv-points">
-          <div><b>Stage 1 failed</b><span>Setter banks +1</span></div>
-          <div><b>Stage 2 failed</b><span>Setter banks +2</span></div>
-          <div><b>Stage 3 failed</b><span>Setter banks +3</span></div>
+      kicker: 'GUESSING & THE SETTER BANK',
+      title: 'Guessers score — or the bank grows 1 → 2 → 6',
+      html: `<p class="tv-lead">A clue at 95%+ opens guessing for everyone except the setter. Right guess → <b>+1</b> per correct guesser, word over. Nobody right? The setter&rsquo;s bank grows:</p>
+        <div class="tv-points">
+          <div><b>Stage 1 fails</b><span>Setter has 1 point</span></div>
+          <div><b>Stage 2 fails</b><span>Previous ×2 → 2 points</span></div>
+          <div><b>Stage 3 fails</b><span>Previous ×3 → 6 points</span></div>
           <div><b>Correct guess</b><span>+1 per correct guesser</span></div>
         </div>
-        <p class="tv-note">Round 2 (after everyone has set once) doubles all of these. Setter keeps earlier stage points if the word is guessed later.</p>`,
+        <p class="tv-note">Stages 1–2: same word continues with a fresh clue stage (setter must hit 95% again). The setter keeps banked points if the word is guessed later.</p>`,
     },
     {
       kicker: 'FINAL SCORE',
       title: 'How the winner is decided',
-      html: `<p class="tv-lead">Rank by total hidden-word score. Ties: more correct guesses → fewer extras bought → lower draw.</p>
+      html: `<p class="tv-lead">The game ends after every player&rsquo;s setter run. Rank by total hidden-word score. Ties: more correct guesses → fewer extras bought → lower draw.</p>
         <div class="tv-points">
           <div><b>1st place</b><span>+4 game points</span></div>
           <div><b>2nd place</b><span>+2</span></div>
@@ -160,14 +171,14 @@ export function tvSlides() {
           <div><b>Last place</b><span>−2</span></div>
           <div><b>Extra answer</b><span>−1 each</span></div>
         </div>
-        <p class="tv-note">Ranks feed the game-night scoreboard. The host starts each new turn.</p>`,
+        <p class="tv-note">Ranks feed the game-night scoreboard. The host starts each new word.</p>`,
     },
   ];
 }
 
 export function stepInstruction(step) {
   if (step === 'pick') return 'The setter is choosing a hidden word.';
-  if (step === 'clue') return 'The setter is giving clues.';
+  if (step === 'clue') return 'The setter must keep giving clues until 95%.';
   if (step === 'guess') return 'Lock in your guess.';
   if (step === 'result') return 'The word is revealed.';
   return '';
