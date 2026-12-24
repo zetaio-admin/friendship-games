@@ -1,6 +1,6 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'dp-party-v11';
+const CACHE = 'dp-party-v12';
 const CORE = [
   '/',
   '/play',
@@ -36,6 +36,11 @@ const CORE = [
   '/games/remove-one/player.css',
   '/games/remove-one/tv.js',
   '/games/remove-one/tv.css',
+  '/games/hidden-word/content.js',
+  '/games/hidden-word/player.js',
+  '/games/hidden-word/player.css',
+  '/games/hidden-word/tv.js',
+  '/games/hidden-word/tv.css',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

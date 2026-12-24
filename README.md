@@ -1,13 +1,13 @@
 # Friendship Games 🎭☣️
 
-A **session-based, multi-game party platform** (TV + phones). Two games ship today — **The Virus Game** and **Remove One** — and every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles. Game briefs for the next games (sourced from The Devil's Plan S1–S3) live in [`game-briefs/`](./game-briefs/README.md). Inspired by the Devil's Plan games.
+A **session-based, multi-game party platform** (TV + phones). Three games ship today — **The Virus Game**, **Remove One** and **Hidden Word** — and every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles. Game briefs for the next games (sourced from The Devil's Plan S1–S3) live in [`game-briefs/`](./game-briefs/README.md); the shortlist with season + episode positions is in [`game-briefs/SUGGESTIONS.md`](./game-briefs/SUGGESTIONS.md). Inspired by the Devil's Plan games.
 
 - 🏠 **Landing page** (`/`) — mobile-responsive, platform-first marketing homepage: hero, how-it-works, a **live game shelf** (hydrated from `/api/games`, so any game registered in `src/games.js` gets a card automatically), The Virus Game spotlight, roles, features, FAQ and CTAs into `/play`, `/host` and `/tv`. Self-contained (no external fonts/scripts). Old join links like `/?session=CODE` automatically redirect to `/play?session=CODE`.
 - 🎙️ **Host dashboard** (`/host`) — a session is one **game night**. A session host (authorised by a one-time **creation UUID**) creates the session, sets the **starting points every player joins with**, shares the join code / QR / TV link, manages members, and picks **which game to play next — any game, any order, as many times as they like**. During a game the host controls the live clock (pause / resume / force-resolve). Between games the host sees **tonight's standings**. Pressing **End session** freezes and reveals the **final ranking** on the host dashboard, TV and every phone — highest game-night score wins — with *Return to lobby* (undo) and *Close session* (disconnect everyone).
 - 🛡️ **Admin console** (`/admin`, protected by `ADMIN_KEY`) — platform-wide controls across games: **Game test bench** (spin up a sandbox room filled with auto-playing bots — test any bot-capable game with just the TV/host screen, or join one phone as a human seat), generate / revoke session creation keys, default starting points, all sessions (close/delete), all global users & points (set points, delete), registered games.
 - 📱 **Players** (`/play`) — join a session on their phone with the code/QR. Every player **starts the game night with the session's configured starting points**; each finished game adds its point delta to their **game-night score** (tracked per session) and to their **all-time profile** (opaque HttpOnly cookie, persists across sessions on the same phone). Between games they see the waiting room, session members, **tonight's standings**, and the next game the host picks. When the host ends the session they get the final ranking screen.
 - 📺 **TV screen** (`/tv`) — enter the session code; shows the join QR, member list, global leaderboard and a rules carousel while waiting, then hands the screen to the active game's TV module (lobby-free: draw, live dashboard, cinematic reveals, sounds, final reveal).
-- 🎮 **Pluggable games** — each game is one self-contained folder `public/games/<id>/` (engine + phone UI + TV UI + CSS + copy). Register one import in `src/games.js`; it appears in the host dashboard picker and works in every session. Shipping: **`virus` — The Virus Game** (S1) and **`remove-one` — Remove One** (S2).
+- 🎮 **Pluggable games** — each game is one self-contained folder `public/games/<id>/` (engine + phone UI + TV UI + CSS + copy). Register one import in `src/games.js`; it appears in the host dashboard picker and works in every session. Shipping: **`virus` — The Virus Game** (S1), **`remove-one` — Remove One** (S2) and **`hidden-word` — Hidden Word** (S3).
 - 🗃️ **In-memory live games + backend database** — live game rooms are fast process memory, written through to a KV database after every mutation (and rehydrated from it on demand). Users, sessions, keys, settings, history and room snapshots live in the database. Zero-config in-memory by default; **one env var pair enables Upstash Redis** (free tier) — see “Database / free backend service” below.
 - 🔊 Procedural Web Audio on the TV (no files), 📱 installable PWA that also works as a plain web page, 🔒 no player URLs, server-side redaction, 💬 no in-app chat (players scheme face-to-face).
 
@@ -26,7 +26,7 @@ npm start            # → http://localhost:3000  (landing page)
 2. **Host** — open **http://localhost:3000/host** (on your phone or laptop), paste the creation key, enter your name, a session name, and the **starting points every player joins the game night with** (blank = platform default). You get a **session code**, a **QR code** for phones, and a **TV link**.
 3. **TV** — on the laptop connected/mirrored to the TV open **http://localhost:3000/tv** and enter the session code (or open the TV link from the dashboard, which pre-fills it). Click once anywhere to allow sound; `F` toggles fullscreen.
 4. **Players** — 8–12 players scan the QR / open the URL on their phones (**`/play?session=CODE`**), enter a name, and wait in the session waiting room. New players' global balance starts at the configured starting points. The marketing homepage lives at **`/`**; players who open `/` can tap **Join a session** to get to `/play`.
-5. **Start a game** — the host dashboard shows the live member count vs. the game's limits. Pick the game (The Virus Game, Remove One, …) and its options, then **Start**. Phones show the game's draw/ready screen; the host taps **Begin Round 1** once everyone has drawn. During play the host can pause/resume the clock or force the current step to resolve. When the game ends, the point deltas are immediately added to every player's **game-night score** (and all-time profile); the host taps **Return everyone to the waiting room** and picks the next game — any game, any order.
+5. **Start a game** — the host dashboard shows the live member count vs. the game's limits. Pick the game (The Virus Game, Remove One, Hidden Word, …) and its options, then **Start**. Phones show the game's draw/ready screen; the host taps **Begin Round 1** once everyone has drawn. During play the host can pause/resume the clock or force the current step to resolve. When the game ends, the point deltas are immediately added to every player's **game-night score** (and all-time profile); the host taps **Return everyone to the waiting room** and picks the next game — any game, any order.
 6. **End the game night** — when the host presses **End session**, the final ranking is revealed on the host dashboard, TV and every phone: the highest game-night score wins (ties share the rank). *Return to lobby* undoes it; *Close session* disconnects everyone and the closing message names the winner(s).
 
 Requirements: Node 20+. No database, no accounts, no external services needed for local play.
@@ -113,7 +113,7 @@ Full rules are in the app (TV rules carousel / phone rules overlay, `public/game
 
 ## Round pacing (host-started rounds)
 
-Both games are **host-paced**:
+All three games are **host-paced**:
 
 - **Round 1** starts when the host presses **Begin Round 1** after the draw.
 - When a round resolves (the clock hits zero, the host presses **End round**, or all submissions are in for Remove One's play/keep steps) the results are announced and the game **waits**: the clock stops (`timer = { endsAt: null, remainingMs: null, paused: false }`), players cannot act, and the TV/host/phones show the waiting state.
@@ -123,12 +123,56 @@ Engine details:
 
 - **The Virus Game** — `resolveRound(state, now)` resolves the round (cure, spread, deaths) and emits `round_ended { round, nextRound, cureProgress, progressed, completed, virusDeaths, infectedCount }`; `startNextRound(state, now)` starts the waiting round and emits `round_started { round }`. `advanceRound(state, now)` remains as a convenience = resolve + start immediately (used by simulations/tests). Host actions: `pause`, `resume`, `endRound` (resolves only), `startRound`.
 - **Remove One** — after `resolveKeep` the state sits in `step: 'result'` with no clock; `{ type: 'startRound' }` calls `startRound(state, round + 1, now)` (`endRound` on the result screen is kept as an alias). `onTimer` only auto-resolves the `play` and `keep` steps.
-- **Views** — both `publicView` and `playerView` include `awaitingNextRound: boolean` and `nextRound: number | null`; the clock elements render `--:--` while waiting (shared `timerAttrs` emits `data-idle="1"`).
+- **Hidden Word** — after every non-final turn resolves (`finishTurn`) the state sits in `step: 'result'` with no clock and `awaitingNextRound: true` / `awaitingRound: turn + 1`; `{ type: 'startRound' }` starts the next setter's turn (`endRound` on the result screen is an alias). During play `endRound` forces the current step (pick → random envelope word; clue → open guessing + auto-reveal closest; guess → reveal). The **final turn ends the game immediately** when guesses resolve (same as Remove One's last round). Engine hooks are `async`-capable because clue scoring calls `ctx.similarity` (`createAppServer({ similarity })` injects the scorer; the server awaits `createGame`, `beginRound1`, `handleAction`, `handleHostAction`, `onTimer` and passes `actionCtx = { similarity }`).
+- **Views** — all three games include `awaitingNextRound: boolean` and `nextRound: number | null` in `publicView` and `playerView`; the clock elements render `--:--` while waiting (shared `timerAttrs` emits `data-idle="1"`).
 - **TV announcements are loud**: `public/js/tv-sound.js` routes one-shot effects (round gong, deaths, cure, win fanfares) through a dedicated `fx` bus (gain 1.55) on top of a 0.9 master gain with a gentler compressor, while ambience stays low; phones have their own procedural sound engine (`public/js/phone-sound.js`) plus the Big Reveal alert layer (`public/js/shared/reveal.js`).
 
 **Files:** `public/games/remove-one/{engine,content,player,tv}.js`, `player.css`, `tv.css` · engine tests `test/remove-one-engine.test.js` · socket integration in `test/platform-socket.test.js` · browser QA `npm run qa:remove-one` (screenshots in `qa/remove-one/`).
 
-**Adding more games:** see [`game-briefs/README.md`](./game-briefs/README.md) for the filtered list of suitable Devil's Plan games, per-game rules/scoring/engine briefs, and `game-briefs/_excluded.md` for what was ruled out and why.
+---
+
+## How Hidden Word works
+
+Adapted from *The Devil's Plan: Dead Again* S3 Day 5 (Ep 11) for **8–12 players** with rotating setters. Full rules are in the app (TV rules carousel / phone rules overlay, `public/games/hidden-word/content.js`). Short version:
+
+- **The envelope:** each turn one player is the **setter** (the setter order follows the private pre-game draw). They get **5 random common nouns** and secretly pick one as the **hidden word** (20 s timer; timeout picks one at random). Everyone else only sees that the setter is choosing.
+- **Clues:** the setter gives **one-word clues** (1–3 plain words, no repeats, can't contain the hidden word). Every clue is scored **0–100%** by the AI similarity service. Up to **3 stages** per turn, **10 clues** per stage and a configurable clue timer (default 90 s).
+- **Threshold:** the moment a clue reaches the **threshold** (option: 85 / 90 / **95** / 98%, default 95%) clues stop and **guessing opens immediately**. If a stage ends without reaching it (10 clues, timeout, setter stops, or host forces), the **closest unused reference word** is auto-revealed as a final clue and guessing opens.
+- **Guessing:** every non-setter locks in simultaneously (default 45 s). Exact words or simple plurals count. During guessing each player may buy **one extra answer slot for 1 point** (max 1 per turn, before locking in) to submit two guesses.
+- **Scoring a turn:** correct guessers each score **1 point** (×2 in round 2, i.e. after the setter order has wrapped). If nobody guesses, the **setter banks the stage**: stage 1 = **+1**, stage 2 = **+2**, stage 3 = **+3** (×2 in round 2). The setter keeps earlier stage points if the word is guessed later; a word that survives all three stages pays **1 + 2 + 3 = 6** (12 in round 2). The setter never guesses their own word.
+- **Final score & game-night points:** rank by total hidden-word score; ties break by more correct guesses → fewer extras bought → lower pre-game draw. Final rank pays **1st +4, 2nd +2, 3rd +1, second-last −1, last −2**, minus **1 per extra answer** bought.
+- **The Draw:** the dealing phase draws the private setter position (1–N) per phone — draw 1 sets turn 1, draw 2 turn 2, etc.
+- **Options:** setter turns (3/4/5/6/8/12, default 4), guess threshold (default 95%), clue stage timer (default 90 s), guessing timer (default 45 s). The turn-result screen waits for the host to press **Start next turn**. The host can pause/resume, force the current step (`endRound`), or start the next turn (`startRound`). The final turn ends the game as soon as guesses resolve.
+
+### How the AI word score is calculated
+
+The scorer lives in **`src/similarity.js`** and works in three layers:
+
+1. **Embeddings + percentile calibration (primary).** When an embeddings provider is configured, each word/phrase is embedded via any OpenAI-compatible `/embeddings` endpoint. The service computes the **cosine similarity** between the clue vector and the hidden-word vector, then turns it into the 0–100% gauge by **percentile against a fixed reference vocabulary of common nouns** (`public/games/hidden-word/words.js`, ~500 words):
+
+   `score% = percentile of cos(clue, hidden) among { cos(reference word, hidden) }`
+
+   In other words, a clue scores **95%** when it is closer to the hidden word than **95% of common nouns** are. The hidden word itself is excluded from the reference set and a non-exact clue is capped at **99.9%** (only typing the exact hidden word would be 100%, and that is rejected as a clue). Because the score is a percentile, the same threshold works across models — no raw-cosine calibration needed. Embeddings of the reference vocabulary and target/clue words are cached in process memory; `prepare(target)` warms the cache while the setter is choosing so the first clue is fast.
+2. **WordNet relatedness fallback (keyless).** With no provider key configured (or when the provider errors, with a 60 s cooldown and a single warning), clues are scored with Datamuse's WordNet-backed `ml=` relatedness endpoint: forward rank 0 ≈ 96.8%, dropping ≈ 1.15 per rank (floor 62), reverse lookups capped at 93.8%, and unanswered lookups fall back to lexical similarity. The game stays fully playable with zero API keys; the active scorer is shown on the TV rail and in the rules overlay.
+3. **Lexical similarity (last resort).** Character prefix/bigram similarity capped at 60%, used if the network is unavailable — it can never reach the default threshold by itself.
+
+Score bands shown everywhere (always with the % number, never colour alone): **90%+ very close** (flame) · **70–89% close** (spot) · **45–69% related** (mint) · **20–44% a bit far** (sky) · **<20% far** (paper). The TV shows a big similarity gauge with a threshold marker plus the clue ladder; phones show score feedback and the clue list.
+
+**Configuring a real embeddings provider (Vercel):**
+
+| Variable | Purpose |
+|---|---|
+| `AI_GATEWAY_API_KEY` | Vercel AI Gateway key → `https://ai-gateway.vercel.sh/v1`, default model `openai/text-embedding-3-small`. Recommended on Vercel. |
+| `OPENAI_API_KEY` | Direct OpenAI key → `https://api.openai.com/v1`, default model `text-embedding-3-small`. |
+| `HIDDEN_WORD_EMBEDDINGS_API_KEY`, `HIDDEN_WORD_EMBEDDINGS_URL`, `HIDDEN_WORD_EMBEDDINGS_MODEL` | Any custom OpenAI-compatible provider (`URL` may be a base like `https://host/v1` or the full `.../embeddings` endpoint). |
+| `HIDDEN_WORD_SCORER` | `auto` (default) · `embeddings` · `wordnet` · `lexical` — force a layer. |
+| `HIDDEN_WORD_PROVIDER_TIMEOUT_MS` / `HIDDEN_WORD_PROVIDER_COOLDOWN_MS` | Provider request timeout (default 8000 ms) and fallback cooldown after a failure (default 60000 ms). |
+
+If no provider is configured the server logs nothing and uses the keyless WordNet fallback. Embeddings requests are made server-side only; keys are never sent to browsers or logged. Tests and QA inject a deterministic fake via `createAppServer({ similarity: { score, prepare, closest, describe } })`.
+
+**Files:** `public/games/hidden-word/{words,engine,content,player,tv}.js`, `player.css`, `tv.css` · `src/similarity.js` · engine tests `test/hidden-word-engine.test.js` · scorer tests `test/similarity.test.js` · socket integration `test/hidden-word-socket.test.js` · browser QA `npm run qa:hidden-word` (screenshots in `qa/hidden-word/`).
+
+**Adding more games:** see [`game-briefs/README.md`](./game-briefs/README.md) for the filtered list of suitable Devil's Plan games, per-game rules/scoring/engine briefs, [`game-briefs/SUGGESTIONS.md`](./game-briefs/SUGGESTIONS.md) for the season + episode table, and `game-briefs/_excluded.md` for what was ruled out and why.
 
 ---
 
@@ -270,6 +314,7 @@ Each game is **one folder** `public/games/<game-id>/`:
 │   ├── server.js             # createAppServer(): REST API, sessions, sockets, rooms, timers, bots, settlement
 │   ├── games.js              # game registry — import each game's engine.js here
 │   ├── bots.js               # bot registry for the admin Game test bench (game id → bot.js)
+│   ├── similarity.js         # Hidden Word AI scorer (embeddings + percentile calibration, WordNet/lexical fallback)
 │   └── core/
 │       ├── data.js           # Data layer: users, sessions, keys, settings, admin sessions, room snapshots
 │       └── store.js          # KV JSON store: MemoryStore, UpstashStore (REST), createStoreFromEnv()
@@ -285,9 +330,10 @@ Each game is **one folder** `public/games/<game-id>/`:
 │   ├── games/virus/          # ONE FOLDER PER GAME — The Virus Game
 │   │   ├── engine.js, content.js, player.js, player.css, tv.js, tv.css, bot.js
 │   ├── games/remove-one/     # Remove One — engine, content, phone & TV modules, bot.js + CSS
-├── game-briefs/              # Research briefs: suitable Devil's Plan S1–S3 games (README + 18 briefs + _excluded.md)
-├── scripts/{gen-icons.mjs, qa-smoke.mjs, qa-remove-one.mjs, qa-test-bench.mjs}
-└── test/                     # node --test: engine rules, store, platform socket integration
+│   ├── games/hidden-word/    # Hidden Word — words, engine, content, phone & TV modules + CSS
+├── game-briefs/              # Research briefs: suitable Devil's Plan S1–S3 games (README, SUGGESTIONS.md, 18 briefs, _excluded.md)
+├── scripts/{gen-icons.mjs, qa-smoke.mjs, qa-remove-one.mjs, qa-hidden-word.mjs, qa-test-bench.mjs, qa-redesign.mjs}
+└── test/                     # node --test: engine rules, similarity scorer, store, platform & game socket integration
 ```
 
 ---
@@ -318,24 +364,33 @@ Each game is **one folder** `public/games/<game-id>/`:
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` / `KV_REST_API_TOKEN`) | Enable Upstash Redis persistence. |
 | `PUBLIC_URL` | Public base URL for QR/join links. |
 | `PORT` | Local port (default `3000`). |
+| `AI_GATEWAY_API_KEY` | **Optional (Hidden Word)** — Vercel AI Gateway key for embeddings (default model `openai/text-embedding-3-small`). |
+| `OPENAI_API_KEY` | **Optional (Hidden Word)** — direct OpenAI embeddings (default model `text-embedding-3-small`). |
+| `HIDDEN_WORD_EMBEDDINGS_API_KEY` / `_URL` / `_MODEL` | **Optional (Hidden Word)** — custom OpenAI-compatible embeddings provider (URL may be a `.../v1` base or full `.../embeddings` URL). |
+| `HIDDEN_WORD_SCORER` | **Optional** — `auto` (default), `embeddings`, `wordnet`, `lexical`. Without any provider key Hidden Word uses the keyless WordNet/Datamuse fallback. |
+| `HIDDEN_WORD_PROVIDER_TIMEOUT_MS` / `HIDDEN_WORD_PROVIDER_COOLDOWN_MS` | **Optional** — embeddings request timeout (default 8000 ms) and fallback cooldown after a failure (default 60000 ms). |
 
 ---
 
 ## Tests & QA
 
 ```bash
-npm test        # 58 node:test cases: Virus + Remove One engines & bots, store (Memory + fake Upstash), full platform sockets
+npm test        # 101 node:test cases: Virus / Remove One / Hidden Word engines & bots, similarity scorer, store, platform + game sockets
 npm run qa      # headless-Chrome E2E: admin → key → host session → TV → 8 phones → full Virus game → points → admin
 npm run qa:remove-one  # headless-Chrome E2E: Remove One + session scoring + End-session final ranking
+npm run qa:hidden-word # headless-Chrome E2E: Hidden Word (scripted scorer) + session scoring + End-session final ranking
 npm run qa:bench       # headless-Chrome E2E: admin Game test bench (all-bots room on TV, then one phone joins)
 npm run icons   # regenerate PWA icons
 ```
 
+- **Hidden Word engine** (`test/hidden-word-engine.test.js`): options 8–12 players, private draw/setter order, envelope & hidden-word secrecy, pick timeout auto-pick + scorer warm-up, clue validation/scoring, threshold → guessing, 10-clue / timeout / early-finish auto-reveal of the closest unused word, simultaneous guess reveal with plural matching, extra answer purchase (max 1/turn, −1 at payout), stage scoring 1/2/4/6 and round-2 doubling (2/4/6/12), host pause/resume/force/startRound, final ranking ties and payout minus extras, view redaction, host panel data.
+- **Similarity scorer** (`test/similarity.test.js`): fake embeddings provider (OpenAI-compatible payloads, batching, caching, percentile calibration, exact word, 99.9 cap), custom/gateway/OpenAI env config, provider failure → WordNet fallback with single warning + cooldown, malformed payloads, WordNet rank mapping / reverse cap / keyless `closest`, lexical last resort.
+- **Hidden Word sockets** (`test/hidden-word-socket.test.js`): injected fake scorer through the real server (static assets, `/api/games`, dealing draw, pick/clue/threshold/guess flow, extra answer, sealed guesses, host-paced result + `startRound`, host-forced 3-stage setter bank, final-turn settlement + session points/history, scorer failure handled cleanly).
 - **Remove One engine** (`test/remove-one-engine.test.js`): setup/options, play/keep validation & secrecy, duplicates void & lowest unique wins, card economy (held one round, 2-card round 6, deck reset), checkpoints & tie-breaks, timeouts, host pause/resume/force, final ranking payout table, 12-player game, view redaction, host feed, bot brain (`bot.js` actions + full bot-only game).
 - **Virus engine** (`test/virus-engine.test.js`): roles 8–12, antibody, spread/wrap/dead-skip/convergence/death timing, antidote timing, antibody recovery, cure, antibody-death, win conditions, officer/fanatic scoring, sealed guesses, Secret Keeper bonus, redaction, timer, action validation.
 - **Store** (`test/store.test.js`): MemoryStore & UpstashStore KV/getMany/list isolation, Upstash REST command shapes, env selection, full Data-layer flows on both stores.
 - **Platform** (`test/platform-socket.test.js`): admin login/keys/settings/users/sessions, **admin test bench** (sandbox Remove One room + Virus room created with bots, auto-draw/auto-begin/auto-play → settled, second run, 409 while running, bots excluded from users/leaderboard, cleanup on close), key-gated host creation, member join/limits/removal/leave, TV attach, host actions, full Virus game over sockets with redaction checks, point settlement (game-night + global, with independent point math), history, finish→waiting, second game, admin force-delete, cross-session profiles (each night restarts at the session's starting points while all-time points persist), **Remove One end-to-end over sockets** (draw, play/keep, host force-resolve, two games of accumulating game-night scores, End session final ranking on host/TV/phones, cancel/reopen, close message), hydration from a shared store by a second server instance, timer auto-advance, admin permission failures.
-- **QA** (`scripts/qa-smoke.mjs`): real browser UI flow across admin, host, TV and 8 phone contexts; saves screenshots to `qa/`.
+- **QA** (`scripts/qa-smoke.mjs`, `qa-remove-one.mjs`, `qa-hidden-word.mjs`): real browser UI flow across admin, host, TV and 8 phone contexts; saves screenshots to `qa/` (Hidden Word uses a deterministic scripted similarity scorer injected via `createAppServer({ similarity })`; includes 1366×768 TV and 320px phone layout checks).
 
 ### Landing page design notes
 

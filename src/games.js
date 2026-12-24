@@ -3,11 +3,13 @@
 // then import its engine here. Every game shares this server, TV picker, and Vercel deployment.
 import virus from '../public/games/virus/engine.js';
 import removeOne from '../public/games/remove-one/engine.js';
+import hiddenWord from '../public/games/hidden-word/engine.js';
 import { hasBot } from './bots.js';
 
 export const games = {
   [virus.meta.id]: virus,
   [removeOne.meta.id]: removeOne,
+  [hiddenWord.meta.id]: hiddenWord,
 };
 
 export function getGame(id) {

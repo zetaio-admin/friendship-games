@@ -251,9 +251,10 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.equal(hs.session.hostName, 'Game Master');
     assert.equal(hs.session.startingPoints, 100);
     assert.equal(hs.session.members.length, 0);
-    assert.deepEqual(hs.games.map((g) => g.id), ['virus', 'remove-one']);
+    assert.deepEqual(hs.games.map((g) => g.id), ['virus', 'remove-one', 'hidden-word']);
     assert.equal(hs.games[0].optionDefs[0].key, 'roundMinutes');
     assert.ok(hs.games[1].optionDefs.some((d) => d.key === 'cycles'), 'Remove One options are exposed');
+    assert.ok(hs.games[2].optionDefs.some((d) => d.key === 'threshold'), 'Hidden Word options are exposed');
     assert.equal(hs.game, null);
     // A socket without the host cookie cannot open a dashboard
     const badHost = env.track(new Peer(env.url, { role: 'host', events: ['host:state'] }));
