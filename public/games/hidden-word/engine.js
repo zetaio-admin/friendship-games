@@ -1164,6 +1164,41 @@ export function playerView(state, playerId, ctx = {}) {
   return view;
 }
 
+// Human-readable description of a successful player action for the privileged
+// action log (admin always; host when the admin shares the log).
+export function describePlayerAction(state, playerId, action) {
+  const actor = state?.players?.[playerId];
+  const turn = state?.turn;
+  if (!actor || !action) return null;
+  switch (action.type) {
+    case 'pick_word':
+      return { kind: 'pick', text: `picked the hidden word “${turn?.hiddenWord || displayWord(action.word) || '?'}”` };
+    case 'clue': {
+      const shown = displayWord(action.word);
+      const norm = normalizeWord(shown);
+      const mine = [...(turn?.clues || [])].reverse().find((c) => !c.auto && normalizeWord(c.word) === norm);
+      const word = mine?.word || shown || '?';
+      const score = mine && Number.isFinite(mine.score) ? ` — scored ${Math.round(mine.score)}%` : '';
+      return { kind: 'clue', text: `clued “${word}”${score}${mine?.stage ? ` (stage ${mine.stage})` : ''}` };
+    }
+    case 'finish_clues':
+      return { kind: 'clue', text: `finished giving clues (stage ${turn?.stage ?? '?'})` };
+    case 'buy_extra':
+      return { kind: 'guess', text: `bought an extra answer slot (+${EXTRA_ANSWER_COST} pts)` };
+    case 'guess': {
+      const raw = Array.isArray(action.words) ? action.words : typeof action.word === 'string' ? [action.word] : [];
+      const words = raw.map((w) => displayWord(w)).filter(Boolean);
+      let verdict = '';
+      if (turn?.hiddenWord && words.length) {
+        verdict = words.some((w) => wordsMatch(w, turn.hiddenWord)) ? ' — correct' : ' — wrong';
+      }
+      return { kind: 'guess', text: `guessed ${words.map((w) => `“${w}”`).join(', ') || '(blank)'}${verdict}` };
+    }
+    default:
+      return { kind: 'action', text: String(action.type || 'action') };
+  }
+}
+
 export function isEnded(state) {
   return !!state?.ended;
 }
@@ -1175,6 +1210,7 @@ export default {
   handleAction,
   handleHostAction,
   onTimer,
+  describePlayerAction,
   isEnded,
   publicView,
   playerView,

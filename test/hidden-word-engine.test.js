@@ -14,6 +14,7 @@ import engine, {
   handleAction,
   handleHostAction,
   onTimer,
+  describePlayerAction,
   publicView,
   playerView,
   isEnded,
@@ -23,6 +24,7 @@ import engine, {
   wordsMatch,
   normalizeWord,
   validClueShape,
+  EXTRA_ANSWER_COST,
 } from '../public/games/hidden-word/engine.js';
 import { WORDS } from '../public/games/hidden-word/words.js';
 
@@ -1014,4 +1016,40 @@ test('default export exposes the full engine contract', () => {
     assert.equal(typeof engine[fn], 'function', fn);
   }
   assert.equal(engine.meta.id, 'hidden-word');
+});
+
+test('describePlayerAction produces privileged action-log lines for pick, clue, finish, buy_extra and guess', async () => {
+  const { state, ctx } = await setupGame({ n: 8, scoreMap: { sandy: 55 } });
+  const word = await beginAndPick(state, ctx);
+  const setter = state.turn.setterId;
+  let d = describePlayerAction(state, setter, { type: 'pick_word', word });
+  assert.equal(d.kind, 'pick');
+  assert.equal(d.text, `picked the hidden word “${word}”`);
+
+  assert.equal((await handleAction(state, setter, { type: 'clue', word: 'sandy' }, NOW + 20, ctx)).ok, true);
+  d = describePlayerAction(state, setter, { type: 'clue', word: 'sandy' });
+  assert.equal(d.kind, 'clue');
+  assert.equal(d.text, 'clued “sandy” — scored 55% (stage 1)');
+
+  assert.equal((await handleAction(state, setter, { type: 'finish_clues' }, NOW + 30, ctx)).ok, true);
+  d = describePlayerAction(state, setter, { type: 'finish_clues' });
+  assert.equal(d.kind, 'clue');
+  assert.equal(d.text, 'finished giving clues (stage 1)');
+  assert.equal(state.step, 'guess');
+
+  const [g1, g2] = guessers(state);
+  assert.equal((await handleAction(state, g1, { type: 'buy_extra' }, NOW + 40, ctx)).ok, true);
+  d = describePlayerAction(state, g1, { type: 'buy_extra' });
+  assert.equal(d.text, `bought an extra answer slot (+${EXTRA_ANSWER_COST} pts)`);
+
+  assert.equal((await handleAction(state, g1, { type: 'guess', words: [word] }, NOW + 50, ctx)).ok, true);
+  d = describePlayerAction(state, g1, { type: 'guess', words: [word] });
+  assert.equal(d.kind, 'guess');
+  assert.equal(d.text, `guessed “${word}” — correct`);
+
+  assert.equal((await handleAction(state, g2, { type: 'guess', words: ['notit'] }, NOW + 60, ctx)).ok, true);
+  d = describePlayerAction(state, g2, { type: 'guess', words: ['notit'] });
+  assert.equal(d.kind, 'guess');
+  assert.ok(d.text.startsWith('guessed “notit” — '), d.text);
+  assert.equal(describePlayerAction(state, 'nope', { type: 'guess', words: ['x'] }), null);
 });

@@ -256,3 +256,109 @@ h1 { font-family: var(--display); font-weight: 600; letter-spacing: 0.01em; }
 .test-bot-log .tbl-row { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
 .test-bot-log .tbl-row b { color: var(--txt); font-weight: 700; }
 .test-bot-log .tbl-r { display: inline-block; min-width: 22px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+/* ==========================================================================
+   Action log (host card + admin viewer)
+   ========================================================================== */
+.action-log-card { border-color: var(--line-gold); }
+.action-log { display: flex; flex-direction: column; gap: 5px; max-height: 320px; overflow-y: auto; }
+.al-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  border-left: 3px solid var(--line);
+  font-size: 12.5px;
+  color: #d6d2e2;
+}
+.al-row.kill { border-left-color: var(--red); background: rgba(229, 72, 77, 0.08); }
+.al-row.virus { border-left-color: var(--red2); }
+.al-row.investigate, .al-row.test { border-left-color: var(--blue); }
+.al-row.cure, .al-row.antidote { border-left-color: var(--green); }
+.al-row.guess, .al-row.pick { border-left-color: var(--violet); }
+.al-row.round, .al-row.host, .al-row.game, .al-row.deal { border-left-color: var(--gold); }
+.al-meta { display: flex; flex-direction: column; gap: 1px; font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.al-round { color: var(--gold); font-weight: 800; letter-spacing: 0.04em; }
+.al-who b { color: var(--txt); font-weight: 750; }
+.al-num {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--gold);
+  border: 1px solid var(--line-gold);
+  border-radius: 5px;
+  padding: 0 4px;
+  margin-left: 3px;
+  vertical-align: 1px;
+}
+.al-role {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--violet);
+  margin-left: 4px;
+}
+.al-bot {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--blue);
+  border: 1px solid rgba(152, 168, 255, 0.38);
+  border-radius: 5px;
+  padding: 0 4px;
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+.al-text { color: #d6d2e2; overflow-wrap: anywhere; }
+
+.btn.hostlog-on {
+  background: rgba(61, 220, 151, 0.1);
+  border-color: rgba(61, 220, 151, 0.45);
+  color: #7ff0c0;
+}
+
+/* Admin action-log modal */
+.log-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(4, 4, 8, 0.72);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.log-panel {
+  width: min(760px, 100%);
+  max-height: min(86vh, 820px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(180deg, #171724, #11111a);
+  border: 1px solid var(--line-gold);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.log-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.log-panel-head h2 { font-family: var(--display); font-size: 22px; margin: 2px 0; }
+.log-panel-head .dr-sub { font-size: 11.5px; color: var(--muted); }
+.log-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.log-toolbar .hint { margin: 0; flex: 1 1 240px; }
+.log-games { display: flex; gap: 6px; flex-wrap: wrap; }
+.log-games .btn.on { background: var(--gold); color: #1c1305; border-color: transparent; }
+.log-panel .action-log { max-height: none; flex: 1; min-height: 120px; overflow-y: auto; padding-right: 2px; }
+.log-empty { font-size: 12.5px; color: var(--muted); padding: 14px 4px; margin: 0; }
+@media (max-width: 560px) {
+  .al-row { grid-template-columns: 1fr; gap: 2px; }
+  .al-meta { flex-direction: row; gap: 6px; }
+}

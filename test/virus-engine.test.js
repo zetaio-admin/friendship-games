@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, beginRound1, advanceRound, onTimer, handleAction, handleHostAction,
-  publicView, playerView, computeResult, roleTableFor, ROLE_NAMES,
+  describePlayerAction, publicView, playerView, computeResult, roleTableFor, ROLE_NAMES,
 } from '../public/games/virus/engine.js';
 
 function makePlayers(n) {
@@ -862,4 +862,54 @@ test('8-player game: Fanatic cannot be guessed; guesses cannot target teammates'
   assert.equal(act(s, t1, 'guess', { targetId: t2.id, role: 'terrorist' }).ok, false);
   // Valid role on a valid target works
   assert.equal(act(s, citizen, 'guess', { targetId: t1.id, role: 'terrorist' }).ok, true);
+});
+
+test('describePlayerAction produces privileged action-log lines (kills, investigate, research, test, guess)', () => {
+  const s = setup(10);
+  const [t1, t2] = byRole(s, 'terrorist');
+  const j = actorOfRole(s, 'journalist');
+  const o = actorOfRole(s, 'officer');
+  const r = actorOfRole(s, 'researcher');
+  const c = all(s).find((p) => p.role === 'citizen');
+
+  // Virus release
+  assert.equal(act(s, t1, 'use_virus', { targetId: c.id }).ok, true);
+  let d = describePlayerAction(s, t1.id, { type: 'use_virus', targetId: c.id });
+  assert.equal(d.kind, 'virus');
+  assert.equal(d.actorRoleLabel, 'Terrorist');
+  assert.equal(d.text, `released the virus on #${c.number} ${c.name}`);
+
+  // Journalist investigation reveals the target's true role in the log
+  assert.equal(act(s, j, 'investigate', { targetId: t1.id }).ok, true);
+  d = describePlayerAction(s, j.id, { type: 'investigate', targetId: t1.id });
+  assert.equal(d.kind, 'investigate');
+  assert.equal(d.actorRoleLabel, 'Journalist');
+  assert.equal(d.text, `investigated #${t1.number} ${t1.name} — found Terrorist`);
+
+  // Officer kill
+  assert.equal(act(s, o, 'shoot', { targetId: t2.id }).ok, true);
+  d = describePlayerAction(s, o.id, { type: 'shoot', targetId: t2.id });
+  assert.equal(d.kind, 'kill');
+  assert.equal(d.actorRoleLabel, 'Officer');
+  assert.equal(d.text, `shot #${t2.number} ${t2.name} — eliminated (Terrorist)`);
+
+  // Researcher cure attempt
+  assert.equal(act(s, r, 'research', { targetId: c.id }).ok, true);
+  d = describePlayerAction(s, r.id, { type: 'research', targetId: c.id });
+  assert.equal(d.kind, 'cure');
+  assert.equal(d.text, `ran a cure research test on #${c.number} ${c.name}`);
+
+  // Self-test outcome (c was seeded with the virus → positive)
+  assert.equal(act(s, c, 'test').ok, true);
+  d = describePlayerAction(s, c.id, { type: 'test' });
+  assert.equal(d.kind, 'test');
+  assert.equal(d.text, 'used a test on themselves — positive');
+
+  // Sealed role guess
+  const other = all(s).find((p) => p.alive && p.id !== c.id);
+  assert.equal(act(s, c, 'guess', { targetId: other.id, role: 'citizen' }).ok, true);
+  d = describePlayerAction(s, c.id, { type: 'guess', targetId: other.id, role: 'citizen' });
+  assert.equal(d.kind, 'guess');
+  assert.equal(d.text, `sealed a role guess: #${other.number} ${other.name} is Ordinary Citizen`);
+  assert.equal(describePlayerAction(s, 'nope', { type: 'test' }), null);
 });

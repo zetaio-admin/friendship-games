@@ -1341,3 +1341,122 @@ test('admin test bench: sandbox Virus Game room auto-plays with bots and cleans 
     await env.close();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Test: privileged action log — admin always; host only when admin shares it
+// ---------------------------------------------------------------------------
+
+test('action log: admin always sees it for any game, host only when shared, snapshot survives finishGame/close', async () => {
+  const env = await startServer(new MemoryStore(), {
+    testTiming: { dealStartMs: 0, drawMs: 6, beginRoundMs: 6, tickMs: 6, stepMs: 15 },
+  });
+  try {
+    const adminCookie = await adminLogin(env);
+    const created = await adminAction(env, adminCookie, { type: 'testSession', gameId: 'virus', bots: 8, botSpeed: 'fast' });
+    assert.equal(created.json.ok, true, created.json.error);
+    const info = created.json.session;
+    const host = await connectHost(env, created.cookie);
+    const { peer: tv } = await connectTv(env, info.code);
+    let hs = await host.wait((s) => s.session.code === info.code);
+    assert.equal(hs.session.hostLog, false);
+    assert.equal(hs.game, null);
+
+    // The admin log endpoint requires admin auth.
+    assert.equal((await post(env.url, '/api/admin/action', { type: 'getLog', sessionId: info.id })).status, 401);
+    assert.equal((await adminAction(env, adminCookie, { type: 'getLog', sessionId: 'missing' })).status, 404);
+
+    assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
+    hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 6000);
+    // resolveRound advances state.round to the next round while awaiting the host: Round 1 done → round 2 waiting.
+    hs = await host.wait((s) => s.game && s.game.awaitingNextRound === true && s.game.round === 2, 9000);
+    assert.equal('actionLog' in hs.game, false, 'host payload hides the action log while sharing is off');
+    assert.equal(JSON.stringify(hs).includes('actionLog'), false);
+    const tvPlay = await tv.wait((s) => s.phase === 'playing' && s.session.code === info.code, 6000);
+    assert.equal(JSON.stringify(tvPlay).includes('actionLog'), false, 'TV never receives the action log');
+
+    // Admin always sees the log for any session/game.
+    let log = await adminAction(env, adminCookie, { type: 'getLog', sessionId: info.id });
+    assert.equal(log.status, 200);
+    assert.equal(log.json.ok, true);
+    assert.equal(log.json.session.hostLog, false);
+    assert.equal(log.json.activeCode, hs.game.code);
+    assert.equal(log.json.games.length, 1);
+    const live = log.json.games[0];
+    assert.equal(live.live, true);
+    assert.ok(live.entries.length > 0, 'bot actions were logged');
+    assert.ok(live.entries.every((e) => typeof e.text === 'string' && e.text.length > 0));
+    assert.ok(live.entries.some((e) => e.bot === true && String(e.actorName).startsWith('Bot ')));
+    assert.ok(
+      live.entries.some((e) => /released the virus|shot |used a bullet|investigated|ran a cure research|used a test|sealed a role guess|gave an antidote/.test(e.text)),
+      'entries describe what players did',
+    );
+    assert.ok(live.entries.some((e) => typeof e.actorRoleLabel === 'string' && e.actorRoleLabel.length > 0), 'privileged log includes actor roles');
+
+    // Admin switches sharing ON → host gets the log on the next state; TV still not.
+    const on = await adminAction(env, adminCookie, { type: 'setHostLog', sessionId: info.id, enabled: true });
+    assert.equal(on.json.ok, true);
+    assert.equal(on.json.hostLog, true);
+    hs = await host.wait((s) => s.session.hostLog === true && Array.isArray(s.game?.actionLog) && s.game.actionLog.length > 0, 5000);
+    assert.equal(hs.game.actionLog.length, live.entries.length);
+    assert.ok(hs.game.actionLog.every((e) => typeof e.text === 'string' && typeof e.kind === 'string'));
+    await sleep(120);
+    assert.equal(JSON.stringify(tv.last).includes('actionLog'), false, 'TV never receives the action log');
+    const ov = await get(env.url, '/api/admin/overview', adminCookie);
+    assert.equal(ov.json.sessions.find((s) => s.id === info.id).hostLog, true);
+
+    // Host pacing actions are logged too; each round waits for the host.
+    assert.equal((await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id })).json.ok, true);
+    hs = await host.wait(
+      (s) => s.game && Array.isArray(s.game.actionLog) && s.game.actionLog.some((e) => e.source === 'host' && /started Round 2/.test(e.text)),
+      6000,
+    );
+    let expectedAwaitRound = 3;
+    for (let guard = 0; guard < 20; guard++) {
+      hs = await host.wait(
+        (s) => s.game && (s.game.ended === true || (s.game.awaitingNextRound === true && s.game.round === expectedAwaitRound)),
+        8000,
+      );
+      if (hs.game.ended) break;
+      const nx = await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id });
+      assert.equal(nx.json.ok, true, nx.json.error);
+      expectedAwaitRound += 1;
+    }
+    hs = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 15000);
+    assert.equal(hs.game.result.winner === 'citizens' || hs.game.result.winner === 'terrorists', true);
+    assert.ok(Array.isArray(hs.game.actionLog) && hs.game.actionLog.length > live.entries.length, 'log kept growing through the game');
+    assert.ok(hs.game.actionLog.some((e) => e.kind === 'kill' || e.kind === 'virus'), 'kills / virus release are logged');
+
+    // Sharing OFF hides the log from the host again; TV never had it.
+    const off = await adminAction(env, adminCookie, { type: 'setHostLog', sessionId: info.id, enabled: false });
+    assert.equal(off.json.ok, true);
+    assert.equal(off.json.hostLog, false);
+    hs = await host.wait((s) => s.session.hostLog === false && s.game && !('actionLog' in s.game), 5000);
+
+    // Finish the game: the room is deleted but the admin log snapshot stays.
+    const fin = await host.ack('host:action', { type: 'finishGame' });
+    assert.equal(fin.ok, true, fin.error);
+    hs = await host.wait((s) => s.game === null, 5000);
+    assert.equal(JSON.stringify(hs).includes('gameLogs'), false, 'session log snapshots are admin-only');
+    assert.equal(JSON.stringify(hs).includes('actionLog'), false);
+    log = await adminAction(env, adminCookie, { type: 'getLog', sessionId: info.id });
+    assert.equal(log.json.ok, true);
+    assert.equal(log.json.activeCode, null);
+    assert.equal(log.json.games.length, 1);
+    const snap = log.json.games[0];
+    assert.equal(snap.live, false);
+    assert.ok(snap.endedAt > 0);
+    assert.ok(snap.entries.length > live.entries.length);
+    assert.ok(snap.entries.some((e) => e.source === 'host'));
+    assert.ok(snap.entries.some((e) => e.bot === true && typeof e.actorRoleLabel === 'string'));
+
+    // Closing the session keeps the admin snapshot readable; sharing can no longer be enabled.
+    assert.equal((await adminAction(env, adminCookie, { type: 'closeSession', sessionId: info.id })).json.ok, true);
+    log = await adminAction(env, adminCookie, { type: 'getLog', sessionId: info.id });
+    assert.equal(log.status, 200);
+    assert.equal(log.json.games.length, 1);
+    assert.ok(log.json.games[0].entries.length > 0);
+    assert.equal((await adminAction(env, adminCookie, { type: 'setHostLog', sessionId: info.id, enabled: true })).status, 400);
+  } finally {
+    await env.close();
+  }
+});

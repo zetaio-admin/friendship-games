@@ -1097,6 +1097,56 @@ export function playerView(state, playerId, ctx = {}) {
   };
 }
 
+// Human-readable description of a successful player action for the privileged
+// action log (admin always; host when the admin shares the log). Called after
+// handleAction, so the state already reflects the outcome.
+export function describePlayerAction(state, playerId, action) {
+  const actor = state?.players?.[playerId];
+  if (!actor || !action) return null;
+  const roleLabel = ROLE_NAMES[actor.role] || actor.role;
+  const who = (p) => (p ? `#${p.number} ${p.name}` : 'an unknown player');
+  const target = action.targetId ? state.players[action.targetId] : null;
+  const targetRole = target ? ROLE_NAMES[target.role] || target.role : '';
+  switch (action.type) {
+    case 'use_virus':
+      return { kind: 'virus', actorRoleLabel: roleLabel, text: `released the virus on ${who(target)}` };
+    case 'use_bullet':
+      return {
+        kind: 'kill',
+        actorRoleLabel: roleLabel,
+        text: `used a bullet on ${who(target)}${target && target.alive === false ? ` — eliminated (${targetRole})` : ''}`,
+      };
+    case 'use_antidote':
+      return { kind: 'antidote', actorRoleLabel: roleLabel, text: `gave an antidote to ${who(target)}` };
+    case 'shoot':
+      return {
+        kind: 'kill',
+        actorRoleLabel: roleLabel,
+        text: `shot ${who(target)}${target && target.alive === false ? ` — eliminated (${targetRole})` : ''}`,
+      };
+    case 'investigate':
+      return { kind: 'investigate', actorRoleLabel: roleLabel, text: `investigated ${who(target)} — found ${targetRole || '?'}` };
+    case 'research':
+      return { kind: 'cure', actorRoleLabel: roleLabel, text: `ran a cure research test on ${who(target)}` };
+    case 'test': {
+      const last = actor.testResults?.[actor.testResults.length - 1];
+      return {
+        kind: 'test',
+        actorRoleLabel: roleLabel,
+        text: `used a test on themselves — ${last?.positive ? 'positive' : 'negative'}`,
+      };
+    }
+    case 'guess':
+      return {
+        kind: 'guess',
+        actorRoleLabel: roleLabel,
+        text: `sealed a role guess: ${who(target)} is ${ROLE_NAMES[action.role] || action.role}`,
+      };
+    default:
+      return { kind: 'action', actorRoleLabel: roleLabel, text: String(action.type || 'action') };
+  }
+}
+
 export function isEnded(state) {
   return !!state?.ended;
 }
@@ -1111,6 +1161,7 @@ export default {
   handleAction,
   handleHostAction,
   onTimer,
+  describePlayerAction,
   isEnded,
   publicView,
   playerView,

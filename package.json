@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "TV + phone party games platform (sessions, game-night points, host dashboard, admin). Games: The Virus Game and Remove One (8\u201312 players, PWA + TV screen).",
+  "description": "TV + phone party games platform (sessions, game-night points, host dashboard, admin). Games: The Virus Game, Remove One and Hidden Word (8–12 players, PWA + TV screen).",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
@@ -13,7 +13,8 @@
     "qa:remove-one": "node scripts/qa-remove-one.mjs",
     "qa:bench": "node scripts/qa-test-bench.mjs",
     "qa:hidden-word": "node scripts/qa-hidden-word.mjs",
-    "qa:redesign": "node scripts/qa-redesign.mjs"
+    "qa:redesign": "node scripts/qa-redesign.mjs",
+    "qa:log": "node scripts/qa-action-log.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

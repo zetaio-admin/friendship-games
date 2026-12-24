@@ -11,6 +11,7 @@ import {
   handleAction,
   handleHostAction,
   onTimer,
+  describePlayerAction,
   isEnded,
   publicView,
   playerView,
@@ -951,4 +952,27 @@ test('bot module: actions(view) proposes legal play/keep actions and a bot-only 
   assert.equal(Object.keys(state.result.points).length, 8);
   assert.deepEqual(removeOneBot.actions(null), []);
   assert.deepEqual(removeOneBot.actions(playerView(state, ids[0], { phase: 'ended' })), []);
+});
+
+test('describePlayerAction produces privileged action-log lines for play and keep', () => {
+  const T = 1_000_000;
+  const { state, ids } = newGame({ seed: 7, now: T });
+  const a = ids[0];
+  const cardsA = availableCards(state.players[a]).slice(0, 2);
+  assert.equal(handleAction(state, a, { type: 'play', cards: cardsA }, T).ok, true);
+  let d = describePlayerAction(state, a, { type: 'play', cards: cardsA });
+  assert.equal(d.kind, 'play');
+  assert.equal(d.text, `played cards ${[...cardsA].sort((x, y) => x - y).join(' + ')}`);
+  for (const id of ids.slice(1)) {
+    const cards = availableCards(state.players[id]).slice(0, 2);
+    assert.equal(handleAction(state, id, { type: 'play', cards }, T).ok, true);
+  }
+  assert.equal(state.step, 'keep');
+  const playedA = state.roundState.played[a];
+  const keep = Math.min(...playedA);
+  assert.equal(handleAction(state, a, { type: 'keep', card: keep }, T).ok, true);
+  d = describePlayerAction(state, a, { type: 'keep', card: keep });
+  assert.equal(d.kind, 'keep');
+  assert.ok(d.text.startsWith(`kept card ${keep}`), d.text);
+  assert.equal(describePlayerAction(state, 'nope', { type: 'play', cards: [1, 2] }), null);
 });

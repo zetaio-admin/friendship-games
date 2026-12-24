@@ -282,9 +282,11 @@ function renderDashboard() {
       </header>
       <div class="layout">
         <div class="col">
-          ${renderJoinCard(s, joinUrl, tvUrl)}
-          ${g ? renderGamePanel(p, g) : renderSetupCard(p, s, games, selectedGameId, selectedMeta)}
-          ${renderHistoryCard(s)}
+          ${
+            g && Array.isArray(g.actionLog)
+              ? `${renderGamePanel(p, g)}${renderActionLogCard(g)}${renderJoinCard(s, joinUrl, tvUrl)}${renderHistoryCard(s)}`
+              : `${renderJoinCard(s, joinUrl, tvUrl)}${g ? renderGamePanel(p, g) : renderSetupCard(p, s, games, selectedGameId, selectedMeta)}${renderHistoryCard(s)}`
+          }
         </div>
         <div class="col">
           ${renderMembersCard(s, selectedMeta, !!g)}
@@ -469,6 +471,47 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
         <button class="btn primary big block" id="start-game-btn" ${canStart ? '' : 'disabled'}>Start ${meta ? esc(meta.title) : 'game'} with ${n} player${n === 1 ? '' : 's'}</button>
         <p class="hint">All current session members play. New players who join mid-game wait for the next game.</p>
       </div>
+    </section>`;
+}
+
+function logTime(ts) {
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function actionLogRow(e) {
+  const kind = String(e.kind || 'action').replace(/[^a-z0-9_-]/gi, '') || 'action';
+  const isHost = e.source === 'host';
+  const who = isHost
+    ? '<b>Host</b>'
+    : `<b>${esc(e.actorName || 'Player')}</b>${e.actorNumber != null ? `<span class="al-num">#${esc(e.actorNumber)}</span>` : ''}${
+        e.actorRoleLabel ? `<span class="al-role">${esc(e.actorRoleLabel)}</span>` : ''
+      }${e.bot ? '<span class="al-bot">bot</span>' : ''}`;
+  return `<div class="al-row ${kind}${isHost ? ' host' : ''}">
+    <span class="al-meta"><span class="al-round">R${esc(e.round ?? 0)}</span><span class="al-time">${esc(logTime(e.ts))}</span></span>
+    <span class="al-body"><span class="al-who">${who}</span> <span class="al-text">${esc(e.text || '')}</span></span>
+  </div>`;
+}
+
+// Shown only when the admin has switched action-log sharing on for this session.
+function renderActionLogCard(g) {
+  if (!Array.isArray(g?.actionLog)) return '';
+  const entries = g.actionLog.slice(-60).reverse();
+  return `
+    <section class="card action-log-card" data-host-action-log>
+      <div class="card-head">
+        <h2>Action log</h2>
+        <span class="pill live">Shared by admin</span>
+      </div>
+      <p class="hint" style="margin:0 0 8px">The full track of what players did — kills, investigations, tests, research, clues — round by round, newest first.</p>
+      <div class="action-log">${
+        entries.length
+          ? entries.map((e) => actionLogRow(e)).join('')
+          : '<p class="empty-note" style="margin:0">No player actions yet. Every move appears here as it happens.</p>'
+      }</div>
     </section>`;
 }
 

@@ -15,6 +15,8 @@ let busy = false;
 let refreshTimer = null;
 // Remember the test-bench form so the 6s overview refresh never wipes a selection.
 let benchForm = { gameId: '', bots: null, botSpeed: 'normal' };
+// Open admin action-log viewer: null | { sessionId, loading, error, data, gameCode }.
+let logState = null;
 
 boot();
 
@@ -59,6 +61,28 @@ function fmtWhen(ts) {
   }
 }
 
+function fmtClock(ts) {
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function actionLogRow(e) {
+  const kind = String(e.kind || 'action').replace(/[^a-z0-9_-]/gi, '') || 'action';
+  const isHost = e.source === 'host';
+  const who = isHost
+    ? '<b>Host</b>'
+    : `<b>${esc(e.actorName || 'Player')}</b>${e.actorNumber != null ? `<span class="al-num">#${esc(e.actorNumber)}</span>` : ''}${
+        e.actorRoleLabel ? `<span class="al-role">${esc(e.actorRoleLabel)}</span>` : ''
+      }${e.bot ? '<span class="al-bot">bot</span>' : ''}`;
+  return `<div class="al-row ${kind}${isHost ? ' host' : ''}">
+    <span class="al-meta"><span class="al-round">R${esc(e.round ?? 0)}</span><span class="al-time">${esc(fmtClock(e.ts))}</span></span>
+    <span class="al-body"><span class="al-who">${who}</span> <span class="al-text">${esc(e.text || '')}</span></span>
+  </div>`;
+}
+
 function botOptions(min, max, pick) {
   const lo = Math.max(1, Number(min) || 1);
   const hi = Math.max(lo, Number(max) || lo);
@@ -93,10 +117,12 @@ function startRefresh() {
     const res = await apiGet(base, '/admin/overview');
     if (res.ok) {
       data = res.json;
-      if (view === 'overview') render();
+      if (logState?.sessionId) await fetchLog(logState.sessionId, { quiet: true });
+      if (view === 'overview') renderKeepScroll();
     } else if (res.status === 401) {
       view = 'login';
       data = null;
+      logState = null;
       stopRefresh();
       render();
     }
@@ -139,14 +165,54 @@ async function refreshNow() {
   if (res.ok) {
     data = res.json;
     view = 'overview';
-    render();
+    if (logState?.sessionId) await fetchLog(logState.sessionId, { quiet: true });
+    renderKeepScroll();
   } else if (res.status === 401) {
     view = 'login';
     data = null;
+    logState = null;
     stopRefresh();
     render();
   }
 }
+
+// Keep the action-log scroll position across the 6s overview refresh.
+function renderKeepScroll() {
+  const prev = app.querySelector('.log-panel .action-log');
+  const top = prev ? prev.scrollTop : 0;
+  render();
+  const next = app.querySelector('.log-panel .action-log');
+  if (next && top) next.scrollTop = top;
+}
+
+async function fetchLog(sessionId, { quiet = false } = {}) {
+  const res = await apiPost(base, '/admin/action', { type: 'getLog', sessionId });
+  if (!res.ok) {
+    if (logState && logState.sessionId === sessionId) {
+      logState = { ...logState, loading: false, error: res.error || 'Could not load the action log.' };
+    }
+    if (!quiet) toast(res.error || 'Could not load the action log.', 'error');
+    return;
+  }
+  if (!logState || logState.sessionId !== sessionId) return; // closed while loading
+  logState = { ...logState, loading: false, error: '', data: res.json };
+}
+
+async function openLog(sessionId) {
+  logState = { sessionId, loading: true, error: '', data: null, gameCode: null };
+  render();
+  await fetchLog(sessionId);
+  renderKeepScroll();
+}
+
+function closeLog() {
+  logState = null;
+  render();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && logState) closeLog();
+});
 
 // ---------------------------------------------------------------------------
 // Render
@@ -299,7 +365,7 @@ function renderOverview() {
                   : '<p class="empty-note">No open test rooms. Create one above — bots draw automatically, make one move at a time, and every round waits for you to press “Start round”.</p>'
               }
             </div>
-            <p class="hint">Test rooms are sandbox sessions: bots never appear on the leaderboard, in the users list or in platform stats, and their throwaway profiles are removed when the room is closed. A phone that joins a seat is a normal player profile (kept after the room closes).</p>
+            <p class="hint">Test rooms are sandbox sessions: bots never appear on the leaderboard, in the users list or in platform stats, and their throwaway profiles are removed when the room is closed. A phone that joins a seat is a normal player profile (kept after the room closes). <b>Want to play alongside the bots?</b> Pick fewer bots than the game’s maximum when creating the room, then tap <b>Phone join ↗</b> on the test room row — your phone takes the free seat and the bots play the others.</p>
           </section>
 
           <section class="card">
@@ -372,6 +438,8 @@ function renderOverview() {
                             ${s.sandbox ? '<span class="pill">Test room</span>' : ''}
                             ${pill}
                             <span class="dr-actions">
+                              <button class="btn small ghost" data-open-log="${esc(s.id)}">Activity log</button>
+                              ${s.status === 'open' ? `<button class="btn small ${s.hostLog ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${s.hostLog ? 'true' : 'false'}" title="Let the host see this session's action log on their dashboard">${s.hostLog ? '✓ Host sees log' : 'Share log with host'}</button>` : ''}
                               ${s.status === 'open' ? `<button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>` : ''}
                               <button class="btn small ghost" data-delete-session="${esc(s.id)}">Delete</button>
                             </span>
@@ -412,9 +480,67 @@ function renderOverview() {
           </section>
         </div>
       </div>
-    </div>`;
+    </div>
+    ${renderLogModal()}`;
 
   bindOverview();
+}
+
+function renderLogModal() {
+  if (!logState) return '';
+  const s = (data?.sessions || []).find((x) => x.id === logState.sessionId);
+  if (!s) return '';
+  const d = logState.data;
+  const games = d?.games || [];
+  const wanted = logState.gameCode || d?.activeCode || games[0]?.code || null;
+  const chosen = games.find((g) => g.code === wanted) || games[0] || null;
+  const activeCode = chosen?.code || null;
+  const entries = chosen ? (chosen.entries || []).slice().reverse() : [];
+  const hostLogOn = !!s.hostLog && s.status === 'open';
+  const tabs =
+    games.length > 1
+      ? `<div class="log-games" role="tablist" aria-label="Games in this session">${games
+          .map((g) => {
+            const count = (g.entries || []).length;
+            const when = g.live ? 'live' : g.endedAt ? fmtWhen(g.endedAt) : '';
+            const label = `${g.title}${when ? ' · ' + when : ''} (${count})`;
+            return `<button type="button" class="btn small ${g.code === activeCode ? 'on' : 'ghost'}" data-log-game="${esc(g.code)}" role="tab" aria-selected="${g.code === activeCode ? 'true' : 'false'}">${esc(label)}</button>`;
+          })
+          .join('')}</div>`
+      : '';
+  let body;
+  if (logState.loading && !d) body = '<p class="log-empty">Loading action log…</p>';
+  else if (logState.error) body = `<p class="log-empty">${esc(logState.error)}</p>`;
+  else if (!games.length) body = '<p class="log-empty">No game has been played in this session yet. Start a game and player moves will show up here as they happen.</p>';
+  else
+    body = `${tabs}<div class="action-log" id="log-entries">${
+      entries.length
+        ? entries.map((e) => actionLogRow(e)).join('')
+        : '<p class="log-empty">No actions recorded yet for this game. Player moves — kills, investigations, clues, plays — appear here as they happen.</p>'
+    }</div>`;
+  return `
+    <div class="log-modal" role="dialog" aria-modal="true" aria-labelledby="log-modal-title">
+      <div class="log-panel">
+        <div class="log-panel-head">
+          <div>
+            <div class="eyebrow">ACTION LOG · SESSION ${esc(s.code)}</div>
+            <h2 id="log-modal-title">${esc(s.name)}</h2>
+            <span class="dr-sub">Host: ${esc(s.hostName)}${s.sandbox ? ' · Test room' : ''}${s.status !== 'open' ? ' · Closed' : ''}${chosen ? ` · ${esc(chosen.title)}${chosen.live ? ' (live)' : ''}` : ''}${entries.length ? ` · ${entries.length} move${entries.length === 1 ? '' : 's'}` : ''}</span>
+          </div>
+          <button type="button" class="btn small ghost" data-close-log aria-label="Close action log">✕ Close</button>
+        </div>
+        <div class="log-toolbar">
+          ${
+            s.status === 'open'
+              ? `<button type="button" class="btn small ${hostLogOn ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${hostLogOn ? 'true' : 'false'}">${hostLogOn ? '✓ Host can see this log' : 'Share this log with host'}</button>
+                 <span class="pill ${hostLogOn ? 'live' : ''}">${hostLogOn ? 'Visible on host dashboard' : 'Admin only'}</span>`
+              : '<span class="pill">Session closed · admin only</span>'
+          }
+          <span class="hint">Admin always sees the action log. Sharing lets the host watch the same log on their dashboard for this session.</span>
+        </div>
+        ${body}
+      </div>
+    </div>`;
 }
 
 function bindOverview() {
@@ -488,6 +614,34 @@ function bindOverview() {
         return;
       }
       window.location.href = '/host';
+    });
+  });
+
+  app.querySelectorAll('[data-open-log]').forEach((btn) => {
+    btn.addEventListener('click', () => openLog(btn.dataset.openLog));
+  });
+  app.querySelectorAll('[data-toggle-hostlog]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const s = (data?.sessions || []).find((x) => x.id === btn.dataset.toggleHostlog);
+      if (!s) return;
+      await act(
+        { type: 'setHostLog', sessionId: s.id, enabled: !s.hostLog },
+        { okMessage: s.hostLog ? 'Action log hidden from the host.' : 'Action log shared with the host.' },
+      );
+    });
+  });
+  app.querySelector('[data-close-log]')?.addEventListener('click', closeLog);
+  const logModal = app.querySelector('.log-modal');
+  if (logModal) {
+    logModal.addEventListener('click', (e) => {
+      if (e.target === logModal) closeLog();
+    });
+  }
+  app.querySelectorAll('[data-log-game]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!logState) return;
+      logState = { ...logState, gameCode: btn.dataset.logGame };
+      renderKeepScroll();
     });
   });
 

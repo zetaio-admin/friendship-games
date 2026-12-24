@@ -842,6 +842,30 @@ export function playerView(state, playerId, ctx = {}) {
   };
 }
 
+// Human-readable description of a successful player action for the privileged
+// action log (admin always; host when the admin shares the log).
+export function describePlayerAction(state, playerId, action) {
+  const actor = state?.players?.[playerId];
+  if (!actor || !action) return null;
+  if (action.type === 'play') {
+    const cards = (Array.isArray(action.cards) ? action.cards : [])
+      .map(Number)
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b);
+    return { kind: 'play', text: `played cards ${cards.length ? cards.join(' + ') : '—'}` };
+  }
+  if (action.type === 'keep') {
+    const card = Number(action.card);
+    let text = `kept card ${Number.isFinite(card) ? card : '?'}`;
+    const last = state.lastRound;
+    if (state.step === 'result' && last && last.round === state.round && last.winnerId === actor.id) {
+      text += ` — won round ${last.round} (+${last.winningNumber} pts)`;
+    }
+    return { kind: 'keep', text };
+  }
+  return { kind: 'action', text: String(action.type || 'action') };
+}
+
 export function isEnded(state) {
   return !!state?.ended;
 }
@@ -853,6 +877,7 @@ export default {
   handleAction,
   handleHostAction,
   onTimer,
+  describePlayerAction,
   isEnded,
   publicView,
   playerView,

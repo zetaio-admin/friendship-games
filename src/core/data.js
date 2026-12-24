@@ -143,6 +143,10 @@ export class Data {
       hostName,
       sandbox: !!sandbox,
       botSpeed: sandbox ? (botSpeed === 'fast' ? 'fast' : 'normal') : null,
+      // Privileged action log sharing (admin toggles it per session) and
+      // per-game log snapshots kept after rooms are deleted.
+      hostLog: false,
+      gameLogs: {},
       hostToken,
       startingPoints: Math.trunc(Number(startingPoints) || 0),
       status: 'open',

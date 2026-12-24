@@ -23,6 +23,7 @@ const USER_COOKIE_MS = 365 * 24 * 60 * 60 * 1000;
 const HOST_COOKIE_MS = 7 * 24 * 60 * 60 * 1000;
 const ADMIN_COOKIE_MS = 2 * 24 * 60 * 60 * 1000;
 const MAX_STARTING_POINTS = 1_000_000;
+const ACTION_LOG_MAX = 300;
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -193,6 +194,9 @@ export function createAppServer(options = {}) {
       settled: !!room.settled,
       players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot })),
       botLog: (room.botLog || []).slice(-40),
+      startedAt: room.startedAt || null,
+      actionSeq: room.actionSeq || 0,
+      actionLog: (room.actionLog || []).slice(-ACTION_LOG_MAX),
     };
   }
 
@@ -207,6 +211,9 @@ export function createAppServer(options = {}) {
       settled: !!snap.settled,
       players: new Map((snap.players || []).map((p) => [p.id, { id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot }])),
       botLog: Array.isArray(snap.botLog) ? snap.botLog : [],
+      startedAt: snap.startedAt || null,
+      actionSeq: Number.isFinite(snap.actionSeq) ? snap.actionSeq : 0,
+      actionLog: Array.isArray(snap.actionLog) ? snap.actionLog : [],
       timerHandle: null,
       botTimers: new Map(),
       persistChain: Promise.resolve(),
@@ -218,6 +225,69 @@ export function createAppServer(options = {}) {
       .then(() => data.saveRoomSnapshot(room.code, serializeRoom(room)).catch((err) => logErr('[store] room save failed:', err.message)))
       .catch(() => {});
     return room.persistChain;
+  }
+
+  // -------------------------------------------------------------------------
+  // Privileged action log (admin always sees it; host only when the admin
+  // switches sharing on for that session). Lives on the live room, persisted
+  // with the room snapshot, and is snapshotted into session.gameLogs on settle.
+  // -------------------------------------------------------------------------
+
+  function pushActionLog(room, entry) {
+    if (!room) return;
+    if (!Array.isArray(room.actionLog)) room.actionLog = [];
+    room.actionSeq = (Number.isFinite(room.actionSeq) ? room.actionSeq : room.actionLog.length) + 1;
+    room.actionLog.push({ ...entry, id: room.actionSeq, ts: entry.ts || Date.now() });
+    if (room.actionLog.length > ACTION_LOG_MAX) room.actionLog = room.actionLog.slice(-ACTION_LOG_MAX);
+  }
+
+  function recordPlayerAction(room, actorId, action, ts, mod) {
+    if (!room || !action) return;
+    const gameMod = mod || getGame(room.gameId);
+    const st = room.gameState;
+    const p = room.players.get(actorId);
+    const sp = st?.players?.[actorId];
+    let desc = null;
+    try {
+      desc =
+        typeof gameMod?.describePlayerAction === 'function'
+          ? gameMod.describePlayerAction(st, actorId, action)
+          : null;
+    } catch {
+      desc = null;
+    }
+    if (typeof desc === 'string') desc = { text: desc };
+    if (!desc || !desc.text) desc = { text: String(action.type || 'action') };
+    pushActionLog(room, {
+      ts,
+      round: st?.round ?? 0,
+      source: p?.bot ? 'bot' : 'player',
+      bot: !!p?.bot,
+      kind: desc.kind || 'action',
+      actionType: action.type || '',
+      actorId,
+      actorName: p?.name || sp?.name || 'Player',
+      actorNumber: sp?.number ?? null,
+      actorRole: sp?.role ?? null,
+      actorRoleLabel: desc.actorRoleLabel || null,
+      text: String(desc.text),
+    });
+  }
+
+  function recordHostAction(room, text, kind = 'host') {
+    if (!room) return;
+    pushActionLog(room, {
+      ts: Date.now(),
+      round: room.gameState?.round ?? 0,
+      source: 'host',
+      kind,
+      actorId: null,
+      actorName: 'Host',
+      actorNumber: null,
+      actorRole: null,
+      actorRoleLabel: null,
+      text,
+    });
   }
 
   async function getLiveRoom(code) {
@@ -350,6 +420,17 @@ export function createAppServer(options = {}) {
       points: pointsRows,
     });
     if (session.history.length > 50) session.history = session.history.slice(-50);
+    // Keep a snapshot of the privileged action log with the session so the
+    // admin can review it for any finished game, even after the room is gone.
+    if (!session.gameLogs || typeof session.gameLogs !== 'object') session.gameLogs = {};
+    session.gameLogs[room.code] = {
+      code: room.code,
+      gameId: room.gameId,
+      title: mod.meta.title,
+      startedAt: room.startedAt || null,
+      endedAt: now,
+      entries: (room.actionLog || []).slice(-ACTION_LOG_MAX),
+    };
     room.settled = true;
     await data.saveSession(session);
   }
@@ -569,12 +650,15 @@ export function createAppServer(options = {}) {
             text = action.type || '';
           }
           const round = live.gameState.round ?? 0;
-          const result = await m.handleAction(live.gameState, bot.id, action, Date.now(), actionCtx);
+          const actionNow = Date.now();
+          const result = await m.handleAction(live.gameState, bot.id, action, actionNow, actionCtx);
           if (result && result.ok) {
             // Activity log for the admin test bench (never sent to TVs/phones).
             if (!Array.isArray(live.botLog)) live.botLog = [];
             live.botLog.push({ ts: Date.now(), round, bot: p.name, text: text || action.type });
             if (live.botLog.length > 60) live.botLog = live.botLog.slice(-60);
+            // Unified privileged action log (admin always; host if shared).
+            recordPlayerAction(live, bot.id, action, actionNow, m);
             await afterRoomMutation(live);
             return;
           }
@@ -699,6 +783,9 @@ export function createAppServer(options = {}) {
         settled: !!room.settled,
         result: st?.ended ? st.result : null,
       };
+      // The action log is shared with the host only while the admin has
+      // switched sharing on for this session.
+      if (session.hostLog) game.actionLog = (room.actionLog || []).slice(-120);
     }
     const games = listGameMetas().map((m) => ({ ...m, optionDefs: getGame(m.id).meta.optionDefs }));
     const standings = standingsFor(session, members);
@@ -711,6 +798,7 @@ export function createAppServer(options = {}) {
         status: session.status,
         sandbox: !!session.sandbox,
         botSpeed: session.botSpeed || null,
+        hostLog: !!session.hostLog,
         finalized: !!session.finalizedAt,
         finalizedAt: session.finalizedAt || null,
         finalRanking: session.finalizedAt ? finalRankingFor(session, members) : null,
@@ -1012,6 +1100,9 @@ export function createAppServer(options = {}) {
       settled: false,
       players: new Map(members.map((u) => [u.id, { id: u.id, name: u.name, drawn: false, bot: !!u.bot }])),
       botLog: [],
+      startedAt: now,
+      actionSeq: 0,
+      actionLog: [],
       timerHandle: null,
       botTimers: new Map(),
       persistChain: Promise.resolve(),
@@ -1097,6 +1188,7 @@ export function createAppServer(options = {}) {
       if (!room) return fail('No game is running.');
       if (room.phase !== 'dealing') return fail('Cards are not being drawn right now.');
       for (const p of room.players.values()) p.drawn = true;
+      recordHostAction(room, 'revealed all remaining cards', 'deal');
       persistRoom(room);
       return ok();
     }
@@ -1109,6 +1201,7 @@ export function createAppServer(options = {}) {
       if (undrawn > 0) return fail(`Waiting for ${undrawn} player(s) to draw their card.`);
       await getGame(room.gameId).beginRound1(room.gameState, Date.now());
       room.phase = 'playing';
+      recordHostAction(room, 'began Round 1', 'round');
       return ok();
     }
 
@@ -1116,8 +1209,19 @@ export function createAppServer(options = {}) {
       const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
       if (!room) return fail('No game is running.');
       if (room.phase !== 'playing') return fail('The game is not running.');
+      const beforeRound = room.gameState?.round ?? 0;
       const res = await getGame(room.gameId).handleHostAction(room.gameState, { type }, Date.now(), actionCtx);
-      return res.ok ? ok() : res;
+      if (!res.ok) return res;
+      const afterRound = room.gameState?.round ?? 0;
+      if (type === 'pause') recordHostAction(room, 'paused the clock');
+      else if (type === 'resume') recordHostAction(room, 'resumed the clock');
+      else if (type === 'startRound') recordHostAction(room, `started Round ${afterRound || beforeRound + 1}`, 'round');
+      else if (type === 'endRound') {
+        if (afterRound > beforeRound) recordHostAction(room, `started Round ${afterRound}`, 'round');
+        else if (room.gameState?.awaitingNextRound) recordHostAction(room, `ended Round ${beforeRound} early`, 'round');
+        else recordHostAction(room, 'forced the current step to resolve', 'round');
+      }
+      return ok();
     }
 
     if (type === 'finishGame') {
@@ -1221,6 +1325,73 @@ export function createAppServer(options = {}) {
     return valid ? { token } : null;
   }
 
+  async function buildSessionLogs(session) {
+    const games = [];
+    const logs = session.gameLogs && typeof session.gameLogs === 'object' ? session.gameLogs : {};
+    for (const g of Object.values(logs)) {
+      if (!g || !Array.isArray(g.entries)) continue;
+      games.push({
+        code: g.code || null,
+        gameId: g.gameId || null,
+        title: g.title || getGame(g.gameId)?.meta.title || 'Game',
+        startedAt: g.startedAt || null,
+        endedAt: g.endedAt || null,
+        live: false,
+        entries: g.entries.slice(-ACTION_LOG_MAX),
+      });
+    }
+    let activeCode = null;
+    if (session.status === 'open' && session.gameCode) {
+      const room = await getLiveRoom(session.gameCode);
+      if (room) {
+        activeCode = room.code;
+        const mod = getGame(room.gameId);
+        const i = games.findIndex((g) => g.code === room.code);
+        const liveFlag = !room.gameState?.ended;
+        if (i >= 0) {
+          games[i] = {
+            ...games[i],
+            live: liveFlag,
+            phase: room.phase,
+            round: room.gameState?.round ?? 0,
+            entries: (room.actionLog || []).slice(-ACTION_LOG_MAX),
+          };
+        } else {
+          games.unshift({
+            code: room.code,
+            gameId: room.gameId,
+            title: mod?.meta?.title || room.gameId,
+            startedAt: room.startedAt || null,
+            endedAt: room.gameState?.ended ? room.gameState?.endedAt || null : null,
+            live: liveFlag,
+            phase: room.phase,
+            round: room.gameState?.round ?? 0,
+            entries: (room.actionLog || []).slice(-ACTION_LOG_MAX),
+          });
+        }
+      }
+    }
+    games.sort((a, b) => (b.endedAt || b.startedAt || 0) - (a.endedAt || a.startedAt || 0));
+    if (activeCode) {
+      const i = games.findIndex((g) => g.code === activeCode);
+      if (i > 0) games.unshift(games.splice(i, 1)[0]);
+    }
+    return {
+      session: {
+        id: session.id,
+        code: session.code,
+        name: session.name,
+        hostName: session.hostName,
+        status: session.status,
+        sandbox: !!session.sandbox,
+        hostLog: !!session.hostLog,
+      },
+      activeCode,
+      games,
+      serverNow: Date.now(),
+    };
+  }
+
   async function buildAdminOverview() {
     const [settings, keys, sessions, users] = await Promise.all([
       data.getSettings(),
@@ -1252,6 +1423,8 @@ export function createAppServer(options = {}) {
           defaultGameId: s.defaultGameId || 'virus',
           finalized: !!s.finalizedAt,
           finalizedAt: s.finalizedAt || null,
+          hostLog: !!s.hostLog,
+          logCount: (s.gameLogs && typeof s.gameLogs === 'object' ? Object.keys(s.gameLogs).length : 0) + (s.gameCode ? 1 : 0),
           startingPoints: s.startingPoints,
           memberCount: (s.members || []).length,
           createdAt: s.createdAt,
@@ -1703,11 +1876,13 @@ export function createAppServer(options = {}) {
           return;
         }
         const mod = getGame(room.gameId);
+        const beforeRound = room.gameState?.round ?? 0;
         const result = await mod.handleHostAction(room.gameState, { type: 'startRound' }, Date.now(), actionCtx);
         if (!result.ok) {
           res.status(400).json(result);
           return;
         }
+        recordHostAction(room, `started Round ${room.gameState?.round || beforeRound + 1}`, 'round');
         await afterRoomMutation(room);
         res.json({ ok: true, round: room.gameState.round });
         return;
@@ -1721,6 +1896,33 @@ export function createAppServer(options = {}) {
         }
         setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
         res.json({ ok: true });
+        return;
+      }
+
+      if (type === 'getLog') {
+        const session = await data.getSession(String(action.sessionId || ''));
+        if (!session) {
+          res.status(404).json({ ok: false, error: 'Session not found.' });
+          return;
+        }
+        res.json({ ok: true, ...(await buildSessionLogs(session)) });
+        return;
+      }
+
+      if (type === 'setHostLog') {
+        const session = await data.getSession(String(action.sessionId || ''));
+        if (!session) {
+          res.status(404).json({ ok: false, error: 'Session not found.' });
+          return;
+        }
+        if (session.status !== 'open') {
+          res.status(400).json({ ok: false, error: 'Only open sessions can share the action log with the host.' });
+          return;
+        }
+        session.hostLog = !!action.enabled;
+        await data.saveSession(session);
+        await broadcastSession(session);
+        res.json({ ok: true, hostLog: session.hostLog });
         return;
       }
 
@@ -1936,11 +2138,13 @@ export function createAppServer(options = {}) {
             return;
           }
           const mod = getGame(room.gameId);
-          const result = await mod.handleAction(room.gameState, r.user.id, action, Date.now(), actionCtx);
+          const actionNow = Date.now();
+          const result = await mod.handleAction(room.gameState, r.user.id, action, actionNow, actionCtx);
           if (!result.ok) {
             ack(result);
             return;
           }
+          recordPlayerAction(room, r.user.id, action, actionNow, mod);
           await afterRoomMutation(room);
           ack(ok());
         } catch (err) {
