@@ -1,5 +1,5 @@
 // The Virus Game — pure rules engine (no I/O, no sockets, deterministic given inputs).
-// Inspired by The Devil's Plan (Season 1, Episode 1), adapted for 8–12 phone players.
+// The Virus Game rules engine, adapted for 8–12 phone players.
 //
 // Terminology: rewards are called "points" (the show calls them Pieces).
 
@@ -62,7 +62,7 @@ export const meta = {
   title: 'The Virus Game',
   tagline: 'A battle of wits, whispers, and infection.',
   description:
-    "Inspired by The Devil's Plan (Season 1, Episode 1). Two hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.",
+    "Two hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.",
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
   playersLabel: '8–12 players',

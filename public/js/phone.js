@@ -118,8 +118,8 @@ function renderLanding() {
     <main class="landing">
       <div class="landing-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
       <header class="landing-brand">
-        <div class="eyebrow">THE DEVIL'S PLAN · PARTY EDITION</div>
-        <h1 class="display">Devil's Plan<br><em>Party</em></h1>
+        <div class="eyebrow">FRIENDSHIP GAMES</div>
+        <h1 class="display">The Virus<br><em>Game</em></h1>
         <p class="tagline">One session. Many games. Your points follow you everywhere.</p>
       </header>
       <form id="join-form" class="card join-card" autocomplete="off">
@@ -202,7 +202,7 @@ function renderWaiting() {
   app.innerHTML = `
     <div class="lobby-screen waiting-room">
       <header class="topbar">
-        <div class="brand-mini">☠ Devil's Plan Party</div>
+        <div class="brand-mini">☠ Friendship Games</div>
         <div class="room-chip">SESSION <b>${esc(s.code)}</b></div>
       </header>
       <main class="lobby-main">
@@ -295,7 +295,7 @@ function renderSpectator() {
   app.innerHTML = `
     <div class="lobby-screen waiting-room">
       <header class="topbar">
-        <div class="brand-mini">☠ Devil's Plan Party</div>
+        <div class="brand-mini">☠ Friendship Games</div>
         <div class="room-chip">SESSION <b>${esc(s.code)}</b></div>
       </header>
       <main class="lobby-main">

@@ -149,11 +149,11 @@ function render() {
 // ---------------------------------------------------------------------------
 
 function renderCreate() {
-  document.title = 'Host — Devil\'s Plan Party';
+  document.title = 'Host — Friendship Games';
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
-        <div class="eyebrow">DEVIL'S PLAN PARTY · HOST DASHBOARD</div>
+        <div class="eyebrow">FRIENDSHIP GAMES · HOST DASHBOARD</div>
         <h1>Create a <em>session</em></h1>
         <p>One session holds your players, their global points, and every game you play tonight.</p>
       </header>

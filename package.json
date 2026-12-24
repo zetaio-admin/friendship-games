@@ -1,9 +1,9 @@
 {
-  "name": "devils-plan-party",
+  "name": "friendship-games",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "TV + phone party games inspired by The Devil's Plan. First game: The Virus Game (8\u201312 players, PWA + TV screen).",
+  "description": "TV + phone party games platform (sessions, global points, host dashboard, admin). First game: The Virus Game (8\u201312 players, PWA + TV screen).",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",

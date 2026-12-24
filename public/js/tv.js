@@ -182,8 +182,8 @@ function showLanding(message = '') {
     <div class="tv-landing">
       <div class="tl-inner">
         <header class="tl-head">
-          <div class="eyebrow">THE DEVIL'S PLAN · PARTY EDITION</div>
-          <h1>Devil's Plan <em>Party</em></h1>
+          <div class="eyebrow">FRIENDSHIP GAMES</div>
+          <h1>Friendship <em>Games</em></h1>
           <p>This is the TV screen. The host creates a session at <code>/host</code>; enter the session code below to show the join QR, rules, and live game announcements.</p>
         </header>
         <form id="tv-code-form" class="tv-code-card" autocomplete="off">
@@ -289,7 +289,7 @@ function showWaiting() {
         <div class="ltv-brand">
           <span class="ltv-emblem">☠</span>
           <div>
-            <div class="eyebrow">DEVIL'S PLAN PARTY · SESSION</div>
+            <div class="eyebrow">FRIENDSHIP GAMES · SESSION</div>
             <h1>${esc(s.name)}</h1>
           </div>
         </div>

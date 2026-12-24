@@ -320,7 +320,7 @@ function renderLobby() {
         <div class="ltv-brand">
           <span class="ltv-emblem">☠</span>
           <div>
-            <div class="eyebrow">THE DEVIL'S PLAN · PARTY EDITION</div>
+            <div class="eyebrow">FRIENDSHIP GAMES</div>
             <h1>${esc(room.gameTitle || 'The Virus Game')}</h1>
           </div>
         </div>

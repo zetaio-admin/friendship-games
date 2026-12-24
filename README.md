@@ -1,7 +1,6 @@
-# Devil's Plan Party 🎭☣️
+# Friendship Games 🎭☣️
 
-A **session-based, multi-game party platform** (TV + phones) inspired by *The Devil's Plan* (Netflix).
-The first game is **The Virus Game**; every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles.
+A **session-based, multi-game party platform** (TV + phones). The first game is **The Virus Game**; every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles. Inspired by the Devil's Plan games.
 
 - 🎙️ **Host dashboard** (`/host`) — a session host (authorised by a one-time **creation UUID**) creates a session, configures starting points, shares the join code / QR / TV link, manages members, picks a game, starts it when satisfied, and controls the live clock (pause / resume / end round) until results are settled.
 - 🛡️ **Admin console** (`/admin`, protected by `ADMIN_KEY`) — platform-wide controls across games: generate / revoke session creation keys, default starting points, all sessions (close/delete), all global users & points (set points, delete), registered games.
@@ -288,4 +287,4 @@ npm run icons   # regenerate PWA icons
 
 ## Credits
 
-Inspired by **The Devil's Plan** (Netflix, Season 1, Episode 1 — “The Virus Game”), created by Jeong Jong-yeon. Unofficial fan-made party adaptation; all code and copy here are original. Built with Node.js, Express, Socket.IO, and zero-dependency browser modules (plus optional Upstash Redis over REST).
+Inspired by the Devil's Plan games. All code and copy here are original. Built with Node.js, Express, Socket.IO, and zero-dependency browser modules (plus optional Upstash Redis over REST).

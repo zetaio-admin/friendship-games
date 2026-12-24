@@ -16,7 +16,7 @@ httpServer.listen(port, '0.0.0.0', () => {
   const db = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL ? 'Upstash Redis' : 'in-memory (set UPSTASH_REDIS_REST_URL/TOKEN to persist)';
   const lines = [
     '',
-    "  DEVIL'S PLAN PARTY",
+    "  FRIENDSHIP GAMES",
     `  Host dashboard (create session):  http://localhost:${port}/host`,
     `  TV screen (laptop → TV):          http://localhost:${port}/tv`,
     `  Player phone:                     http://localhost:${port}/`,
