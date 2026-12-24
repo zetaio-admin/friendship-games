@@ -315,6 +315,12 @@ export function resolveRound(state, now = Date.now()) {
   const newRound = prevRound + 1;
   const N = state.order.length;
 
+  // Public infected status for the round that just concluded: the carriers during
+  // that round, captured BEFORE the next round's spread and virus deaths are
+  // applied. (Seeded in round 1 → 1 infected at end of round 1; the two new
+  // neighbours are infected at the START of round 2 → 3 at end of round 2.)
+  const infectedCountAtRoundEnd = countInfected(state);
+
   // 1. Antibody holder recovers after each round.
   for (const p of ordered(state)) {
     if (p.antibody && p.infected) {
@@ -345,8 +351,7 @@ export function resolveRound(state, now = Date.now()) {
 
   if (state.research.progress >= 2) {
     state.research.cureRound = newRound;
-    const infectedCount = countInfected(state);
-    state.lastInfectedCount = infectedCount;
+    state.lastInfectedCount = infectedCountAtRoundEnd;
     pushEvent(
       state,
       {
@@ -357,7 +362,7 @@ export function resolveRound(state, now = Date.now()) {
         progressed: true,
         completed: true,
         virusDeaths: [],
-        infectedCount,
+        infectedCount: infectedCountAtRoundEnd,
       },
       now,
     );
@@ -404,8 +409,7 @@ export function resolveRound(state, now = Date.now()) {
 
   // 5. Stop the clock, announce this round's results, and wait for the host.
   state.timer = { endsAt: null, remainingMs: null, paused: false };
-  const infectedCount = countInfected(state);
-  state.lastInfectedCount = infectedCount;
+  state.lastInfectedCount = infectedCountAtRoundEnd;
   state.awaitingNextRound = true;
   state.awaitingRound = newRound;
   pushEvent(
@@ -418,7 +422,7 @@ export function resolveRound(state, now = Date.now()) {
       progressed,
       completed: false,
       virusDeaths,
-      infectedCount,
+      infectedCount: infectedCountAtRoundEnd,
     },
     now,
   );

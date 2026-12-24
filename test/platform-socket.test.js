@@ -472,10 +472,10 @@ test('admin keys → host session → join members → TV → full game → glob
     const ev2 = tvs.game.view.events.filter((e) => e.type === 'round_ended').at(-1);
     assert.equal(ev2.round, 1);
     assert.equal(ev2.nextRound, 2);
-    assert.equal(ev2.infectedCount, 3);
+    assert.equal(ev2.infectedCount, 1, 'round 1 end reports only patient zero; spread happens at start of round 2');
     assert.equal(ev2.virusDeaths.length, 0);
     assert.equal(ev2.cureProgress, 0);
-    assert.equal(hs.game.infectedCount, 3);
+    assert.equal(hs.game.infectedCount, 1);
     assert.equal(hs.game.nextRound, 2);
     const nPlus = (seedNum % 8) + 1;
     const nMinus = ((seedNum - 2 + 8) % 8) + 1;

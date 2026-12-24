@@ -104,7 +104,7 @@ test('virus spreads outward two numbers per round with wrap-around and deaths tw
   let ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
   assert.equal(ev.round, 1);
   assert.equal(ev.nextRound, 2);
-  assert.equal(ev.infectedCount, 3);
+  assert.equal(ev.infectedCount, 1, 'round 1 results report only patient zero (infected at end of round 1)');
   assert.equal(ev.virusDeaths.length, 0);
 
   advanceRound(s, 3000); // round 3: seed #10 dies; #8 & #2 infected
@@ -117,8 +117,9 @@ test('virus spreads outward two numbers per round with wrap-around and deaths tw
   assert.equal(ev.nextRound, 3);
   assert.deepEqual(ev.virusDeaths.map((d) => d.number), [N]);
   assert.equal(ev.virusDeaths[0].role, atNumber(s, N).role);
-  // alive & infected: 9,1,8,2 = 4
-  assert.equal(ev.infectedCount, 4);
+  // Round 2 ended with patient zero + the two neighbours infected (3); the next
+  // spread/death wave belongs to round 3.
+  assert.equal(ev.infectedCount, 3);
 
   advanceRound(s, 4000); // round 4: #9 & #1 die; #7 & #3 infected
   assert.equal(atNumber(s, 9).alive, false);
@@ -681,7 +682,7 @@ test('round_ended announcement carries cure status, virus deaths and infected co
   const ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
   assert.equal(ev.round, 1);
   assert.equal(ev.nextRound, 2);
-  assert.equal(ev.infectedCount, 3);
+  assert.equal(ev.infectedCount, 1);
   assert.equal(typeof ev.cureProgress, 'number');
   assert.ok(Array.isArray(ev.virusDeaths));
   advanceRound(s, 3000);
@@ -1011,4 +1012,35 @@ test('bot: terrorist antidote is only proposed after a positive self-test (never
   const a0 = Array.isArray(cand) ? cand[0] : cand;
   assert.equal(a0.type, 'use_antidote');
   assert.equal(a0.targetId, t.id);
+});
+
+test('round results report the infected count of the just-concluded round (round 1 = 1, round 2 = 3)', () => {
+  const s = setup(10);
+  seedByNumber(s, 5); // virus released in round 1 → only patient zero during round 1
+  advanceRound(s, 2000);
+  let ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 1);
+  assert.equal(ev.infectedCount, 1, 'only patient zero at the end of round 1');
+  assert.equal(s.lastInfectedCount, 1);
+  advanceRound(s, 3000);
+  ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 2);
+  assert.equal(ev.infectedCount, 3, 'patient zero + two neighbours at the end of round 2');
+  assert.equal(s.lastInfectedCount, 3);
+
+  // Seeding later (round 2): round 1 = 0, round 2 = 1, round 3 = 3.
+  const s2 = setup(10);
+  advanceRound(s2, 2000);
+  ev = s2.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 1);
+  assert.equal(ev.infectedCount, 0);
+  seedByNumber(s2, 5);
+  advanceRound(s2, 3000);
+  ev = s2.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 2);
+  assert.equal(ev.infectedCount, 1);
+  advanceRound(s2, 4000);
+  ev = s2.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 3);
+  assert.equal(ev.infectedCount, 3);
 });
