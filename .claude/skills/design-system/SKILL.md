@@ -97,6 +97,15 @@ Users told us the pages were overwhelming. Every surface must read at a glance:
 - **Accent (`--spot`), flame (`--flame`), mint and sky fills always carry
   `--on-gold` (#0b0d16) text.** Light fills carry `--on-paper` (#0f1219) text.
   Filled accent chips have transparent borders (no dark outlines, no hard shadows).
+- **Pre-game briefing gate**: after the host starts a real game the room enters
+  phase `briefing` — TV shows `.tv-briefing` (large how-to-play slides from
+  `briefingSlides`/`waitingSlides`, counter, prev/next, ←/→/Space, 12s auto-advance
+  off under reduced motion) and every phone shows `.briefing-screen` (the game's
+  `briefingHTML()` rules in a scroll region + optional Roles & characters). No draw
+  button exists until the host clicks `#start-dealing-btn`. Sandbox/test-bench rooms
+  skip briefing. Every state payload carries `rev`/`epoch`; tv.js/phone.js drop
+  stale snapshots (phone also uses a seq token so an older async render can never
+  overwrite newer state).
 - **Stage awareness is mandatory**: every game screen shows where we are (round /
   step X of Y), what to do now, and what is pending (timer, submissions, waiting for
   host). Big Reveal alerts fire on TV **and** every phone for eliminations, cure

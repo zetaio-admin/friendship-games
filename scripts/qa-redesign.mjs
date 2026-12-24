@@ -248,6 +248,27 @@ async function main() {
     await host.selectOption('[data-opt="roundMinutes"]', '15');
     await sleep(300);
     await host.click('#start-game-btn');
+    // Pre-game briefing gate (real sessions): TV guide + phone rules screen before the draw.
+    await waitFor(
+      async () => (await host.locator('#start-dealing-btn').count()) > 0 || (await host.locator('#begin-btn').count()) > 0,
+      9000,
+      'briefing or dealing panel',
+    );
+    if (await host.locator('#start-dealing-btn').count()) {
+      await tv.waitForSelector('.tv-briefing .tv-briefing-slide .slide-card', { timeout: 10000 });
+      await tvSm.waitForSelector('.tv-briefing .tv-briefing-slide .slide-card', { timeout: 10000 });
+      await pages[0].waitForSelector('.briefing-screen .briefing-doc', { timeout: 10000 });
+      await pages[6].waitForSelector('.briefing-screen .briefing-doc', { timeout: 10000 });
+      await sleep(450);
+      await shot(tv, '01f-tv-briefing-1920');
+      await shot(tvSm, '01g-tv-briefing-1366');
+      await shot(pages[0], '01i-phone-briefing-390');
+      await shot(pages[6], '01j-phone-briefing-320');
+      await tv.click('[data-briefing-next]');
+      await sleep(350);
+      await shot(tv, '01h-tv-briefing-slide2-1920');
+      await host.click('#start-dealing-btn');
+    }
     await host.waitForSelector('#begin-btn', { timeout: 9000 });
     await tv.waitForSelector('.deal-tv', { timeout: 10000 });
     await tvSm.waitForSelector('.deal-tv', { timeout: 10000 });
@@ -475,6 +496,19 @@ async function main() {
     await sleep(250);
     await waitFor(async () => !(await host.locator('#start-game-btn').isDisabled()), 5000, 'start enabled');
     await host.click('#start-game-btn');
+    await waitFor(
+      async () => (await host.locator('#start-dealing-btn').count()) > 0 || (await host.locator('#begin-btn').count()) > 0,
+      9000,
+      'briefing or dealing panel (Remove One)',
+    );
+    if (await host.locator('#start-dealing-btn').count()) {
+      await tv.waitForSelector('.tv-briefing .tv-briefing-slide .slide-card', { timeout: 10000 });
+      await pages[0].waitForSelector('.briefing-screen .briefing-doc', { timeout: 10000 });
+      await sleep(450);
+      await shot(tv, '11b-ro-tv-briefing-1920');
+      await shot(pages[0], '11c-ro-phone-briefing-390');
+      await host.click('#start-dealing-btn');
+    }
     await host.waitForSelector('#begin-btn', { timeout: 9000 });
 
     await tv.waitForSelector('.ro-tv-deal', { timeout: 10000 });

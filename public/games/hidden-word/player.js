@@ -822,7 +822,10 @@ function renderDealing() {
           <span class="hw-round">STAGE 1 OF 5</span>
           <span class="hw-step step-deal">The draw</span>
         </div>
-        <div class="hw-head-r">${soundBtnHTML()}</div>
+        <div class="hw-head-r">
+          ${soundBtnHTML()}
+          <button class="hw-icon-btn" id="hw-rules-btn" aria-label="How to play" title="How to play">?</button>
+        </div>
       </div>
       <div class="hw-steps">${stageSteps(STAGES, 0)}</div>
     </header>`;
@@ -872,7 +875,10 @@ function renderEnded() {
           <span class="hw-round">FINAL</span>
           <span class="hw-step step-result">Result</span>
         </div>
-        <div class="hw-head-r">${soundBtnHTML()}</div>
+        <div class="hw-head-r">
+          ${soundBtnHTML()}
+          <button class="hw-icon-btn" id="hw-rules-btn" aria-label="How to play" title="How to play">?</button>
+        </div>
       </div>
       <div class="hw-steps">${stageSteps(STAGES, 5)}</div>
     </header>`;
@@ -1106,6 +1112,12 @@ function showRules() {
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-close-hw-rules]')) overlay.remove();
   });
+}
+
+// Full rules HTML for the phone pre-game briefing screen (shell calls this
+// while the room is in the `briefing` phase). Also the source for showRules.
+export function briefingHTML() {
+  return renderRulesHTML();
 }
 
 export default {

@@ -299,6 +299,18 @@ async function main() {
     await waitFor(async () => !(await host.locator('#start-game-btn').isDisabled()), 5000, 'start enabled');
     await host.click('#start-game-btn');
 
+    // ---------------- Pre-game briefing gate (TV guide + phone instructions) ----------------
+    await waitFor(
+      async () => (await host.locator('#start-dealing-btn').count()) > 0 || (await host.locator('#begin-btn').count()) > 0,
+      9000,
+      'host briefing panel or dealing panel',
+    );
+    if (await host.locator('#start-dealing-btn').count()) {
+      await sleep(600);
+      await shot(tv, '03a-tv-pregame-briefing');
+      await shot(pages[0], '03b-phone-pregame-instructions', { fullPage: false });
+      await host.click('#start-dealing-btn');
+    }
     // ---------------- The Draw ----------------
     await host.waitForSelector('#begin-btn', { timeout: 9000 });
     await tv.waitForSelector('.hw-tv-deal', { timeout: 10000 });

@@ -200,7 +200,7 @@ test('Hidden Word over sockets: injected scorer, new v2 flow, host-paced words, 
     const gamesRes = await fetch(`${env.url}/api/games`).then((r) => r.json());
     const hwMeta = gamesRes.games.find((g) => g.id === 'hidden-word');
     assert.ok(hwMeta, 'hidden-word listed in /api/games');
-    assert.equal(hwMeta.bots, false);
+    assert.equal(hwMeta.bots, true, 'Hidden Word now ships a bot brain for the admin test bench');
     const optionKeys = hwMeta.optionDefs?.map((o) => o.key) || [];
     assert.ok(!optionKeys.includes('turns') && !optionKeys.includes('threshold'));
 
@@ -233,10 +233,25 @@ test('Hidden Word over sockets: injected scorer, new v2 flow, host-paced words, 
     );
     await host.wait((s) => s.session.defaultGameId === 'hidden-word');
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'hidden-word' })).ok, true);
-    let hs = await host.wait((s) => s.game && s.game.gameId === 'hidden-word' && s.game.phase === 'dealing');
+    // Pre-game briefing gate: starting a game opens the briefing phase first;
+    // the draw only begins after the host explicitly sends startDealing.
+    let hs = await host.wait((s) => s.game && s.game.gameId === 'hidden-word' && s.game.phase === 'briefing');
+    assert.equal(hs.game.title, 'Hidden Word');
+    let tvs = await tv.wait((s) => s.phase === 'briefing');
+    assert.equal(tvs.phase, 'briefing');
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'game' && s.room.phase === 'briefing');
+      assert.equal(st.room.phase, 'briefing');
+    }
+    // Nobody can draw or reveal during the briefing.
+    assert.equal((await players[0].peer.ack('game:draw')).ok, false);
+    assert.equal((await host.ack('host:action', { type: 'revealAll' })).ok, false);
+    assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, false);
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
+    hs = await host.wait((s) => s.game && s.game.gameId === 'hidden-word' && s.game.phase === 'dealing');
     assert.equal(hs.game.title, 'Hidden Word');
     assert.ok(hs.game.host?.hint, 'host dealing hint comes from the game');
-    let tvs = await tv.wait((s) => s.phase === 'dealing');
+    tvs = await tv.wait((s) => s.phase === 'dealing');
     assert.equal(tvs.game.view.phase, 'dealing');
     assert.equal(tvs.game.view.totalRounds, 40);
     for (const p of players) {
@@ -586,6 +601,8 @@ test('Hidden Word: server handles scorer errors gracefully over sockets', async 
       players.push({ id: peer.last.you.id, name, peer });
     }
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'hidden-word' })).ok, true);
+    await host.wait((s) => s.game && s.game.phase === 'briefing');
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
     await host.wait((s) => s.game && s.game.phase === 'dealing');
     assert.equal((await host.ack('host:action', { type: 'revealAll' })).ok, true);
     await host.wait((s) => s.game.allDrawn === true);

@@ -1353,19 +1353,28 @@ test('admin test bench: sandbox Virus Game room auto-plays with bots and cleans 
     assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
     hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
     assert.equal(hs.game.title, 'The Virus Game');
-    // Quick options: 5-minute rounds; bots draw + begin round 1 + act, then each
-    // round waits for the host to press "Start round" (admin testNextRound).
+    // Quick options: 5-minute rounds; bots draw + begin round 1 + act. A Virus
+    // round is only ever ended by the clock or the host — never automatically
+    // once the bots have acted — so the host ends each round early here.
     hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 6000);
     assert.equal(hs.game.roundMs, 5 * 60_000, 'sandbox uses the quickest Virus options');
-    let expectedAwaitRound = 2;
+    let roundNo = 1;
     for (let guard = 0; guard < 20; guard++) {
       hs = await host.wait(
-        (s) => s.game && (s.game.ended === true || (s.game.awaitingNextRound === true && s.game.round === expectedAwaitRound)),
-        8000,
+        (s) => s.game && s.game.phase === 'playing' && s.game.round === roundNo && s.game.awaitingNextRound === false,
+        6000,
       );
+      // Let the bots take all their actions (old auto-end fired after stepMs=15).
+      await sleep(180);
+      hs = host.last;
+      assert.equal(hs.game.awaitingNextRound, false, `round ${roundNo} must not end automatically after bots act`);
+      assert.equal(hs.game.ended, false, `round ${roundNo} is still running while the clock counts down`);
+      assert.ok(hs.game.timer?.endsAt > Date.now(), 'round clock is still counting down');
+      assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
+      hs = await host.wait((s) => s.game && (s.game.ended === true || s.game.awaitingNextRound === true), 6000);
       if (hs.game.ended) break;
-      if (guard === 0) {
-        assert.equal(hs.game.nextRound, 2);
+      assert.equal(hs.game.nextRound, roundNo + 1);
+      if (roundNo === 1) {
         const ovMid = await get(env.url, '/api/admin/overview', adminCookie);
         const mid = ovMid.json.sessions.find((s) => s.id === info.id);
         assert.equal(mid.activeGame.awaitingNextRound, true);
@@ -1378,7 +1387,7 @@ test('admin test bench: sandbox Virus Game room auto-plays with bots and cleans 
       }
       const nx = await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id });
       assert.equal(nx.json.ok, true, nx.json.error);
-      expectedAwaitRound += 1;
+      roundNo += 1;
     }
     hs = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 15000);
     const res = hs.game.result;
@@ -1424,6 +1433,13 @@ test('action log: admin always sees it for any game, host only when shared, snap
 
     assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
     hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 6000);
+    // Bots act, but the Virus round keeps running until the host ends it.
+    await sleep(180);
+    hs = host.last;
+    assert.equal(hs.game.awaitingNextRound, false, 'Virus round does not auto-end after bots act');
+    assert.equal(hs.game.ended, false);
+    assert.ok(hs.game.timer?.endsAt > Date.now(), 'clock still counting down');
+    assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
     // resolveRound advances state.round to the next round while awaiting the host: Round 1 done → round 2 waiting.
     hs = await host.wait((s) => s.game && s.game.awaitingNextRound === true && s.game.round === 2, 9000);
     assert.equal('actionLog' in hs.game, false, 'host payload hides the action log while sharing is off');
@@ -1480,8 +1496,17 @@ test('action log: admin always sees it for any game, host only when shared, snap
     let expectedAwaitRound = 3;
     for (let guard = 0; guard < 20; guard++) {
       hs = await host.wait(
+        (s) => s.game && s.game.phase === 'playing' && s.game.round === expectedAwaitRound - 1 && s.game.awaitingNextRound === false,
+        6000,
+      );
+      await sleep(100);
+      hs = host.last;
+      if (hs.game.ended) break;
+      assert.equal(hs.game.awaitingNextRound, false, 'round waits for the clock or host');
+      assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
+      hs = await host.wait(
         (s) => s.game && (s.game.ended === true || (s.game.awaitingNextRound === true && s.game.round === expectedAwaitRound)),
-        8000,
+        6000,
       );
       if (hs.game.ended) break;
       const nx = await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id });

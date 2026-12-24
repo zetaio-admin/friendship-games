@@ -149,3 +149,22 @@ One primary action per screen. Press state translates down 1–2px; no hard-offs
 - **Admin shell**: `.admin-tabs` (`[data-admin-tab]`, `[data-admin-panel]`),
   `.session-row[data-open-session]`, `.session-detail` drawer (`.sd-stats`,
   `.sd-meta`, `.sd-actions`).
+
+## Pre-game briefing gate
+
+- **TV** `.tv-briefing`: `.tbr-top` (`.tbr-mark` "?" tile, eyebrow, `.tv-briefing-title`),
+  `.tbr-count` counter, `.tv-briefing-slide` (a `.slide-card` with `.slide-title`,
+  `.slide-body`, `.slide-dots`), `.tbr-foot` with `.tbr-nav.tbr-prev/.tbr-next`
+  (`.tbr-next` indigo primary) + `.tbr-note`. Fits 1920×1080 and 1366×768 without
+  clipping (`.slide-body` scrolls). Keys handled by tv.js only while
+  `currentScreen === 'briefing'` (←/→/Space/PageUp/PageDown, M/F unchanged); timer
+  stopped on any phase change / detach.
+- **Phone** `.briefing-screen`: `.briefing-head` (`.waiting-status` pill,
+  `.briefing-title`, `.briefing-sub`), `.briefing-actions` (`#briefing-characters-btn`),
+  `.briefing-scroll` (`.briefing-doc` with `.rules-doc`/`.rule-sec` or
+  `.ro-rule-sec`), fallback `.briefing-fallback` + `#briefing-open-rules`.
+- **State ordering**: `tv:state` / `player:state` snapshots carry `rev` (strictly
+  increasing) + `epoch` (server boot id); tv.js/phone.js ignore lower-rev snapshots
+  from the same epoch and reset on connect/attach/leave. phone.js increments a seq
+  token per accepted state; async `enterGameUi` / `renderBriefing` bail out if a
+  newer state arrived while their module import was in flight.

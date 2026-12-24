@@ -116,10 +116,14 @@ async function main() {
       'TV shows a faint side hint: ' + hintTexts.join(' | '),
     );
     assert.equal(await tv.locator('#tv-hints .tv-hint.secret, #tv-hints .tv-hint.guess').count() > 0, true);
-    await sleep(250);
+    await sleep(800); // let the bots finish their turns; the round clock keeps counting down
+    // Virus rounds only end when the clock hits zero or the host ends them — never after bots act.
+    assert.equal(await host.locator('#start-round-btn').count(), 0, 'Virus round must not auto-end after bot actions');
     await shot(tv, '01-tv-side-hint');
+    await host.waitForSelector('#end-round-btn', { timeout: 9000 });
+    await host.click('#end-round-btn');
     await host.waitForSelector('#start-round-btn', { timeout: 20000 });
-    log('round 1 resolved; waiting for host on host dashboard');
+    log('round 1 ended by the host; waiting for host on host dashboard');
     // Sharing is off by default: host has no action-log button yet.
     assert.equal(await host.locator('[data-open-host-log]').count(), 0, 'host must not see the log before admin shares it');
 

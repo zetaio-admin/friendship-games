@@ -13,9 +13,9 @@ window.__dpSound = sound;
 let base = '';
 let socket = null;
 let payload = null;
-let phase = null; // 'waiting' | 'dealing' | 'playing' | 'ended' | 'final'
+let phase = null; // 'waiting' | 'briefing' | 'dealing' | 'playing' | 'ended' | 'final'
 let attachedCode = (new URLSearchParams(location.search).get('code') || localStorage.getItem('dp_tv_code') || '').toUpperCase();
-let currentScreen = ''; // 'landing' | 'waiting' | 'game' | 'final'
+let currentScreen = ''; // 'landing' | 'waiting' | 'briefing' | 'game' | 'final'
 
 let landingEl = null;
 let waitingEl = null;
@@ -30,6 +30,28 @@ let slideKey = '';
 let prevMembers = new Set();
 let prevSessionId = null;
 let finalKey = '';
+// Pre-game briefing gate (phase 'briefing'): full-screen slides before the draw.
+let briefingSlides = [];
+let briefingIndex = 0;
+let briefingTimer = null;
+let briefingKey = '';
+// Snapshot ordering (server sends strictly increasing `rev` + boot `epoch` on
+// every tv:state): drop out-of-order / duplicate snapshots from older emits.
+let lastRev = -1;
+let lastEpoch = '';
+function resetRev() {
+  lastRev = -1;
+  lastEpoch = '';
+}
+// Returns true when the payload is stale and should be ignored. Payloads
+// without rev/epoch (older servers) pass straight through.
+function isStaleState(p) {
+  if (!p || typeof p.rev !== 'number' || typeof p.epoch !== 'string') return false;
+  if (p.epoch === lastEpoch && p.rev < lastRev) return true;
+  lastRev = p.rev;
+  lastEpoch = p.epoch;
+  return false;
+}
 
 let gameMod = null;
 let gameModId = null;
@@ -105,12 +127,26 @@ function wireChrome() {
     const k = e.key;
     if (k === 'm' || k === 'M') toggleMute();
     else if (k === 'f' || k === 'F') toggleFullscreen();
-    else if (currentScreen === 'waiting' && (k === 'ArrowRight' || k === 'ArrowLeft')) {
+    else if (currentScreen === 'briefing') {
+      if (k === 'ArrowRight' || k === ' ' || k === 'Enter' || k === 'PageDown') {
+        e.preventDefault();
+        briefingStep(1);
+      } else if (k === 'ArrowLeft' || k === 'PageUp') {
+        e.preventDefault();
+        briefingStep(-1);
+      }
+    } else if (currentScreen === 'waiting' && (k === 'ArrowRight' || k === 'ArrowLeft')) {
       slideIndex += k === 'ArrowRight' ? 1 : -1;
       updateSlideBox();
     }
   };
   window.addEventListener('keydown', keyHandler);
+  // Briefing slide controls (delegated: the briefing DOM is re-rendered per slide)
+  gameLayerEl?.addEventListener('click', (e) => {
+    if (currentScreen !== 'briefing') return;
+    if (e.target.closest?.('[data-briefing-prev]')) briefingStep(-1);
+    else if (e.target.closest?.('[data-briefing-next]')) briefingStep(1);
+  });
 }
 
 function toggleMute() {
@@ -131,6 +167,7 @@ function toggleFullscreen() {
 
 function wireSocket() {
   socket.on('connect', () => {
+    resetRev();
     if (attachedCode) doAttach(attachedCode, true);
   });
   socket.on('tv:state', (p) => onTvState(p));
@@ -153,6 +190,7 @@ async function doAttach(code, silent = false) {
     else showLanding('');
     return ack;
   }
+  if (clean !== attachedCode) resetRev();
   attachedCode = clean;
   localStorage.setItem('dp_tv_code', clean);
   return ack;
@@ -163,8 +201,10 @@ function detachToLanding(message) {
   localStorage.removeItem('dp_tv_code');
   payload = null;
   phase = null;
+  resetRev();
   unmountGame();
   stopSlides();
+  resetBriefing();
   sound.scene('none');
   socket.disconnect();
   socket.connect();
@@ -179,6 +219,7 @@ function showLanding(message = '') {
   currentScreen = 'landing';
   unmountGame();
   stopSlides();
+  resetBriefing();
   landingEl.hidden = false;
   waitingEl.hidden = true;
   gameLayerEl.hidden = true;
@@ -238,17 +279,23 @@ function showLanding(message = '') {
 // ---------------------------------------------------------------------------
 
 function onTvState(p) {
+  if (!p || isStaleState(p)) return; // ignore stale/out-of-order snapshots
   payload = p;
   phase = p.phase;
   if (p.phase === 'waiting') {
     finalKey = '';
+    stopBriefingTimer();
     unmountGame();
     showWaiting();
   } else if (p.phase === 'final') {
+    stopBriefingTimer();
     unmountGame();
     stopSlides();
     showFinal(p);
+  } else if (p.phase === 'briefing') {
+    showBriefing(p);
   } else {
+    stopBriefingTimer();
     showGame(p);
   }
 }
@@ -505,6 +552,147 @@ function setLeaveVisible(show) {
 }
 
 // ---------------------------------------------------------------------------
+// Pre-game briefing gate (phase 'briefing') — the full how-to-play guide on
+// the big screen while the host waits for the room to read the rules.
+// Slide chrome/blocks are the shared rules-slide system (.slide-card etc.).
+// ---------------------------------------------------------------------------
+
+function stopBriefingTimer() {
+  if (briefingTimer) {
+    clearInterval(briefingTimer);
+    briefingTimer = null;
+  }
+}
+
+function resetBriefing() {
+  stopBriefingTimer();
+  briefingSlides = [];
+  briefingIndex = 0;
+  briefingKey = '';
+}
+
+function startBriefingTimer() {
+  stopBriefingTimer();
+  if (briefingSlides.length < 2) return;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) return; // no auto-advance for reduced-motion viewers; ←/→ still works
+  briefingTimer = setInterval(() => {
+    if (currentScreen !== 'briefing' || briefingSlides.length < 2) return;
+    briefingIndex = (briefingIndex + 1) % briefingSlides.length;
+    renderBriefingSlide();
+  }, 12000);
+}
+
+function briefingStep(delta) {
+  if (currentScreen !== 'briefing' || briefingSlides.length < 2) return;
+  briefingIndex = (briefingIndex + delta + briefingSlides.length) % briefingSlides.length;
+  renderBriefingSlide();
+  startBriefingTimer(); // restart the 12s auto-advance after manual navigation
+}
+
+function renderBriefingSlide() {
+  const box = gameLayerEl?.querySelector('#tv-briefing-slide');
+  if (!box) return;
+  const counter = gameLayerEl.querySelector('.tbr-counter');
+  const total = briefingSlides.length;
+  if (!total) {
+    if (counter) counter.textContent = '1 / 1';
+    box.innerHTML = `<div class="slide-card tbr-card" style="--slide-accent:var(--spot)">
+      <div class="slide-top"><div class="slide-kicker">GET READY</div><div class="slide-num">1 / 1</div></div>
+      <h2 class="slide-title">Listen to the host</h2>
+      <div class="slide-body"><div class="slide-inner"><p class="tv-lead">The host is about to explain this game. Read the rules on your phone, then the host will open the draw for everyone at once.</p></div></div>
+    </div>`;
+    return;
+  }
+  briefingIndex = ((briefingIndex % total) + total) % total;
+  const sl = briefingSlides[briefingIndex] || {};
+  if (counter) counter.textContent = `${briefingIndex + 1} / ${total}`;
+  box.innerHTML = `<div class="slide-card tbr-card" style="--slide-accent:${slideAccent(briefingIndex)}">
+    <div class="slide-top">
+      <div class="slide-kicker">${esc(sl.kicker || 'PRE-GAME BRIEFING')}</div>
+      <div class="slide-num">${briefingIndex + 1} / ${total}</div>
+    </div>
+    <h2 class="slide-title">${esc(sl.title || '')}</h2>
+    <div class="slide-body"><div class="slide-inner">${sl.html || ''}</div></div>
+    <div class="slide-dots">${briefingSlides.map((_, i) => `<span class="${i === briefingIndex ? 'on' : ''}"></span>`).join('')}</div>
+  </div>`;
+}
+
+async function showBriefing(p) {
+  currentScreen = 'briefing';
+  landingEl.hidden = true;
+  waitingEl.hidden = true;
+  gameLayerEl.hidden = false;
+  root.classList.remove('on-landing');
+  root.classList.add('in-game');
+  setLeaveVisible(false);
+  stopSlides();
+  // A briefing is always pre-draw: make sure no game module from a previous game stays mounted.
+  if (gameMounted && mountedMod && typeof mountedMod.unmount === 'function') {
+    try {
+      mountedMod.unmount();
+    } catch {}
+  }
+  gameMounted = false;
+  mountedMod = null;
+  mountedGameId = null;
+  gameMountEl = null;
+
+  const game = p.game || {};
+  const gameId = game.gameId || '';
+  const title = game.title || 'The game';
+  const memberCount = game.room?.playerCount ?? p.room?.playerCount ?? p.session?.memberCount ?? 8;
+  const key = `${game.code || ''}:${gameId}`;
+  const first = key !== briefingKey;
+  if (first) {
+    briefingKey = key;
+    briefingIndex = 0;
+  }
+  gameLayerEl.innerHTML = `<div class="tv-briefing" data-briefing-game="${esc(gameId)}">
+    <header class="tbr-top">
+      <div class="tbr-brand">
+        <span class="tbr-mark" aria-hidden="true">?</span>
+        <div>
+          <div class="eyebrow">PRE-GAME BRIEFING</div>
+          <h1 class="tv-briefing-title">HOW TO PLAY — ${esc(String(title).toUpperCase())}</h1>
+        </div>
+      </div>
+      <div class="tbr-count" aria-hidden="true"><span>GUIDE</span><b class="tbr-counter">1 / 1</b></div>
+    </header>
+    <section class="tv-briefing-slide tbr-slide" id="tv-briefing-slide" tabindex="0" role="region" aria-label="How to play slides" aria-live="polite"></section>
+    <footer class="tbr-foot">
+      <button type="button" class="tbr-nav tbr-prev" data-briefing-prev aria-label="Previous slide">← Prev</button>
+      <p class="tbr-note">Read the guide — the host will start the game when everyone is ready.</p>
+      <button type="button" class="tbr-nav tbr-next" data-briefing-next aria-label="Next slide">Next →</button>
+    </footer>
+  </div>`;
+  if (first) {
+    sound.scene('lobby');
+    try {
+      sound.playOpen?.();
+    } catch {}
+  }
+  let mod = null;
+  try {
+    mod = await ensureTvModule(gameId);
+  } catch {
+    mod = null;
+  }
+  if (!payload || payload.phase !== 'briefing' || currentScreen !== 'briefing') return; // state changed while loading
+  let list = [];
+  try {
+    if (typeof mod?.briefingSlides === 'function') list = mod.briefingSlides({ memberCount }) || [];
+    if ((!Array.isArray(list) || !list.length) && typeof mod?.waitingSlides === 'function') list = mod.waitingSlides({ memberCount }) || [];
+  } catch {
+    list = [];
+  }
+  briefingSlides = Array.isArray(list) ? list : [];
+  if (briefingIndex >= briefingSlides.length) briefingIndex = 0;
+  renderBriefingSlide();
+  startBriefingTimer();
+}
+
+// ---------------------------------------------------------------------------
 // Game layer (delegates to the active game's TV module)
 // ---------------------------------------------------------------------------
 
@@ -530,7 +718,10 @@ function ensureTvModule(gameId) {
   if (gameMod && gameModId === gameId) return Promise.resolve(gameMod);
   let p = modPromises.get(gameId);
   if (!p) {
-    p = Promise.all([import(`/games/${gameId}/tv.js`), loadCss(`/games/${gameId}/tv.css`)]).then(([m]) => m.default);
+    p = Promise.all([import(`/games/${gameId}/tv.js`), loadCss(`/games/${gameId}/tv.css`)]).then(([m]) => ({
+      ...m,
+      ...(m.default || {}),
+    }));
     modPromises.set(gameId, p);
   }
   // A TV can switch games between nights: always make the latest requested
@@ -554,9 +745,10 @@ async function showGame(p) {
   setLeaveVisible(false);
   stopSlides();
 
+  stopBriefingTimer();
   const game = p.game;
   const mod = await ensureTvModule(game.gameId);
-  if (!payload || payload.phase === 'waiting' || payload.phase === 'final') return; // state changed while loading
+  if (!payload || payload.phase === 'waiting' || payload.phase === 'final' || payload.phase === 'briefing') return; // state changed while loading
 
   if (!gameMounted || mountedGameId !== game.gameId || !gameMountEl) {
     if (gameMounted && mountedMod && typeof mountedMod.unmount === 'function') {

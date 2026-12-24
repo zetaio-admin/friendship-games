@@ -25,6 +25,23 @@ let landError = '';
 let landName = '';
 let landBusy = false;
 let finalSoundKey = '';
+// Snapshot ordering (server sends strictly increasing `rev` + boot `epoch` on
+// every player:state): drop out-of-order snapshots and make sure an older
+// async render (dynamic import) can never overwrite a newer state.
+let lastRev = -1;
+let lastEpoch = '';
+let stateSeq = 0;
+function resetRev() {
+  lastRev = -1;
+  lastEpoch = '';
+}
+function isStaleState(p) {
+  if (!p || typeof p.rev !== 'number' || typeof p.epoch !== 'string') return false;
+  if (p.epoch === lastEpoch && p.rev < lastRev) return true;
+  lastRev = p.rev;
+  lastEpoch = p.epoch;
+  return false;
+}
 
 const params = new URLSearchParams(location.search);
 let landCode = (params.get('session') || params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -92,6 +109,7 @@ async function boot() {
 }
 
 function wireSocket() {
+  socket.on('connect', () => resetRev());
   socket.on('connect_error', () => {
     if (screenKey === 'landing' && !landBusy) {
       landError = 'Cannot reach the game server. Check your Wi-Fi and refresh the page.';
@@ -119,35 +137,42 @@ function leaveToLanding(message) {
   payload = null;
   screenKey = '';
   landError = message || '';
+  resetRev();
   renderLanding();
   reconnectSocket();
 }
 
 function reconnectSocket() {
   payload = null;
+  resetRev();
   socket.disconnect();
   socket.connect();
 }
 
 function onPlayerState(p) {
+  if (!p || isStaleState(p)) return; // ignore stale/out-of-order snapshots entirely
   payload = p;
   clockSkew = p.serverNow - Date.now();
+  const seq = ++stateSeq; // only the newest accepted state may finish an async render
   if (p.mode === 'final') {
-    if (screenKey === 'game') teardownGameUi();
+    if (screenKey === 'game' || screenKey === 'briefing') teardownGameUi();
     screenKey = 'final';
     renderFinal();
     return;
   }
   if (p.mode === 'waiting') {
-    if (screenKey === 'game') teardownGameUi();
+    if (screenKey === 'game' || screenKey === 'briefing') teardownGameUi();
     screenKey = 'waiting';
     renderWaiting();
   } else if (p.mode === 'spectator') {
-    if (screenKey === 'game') teardownGameUi();
+    if (screenKey === 'game' || screenKey === 'briefing') teardownGameUi();
     screenKey = 'spectator';
     renderSpectator();
+  } else if (p.room?.phase === 'briefing') {
+    // Pre-game briefing gate: rules on the phone, no draw yet.
+    renderBriefing(p, seq);
   } else {
-    enterGameUi(p);
+    enterGameUi(p, seq);
   }
 }
 
@@ -342,6 +367,95 @@ function renderSpectator() {
 }
 
 // ---------------------------------------------------------------------------
+// Pre-game briefing gate (room.phase === 'briefing') — the full rules on the
+// phone while the host waits for everyone to read, before the draw opens.
+// ---------------------------------------------------------------------------
+
+async function renderBriefing(p, seq) {
+  const room = p.room || {};
+  const code = room.code || '';
+  const gameId = room.gameId || '';
+  const title = room.gameTitle || room.title || 'The game';
+  const playersCount = room.playerCount ?? 8;
+  const prevScroll = app.querySelector('.briefing-scroll')?.scrollTop || 0;
+  const first = screenKey !== 'briefing' || gameKey !== code;
+  screenKey = 'briefing';
+  gameKey = code;
+  gameMounted = false;
+  gameRoot = null;
+  document.body.dataset.screen = 'game';
+  app.innerHTML = `
+    <div class="briefing-screen" data-briefing-game="${esc(gameId)}" data-room="${esc(code)}">
+      <header class="topbar">
+        <div class="brand-mini">FRIENDSHIP GAMES</div>
+        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(code)}</b></div></div>
+      </header>
+      <main class="lobby-main briefing-main">
+        <div class="briefing-head">
+          <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>Pre-game briefing</span>
+          <h1 class="briefing-title">${esc(title)}</h1>
+          <p class="briefing-sub">Read the rules — the host will open the draw when everyone is ready.</p>
+        </div>
+        <div class="briefing-actions">
+          <button type="button" class="btn big" id="briefing-characters-btn" hidden>Roles &amp; characters</button>
+        </div>
+        <div class="briefing-scroll" id="briefing-rules" tabindex="0" role="region" aria-label="How to play">
+          <p class="briefing-loading muted">Loading the rules…</p>
+        </div>
+      </main>
+    </div>`;
+  syncSoundButtons();
+  if (first) {
+    try {
+      sound.playOpen?.();
+    } catch {}
+  }
+
+  let mod = null;
+  try {
+    mod = await ensureGame(gameId);
+  } catch {
+    mod = null;
+  }
+  if (seq !== stateSeq) return; // a newer state arrived while the module loaded
+  if (screenKey !== 'briefing' || payload?.room?.code !== code || payload?.room?.phase !== 'briefing') return;
+  const box = document.getElementById('briefing-rules');
+  if (!box) return;
+
+  const charsBtn = document.getElementById('briefing-characters-btn');
+  if (charsBtn && mod && typeof mod.showCharacters === 'function') {
+    charsBtn.hidden = false;
+    charsBtn.addEventListener('click', () => {
+      mod.showCharacters({ roleTable: mod.roleTableForClient ? mod.roleTableForClient(playersCount) : null, playersCount });
+    });
+  }
+
+  let html = '';
+  try {
+    if (typeof mod?.briefingHTML === 'function') html = mod.briefingHTML({ playersCount }) || '';
+  } catch {
+    html = '';
+  }
+  if (html) {
+    box.innerHTML = `<div class="briefing-doc">${html}</div>`;
+  } else {
+    const hasRules = !!(mod && typeof mod.showRules === 'function');
+    box.innerHTML = `<div class="rules-doc"><section class="ro-rule-sec briefing-fallback">
+      <h3>How to play</h3>
+      <p>The host is explaining this game now. Read the rules on this screen, then get ready — the draw opens for everyone at once.</p>
+      ${hasRules ? '<button type="button" class="btn primary big" id="briefing-open-rules">Open full rules</button>' : ''}
+    </section></div>`;
+    const openRules = document.getElementById('briefing-open-rules');
+    if (openRules) {
+      openRules.addEventListener('click', () => {
+        mod.showRules({ roleTable: mod.roleTableForClient ? mod.roleTableForClient(playersCount) : null, playersCount });
+      });
+    }
+  }
+  if (prevScroll) box.scrollTop = prevScroll;
+}
+
+// ---------------------------------------------------------------------------
 // Game (handled by the game module)
 // ---------------------------------------------------------------------------
 
@@ -370,7 +484,8 @@ async function ensureGame(gameId) {
     loadGameCss(`/games/${gameId}/player.css`),
   ]);
   if (!gameMod || gameModId !== gameId) {
-    gameMod = m.default;
+    // Named exports (briefingHTML, roleTableForClient…) + the default module API.
+    gameMod = { ...m, ...(m.default || {}) };
     gameModId = gameId;
   }
   return gameMod;
@@ -412,7 +527,7 @@ const gameCtx = {
   },
 };
 
-async function enterGameUi(p) {
+async function enterGameUi(p, seq) {
   const code = p.room.code;
   if (screenKey !== 'game' || gameKey !== code) {
     if (gameMod && typeof gameMod.unmount === 'function') {
@@ -437,6 +552,7 @@ async function enterGameUi(p) {
     if (p.room.phase === 'dealing') sound.playAlert();
   }
   const mod = await ensureGame(p.room.gameId);
+  if (seq !== stateSeq) return; // a newer state arrived while the module loaded — never render stale state over it
   if (screenKey !== 'game' || !gameRoot) return;
   if (!gameMounted) {
     mod.mount(gameRoot, gameCtx);

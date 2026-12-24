@@ -25,6 +25,8 @@ let clockSkew = 0;
 let busy = false;
 let hostLogOpen = false; // action-log modal (only when the admin shares the log)
 let lastStateSig = '';
+let lastRev = -1;
+let lastEpoch = '';
 
 const params = new URLSearchParams(location.search);
 let form = {
@@ -85,14 +87,41 @@ async function boot() {
   setInterval(tick, 200);
 }
 
+// Monotonic state revision guard: payloads from the server carry { rev, epoch }.
+// Never let a late/out-of-order payload roll the dashboard back to an older state.
+function isStaleState(p) {
+  if (!p || typeof p.rev !== 'number' || typeof p.epoch !== 'string') return false;
+  return p.epoch === lastEpoch && p.rev < lastRev;
+}
+
+function acceptState(p) {
+  if (!p) return false;
+  if (typeof p.rev === 'number' && typeof p.epoch === 'string') {
+    if (p.epoch === lastEpoch && p.rev < lastRev) return false;
+    lastRev = p.rev;
+    lastEpoch = p.epoch;
+  }
+  return true;
+}
+
+function applyHostState(p) {
+  state = p;
+  lastStateSig = stateSig(p);
+  clockSkew = p.serverNow - Date.now();
+  screen = 'dashboard';
+  if (!state?.session?.hostLog) hostLogOpen = false;
+  render();
+}
+
 function wireSocket() {
+  socket.on('connect', () => {
+    // Fresh connection: the server sends a fresh snapshot (possibly a new epoch).
+    lastRev = -1;
+    lastEpoch = '';
+  });
   socket.on('host:state', (p) => {
-    state = p;
-    lastStateSig = stateSig(p);
-    clockSkew = p.serverNow - Date.now();
-    screen = 'dashboard';
-    if (!state?.session?.hostLog) hostLogOpen = false;
-    render();
+    if (!acceptState(p)) return;
+    applyHostState(p);
   });
   socket.on('host:no_session', () => {
     state = null;
@@ -101,6 +130,8 @@ function wireSocket() {
   });
   socket.on('host:closed', (d) => {
     state = null;
+    lastRev = -1;
+    lastEpoch = '';
     createError = d?.reason || 'Your session was closed.';
     screen = 'create';
     socket.disconnect();
@@ -126,7 +157,8 @@ function tick() {
 let pollBusy = false;
 function stateSig(p) {
   try {
-    return JSON.stringify({ ...p, serverNow: 0 });
+    // Ignore transport metadata so the 4s resync only re-renders on real changes.
+    return JSON.stringify({ ...p, serverNow: 0, rev: 0, epoch: 0 });
   } catch {
     return '';
   }
@@ -140,13 +172,22 @@ async function resyncHostState() {
   try {
     const res = await apiGet(base, '/host/state');
     if (res.ok && res.json && res.json.session && screen === 'dashboard') {
-      const sig = stateSig(res.json);
+      const p = res.json;
+      if (isStaleState(p)) return;
+      const sig = stateSig(p);
       if (sig !== lastStateSig) {
+        if (!acceptState(p)) return;
+        state = p;
         lastStateSig = sig;
-        state = res.json;
         clockSkew = state.serverNow - Date.now();
         if (!state.session.hostLog) hostLogOpen = false;
         render();
+      } else if (typeof p.rev === 'number' && typeof p.epoch === 'string') {
+        // Same visible state, newer revision: remember it so older socket
+        // payloads still in flight are ignored.
+        const sameEpoch = lastEpoch === p.epoch;
+        lastEpoch = p.epoch;
+        lastRev = Math.max(sameEpoch ? lastRev : -1, p.rev);
       }
     }
   } catch {

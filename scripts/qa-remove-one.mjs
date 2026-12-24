@@ -171,6 +171,19 @@ async function main() {
     await waitFor(async () => !(await host.locator('#start-game-btn').isDisabled()), 5000, 'start enabled');
     await host.click('#start-game-btn');
 
+    // ---------------- Pre-game briefing gate: TV guide + phone rules ----------------
+    await host.waitForSelector('#start-dealing-btn', { timeout: 9000 });
+    await tv.waitForSelector('.tv-briefing', { timeout: 10000 });
+    await tv.waitForFunction(() => (document.querySelector('#tv-briefing-slide')?.innerText || '').trim().length > 0, null, { timeout: 10000 });
+    for (const p of pages) await p.waitForSelector('.briefing-screen', { timeout: 10000 });
+    await pages[0].waitForSelector('#briefing-rules .ro-rule-sec, #briefing-rules .rule-sec', { timeout: 9000 });
+    if (await pages[0].locator('#ro-draw-btn').count()) throw new Error('Remove One draw must stay locked during the briefing');
+    await sleep(350);
+    await shot(pages[0], '04a-phone-briefing');
+    await shot(tv, '04b-tv-briefing');
+    await shot(host, '04c-host-briefing');
+    await host.click('#start-dealing-btn');
+
     // ---------------- The Draw ----------------
     await host.waitForSelector('#begin-btn', { timeout: 9000 });
     await tv.waitForSelector('.ro-tv-deal', { timeout: 10000 });

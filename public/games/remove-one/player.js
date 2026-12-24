@@ -425,7 +425,10 @@ function renderDealing() {
           <span class="ro-round">STAGE 1 OF 4</span>
           <span class="ro-step step-deal">The draw</span>
         </div>
-        <div class="ro-head-r">${soundBtnHTML()}</div>
+        <div class="ro-head-r">
+          ${soundBtnHTML()}
+          <button class="ro-icon-btn" id="ro-rules-btn" aria-label="How to play" title="How to play">?</button>
+        </div>
       </div>
       <div class="ro-steps">${stageSteps(STAGES, 0)}</div>
     </header>`;
@@ -474,7 +477,10 @@ function renderEnded() {
           <span class="ro-round">FINAL</span>
           <span class="ro-step step-result">Result</span>
         </div>
-        <div class="ro-head-r">${soundBtnHTML()}</div>
+        <div class="ro-head-r">
+          ${soundBtnHTML()}
+          <button class="ro-icon-btn" id="ro-rules-btn" aria-label="How to play" title="How to play">?</button>
+        </div>
       </div>
       <div class="ro-steps">${stageSteps(STAGES, 4)}</div>
     </header>`;
@@ -648,6 +654,12 @@ function showRules() {
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-close-ro-rules]')) overlay.remove();
   });
+}
+
+// Full rules HTML for the phone pre-game briefing screen (shell calls this
+// while the room is in the `briefing` phase). Also the source for showRules.
+export function briefingHTML() {
+  return renderRulesHTML();
 }
 
 export default {

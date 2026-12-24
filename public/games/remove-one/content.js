@@ -68,6 +68,16 @@ export function tvSlides() {
         <p class="ro-slide-note">Duplicates are void. The lowest number nobody else kept wins.</p>`,
     },
     {
+      kicker: 'ROUND FLOW',
+      title: 'A round in four moves',
+      html: `<ul class="ro-slide-list">
+          <li><b>1 · Play two.</b> Secretly choose two available cards from 1–8 and lock them in. Nobody sees them until everyone has locked in, then all pairs flip face up.</li>
+          <li><b>2 · See the table.</b> Every player's pair is on the TV. Work out what everyone else is likely to keep.</li>
+          <li><b>3 · Keep one.</b> Secretly keep one of your two cards and return the other. Kept cards reveal together.</li>
+          <li><b>4 · Score.</b> Duplicates are void; the lowest unique kept number wins its value in card points + 1 victory mark. Then the host starts the next round.</li>
+        </ul>`,
+    },
+    {
       kicker: 'WINNING A ROUND',
       title: 'Be unique — and be low',
       html: `<ul class="ro-slide-list">

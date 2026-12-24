@@ -57,6 +57,14 @@ per screen — phone hero + ≤2–3 supporting chips/rows; TV one focal area + 
   `#characters-btn` "Roles & characters" revealed only when the upcoming game
   exports `showCharacters`), subtle `#leave-btn`. No roster, points, standings or
   marketing — those live on the TV. The 6s/state refresh re-renders freely.
+- **Briefing** `.briefing-screen[data-briefing-game][data-room]` (room.phase
+  `briefing`, members only): topbar, "Pre-game briefing" pill, `.briefing-title`
+  game title, `.briefing-sub` "Read the rules — the host will open the draw when
+  everyone is ready.", optional `#briefing-characters-btn` (games with
+  `showCharacters`), and one scroll region `.briefing-scroll` (`tabindex=0`,
+  role=region) rendering `mod.briefingHTML({ playersCount })` as `.briefing-doc`
+  (rules-doc/rule-sec or ro-rule-sec at 15px; fallback message + "Open full rules"
+  when a game has no briefingHTML). `height: 100dvh` shell, scroll stays inside.
 - **Spectator** `.waiting-room.spectator-screen` — "You're in line for the next
   game", one line of context, Leave.
 - **Session final** `.waiting-room.final-screen` — personal result only: "Game night
@@ -84,6 +92,14 @@ per screen — phone hero + ≤2–3 supporting chips/rows; TV one focal area + 
   `.ltv-player` chips, `.ltv-status`) + rules `.slide-card` carousel (auto-advances;
   ←/→ keys); footer: "TONIGHT’S STANDINGS" label + top-5 chips + last game. Exactly
   2 content blocks.
+- **Pre-game briefing** `.tv-briefing` (phase `briefing`, real sessions only):
+  eyebrow "PRE-GAME BRIEFING", `.tv-briefing-title` "HOW TO PLAY — <GAME>", guide
+  counter `.tbr-counter`, focal `.tv-briefing-slide` reusing `.slide-card` +
+  slide blocks at briefing sizes (title ~2.9rem, body ≥1.05–1.12rem rem-scaled),
+  prev/next `.tbr-nav` (`[data-briefing-prev|next]`), note "Read the guide — the
+  host will start the game when everyone is ready." Slides from
+  `mod.briefingSlides?.() || mod.waitingSlides?.()`; ←/→/Space step, auto-advance
+  12s (skipped under reduced motion). No game module mounted until phase `dealing`.
 - **Final** `.tv-final`: "FINAL STANDINGS" display title, winner `.tvf-winner`, podium
   (2nd–1st–3rd blocks `.tv-pod`), compact full list `.tvf-rows` (`dense` when >8),
   confetti + `playCelebrate()`. Hooks: `.tv-final`, text "FINAL STANDINGS".

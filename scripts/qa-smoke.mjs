@@ -164,6 +164,26 @@ async function main() {
     await host.selectOption('[data-opt="roundMinutes"]', '15');
     await sleep(350);
     await host.click('#start-game-btn');
+
+    // ---- Pre-game briefing gate: TV guide + phone instructions; draw locked ----
+    await host.waitForSelector('#start-dealing-btn', { timeout: 9000 });
+    await tv.waitForSelector('.tv-briefing', { timeout: 10000 });
+    await tv.waitForFunction(() => (document.querySelector('#tv-briefing-slide')?.innerText || '').trim().length > 0, null, { timeout: 10000 });
+    for (const p of pages) await p.waitForSelector('.briefing-screen', { timeout: 10000 });
+    await pages[0].waitForSelector('#briefing-rules .rules-doc .rule-sec', { timeout: 9000 });
+    const tvBriefText = await tv.locator('.tv-briefing').innerText();
+    if (!/how to play/i.test(tvBriefText)) throw new Error('TV briefing missing how-to-play guide: ' + tvBriefText.slice(0, 120));
+    const phoneBriefText = await pages[0].locator('.briefing-screen').innerText();
+    if (!/pre-game briefing/i.test(phoneBriefText) || !/rules/i.test(phoneBriefText)) throw new Error('Phone briefing missing instructions');
+    if (await pages[0].locator('#draw-btn').count()) throw new Error('Draw button must not exist during the pre-game briefing');
+    if (!(await pages[0].locator('#briefing-characters-btn').isVisible())) throw new Error('Phone briefing missing Roles & characters button');
+    await sleep(400);
+    await shot(pages[0], '11a-phone-briefing');
+    await shot(tv, '11b-tv-briefing');
+    await shot(host, '11c-host-briefing');
+
+    // Host clicks "Start game — open the draw".
+    await host.click('#start-dealing-btn');
     await host.waitForSelector('#begin-btn', { timeout: 9000 });
     await tv.waitForSelector('.deal-tv', { timeout: 10000 });
     for (const p of pages) await p.waitForSelector('.deal-screen', { timeout: 10000 });
@@ -171,6 +191,16 @@ async function main() {
     await shot(pages[0], '12-phone-deal-back');
     await shot(tv, '13-tv-deal-empty');
     await shot(host, '14-host-dealing');
+
+    // Instructions are reachable on the phone during the deal too ("?" rules button).
+    await pages[0].waitForSelector('#v-rules-btn', { timeout: 6000 });
+    await pages[0].click('#v-rules-btn');
+    await pages[0].waitForSelector('.rules-overlay .rules-panel', { timeout: 5000 });
+    const dealRulesText = await pages[0].locator('.rules-overlay').innerText();
+    if (!/RULES & HOW TO PLAY/i.test(dealRulesText)) throw new Error('Deal-screen rules overlay missing rules');
+    await shot(pages[0], '13b-phone-rules-dealing');
+    await pages[0].click('.rules-overlay [data-close-rules]');
+    await pages[0].waitForSelector('.rules-overlay', { state: 'detached' });
 
     for (let i = 0; i < 4; i++) {
       await pages[i].click('#draw-btn');
@@ -238,6 +268,8 @@ async function main() {
     await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '1');
     for (const p of pages) await p.waitForSelector('.hero-role h2', { timeout: 9000 });
     await dismissAllAlerts();
+    // Phone rules are available during play as well.
+    for (const p of pages) await p.waitForSelector('#v-rules-btn', { timeout: 6000 });
     await sleep(400);
     await shot(tv, '20-tv-dashboard-r1');
     await shot(host, '21-host-playing-r1');
@@ -442,6 +474,12 @@ async function main() {
     if (!citizenText.includes('Victory!')) throw new Error('Citizen should see Victory!');
     const tvResultText = await tv.locator('.tv-result').innerText();
     if (!tvResultText.includes('CITIZENS WIN')) throw new Error('TV result missing winner');
+    // Phone rules stay reachable on the final result screen.
+    for (const p of pages) await p.waitForSelector('#v-rules-btn', { timeout: 6000 });
+    await pages[citizen].click('#v-rules-btn');
+    await pages[citizen].waitForSelector('.rules-overlay .rules-panel', { timeout: 5000 });
+    await pages[citizen].click('.rules-overlay [data-close-rules]');
+    await pages[citizen].waitForSelector('.rules-overlay', { state: 'detached' });
     await shot(pages[citizen], '39-phone-result-citizen', { fullPage: true });
     await shot(host, '40-host-game-ended');
 

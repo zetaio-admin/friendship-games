@@ -646,3 +646,71 @@ kbd {
 .char-pts div { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
 .char-pts b { color: var(--paper); font-weight: 700; }
 .char-pts span { color: var(--muted); text-align: right; }
+
+/* ==========================================================================
+   PRE-GAME BRIEFING — the rules, readable on the phone before the draw opens
+   (room.phase === 'briefing'). Renders the game's briefingHTML (rules-doc /
+   ro-rule-sec) inside one scroll region so the header + status stay put.
+   ========================================================================== */
+.briefing-screen { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.briefing-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 0;
+}
+.briefing-head { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 2px 2px 0; }
+.briefing-head .waiting-status { padding: 6px 12px; font-size: 10.5px; }
+.briefing-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.7rem, 7.6vw, 2.2rem);
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  color: var(--paper);
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.briefing-sub { color: var(--muted); font-size: 13.5px; font-weight: 500; margin: 0; line-height: 1.4; text-wrap: pretty; }
+.briefing-actions { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.briefing-actions .btn { width: 100%; }
+.briefing-actions .btn[hidden] { display: none; }
+.briefing-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--ink-2);
+  padding: 14px 13px calc(20px + var(--safe-b));
+  margin-bottom: calc(10px + var(--safe-b));
+}
+.briefing-scroll:focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
+.briefing-loading { margin: 8px 2px; font-size: 13.5px; }
+.briefing-doc { font-size: 15px; line-height: 1.55; color: #d7dde8; }
+.briefing-doc p { margin: 0 0 10px; font-size: 15px; line-height: 1.55; color: #d7dde8; }
+.briefing-doc li { font-size: 15px; line-height: 1.55; color: #d7dde8; margin-bottom: 6px; }
+.briefing-doc h3, .briefing-doc h4 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+  color: var(--paper);
+  margin: 0 0 6px;
+}
+.briefing-doc b, .briefing-doc strong { color: #fff; }
+.briefing-doc .rules-doc { gap: 10px; }
+.briefing-doc .rule-sec { border: 1px solid var(--line); border-radius: 14px; background: var(--ink-3); }
+.briefing-doc .rule-sec > summary { padding: 13px 14px; min-height: 48px; font-size: 14.5px; letter-spacing: 0.01em; }
+.briefing-doc .rule-sec > summary::after { font-size: 18px; }
+.briefing-doc .rule-sec[open] > summary { border-bottom: 1px solid var(--line); }
+.briefing-doc .rule-body { padding: 12px 14px 14px; font-size: 15px; line-height: 1.55; color: #d7dde8; }
+.briefing-doc .ro-rule-sec { padding: 13px 14px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--ink-3); margin-bottom: 10px; }
+.briefing-doc .ro-rule-sec h3 { font-size: 1.2rem; color: var(--spot); margin-bottom: 6px; }
+.briefing-doc .ro-rule-sec p, .briefing-doc .ro-rule-sec li { font-size: 15px; line-height: 1.55; color: #d7dde8; }
+.briefing-doc .briefing-fallback .btn { margin-top: 6px; }
