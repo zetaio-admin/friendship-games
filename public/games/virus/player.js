@@ -303,8 +303,7 @@ function render() {
   }
   if (dead) {
     if (tab === 'play' || tab === 'log') tab = 'table';
-    // Eliminated players can't act, but the host must still be able to run the clock.
-    if (modal && modal.kind !== 'host' && modal.kind !== 'hostConfirm') modal = null;
+    if (modal) modal = null;
     noticeQueue = [];
   }
   const allowed = dead ? ['table', 'card'] : ['play', 'table', 'log', 'card'];
@@ -338,7 +337,6 @@ function renderHeader() {
           <div class="v-clock-time" ${timerAttrs(t, view.roundMs, skew)}>--:--</div>
           <div class="v-clock-label">${t.paused ? 'PAUSED' : 'TIME LEFT'}</div>
         </div>
-        ${payload?.room?.you?.isHost ? '<button class="host-btn" data-host-panel="1" aria-label="Host controls">Host</button>' : ''}
       </div>
     </header>`;
 }
@@ -407,14 +405,7 @@ function renderDealing() {
         <p class="reveal-hint">Full role card, abilities, tips, and secrecy guide are in the <b>My card</b> tab once Round 1 begins.</p>
       </div>
       <div class="deal-progress">${allDrawn ? 'All cards drawn — take a breath' : `${drawn} of ${n} drawn`}</div>
-      <p class="hint">${allDrawn ? 'Waiting for the host to start Round 1…' : `Waiting for ${n - drawn} more player${n - drawn === 1 ? '' : 's'} to draw…`}</p>
-      ${
-        payload?.room?.you?.isHost
-          ? allDrawn
-            ? '<button class="btn primary big deal-host-btn" id="begin-btn">Begin Round 1</button>'
-            : '<button class="btn ghost deal-host-btn" id="reveal-all-btn">Host: reveal remaining cards</button>'
-          : ''
-      }
+      <p class="hint">${allDrawn ? 'All set! The host will begin Round 1 from the host dashboard…' : `Waiting for ${n - drawn} more player${n - drawn === 1 ? '' : 's'} to draw…`}</p>
     </div>`;
 }
 
@@ -431,30 +422,6 @@ function renderDealTeammates() {
 }
 
 function bindDealing() {
-  const beginBtn = root.querySelector('#begin-btn');
-  if (beginBtn) {
-    beginBtn.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      beginBtn.disabled = true;
-      beginBtn.textContent = 'Starting…';
-      const res = await ctx.host({ type: 'begin' });
-      busy = false;
-      if (!res.ok) ctx.toast(res.error || 'Could not start Round 1.', 'error');
-      if (root) render();
-    });
-  }
-  const revealBtn = root.querySelector('#reveal-all-btn');
-  if (revealBtn) {
-    revealBtn.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      const res = await ctx.host({ type: 'revealAll' });
-      busy = false;
-      if (!res.ok) ctx.toast(res.error || 'Could not reveal the remaining cards.', 'error');
-      if (root) render();
-    });
-  }
   const btn = root.querySelector('#draw-btn');
   if (btn) {
     btn.addEventListener('click', async () => {
@@ -761,44 +728,7 @@ function renderModal() {
   if (modal.kind === 'target') return renderTargetSheet(modal.action);
   if (modal.kind === 'rolepick') return renderRolePickSheet(modal.targetId);
   if (modal.kind === 'confirm') return renderConfirmSheet(modal.action, modal.targetId, modal.role);
-  if (modal.kind === 'host') return renderHostSheet();
-  if (modal.kind === 'hostConfirm') return renderHostConfirm(modal.action);
   return '';
-}
-
-function renderHostSheet() {
-  const t = view.timer || {};
-  const paused = !!t.paused;
-  return `
-    <div class="sheet-backdrop" data-close-modal="1">
-      <div class="sheet host-sheet" role="dialog" aria-modal="true" aria-label="Host controls">
-        <div class="sheet-grab"></div>
-        <div class="sheet-head">
-          <div><div class="eyebrow">Host controls · room ${esc(payload.room.code)}</div><h2>Run the game</h2></div>
-          <button class="icon-btn" data-close-modal="1" aria-label="Close">✕</button>
-        </div>
-        <p class="sheet-sub">You are also a player — host powers only control the clock and the flow. They never reveal anyone's secret character.</p>
-        <button class="btn ${paused ? 'primary' : 'ghost'}" data-host-action="${paused ? 'resume' : 'pause'}">${paused ? '▶ Resume the clock' : '⏸ Pause the clock'}</button>
-        <button class="btn ghost" data-host-action="endRoundAsk">⏭ End round now — resolve &amp; start the next round</button>
-        <p class="hint">Ending the round early triggers the normal start-of-round sequence: antibody recovery, cure mission result, virus spread, virus deaths and the TV announcement.</p>
-      </div>
-    </div>`;
-}
-
-function renderHostConfirm(action) {
-  const label = action === 'endRound' ? 'End round now' : action;
-  return `
-    <div class="sheet-backdrop center" data-close-modal="1">
-      <div class="sheet confirm-sheet" role="dialog" aria-modal="true">
-        <div class="eyebrow">Host · confirm</div>
-        <h2>${esc(label)}?</h2>
-        <p class="confirm-body">This immediately ends round ${view.round}. The virus will spread, infected players due to die will be announced, and round ${view.round + 1} will begin with a fresh clock.</p>
-        <div class="confirm-actions">
-          <button class="btn ghost" data-close-modal="1">Cancel</button>
-          <button class="btn primary" id="host-confirm-btn" data-host-confirm="${esc(action)}">Yes, end round</button>
-        </div>
-      </div>
-    </div>`;
 }
 
 function renderRolePickSheet(targetId) {
@@ -929,7 +859,6 @@ function renderElimOverlay() {
         <p>You were the <b>${esc(meta.name)}</b>. The room has been told your character.</p>
         <p class="muted">You can no longer take actions or communicate. You may watch the public board.</p>
         <button class="btn primary big" data-close-elim="1">View public board</button>
-        ${payload?.room?.you?.isHost ? '<button class="btn ghost" data-elim-host="1" style="margin-top:10px">Open host controls</button>' : ''}
       </div>
     </div>`;
 }
@@ -944,7 +873,6 @@ function renderResult() {
   const youId = view.you.id;
   const youRow = res.players.find((p) => p.id === youId);
   const yourPts = res.points[youId] || 0;
-  const isHost = !!payload?.room?.you?.isHost;
   const reasonText =
     res.reason === 'cure'
       ? 'The cure was developed.'
@@ -986,12 +914,7 @@ function renderResult() {
         <div class="card-head"><h3>Final reveal</h3><span class="muted small">All roles &amp; points</span></div>
         ${rows}
       </section>
-      ${
-        isHost
-          ? `<button class="btn primary big" id="rematch-btn">Play again — back to lobby</button>`
-          : `<p class="footnote">Waiting for the host to start a rematch…</p>`
-      }
-      <button class="btn ghost subtle" id="res-leave-btn">Leave room</button>
+      <p class="footnote">Waiting for the host to return everyone to the session lobby…</p>
     </div>`;
 }
 
@@ -1115,49 +1038,6 @@ function bindPlaying() {
     });
   }
 
-  const hostPanelBtn = root.querySelector('[data-host-panel]');
-  if (hostPanelBtn) {
-    hostPanelBtn.addEventListener('click', () => {
-      if (busy) return;
-      modal = { kind: 'host' };
-      render();
-    });
-  }
-
-  root.querySelectorAll('[data-host-action]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (busy || !modal || modal.kind !== 'host') return;
-      const action = btn.dataset.hostAction;
-      if (action === 'endRoundAsk') {
-        modal = { kind: 'hostConfirm', action: 'endRound' };
-        render();
-        return;
-      }
-      if (action === 'pause' || action === 'resume') {
-        busy = true;
-        const res = await ctx.host({ type: action });
-        busy = false;
-        if (!res.ok) ctx.toast(res.error || 'Could not change the clock.', 'error');
-        modal = null;
-        if (root) render();
-      }
-    });
-  });
-
-  const hostConfirmBtn = root.querySelector('#host-confirm-btn');
-  if (hostConfirmBtn) {
-    hostConfirmBtn.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      modal = null;
-      render();
-      const res = await ctx.host({ type: hostConfirmBtn.dataset.hostConfirm });
-      busy = false;
-      if (!res.ok) ctx.toast(res.error || 'Could not end the round.', 'error');
-      if (root) render();
-    });
-  }
-
   const closeElim = root.querySelector('[data-close-elim]');
   if (closeElim) {
     closeElim.addEventListener('click', () => {
@@ -1166,40 +1046,11 @@ function bindPlaying() {
       render();
     });
   }
-  const elimHost = root.querySelector('[data-elim-host]');
-  if (elimHost) {
-    elimHost.addEventListener('click', () => {
-      elimOverlay = false;
-      tab = 'table';
-      modal = { kind: 'host' };
-      render();
-    });
-  }
+
 }
 
 function bindResult() {
-  const rematch = root.querySelector('#rematch-btn');
-  if (rematch) {
-    rematch.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      rematch.disabled = true;
-      rematch.textContent = 'Resetting…';
-      const res = await ctx.host({ type: 'rematch' });
-      busy = false;
-      if (!res.ok) ctx.toast(res.error || 'Could not start a rematch.', 'error');
-      if (root) render();
-    });
-  }
-  const leave = root.querySelector('#res-leave-btn');
-  if (leave) {
-    leave.addEventListener('click', async () => {
-      if (busy) return;
-      busy = true;
-      await ctx.leave();
-      busy = false;
-    });
-  }
+  // The host dashboard controls the next game; players just wait here.
 }
 
 // ---------------------------------------------------------------------------

@@ -1,77 +1,146 @@
 /**
- * Pluggable persistence layer.
+ * Key-value JSON persistence.
  *
- * The default MemoryStore keeps every room and session in process memory for the
- * lifetime of the server — no external database, no setup. This is ideal for a
- * game night on a laptop (and for a single-instance Vercel Function while the
- * instance stays warm), but state is lost when the process/instance goes away.
+ * The platform keeps ALL durable state (users + global points, sessions, creation
+ * keys, settings, admin sessions, finished/active game snapshots) in a tiny async
+ * KV interface:  get(key), set(key, value), del(key), list(prefix), getMany(keys).
  *
- * ── Adding a database ────────────────────────────────────────────────────────
- * Implement the same small interface and pass it to createAppServer({ store }):
+ * Two implementations ship:
+ *  - MemoryStore   — process memory (great for local dev / tests; lost on restart)
+ *  - UpstashStore  — Upstash Redis over its REST API (free tier, ideal on Vercel).
+ *                    Works with UPSTASH_REDIS_REST_URL/TOKEN or Vercel KV's
+ *                    KV_REST_API_URL/TOKEN env names. No npm dependency (uses fetch).
  *
- *   const store = {
- *     // Rooms are plain JSON-serializable snapshots: { code, gameId, createdAt, tvToken,
- *     //   phase, options, gameState, players: [{ id, name, token, isHost, drawn, joinedAt }] }
- *     async getRoom(code)                -> snapshot | null
- *     async putRoom(snapshot)            -> void      (upsert by snapshot.code)
- *     async deleteRoom(code)             -> void
- *     async getPlayerSession(token)      -> { roomCode, playerId } | null
- *     async putPlayerSession(token, s)   -> void
- *     async deletePlayerSession(token)   -> void
- *     async getTvSession(token)          -> roomCode | null
- *     async putTvSession(token, roomCode)-> void
- *     async deleteTvSession(token)       -> void
- *   };
+ * Live game rooms stay in process memory for realtime speed and are written
+ * through to this store after every mutation (see src/server.js), so another
+ * instance / a restarted instance can rehydrate a room from the database.
  *
- * For example a Redis adapter is ~20 lines: putRoom → SET room:<code> JSON,
- * putPlayerSession → SET session:p:<token> JSON, getTvSession → GET tv:<token>.
- * A Postgres adapter needs two tables (rooms, sessions) and upserts.
- *
- * Writes are issued through a per-room promise chain, so async stores keep the
- * latest state in order. On a cache miss the server rehydrates a live room from
- * store.getRoom() and reschedules its timer, so an existing game survives a
- * restart (with a database) or a cold start (if the store is shared).
+ * Adding Postgres/Supabase/Neon later = implement the same 5 methods (a JSONB
+ * table keyed by text primary key is enough) and pass `createAppServer({ store })`.
  */
+
 export class MemoryStore {
   constructor() {
-    this.rooms = new Map();
-    this.playerSessions = new Map();
-    this.tvSessions = new Map();
+    this.map = new Map();
   }
 
-  async getRoom(code) {
-    return this.rooms.get(code) ?? null;
+  async get(key) {
+    const raw = this.map.get(key);
+    return raw === undefined ? null : JSON.parse(raw);
   }
 
-  async putRoom(snapshot) {
-    this.rooms.set(snapshot.code, snapshot);
+  async set(key, value) {
+    this.map.set(key, JSON.stringify(value));
   }
 
-  async deleteRoom(code) {
-    this.rooms.delete(code);
+  async del(key) {
+    this.map.delete(key);
   }
 
-  async getPlayerSession(token) {
-    return this.playerSessions.get(token) ?? null;
+  async getMany(keys) {
+    return keys.map((k) => {
+      const raw = this.map.get(k);
+      return raw === undefined ? null : JSON.parse(raw);
+    });
   }
 
-  async putPlayerSession(token, session) {
-    this.playerSessions.set(token, session);
+  async list(prefix) {
+    const out = [];
+    for (const [k, raw] of this.map) {
+      if (k.startsWith(prefix)) out.push({ key: k, value: JSON.parse(raw) });
+    }
+    return out;
+  }
+}
+
+export class UpstashStore {
+  constructor({ url, token, fetchImpl = fetch }) {
+    this.url = String(url).replace(/\/+$/, '');
+    this.token = token;
+    this.fetchImpl = fetchImpl;
   }
 
-  async deletePlayerSession(token) {
-    this.playerSessions.delete(token);
+  async cmd(args) {
+    const res = await this.fetchImpl(this.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(args),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.error) {
+      const err = new Error(`Upstash command failed (${args[0]}): ${json.error || res.status}`);
+      err.status = 502;
+      throw err;
+    }
+    return json.result;
   }
 
-  async getTvSession(token) {
-    return this.tvSessions.get(token) ?? null;
+  async get(key) {
+    const raw = await this.cmd(['GET', key]);
+    if (raw == null) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
   }
 
-  async putTvSession(token, roomCode) {
-    this.tvSessions.set(token, roomCode);
+  async set(key, value) {
+    await this.cmd(['SET', key, JSON.stringify(value)]);
   }
 
-  async deleteTvSession(token) {
-    this.tvSessions.delete(token);
+  async del(key) {
+    await this.cmd(['DEL', key]);
   }
+
+  async getMany(keys) {
+    if (!keys || keys.length === 0) return [];
+    const out = [];
+    for (let i = 0; i < keys.length; i += 200) {
+      const chunk = keys.slice(i, i + 200);
+      const vals = await this.cmd(['MGET', ...chunk]);
+      for (const raw of vals || []) {
+        if (raw == null) {
+          out.push(null);
+          continue;
+        }
+        try {
+          out.push(JSON.parse(raw));
+        } catch {
+          out.push(null);
+        }
+      }
+    }
+    return out;
+  }
+
+  async list(prefix) {
+    const keys = [];
+    let cursor = '0';
+    for (let guard = 0; guard < 200; guard++) {
+      const res = await this.cmd(['SCAN', cursor, 'MATCH', `${prefix}*`, 'COUNT', 500]);
+      const next = Array.isArray(res) ? res[0] : '0';
+      const batch = Array.isArray(res) ? res[1] : [];
+      for (const k of batch || []) keys.push(k);
+      cursor = String(next);
+      if (cursor === '0' || keys.length >= 5000) break;
+    }
+    if (keys.length === 0) return [];
+    const vals = await this.getMany(keys);
+    const out = [];
+    keys.forEach((k, i) => {
+      if (vals[i] != null) out.push({ key: k, value: vals[i] });
+    });
+    return out;
+  }
+}
+
+export function createStoreFromEnv() {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  if (url && token) return new UpstashStore({ url, token });
+  return new MemoryStore();
 }

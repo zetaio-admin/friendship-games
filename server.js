@@ -12,14 +12,17 @@ httpServer.listen(port, '0.0.0.0', () => {
       if (a.family === 'IPv4' && !a.internal) lan.push(a.address);
     }
   }
+  const adminKey = process.env.ADMIN_KEY ? '(from ADMIN_KEY)' : 'dev-admin';
+  const db = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL ? 'Upstash Redis' : 'in-memory (set UPSTASH_REDIS_REST_URL/TOKEN to persist)';
   const lines = [
     '',
-    "  DEVIL'S PLAN PARTY — The Virus Game",
-    `  TV screen (open on the laptop connected to your TV):  http://localhost:${port}/tv`,
-    `  Phone (this computer):                                 http://localhost:${port}/`,
-    ...lan.map((ip) => `  Phone (same Wi-Fi):                                    http://${ip}:${port}/`),
-    '',
-    '  Tip: cast or mirror this laptop to the TV, open /tv in fullscreen (F), and let players scan the QR.',
+    "  DEVIL'S PLAN PARTY",
+    `  Host dashboard (create session):  http://localhost:${port}/host`,
+    `  TV screen (laptop → TV):          http://localhost:${port}/tv`,
+    `  Player phone:                     http://localhost:${port}/`,
+    `  Admin console (keys/points):      http://localhost:${port}/admin   key: ${adminKey}`,
+    ...lan.map((ip) => `  On your Wi-Fi:                    http://${ip}:${port}/`),
+    `  Database: ${db}`,
     '',
   ];
   console.log(lines.join('\n'));

@@ -993,4 +993,9 @@ function initParticles(canvas) {
   };
 }
 
-export default { mount, update, unmount };
+// Used by the platform TV waiting room (before a game starts) for the rules carousel.
+export function waitingSlides({ memberCount = 10 } = {}) {
+  return tvSlides(roleTableForClient(Math.max(8, Math.min(12, Number(memberCount) || 10))));
+}
+
+export default { mount, update, unmount, waitingSlides };

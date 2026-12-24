@@ -1,0 +1,670 @@
+// Host dashboard: create a session with a creation key, share the join code/QR/TV
+// link, watch members join, configure & start games, run the live clock, and see
+// points settle into players' global accounts after each game.
+import { detectBase, makeSocket, apiPost, emitAck } from '/js/shared/conn.js';
+import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
+
+const app = document.getElementById('dash-app');
+const toastRoot = document.getElementById('toast-root');
+
+const ROLE_NAMES = {
+  terrorist: 'Terrorist',
+  citizen: 'Ordinary Citizen',
+  researcher: 'Researcher',
+  journalist: 'Journalist',
+  officer: 'Officer',
+  fanatic: 'Fanatic',
+};
+
+let base = '';
+let socket = null;
+let state = null;
+let screen = 'loading'; // loading | create | dashboard
+let clockSkew = 0;
+let busy = false;
+
+const params = new URLSearchParams(location.search);
+let form = {
+  creationKey: (params.get('key') || '').trim(),
+  hostName: '',
+  sessionName: '',
+  startingPoints: '',
+};
+let createError = '';
+let createBusy = false;
+
+// ---------------------------------------------------------------------------
+// Utilities
+// ---------------------------------------------------------------------------
+
+function toast(message, kind = 'info') {
+  if (!message) return;
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = message;
+  toastRoot.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 320);
+  }, 3200);
+}
+
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied to clipboard', 'ok');
+  } catch {
+    toast('Could not copy — select and copy manually.', 'error');
+  }
+}
+
+function fmtWhen(ts) {
+  try {
+    return new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+const roleName = (r) => ROLE_NAMES[r] || r;
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+
+boot();
+
+async function boot() {
+  base = await detectBase();
+  socket = makeSocket(base, 'host');
+  wireSocket();
+  setInterval(tick, 200);
+}
+
+function wireSocket() {
+  socket.on('host:state', (p) => {
+    state = p;
+    clockSkew = p.serverNow - Date.now();
+    screen = 'dashboard';
+    render();
+  });
+  socket.on('host:no_session', () => {
+    state = null;
+    screen = 'create';
+    render();
+  });
+  socket.on('host:closed', (d) => {
+    state = null;
+    createError = d?.reason || 'Your session was closed.';
+    screen = 'create';
+    socket.disconnect();
+    socket.connect();
+    render();
+  });
+  socket.on('connect_error', () => {
+    if (screen === 'loading') {
+      createError = 'Cannot reach the game server. Retrying…';
+      screen = 'create';
+      render();
+    }
+  });
+}
+
+function tick() {
+  if (screen === 'dashboard' && state?.game) tickCountdowns(document, clockSkew);
+}
+
+function reconnectSocket() {
+  socket.disconnect();
+  socket.connect();
+}
+
+async function hostAct(action, { confirmText = '', okMessage = '' } = {}) {
+  if (busy) return { ok: false, error: 'busy' };
+  if (confirmText && !window.confirm(confirmText)) return { ok: false, error: 'cancelled' };
+  busy = true;
+  const res = await emitAck(socket, 'host:action', action);
+  busy = false;
+  if (!res.ok) toast(res.error || 'That action failed.', 'error');
+  else if (okMessage) toast(okMessage, 'ok');
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// Render entry
+// ---------------------------------------------------------------------------
+
+function render() {
+  if (screen === 'loading') {
+    app.innerHTML = `<div class="auth-wrap"><div class="auth-head"><div class="eyebrow">HOST DASHBOARD</div><h1>Loading…</h1></div></div>`;
+    return;
+  }
+  if (screen === 'create') renderCreate();
+  else renderDashboard();
+}
+
+// ---------------------------------------------------------------------------
+// Create session screen
+// ---------------------------------------------------------------------------
+
+function renderCreate() {
+  document.title = 'Host — Devil\'s Plan Party';
+  app.innerHTML = `
+    <div class="auth-wrap">
+      <header class="auth-head">
+        <div class="eyebrow">DEVIL'S PLAN PARTY · HOST DASHBOARD</div>
+        <h1>Create a <em>session</em></h1>
+        <p>One session holds your players, their global points, and every game you play tonight.</p>
+      </header>
+      <form id="create-form" class="card auth-card" autocomplete="off">
+        <label class="field">Session creation key (UUID)
+          <input id="f-key" class="mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${esc(form.creationKey)}" required>
+        </label>
+        <p class="hint" style="margin-top:-6px;margin-bottom:12px">Only people with a valid creation key from the platform admin can create a session. Each key works once. Open this page as <code>/host?key=YOUR-UUID</code> to prefill it.</p>
+        <div class="setup-row">
+          <label class="field">Your name (host)
+            <input id="f-host" maxlength="24" placeholder="e.g. Alex" value="${esc(form.hostName)}" required>
+          </label>
+          <label class="field">Session name
+            <input id="f-session" maxlength="40" placeholder="e.g. Friday game night" value="${esc(form.sessionName)}">
+          </label>
+        </div>
+        <label class="field">Starting points for new players
+          <input id="f-points" type="number" min="0" step="1" placeholder="Leave blank for the platform default" value="${esc(form.startingPoints)}">
+        </label>
+        <p id="create-error" class="form-error" ${createError ? '' : 'hidden'}>${esc(createError)}</p>
+        <button class="btn primary big block" id="create-btn" type="submit" ${createBusy ? 'disabled' : ''}>${createBusy ? 'Creating…' : 'Create session'}</button>
+        <p class="hint">Once created, you'll get a session code, a QR code for players, and a link to open the TV screen.</p>
+      </form>
+      <p class="hint" style="text-align:center;margin-top:14px">Need a creation key? The platform admin generates them at <a href="/admin">/admin</a>.</p>
+    </div>`;
+
+  const fKey = document.getElementById('f-key');
+  const fHost = document.getElementById('f-host');
+  const fSession = document.getElementById('f-session');
+  const fPoints = document.getElementById('f-points');
+  const formEl = document.getElementById('create-form');
+  formEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (createBusy) return;
+    form = {
+      creationKey: fKey.value.trim(),
+      hostName: fHost.value.trim(),
+      sessionName: fSession.value.trim(),
+      startingPoints: fPoints.value.trim(),
+    };
+    const errEl = document.getElementById('create-error');
+    const showErr = (msg) => {
+      createError = msg;
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    };
+    if (!form.creationKey) return showErr('Paste the session creation key (UUID).');
+    if (!form.hostName) return showErr('Enter your name.');
+    createBusy = true;
+    createError = '';
+    const btn = document.getElementById('create-btn');
+    btn.disabled = true;
+    btn.textContent = 'Creating…';
+    const res = await apiPost(base, '/host/create', {
+      creationKey: form.creationKey,
+      hostName: form.hostName,
+      sessionName: form.sessionName,
+      startingPoints: form.startingPoints === '' ? undefined : Number(form.startingPoints),
+    });
+    createBusy = false;
+    if (!res.ok) {
+      showErr(res.error || 'Could not create the session.');
+      btn.disabled = false;
+      btn.textContent = 'Create session';
+      return;
+    }
+    form.creationKey = '';
+    reconnectSocket(); // host:state will arrive on the new socket
+  });
+  if (!form.creationKey) fKey.focus();
+  else fHost.focus();
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+function joinUrlFor(payload) {
+  const s = payload.session;
+  if (payload.publicUrl) return `${payload.publicUrl.replace(/\/$/, '')}/?session=${s.code}`;
+  const h = location.hostname;
+  if (h && h !== 'localhost' && h !== '127.0.0.1' && h !== '::1' && h !== '[::1]') {
+    return `${location.origin}/?session=${s.code}`;
+  }
+  if (payload.joinUrls && payload.joinUrls.length) return payload.joinUrls[0];
+  return `${location.origin}/?session=${s.code}`;
+}
+function tvUrlFor(payload) {
+  return `${location.origin}/tv?code=${payload.session.code}`;
+}
+
+function renderDashboard() {
+  const p = state;
+  if (!p) return;
+  const s = p.session;
+  const g = p.game;
+  const games = p.games || [];
+  const selectedGameId = s.defaultGameId || games[0]?.id || 'virus';
+  const selectedMeta = games.find((x) => x.id === selectedGameId) || games[0];
+  const memberIds = new Set(s.members.map((m) => m.id));
+  const joinUrl = joinUrlFor(p);
+  const tvUrl = tvUrlFor(p);
+  const statusPill = g ? (g.ended ? '<span class="pill red">Game over</span>' : '<span class="pill live">Game in progress</span>') : '<span class="pill gold">Waiting room</span>';
+
+  document.title = `${s.name} — Host`;
+  app.innerHTML = `
+    <div class="dash-wrap">
+      <header class="d-top">
+        <div class="d-brand">
+          <span class="d-mark">☠</span>
+          <div>
+            <div class="eyebrow">HOST DASHBOARD · SESSION ${esc(s.code)}</div>
+            <h1>${esc(s.name)}</h1>
+          </div>
+        </div>
+        <div class="d-top-actions">
+          ${statusPill}
+          <span class="pill">Host: ${esc(s.hostName)}</span>
+          <button class="btn ghost small" id="close-session-btn" ${g && !g.ended ? 'disabled title="Finish the active game first"' : ''}>Close session</button>
+        </div>
+      </header>
+      <div class="layout">
+        <div class="col">
+          ${renderJoinCard(s, joinUrl, tvUrl)}
+          ${g ? renderGamePanel(p, g) : renderSetupCard(p, s, games, selectedGameId, selectedMeta)}
+          ${renderHistoryCard(s)}
+        </div>
+        <div class="col">
+          ${renderMembersCard(s, selectedMeta, !!g)}
+          ${renderLeaderboardCard(p, memberIds)}
+        </div>
+      </div>
+    </div>`;
+
+  bindDashboard(p, joinUrl, tvUrl);
+}
+
+function renderJoinCard(s, joinUrl, tvUrl) {
+  return `
+    <section class="card join-card">
+      <div class="card-head"><h2>Invite players</h2><span class="muted small">Players keep their points across games &amp; sessions</span></div>
+      <div class="join-code-row">
+        <div class="join-qr"><img src="${esc(base)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=300" alt="Join QR code"></div>
+        <div class="join-meta">
+          <span class="jm-label">Session code</span>
+          <div class="join-code">${esc(s.code)}</div>
+          <span class="jm-label" style="margin-top:6px">Phone join link</span>
+          <span class="jm-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</span>
+          <div class="jm-row">
+            <button class="btn small ghost" data-copy="${esc(joinUrl)}">Copy link</button>
+            <a class="btn small ghost" href="${esc(tvUrl)}" target="_blank" rel="noopener">Open TV screen ↗</a>
+            <button class="btn small ghost" data-copy="${esc(tvUrl)}">Copy TV link</button>
+          </div>
+        </div>
+      </div>
+      <p class="hint">On the TV laptop, open <code>/tv</code> and enter code <b>${esc(s.code)}</b> (or open the TV link above). Players scan the QR or open the link on their phones.</p>
+    </section>`;
+}
+
+function renderMembersCard(s, meta, gameActive) {
+  const members = s.members;
+  const n = members.length;
+  return `
+    <section class="card">
+      <div class="card-head">
+        <h2>Members</h2>
+        <span class="pill ${meta && n >= meta.minPlayers && n <= meta.maxPlayers ? 'live' : ''}">${n} joined${meta ? ` · needs ${meta.minPlayers}–${meta.maxPlayers}` : ''}</span>
+      </div>
+      <div class="members-list">
+        ${
+          n === 0
+            ? '<p class="empty-note">No one has joined yet. Players appear here as soon as they scan the QR / enter the code.</p>'
+            : members
+                .map(
+                  (m) => `
+          <div class="member-row">
+            <div style="flex:1;min-width:0">
+              <div class="m-name">${esc(m.name)}</div>
+              <div class="m-sub">${m.gamesPlayed} game${m.gamesPlayed === 1 ? '' : 's'} · ${m.wins || 0} team win${(m.wins || 0) === 1 ? '' : 's'}</div>
+            </div>
+            <span class="m-pts">${m.points}</span>
+            <button class="btn small ghost" data-remove-member="${esc(m.id)}" ${gameActive ? 'disabled title="Removing members is only available between games"' : ''}>Remove</button>
+          </div>`,
+                )
+                .join('')
+        }
+      </div>
+      <div class="inline-form" style="margin-top:12px">
+        <label class="field">Starting points for new players
+          <input id="starting-points-input" type="number" min="0" step="1" value="${s.startingPoints}" ${gameActive ? 'disabled' : ''}>
+        </label>
+        <button class="btn small ${gameActive ? '' : 'primary'}" id="save-points-btn" ${gameActive ? 'disabled' : ''}>Save</button>
+      </div>
+      <p class="hint">Applied when a brand-new player joins this session (their global balance starts here). Existing players keep their global points.</p>
+    </section>`;
+}
+
+function renderSetupCard(p, s, games, selectedGameId, meta) {
+  const n = s.members.length;
+  const opts = (meta?.optionDefs || [])
+    .map((def) => {
+      if (def.type !== 'select') return '';
+      const current = Number(s.gameOptions?.[def.key] ?? def.default);
+      return `<label class="field">${esc(def.label)}
+        <select data-opt="${esc(def.key)}">
+          ${def.choices.map((c) => `<option value="${c.value}" ${Number(c.value) === current ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+        </select>
+      </label>`;
+    })
+    .join('');
+  let reason;
+  let canStart = true;
+  if (!meta) {
+    reason = 'No games registered.';
+    canStart = false;
+  } else if (n < meta.minPlayers) {
+    reason = `Waiting for ${meta.minPlayers - n} more member${meta.minPlayers - n === 1 ? '' : 's'} — ${meta.title} needs ${meta.minPlayers}–${meta.maxPlayers} players.`;
+    canStart = false;
+  } else if (n > meta.maxPlayers) {
+    reason = `${n} members is over the ${meta.maxPlayers}-player limit for ${meta.title}. Remove ${n - meta.maxPlayers} member(s) first.`;
+    canStart = false;
+  } else {
+    reason = `${n} players ready — ${meta.title} supports ${meta.minPlayers}–${meta.maxPlayers}.`;
+  }
+  return `
+    <section class="card">
+      <div class="card-head"><h2>Game setup</h2><span class="pill gold">${games.length} game${games.length === 1 ? '' : 's'} available</span></div>
+      <div class="setup-row">
+        <label class="field">Game
+          <select id="game-select">
+            ${games.map((gm) => `<option value="${esc(gm.id)}" ${gm.id === selectedGameId ? 'selected' : ''}>${esc(gm.title)} · ${esc(gm.playersLabel || gm.minPlayers + '–' + gm.maxPlayers + ' players')}</option>`).join('')}
+          </select>
+        </label>
+        ${opts}
+      </div>
+      ${meta ? `<p class="hint" style="margin-top:0;margin-bottom:8px">${esc(meta.description || '')}</p>` : ''}
+      <div class="start-box">
+        <p class="start-reason ${canStart ? 'ok' : ''}">${esc(reason)}</p>
+        <button class="btn primary big block" id="start-game-btn" ${canStart ? '' : 'disabled'}>Start ${meta ? esc(meta.title) : 'game'} with ${n} player${n === 1 ? '' : 's'}</button>
+        <p class="hint">All current session members play. New players who join mid-game wait for the next game.</p>
+      </div>
+    </section>`;
+}
+
+function feedLines(events) {
+  const lines = [];
+  for (const ev of (events || []).slice(-14)) {
+    if (ev.type === 'round_started') {
+      if (ev.round === 1) {
+        lines.push({ tone: 'round', text: 'Round 1 began' });
+      } else {
+        lines.push({
+          tone: 'round',
+          text: `Round ${ev.round} began · cure ${ev.cureProgress}/2${ev.progressed ? ' (progress made)' : ''} · infected ${ev.infectedCount}`,
+        });
+        for (const d of ev.virusDeaths || []) {
+          lines.push({ tone: 'death', text: `#${d.number} ${d.name} (${roleName(d.role)}) died from the virus` });
+        }
+      }
+    } else if (ev.type === 'death') {
+      for (const d of ev.deaths || []) lines.push({ tone: 'death', text: `#${d.number} ${d.name} eliminated — ${roleName(d.role)}` });
+    } else if (ev.type === 'game_over') {
+      lines.push({ tone: 'round', text: `Game over — ${ev.winner === 'citizens' ? 'Citizens' : 'Terrorists'} win` });
+    }
+  }
+  return lines;
+}
+
+function renderGamePanel(p, g) {
+  if (g.phase === 'dealing') {
+    return `
+      <section class="card">
+        <div class="live-head">
+          <div><div class="eyebrow">THE DRAW · DEALING CARDS</div><h2>${esc(g.title)}</h2></div>
+          <span class="pill gold">${g.drawnCount} / ${g.totalPlayers} drawn</span>
+        </div>
+        <p class="hint" style="margin-bottom:10px">Everyone taps the face-down card on their phone. Their number and secret character appear only on their own screen. Once everyone has drawn, begin Round 1.</p>
+        <div class="draw-grid">
+          ${g.players
+            .map(
+              (pl) => `<div class="draw-chip ${pl.drawn ? 'done' : ''}"><span class="dc-mark">${pl.drawn ? '✓' : '…'}</span>${esc(pl.name)}</div>`,
+            )
+            .join('')}
+        </div>
+        <div class="live-controls" style="margin-top:12px">
+          ${g.allDrawn ? '' : '<button class="btn ghost" id="reveal-all-btn">Reveal remaining cards for everyone</button>'}
+          <button class="btn primary ${g.allDrawn ? 'big' : ''}" id="begin-btn" ${g.allDrawn ? '' : 'disabled'}>${g.allDrawn ? 'Begin Round 1' : `Waiting for ${g.totalPlayers - g.drawnCount} player(s) to draw`}</button>
+        </div>
+      </section>`;
+  }
+
+  if (g.phase === 'playing') {
+    const paused = !!g.timer?.paused;
+    const lines = feedLines(g.events);
+    return `
+      <section class="card">
+        <div class="live-head">
+          <div><div class="eyebrow">LIVE GAME</div><h2>${esc(g.title)}</h2></div>
+          <span class="pill live">${paused ? 'Paused' : 'Playing'}</span>
+        </div>
+        <div class="live-panel">
+          <div class="live-clock-row">
+            <div class="live-round"><span>Round</span><b>${g.round}</b></div>
+            <div class="live-timer ${paused ? '' : ''}" ${timerAttrs(g.timer, g.roundMs, clockSkew)}>--:--</div>
+          </div>
+          <div class="live-stats">
+            <div class="live-stat"><span>Alive</span><b>${g.aliveCount}</b></div>
+            <div class="live-stat"><span>Infected <em>(announced)</em></span><b>${g.infectedCount == null ? '—' : g.infectedCount}</b></div>
+            <div class="live-stat"><span>Cure research</span><b>${g.cureProgress}/2</b></div>
+          </div>
+          <div class="live-controls">
+            <button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
+            <button class="btn ghost" id="end-round-btn">⏭ End round now</button>
+          </div>
+          <p class="hint" style="margin-top:0">When the clock hits zero (or you end the round early) the round resolves automatically: cure result, virus spread, virus deaths, TV announcement, then the next round begins.</p>
+          <div>
+            <div class="eyebrow" style="margin-bottom:6px">Public announcements</div>
+            <div class="feed">${lines.length ? lines.map((l) => `<div class="feed-line ${l.tone}">${esc(l.text)}</div>`).join('') : '<div class="feed-line">No announcements yet.</div>'}</div>
+          </div>
+          <p class="hint">${g.players.filter((x) => !x.alive).length ? `Eliminated: ${g.players.filter((x) => !x.alive).map((x) => esc(x.name)).join(', ')}` : 'No one has been eliminated yet.'}</p>
+        </div>
+      </section>`;
+  }
+
+  // ended
+  const res = g.result;
+  const players = res?.players || [];
+  const reasonText =
+    res?.reason === 'cure'
+      ? 'The cure was developed.'
+      : res?.reason === 'terrorists_dead'
+        ? 'Both Terrorists were eliminated.'
+        : 'Everyone except the antibody holder was eliminated.';
+  return `
+    <section class="card">
+      <div class="live-head">
+        <div><div class="eyebrow">GAME OVER</div><h2>${esc(g.title)}</h2></div>
+        <span class="pill red">Round ${res?.round ?? g.round}</span>
+      </div>
+      <div class="live-panel">
+        <div class="result-banner ${res?.winner || ''}">
+          <h3>${res?.winner === 'citizens' ? 'CITIZENS WIN' : 'TERRORISTS WIN'}</h3>
+          <p>${esc(reasonText)} Points are being added to each player's global account.</p>
+        </div>
+        <div class="res-rows">
+          ${players
+            .slice()
+            .sort((a, b) => a.number - b.number)
+            .map((pl) => {
+              const pts = pl.points || 0;
+              const brk = (pl.breakdown || []).map((b) => `${b.label} ${b.value > 0 ? '+' : ''}${b.value}`).join(' · ');
+              return `<div class="res-row">
+                <span class="rr-num">${pl.number}</span>
+                <span class="rr-who"><b>${esc(pl.name)}</b> — ${esc(roleName(pl.role))}${pl.antibody ? ' · antibody holder' : ''}${pl.alive ? '' : ` · died R${pl.deathRound ?? '?'}`}<span>${esc(brk)}</span></span>
+                <span class="rr-pts ${pts < 0 ? 'neg' : ''}">${pts > 0 ? '+' : ''}${pts}<small>pts this game</small></span>
+              </div>`;
+            })
+            .join('')}
+        </div>
+        <button class="btn primary big block" id="finish-game-btn">Return everyone to the waiting room</button>
+        <p class="hint">The TV and phones show the final reveal until you return to the waiting room. Global totals are already updated.</p>
+      </div>
+    </section>`;
+}
+
+function renderHistoryCard(s) {
+  const hist = s.history || [];
+  return `
+    <section class="card">
+      <div class="card-head"><h2>Session history</h2><span class="muted small">${hist.length} game${hist.length === 1 ? '' : 's'}</span></div>
+      ${
+        hist.length === 0
+          ? '<p class="empty-note">No games finished in this session yet.</p>'
+          : `<div class="history-list">${hist
+              .slice(0, 8)
+              .map(
+                (h) => `<div class="history-item">
+                  <div class="hi-top">
+                    <span class="hi-title">${esc(h.title)} — ${h.winner === 'citizens' ? 'Citizens win' : 'Terrorists win'}</span>
+                    <span class="hi-when">${esc(fmtWhen(h.finishedAt))} · R${h.round}</span>
+                  </div>
+                  <div class="history-chips">${(h.points || [])
+                    .map((pt) => `<span class="history-chip ${pt.delta > 0 ? 'pos' : pt.delta < 0 ? 'neg' : ''}">${esc(pt.name)} ${pt.delta > 0 ? '+' : ''}${pt.delta} → ${pt.total}</span>`)
+                    .join('')}</div>
+                </div>`,
+              )
+              .join('')}</div>`
+      }
+    </section>`;
+}
+
+function renderLeaderboardCard(p, memberIds) {
+  const board = p.leaderboard || [];
+  return `
+    <section class="card">
+      <div class="card-head"><h2>Global leaderboard</h2><span class="muted small">all-time points · highlighted = in this session</span></div>
+      <div class="leader-list">
+        ${
+          board.length
+            ? board
+                .map(
+                  (u, i) => `<div class="leader-row ${memberIds.has(u.id) ? 'in-session' : ''}">
+                    <span class="lr-rank">${i + 1}</span>
+                    <span class="lr-name">${esc(u.name)} <span class="muted small">· ${u.gamesPlayed} games</span></span>
+                    <span class="lr-pts">${u.points}</span>
+                  </div>`,
+                )
+                .join('')
+            : '<p class="empty-note">No players yet.</p>'
+        }
+      </div>
+    </section>`;
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard bindings
+// ---------------------------------------------------------------------------
+
+function bindDashboard(p, joinUrl, tvUrl) {
+  const s = p.session;
+
+  app.querySelectorAll('[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', () => copy(btn.dataset.copy));
+  });
+
+  const closeBtn = document.getElementById('close-session-btn');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', async () => {
+      const res = await hostAct({ type: 'closeSession' }, { confirmText: `Close "${s.name}"? Players will be disconnected from this session.` });
+      if (res.ok) {
+        // 'host:closed' event resets the dashboard; also refresh socket state
+        state = null;
+        createError = '';
+        screen = 'create';
+        render();
+      }
+    });
+  }
+
+  app.querySelectorAll('[data-remove-member]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const m = s.members.find((x) => x.id === btn.dataset.removeMember);
+      if (!m) return;
+      await hostAct({ type: 'removeMember', userId: m.id }, { confirmText: `Remove ${m.name} from this session?`, okMessage: `${m.name} was removed.` });
+    });
+  });
+
+  const savePts = document.getElementById('save-points-btn');
+  if (savePts) {
+    savePts.addEventListener('click', async () => {
+      const input = document.getElementById('starting-points-input');
+      const value = Number(input.value);
+      if (!Number.isFinite(value) || value < 0) {
+        toast('Starting points must be a non-negative number.', 'error');
+        return;
+      }
+      await hostAct({ type: 'setStartingPoints', startingPoints: Math.trunc(value) }, { okMessage: 'Starting points saved.' });
+    });
+  }
+
+  const gameSel = document.getElementById('game-select');
+  if (gameSel) {
+    gameSel.addEventListener('change', async () => {
+      await hostAct({ type: 'setGameSetup', gameId: gameSel.value });
+    });
+  }
+  app.querySelectorAll('[data-opt]').forEach((sel) => {
+    sel.addEventListener('change', async () => {
+      const gameId = gameSel ? gameSel.value : s.defaultGameId;
+      await hostAct({ type: 'setGameSetup', gameId, options: { [sel.dataset.opt]: Number(sel.value) } });
+    });
+  });
+
+  const startBtn = document.getElementById('start-game-btn');
+  if (startBtn) {
+    startBtn.addEventListener('click', async () => {
+      const gameId = gameSel ? gameSel.value : s.defaultGameId;
+      const res = await hostAct({ type: 'startGame', gameId });
+      if (res.ok) toast('Game started — players are drawing their cards.', 'ok');
+    });
+  }
+
+  const revealAll = document.getElementById('reveal-all-btn');
+  if (revealAll) revealAll.addEventListener('click', () => hostAct({ type: 'revealAll' }));
+
+  const beginBtn = document.getElementById('begin-btn');
+  if (beginBtn) {
+    beginBtn.addEventListener('click', async () => {
+      const res = await hostAct({ type: 'beginRound1' });
+      if (res.ok) toast('Round 1 has begun!', 'ok');
+    });
+  }
+
+  const pauseBtn = document.getElementById('pause-btn');
+  if (pauseBtn) pauseBtn.addEventListener('click', () => hostAct({ type: 'pause' }));
+
+  const resumeBtn = document.getElementById('resume-btn');
+  if (resumeBtn) resumeBtn.addEventListener('click', () => hostAct({ type: 'resume' }));
+
+  const endRoundBtn = document.getElementById('end-round-btn');
+  if (endRoundBtn) {
+    endRoundBtn.addEventListener('click', () =>
+      hostAct({ type: 'endRound' }, { confirmText: `End round ${p.game.round} now? The virus will spread and the next round begins.` }),
+    );
+  }
+
+  const finishBtn = document.getElementById('finish-game-btn');
+  if (finishBtn) {
+    finishBtn.addEventListener('click', async () => {
+      const res = await hostAct({ type: 'finishGame' });
+      if (res.ok) toast('Everyone is back in the waiting room.', 'ok');
+    });
+  }
+}

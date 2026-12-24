@@ -86,3 +86,66 @@ code { font-family: ui-monospace, monospace; background: rgba(255, 255, 255, 0.0
 @media (max-width: 900px) {
   .tv-games { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   Session waiting room (platform)
+   ========================================================================== */
+.ltv-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex: none; padding-right: 10.8rem; }
+.ltv-brand { display: flex; align-items: center; gap: 0.9rem; }
+.ltv-emblem { width: 3.3rem; height: 3.3rem; border-radius: 0.9rem; background: rgba(229, 72, 77, 0.14); border: 1px solid rgba(229, 72, 77, 0.4); color: var(--red); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; }
+.ltv-brand h1 { font-family: var(--display); font-size: 2rem; font-weight: 600; margin-top: 0.1rem; }
+.ltv-count { text-align: right; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.ltv-count b { font-family: var(--display); font-size: 2.2rem; color: var(--gold); }
+.ltv-count span { font-size: 0.85rem; font-weight: 700; color: var(--txt); }
+.ltv-count em { font-style: normal; font-size: 0.7rem; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; margin-top: 0.15rem; }
+.ltv-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 0.78fr 1.22fr; gap: 1rem; }
+.ltv-join { background: linear-gradient(180deg, #171725, #0f0f18); border: 1px solid var(--line-gold); border-radius: 1.2rem; padding: 0.9rem 1.1rem; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.35rem; min-height: 0; overflow: hidden; box-shadow: 0 1rem 2.6rem rgba(0, 0, 0, 0.4); }
+.ltv-kicker { font-size: 0.68rem; font-weight: 850; letter-spacing: 0.24em; color: var(--gold); text-transform: uppercase; }
+.ltv-code { font-family: var(--display); font-size: 3.2rem; font-weight: 700; letter-spacing: 0.28em; padding-left: 0.28em; color: #fff; line-height: 1.05; text-shadow: 0 0 2rem rgba(232, 184, 90, 0.35); }
+.ltv-qr { background: #fff; border-radius: 0.9rem; padding: 0.45rem; line-height: 0; box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.4); }
+.ltv-qr img { width: 9.6rem; height: 9.6rem; display: block; }
+.ltv-url { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.82rem; color: var(--gold); font-weight: 700; word-break: break-all; }
+.ltv-steps { list-style: decimal; text-align: left; font-size: 0.74rem; color: #c9c5d4; margin: 0.2rem 0 0.1rem; padding-left: 1.1rem; }
+.ltv-steps li { margin-bottom: 0.18rem; }
+.ltv-players { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: center; margin-top: 0.15rem; max-height: 5.2rem; overflow: hidden; }
+.ltv-player { display: inline-flex; align-items: center; gap: 0.3rem; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); padding: 0.18rem 0.55rem 0.18rem 0.25rem; border-radius: 999px; font-size: 0.74rem; font-weight: 650; animation: chipIn 0.35s ease; }
+.ltv-player i { width: 1.15rem; height: 1.15rem; border-radius: 50%; background: rgba(255, 255, 255, 0.1); display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 0.6rem; font-weight: 800; color: var(--muted); }
+.ltv-player.host { border-color: var(--line-gold); background: rgba(232, 184, 90, 0.12); }
+.ltv-player.host i { background: var(--gold); color: #1c1305; }
+.ltv-player small { font-size: 0.58rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--gold); font-weight: 800; }
+.ltv-waiting { color: var(--muted); font-size: 0.85rem; font-style: italic; }
+.ltv-status { margin-top: auto; font-size: 0.74rem; color: #f4d48f; background: rgba(232, 184, 90, 0.08); border: 1px solid var(--line-gold); border-radius: 0.6rem; padding: 0.3rem 0.6rem; line-height: 1.3; }
+.ltv-slides { min-height: 0; display: flex; }
+@keyframes chipIn { from { transform: scale(0.8); opacity: 0; } }
+
+/* --- Layers & game layer --- */
+.tv-layer { position: absolute; inset: 0; z-index: 2; }
+.tv-layer[hidden] { display: none; }
+.tv-game-layer { z-index: 50; }
+.tv-game-layer[hidden] { display: none; }
+.tv-game-mount { position: absolute; inset: 0; }
+#tv.in-game > .tv-corner { display: none; }
+#tv.in-game > .tv-sound-hint { display: none; }
+
+/* --- TV session code landing form --- */
+.tv-code-card { width: 100%; max-width: 30rem; margin: 0 auto; background: linear-gradient(180deg, #171725, #0f0f18); border: 1px solid var(--line-gold); border-radius: 1.3rem; padding: 1.4rem 1.5rem; display: flex; flex-direction: column; gap: 0.6rem; box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.45); text-align: center; }
+.tv-code-card input { font-family: var(--display); font-size: 2.6rem; font-weight: 700; letter-spacing: 0.35em; text-align: center; text-transform: uppercase; color: #fff; background: #0b0b13; border: 1.5px solid var(--line-gold); border-radius: 0.9rem; padding: 0.55rem 0.5rem 0.55rem 0.85rem; outline: none; width: 100%; }
+.tv-code-card input:focus { border-color: var(--gold); box-shadow: 0 0 0 0.18rem rgba(232, 184, 90, 0.2); }
+.tv-code-card .btn { border: 0; border-radius: 0.9rem; min-height: 2.9rem; padding: 0 1.2rem; font-size: 1rem; font-weight: 800; cursor: pointer; background: linear-gradient(180deg, #f2c973, #d29d3d); color: #1c1305; }
+.tv-code-card .btn:disabled { opacity: 0.5; }
+.form-error { color: #ff8a8d; font-size: 0.85rem; font-weight: 700; margin: 0; }
+.tv-landing code { background: rgba(255, 255, 255, 0.08); padding: 0.05rem 0.35rem; border-radius: 0.3rem; }
+
+/* --- Waiting room footer --- */
+.tw-root { height: 100%; display: flex; flex-direction: column; padding: 1.1rem 1.8rem 0.9rem; gap: 0.7rem; }
+.tw-head { padding-right: 10.8rem !important; }
+.tw-grid { flex: 1; min-height: 0; }
+.tw-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); padding-top: 0.5rem; flex-wrap: wrap; }
+.tw-board { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.tw-foot-label { font-size: 0.62rem; font-weight: 850; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold); margin-right: 0.2rem; }
+.tw-leader { display: inline-flex; align-items: center; gap: 0.3rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); border-radius: 999px; padding: 0.16rem 0.55rem 0.16rem 0.2rem; font-size: 0.72rem; font-weight: 650; }
+.tw-leader i { width: 1.1rem; height: 1.1rem; border-radius: 50%; background: rgba(232, 184, 90, 0.2); color: var(--gold); font-style: normal; font-size: 0.58rem; font-weight: 850; display: inline-flex; align-items: center; justify-content: center; }
+.tw-leader b { color: var(--gold); }
+.tw-recent { font-size: 0.7rem; color: var(--muted); }
+.tw-recent b { color: var(--txt); font-weight: 700; }
+.tw-foot-muted { color: var(--muted); font-style: italic; }

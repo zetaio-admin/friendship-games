@@ -35,8 +35,8 @@ export function getBase() {
   return cachedBase || '';
 }
 
-export function makeSocket(base) {
-  const opts = { path: `${base}/socket.io` };
+export function makeSocket(base, role = 'player') {
+  const opts = { path: `${base}/socket.io`, auth: { role } };
   if (base) opts.transports = ['websocket']; // required on Vercel WebSocket Functions
   return window.io(opts);
 }
@@ -50,4 +50,25 @@ export async function apiPost(base, path, body) {
   });
   const json = await res.json().catch(() => ({}));
   return { ok: res.ok && json.ok !== false, status: res.status, json, error: json.error };
+}
+
+export async function apiGet(base, path) {
+  const res = await fetch(`${base}/api${path}`, { credentials: 'same-origin', cache: 'no-store' });
+  const json = await res.json().catch(() => ({}));
+  return { ok: res.ok && json.ok !== false, status: res.status, json, error: json.error };
+}
+
+export function emitAck(socket, event, data, timeoutMs = 6000) {
+  return new Promise((resolve) => {
+    if (!socket || !socket.connected) {
+      resolve({ ok: false, error: 'You are offline. Wait for the connection to come back.' });
+      return;
+    }
+    const cb = (err, res) => {
+      if (err) resolve({ ok: false, error: 'The server did not respond. Try again.' });
+      else resolve(res || { ok: false, error: 'No response from the server.' });
+    };
+    if (data === undefined) socket.timeout(timeoutMs).emit(event, cb);
+    else socket.timeout(timeoutMs).emit(event, data, cb);
+  });
 }

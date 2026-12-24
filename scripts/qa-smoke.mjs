@@ -1,11 +1,16 @@
-// Browser end-to-end QA with system Chrome via playwright-core.
-// Drives a real 10-phone + TV game, exercises UI actions, and saves screenshots to ./qa.
-// Usage: node scripts/qa-smoke.mjs
+// Full-platform browser QA (system Chrome via playwright-core):
+// admin login + key generation → host creates session → TV waiting room →
+// 8 phones join → host starts Virus → full game via real UI → global points
+// settle → finish to waiting room → admin points/session management → cleanup.
+// Usage: node scripts/qa-smoke.mjs   (screenshots go to ./qa)
+process.env.ADMIN_KEY = 'qa-admin-key';
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { createAppServer } from '../src/server.js';
+import { MemoryStore } from '../src/core/store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const QA_DIR = path.join(__dirname, '..', 'qa');
@@ -14,7 +19,7 @@ fs.mkdirSync(QA_DIR, { recursive: true });
 const PORT = 3100;
 const URL = `http://127.0.0.1:${PORT}`;
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const NAMES = ['Maya', 'Leo', 'Zoe', 'Kai', 'Ivy', 'Rex', 'Nia', 'Omar', 'Tess', 'Bea'];
+const NAMES = ['Maya', 'Leo', 'Zoe', 'Kai', 'Ivy', 'Rex', 'Nia', 'Omar'];
 
 const errors = [];
 const log = (...a) => console.log('[qa]', ...a);
@@ -40,10 +45,12 @@ function attach(page, label) {
   page.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(`[console ${label}] ${msg.text()}`);
   });
+  page.on('dialog', (d) => d.accept());
 }
 
 async function main() {
-  const srv = createAppServer({ port: PORT, quiet: true });
+  const store = new MemoryStore();
+  const srv = createAppServer({ port: PORT, quiet: true, store });
   await new Promise((resolve) => srv.httpServer.listen(PORT, '127.0.0.1', resolve));
   const browser = await chromium.launch({
     executablePath: CHROME,
@@ -55,33 +62,64 @@ async function main() {
     await page.screenshot({ path: path.join(QA_DIR, name + '.png'), ...opts });
   };
 
-  let pagesRef = null;
-  let hostPageRef = null;
-  const openHostControls = async () => {
-    const page = hostPageRef || pagesRef[0];
-    if (await page.locator('.elim-overlay').count()) {
-      await page.click('[data-close-elim]');
-      await sleep(150);
-    }
-    await page.click('.host-btn');
-    await page.waitForSelector('.host-sheet');
-  };
-
   try {
-    // ---------------- TV landing ----------------
+    // ---------------- Admin: login, settings, generate key ----------------
+    const adminCtx = await browser.newContext({ viewport: { width: 1320, height: 940 } });
+    const admin = await adminCtx.newPage();
+    attach(admin, 'admin');
+    await admin.goto(`${URL}/admin`);
+    await admin.waitForSelector('#admin-key');
+    await shot(admin, '01-admin-login');
+    await admin.fill('#admin-key', 'qa-admin-key');
+    await admin.click('#admin-login button[type=submit]');
+    await admin.waitForSelector('.stat-row');
+    await sleep(250);
+    await shot(admin, '02-admin-overview-empty');
+
+    await admin.fill('#default-points', '25');
+    await admin.click('#settings-form button[type=submit]');
+    await sleep(500);
+    await admin.fill('#key-label', 'QA game night');
+    await admin.click('#keys-form button[type=submit]');
+    await admin.waitForSelector('.key-row .key-id');
+    const keyId = (await admin.locator('.key-row .key-id').first().textContent()).trim();
+    log('creation key', keyId);
+    await sleep(250);
+    await shot(admin, '03-admin-overview-key');
+
+    // ---------------- Host: create session with key ----------------
+    const hostCtx = await browser.newContext({ viewport: { width: 1320, height: 940 } });
+    const host = await hostCtx.newPage();
+    attach(host, 'host');
+    await host.goto(`${URL}/host`);
+    await host.waitForSelector('#f-key');
+    await shot(host, '04-host-create');
+    await host.fill('#f-key', keyId);
+    await host.fill('#f-host', 'Game Master');
+    await host.fill('#f-session', 'QA Night');
+    await host.fill('#f-points', '100');
+    await host.click('#create-btn');
+    await host.waitForSelector('.dash-wrap', { timeout: 10000 });
+    await host.waitForSelector('.join-code');
+    const code = (await host.locator('.join-code').textContent()).trim();
+    log('session code', code);
+    await sleep(350);
+    await shot(host, '05-host-dashboard-empty');
+
+    // ---------------- TV: connect by code ----------------
     const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
     const tv = await tvCtx.newPage();
     attach(tv, 'tv');
     await tv.goto(`${URL}/tv`);
-    await tv.waitForSelector('.tv-game-card[data-game="virus"]');
-    await shot(tv, '01-tv-landing');
-    await tv.click('.tv-game-card[data-game="virus"]');
-    await tv.waitForSelector('.lobby-tv');
-    const code = (await tv.locator('.ltv-code').textContent()).trim();
-    log('room code', code);
-    await shot(tv, '02-tv-lobby');
+    await tv.waitForSelector('#tv-code-input');
+    await shot(tv, '06-tv-landing');
+    await tv.fill('#tv-code-input', code);
+    await tv.click('#tv-code-form button[type=submit]');
+    await tv.waitForSelector('.tw-root', { timeout: 10000 });
+    await sleep(700);
+    await shot(tv, '07-tv-waiting-empty');
 
-    // ---------------- Phones join ----------------
+    // ---------------- 8 phones join ----------------
     const pages = [];
     for (let i = 0; i < NAMES.length; i++) {
       const ctx = await browser.newContext({
@@ -92,60 +130,57 @@ async function main() {
       });
       const page = await ctx.newPage();
       attach(page, NAMES[i]);
-      await page.goto(`${URL}/?room=${code}`);
+      await page.goto(`${URL}/?session=${code}`);
       await page.waitForSelector('#name-input');
-      if (i === 0) await shot(page, '03-phone-landing');
+      if (i === 0) await shot(page, '08-phone-landing');
       await page.fill('#name-input', NAMES[i]);
       await page.click('#join-btn');
-      await page.waitForSelector('.lobby-screen', { timeout: 9000 });
+      await page.waitForSelector('.waiting-room', { timeout: 9000 });
       pages.push(page);
     }
-    pagesRef = pages;
-    hostPageRef = pages[0];
-    await waitFor(async () => (await tv.locator('.ltv-player').count()) === 10, 6000, 'tv lobby players');
-    await shot(pages[0], '04-phone-lobby-host');
-    await shot(tv, '05-tv-lobby-full');
-
-    // Rules overlay on a phone
-    await pages[1].click('#rules-btn');
-    await pages[1].waitForSelector('.rules-overlay .rule-sec');
-    await sleep(250);
-    await shot(pages[1], '06-phone-rules');
-    await pages[1].click('[data-close-rules]');
-    await pages[1].waitForSelector('.rules-overlay', { state: 'detached' });
-
-    // ---------------- Start → The Draw ----------------
-    await pages[0].click('#start-btn');
-    for (const p of pages) await p.waitForSelector('.deal-screen', { timeout: 8000 });
-    await tv.waitForSelector('.deal-tv');
-    await sleep(350);
-    await shot(pages[0], '07-phone-deal-back');
-    await shot(tv, '08-tv-deal-empty');
-
-    for (let i = 0; i < 5; i++) {
-      await pages[i].click('#draw-btn');
-      await pages[i].waitForSelector('.reveal-card');
-    }
-    await waitFor(async () => (await tv.locator('.dt-card.drawn').count()) === 5, 5000, '5 drawn');
-    await sleep(400);
-    await shot(tv, '09-tv-deal-half');
-    for (let i = 5; i < 10; i++) {
-      await pages[i].click('#draw-btn');
-      await pages[i].waitForSelector('.reveal-card');
-    }
-    await waitFor(async () => (await tv.locator('.dt-card.drawn').count()) === 10, 5000, '10 drawn');
-    await pages[0].waitForSelector('#begin-btn');
+    await waitFor(async () => (await tv.locator('.ltv-player').count()) === 8, 8000, 'tv 8 members');
+    await waitFor(async () => (await host.locator('.member-row').count()) === 8, 8000, 'host 8 members');
     await sleep(500);
-    await shot(pages[0], '10-phone-deal-revealed');
-    await shot(tv, '11-tv-deal-all');
+    await shot(pages[0], '09-phone-waiting-room');
+    await shot(tv, '10-tv-waiting-full');
+    await shot(host, '11-host-dashboard-members');
 
-    // ---------------- Begin Round 1 ----------------
-    await pages[0].click('#begin-btn');
-    await tv.waitForSelector('.tv-reveal.show', { timeout: 8000 });
-    await sleep(450);
-    await shot(tv, '12-tv-reveal-round1');
+    // ---------------- Host configures & starts game ----------------
+    await host.waitForSelector('[data-opt="roundMinutes"]');
+    await host.selectOption('[data-opt="roundMinutes"]', '15');
+    await sleep(350);
+    await host.click('#start-game-btn');
+    await host.waitForSelector('#begin-btn', { timeout: 9000 });
+    await tv.waitForSelector('.deal-tv', { timeout: 10000 });
+    for (const p of pages) await p.waitForSelector('.deal-screen', { timeout: 10000 });
+    await sleep(350);
+    await shot(pages[0], '12-phone-deal-back');
+    await shot(tv, '13-tv-deal-empty');
+    await shot(host, '14-host-dealing');
+
+    for (let i = 0; i < 4; i++) {
+      await pages[i].click('#draw-btn');
+      await pages[i].waitForSelector('.reveal-card');
+    }
+    await waitFor(async () => (await tv.locator('.dt-card.drawn').count()) === 4, 5000, '4 drawn');
+    await sleep(400);
+    await shot(tv, '15-tv-deal-half');
+    for (let i = 4; i < 8; i++) {
+      await pages[i].click('#draw-btn');
+      await pages[i].waitForSelector('.reveal-card');
+    }
+    await waitFor(async () => (await tv.locator('.dt-card.drawn').count()) === 8, 5000, '8 drawn');
+    await waitFor(async () => !(await host.locator('#begin-btn').isDisabled()), 7000, 'begin enabled');
+    await sleep(400);
+    await shot(pages[0], '16-phone-deal-revealed');
+    await shot(tv, '17-tv-deal-all');
+    await shot(host, '18-host-dealing-ready');
+
+    await host.click('#begin-btn');
+
+    // skip TV reveal cards
     const skipReveals = async () => {
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 140; i++) {
         const st = await tv.evaluate(() => {
           const r = document.querySelector('.tv-reveal');
           if (!r) return 'none';
@@ -154,96 +189,64 @@ async function main() {
         });
         if (st === 'result' || st === 'none') return st;
         await tv.mouse.click(960, 560);
-        await sleep(120);
+        await sleep(110);
       }
       throw new Error('reveals did not finish');
     };
-    const skipState = await skipReveals();
-    if (skipState !== 'none') throw new Error('expected reveal to clear, got ' + skipState);
-    await tv.waitForSelector('.dash');
+    await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
+    await sleep(400);
+    await shot(tv, '19-tv-reveal-round1');
+    await skipReveals();
+    await tv.waitForSelector('.dash', { timeout: 9000 });
     await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '1');
+    for (const p of pages) await p.waitForSelector('.hero-role h2', { timeout: 9000 });
+    await sleep(400);
+    await shot(tv, '20-tv-dashboard-r1');
+    await shot(host, '21-host-playing-r1');
 
-    for (const p of pages) await p.waitForSelector('.hero-role h2', { timeout: 8000 });
     const roles = [];
     for (const p of pages) roles.push((await p.locator('.hero-role h2').textContent()).trim());
     log('roles:', roles.map((r, i) => `${NAMES[i]}=${r}`).join(', '));
-
-    await sleep(350);
-    await shot(tv, '13-tv-dashboard-round1');
     const idx = (role) => roles.indexOf(role);
-    const [t1, t2] = [idx('Terrorist'), roles.lastIndexOf('Terrorist')];
+    const lastIdx = (role) => roles.lastIndexOf(role);
+    const t1 = idx('Terrorist');
+    const t2 = lastIdx('Terrorist');
     const r1 = idx('Researcher');
-    const r2 = roles.lastIndexOf('Researcher');
+    const r2 = lastIdx('Researcher');
     const journalist = idx('Journalist');
     const officer = idx('Officer');
     const citizen = idx('Ordinary Citizen');
-    const fanatic = idx('Fanatic');
-    await shot(pages[t1], '14-phone-play-terrorist');
-    await shot(pages[r1], '15-phone-play-researcher');
-    await shot(pages[officer], '16-phone-play-officer');
-    await shot(pages[citizen], '17-phone-play-citizen');
-    // Card tab
-    await pages[t1].click('[data-tab="card"]');
-    await pages[t1].waitForSelector('.role-card-lg');
-    await sleep(250);
-    await shot(pages[t1], '18-phone-card-terrorist');
-    await pages[t1].click('[data-tab="play"]');
-    await pages[t1].waitForSelector('.hero-card');
+    await shot(pages[t1], '22-phone-play-terrorist');
+    await shot(pages[citizen], '23-phone-play-citizen');
 
-    // ---------------- Officer shoots the Fanatic ----------------
-    await pages[officer].click('[data-open-action="shoot"]');
-    await pages[officer].waitForSelector('.sheet');
-    await pages[officer].locator('.target-row', { hasText: NAMES[fanatic] }).click();
-    await pages[officer].waitForSelector('#confirm-btn');
-    await pages[officer].click('#confirm-btn');
-    await tv.waitForSelector('.tv-reveal.show', { timeout: 6000 });
-    await sleep(600);
-    await shot(tv, '19-tv-death-reveal');
-    await waitFor(async () => (await pages[fanatic].locator('.elim-overlay').count()) === 1, 6000, 'fanatic elimination overlay');
-    await shot(pages[fanatic], '20-phone-eliminated');
-    await pages[fanatic].click('[data-close-elim]');
-    await sleep(150);
-    await shot(pages[fanatic], '21-phone-eliminated-board');
-    await skipReveals();
-    await tv.waitForSelector('.dash');
+    // White-box: antibody holder + a non-holder citizen to seed the virus on
+    const room = [...srv.liveRooms.values()].find((r) => r.sessionId);
+    const st = room.gameState;
+    const holderP = Object.values(st.players).find((p) => p.antibody);
+    const holderIdx = NAMES.indexOf(holderP.name);
+    const seedP = Object.values(st.players).find((p) => p.role === 'citizen' && !p.antibody);
+    const seedIdx = NAMES.indexOf(seedP.name);
+    log('holder', holderP.name, '| seed target', seedP.name);
 
-    // ---------------- Terrorist releases the virus on the Journalist ----------------
-    await pages[t1].click('[data-open-action="use_virus"]');
-    await pages[t1].waitForSelector('.sheet');
-    await sleep(200);
-    await shot(pages[t1], '22-phone-target-sheet');
-    await pages[t1].locator('.target-row', { hasText: NAMES[journalist] }).click();
-    await pages[t1].waitForSelector('#confirm-btn');
-    await sleep(180);
-    await shot(pages[t1], '23-phone-confirm-sheet');
-    await pages[t1].click('#confirm-btn');
-    await pages[t1].waitForFunction(() => document.body.innerText.includes('Virus already released'));
-
-    // ---------------- Researcher R1: mission on a known non-holder (the other Terrorist) ----------------
-    await pages[r1].click('[data-open-action="research"]');
-    await pages[r1].waitForSelector('.sheet');
-    await pages[r1].locator('.target-row', { hasText: NAMES[t2] }).click();
-    await pages[r1].waitForSelector('#confirm-btn');
-    await pages[r1].click('#confirm-btn');
-    await pages[r1].waitForFunction(() => document.body.innerText.includes('Submitted this round'));
-
-    // ---------------- Journalist investigates a citizen ----------------
+    // ---------------- Journalist investigates the holder ----------------
     await pages[journalist].click('[data-open-action="investigate"]');
     await pages[journalist].waitForSelector('.sheet');
-    await pages[journalist].locator('.target-row', { hasText: NAMES[citizen] }).click();
+    await pages[journalist].locator('.target-row', { hasText: holderP.name }).click();
     await pages[journalist].waitForSelector('#confirm-btn');
     await pages[journalist].click('#confirm-btn');
-    await pages[journalist].waitForSelector('.result-modal.reveal-role', { timeout: 6000 });
-    await sleep(250);
+    await pages[journalist].waitForSelector('.result-modal.reveal-role', { timeout: 7000 });
+    await sleep(300);
     await shot(pages[journalist], '24-phone-investigation-result');
+    const invText = await pages[journalist].locator('.result-modal.reveal-role').innerText();
+    if (!invText.includes('Ordinary Citizen')) throw new Error('Investigation result wrong: ' + invText);
     await pages[journalist].click('.result-modal [data-close-modal]');
     await pages[journalist].waitForSelector('.result-modal.reveal-role', { state: 'detached' });
 
-    // ---------------- Citizen: self-test, then sealed guess on a Terrorist ----------------
+    // ---------------- Citizen: self-test + sealed guess on T1 ----------------
     await pages[citizen].click('[data-open-action="test"]');
     await pages[citizen].waitForSelector('#confirm-btn');
     await pages[citizen].click('#confirm-btn');
-    await pages[citizen].waitForSelector('.result-modal.neg', { timeout: 6000 });
+    await pages[citizen].waitForSelector('.result-modal.neg', { timeout: 7000 });
     await sleep(250);
     await shot(pages[citizen], '25-phone-test-result');
     await pages[citizen].click('.result-modal [data-close-modal]');
@@ -253,11 +256,11 @@ async function main() {
     await pages[citizen].waitForSelector('.sheet');
     await pages[citizen].locator('.target-row', { hasText: NAMES[t1] }).click();
     await pages[citizen].waitForSelector('[data-pick-role="terrorist"]');
-    await sleep(180);
+    await sleep(200);
     await shot(pages[citizen], '26-phone-role-pick');
     await pages[citizen].click('[data-pick-role="terrorist"]');
     await pages[citizen].waitForSelector('#confirm-btn');
-    await sleep(150);
+    await sleep(180);
     await shot(pages[citizen], '27-phone-guess-confirm');
     await pages[citizen].click('#confirm-btn');
     await pages[citizen].waitForFunction(() => document.body.innerText.includes('Sealed:'));
@@ -268,116 +271,155 @@ async function main() {
     await pages[citizen].click('[data-tab="play"]');
     await pages[citizen].waitForSelector('.hero-card');
 
-    // ---------------- TV rules overlay & mute ----------------
-    await tv.keyboard.press('r');
-    await tv.waitForSelector('.tv-rules-overlay.show .rvt');
-    await sleep(300);
-    await shot(tv, '29-tv-rules');
-    await tv.keyboard.press('Escape');
-    await tv.waitForSelector('.tv-rules-overlay.show', { state: 'detached' }).catch(() => {});
+    // ---------------- Terrorist releases the virus on the non-holder citizen ----------------
+    await pages[t1].click('[data-open-action="use_virus"]');
+    await pages[t1].waitForSelector('.sheet');
+    await sleep(180);
+    await shot(pages[t1], '29-phone-target-sheet');
+    await pages[t1].locator('.target-row', { hasText: seedP.name }).click();
+    await pages[t1].waitForSelector('#confirm-btn');
+    await pages[t1].click('#confirm-btn');
+    await pages[t1].waitForFunction(() => document.body.innerText.includes('Virus already released'));
 
-    // ---------------- Host: pause, resume, end round 1 → round 2 ----------------
-    await openHostControls();
-    await sleep(200);
-    await shot(pages[0], '30-phone-host-sheet');
-    await pages[0].click('[data-host-action="pause"]');
-    await tv.waitForSelector('.dash.paused');
-    await sleep(200);
-    await shot(tv, '31-tv-paused');
-    await openHostControls();
-    await pages[0].click('[data-host-action="resume"]');
-    await tv.waitForSelector('.dash.paused', { state: 'detached' });
-
-    await openHostControls();
-    await pages[0].click('[data-host-action="endRoundAsk"]');
-    await pages[0].waitForSelector('#host-confirm-btn');
-    await pages[0].click('#host-confirm-btn');
-    await tv.waitForSelector('.tv-reveal.show', { timeout: 6000 });
-    await sleep(2300);
-    await shot(tv, '32-tv-reveal-round2-cure');
-    await sleep(1700);
-    await shot(tv, '33-tv-reveal-round2-infected');
-    await skipReveals();
-    await tv.waitForSelector('.dash');
-    await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '2', null, { timeout: 6000 });
-    await sleep(300);
-    await shot(tv, '34-tv-dashboard-round2');
-    await pages[0].waitForFunction(() => document.querySelector('.round-pill')?.textContent.includes('2'));
-
-    // White-box: find the antibody holder for the cure missions
-    const room = srv.liveRooms.get(code);
-    const state = room.gameState;
-    const holder = Object.values(state.players).find((p) => p.antibody);
-    const holderName = holder.name;
-    log('holder is', holderName);
-
-    // ---------------- Round 2: Researcher targets the holder ----------------
-    await pages[r2].click('[data-open-action="research"]');
-    await pages[r2].waitForSelector('.sheet');
-    await pages[r2].locator('.target-row', { hasText: holderName }).click();
-    await pages[r2].waitForSelector('#confirm-btn');
-    await pages[r2].click('#confirm-btn');
-    await pages[r2].waitForFunction(() => document.body.innerText.includes('Submitted this round'));
-
-    await openHostControls();
-    await pages[0].click('[data-host-action="endRoundAsk"]');
-    await pages[0].waitForSelector('#host-confirm-btn');
-    await pages[0].click('#host-confirm-btn');
-    await tv.waitForSelector('.tv-reveal.show', { timeout: 6000 });
-    await sleep(2600);
-    await shot(tv, '35-tv-reveal-cure-progress');
-    await skipReveals();
-    await tv.waitForSelector('.dash');
-    await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '3', null, { timeout: 6000 });
-    await sleep(300);
-    await shot(tv, '36-tv-dashboard-round3');
-
-    // ---------------- Round 3: second successful mission → cure completes → result ----------------
+    // ---------------- Researcher R1 mission on a non-holder (the other Terrorist) ----------------
     await pages[r1].click('[data-open-action="research"]');
     await pages[r1].waitForSelector('.sheet');
-    await pages[r1].locator('.target-row', { hasText: holderName }).click();
+    await pages[r1].locator('.target-row', { hasText: NAMES[t2] }).click();
     await pages[r1].waitForSelector('#confirm-btn');
     await pages[r1].click('#confirm-btn');
     await pages[r1].waitForFunction(() => document.body.innerText.includes('Submitted this round'));
 
-    await openHostControls();
-    await pages[0].click('[data-host-action="endRoundAsk"]');
-    await pages[0].waitForSelector('#host-confirm-btn');
-    await pages[0].click('#host-confirm-btn');
-    await tv.waitForSelector('.tv-reveal.show', { timeout: 6000 });
+    // ---------------- Officer shoots the Journalist ----------------
+    await pages[officer].click('[data-open-action="shoot"]');
+    await pages[officer].waitForSelector('.sheet');
+    await pages[officer].locator('.target-row', { hasText: NAMES[journalist] }).click();
+    await pages[officer].waitForSelector('#confirm-btn');
+    await pages[officer].click('#confirm-btn');
+    await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
+    await sleep(600);
+    await shot(tv, '30-tv-death-reveal');
+    await waitFor(async () => (await pages[journalist].locator('.elim-overlay').count()) === 1, 7000, 'journalist eliminated overlay');
+    await sleep(250);
+    await shot(pages[journalist], '31-phone-eliminated');
+    await pages[journalist].click('[data-close-elim]');
+    await sleep(150);
+    await skipReveals();
+    await tv.waitForSelector('.dash');
+
+    // ---------------- Host: pause, resume, end round 1 → round 2 ----------------
+    await host.click('#pause-btn');
+    await tv.waitForSelector('.dash.paused', { timeout: 6000 });
+    await sleep(250);
+    await shot(tv, '32-tv-paused');
+    await host.waitForSelector('#resume-btn');
+    await host.click('#resume-btn');
+    await tv.waitForSelector('.dash.paused', { state: 'detached' });
+
+    await host.click('#end-round-btn');
+    await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
+    await sleep(2400);
+    await shot(tv, '33-tv-reveal-round2');
+    await skipReveals();
+    await tv.waitForSelector('.dash');
+    await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '2', null, { timeout: 7000 });
+    await sleep(350);
+    await shot(tv, '34-tv-dashboard-r2');
+    await pages[0].waitForFunction(() => document.querySelector('.round-pill')?.textContent.includes('2'));
+
+    // ---------------- Round 2: Researcher mission on the holder → progress 1 at R3 ----------------
+    await pages[r2].click('[data-open-action="research"]');
+    await pages[r2].waitForSelector('.sheet');
+    await pages[r2].locator('.target-row', { hasText: holderP.name }).click();
+    await pages[r2].waitForSelector('#confirm-btn');
+    await pages[r2].click('#confirm-btn');
+    await pages[r2].waitForFunction(() => document.body.innerText.includes('Submitted this round'));
+    await host.click('#end-round-btn');
+    await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
+    await sleep(2600);
+    await shot(tv, '35-tv-reveal-cure-progress');
+    await skipReveals();
+    await tv.waitForSelector('.dash');
+    await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '3', null, { timeout: 7000 });
+    await sleep(300);
+    await shot(tv, '36-tv-dashboard-r3');
+
+    // ---------------- Round 3: second successful mission → cure → Citizens win ----------------
+    await pages[r1].click('[data-open-action="research"]');
+    await pages[r1].waitForSelector('.sheet');
+    await pages[r1].locator('.target-row', { hasText: holderP.name }).click();
+    await pages[r1].waitForSelector('#confirm-btn');
+    await pages[r1].click('#confirm-btn');
+    await pages[r1].waitForFunction(() => document.body.innerText.includes('Submitted this round'));
+    await host.click('#end-round-btn');
+    await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
     await sleep(2700);
     await shot(tv, '37-tv-reveal-cure-complete');
     const finalState = await skipReveals();
-    if (finalState !== 'result') throw new Error('Expected result screen, got ' + finalState);
-    await sleep(600);
+    if (finalState !== 'result') throw new Error('Expected TV result screen, got ' + finalState);
+    await sleep(700);
     await shot(tv, '38-tv-result');
-    await shot(tv, '38b-tv-result-full', { fullPage: false });
 
-    for (const p of pages) await p.waitForSelector('.result-screen', { timeout: 8000 });
-    await sleep(400);
-    await shot(pages[0], '39-phone-result-host', { fullPage: true });
-    await shot(pages[citizen], '40-phone-result-citizen', { fullPage: true });
-    const resultText = await pages[citizen].locator('.result-screen').innerText();
-    if (!resultText.includes('Secret Keeper bonus')) throw new Error('Secret Keeper bonus missing on phone result');
-    if (!resultText.includes('Sealed role guesses')) throw new Error('Sealed role guesses missing on phone result');
-    if (!resultText.includes('Correct — guesser +2')) throw new Error('Correct guess line missing on phone result');
+    for (const p of pages) await p.waitForSelector('.result-screen', { timeout: 9000 });
+    await sleep(500);
+    const citizenText = await pages[citizen].locator('.result-screen').innerText();
+    for (const needle of ['Secret Keeper bonus', 'Sealed role guesses', 'Correct — guesser +2']) {
+      if (!citizenText.includes(needle)) throw new Error('Phone result missing: ' + needle);
+    }
+    if (!citizenText.includes('Victory!')) throw new Error('Citizen should see Victory!');
     const tvResultText = await tv.locator('.tv-result').innerText();
     if (!tvResultText.includes('CITIZENS WIN')) throw new Error('TV result missing winner');
-    if (!tvResultText.includes('Secret Keeper bonus')) throw new Error('TV result missing Secret Keeper');
-    if (!tvResultText.includes('Sealed role guesses')) throw new Error('TV result missing guesses');
-    log('result:', JSON.stringify({ winner: state.result.winner, reason: state.result.reason, guesses: state.result.guesses.length, secretRecipients: state.result.secretBonus.recipients.length }));
+    await shot(pages[citizen], '39-phone-result-citizen', { fullPage: true });
+    await shot(host, '40-host-game-ended');
 
-    // ---------------- Rematch → lobby ----------------
-    await pages[0].click('#rematch-btn');
-    await pages[0].waitForSelector('.lobby-screen', { timeout: 8000 });
-    await tv.waitForSelector('.lobby-tv', { timeout: 8000 });
+    const res = st.result;
+    log('result:', JSON.stringify({ winner: res.winner, reason: res.reason, guesses: res.guesses.length }));
+    // Global points: 100 + delta
+    const userPoints = {};
+    for (const pl of st.order) {
+      const p = srv.liveRooms.get(room.code).players.get(pl);
+      userPoints[p.name] = 100 + res.points[p.id];
+    }
+
+    // ---------------- Finish game → waiting room with updated points ----------------
+    await host.click('#finish-game-btn');
+    await host.waitForSelector('#start-game-btn', { timeout: 9000 });
+    await tv.waitForSelector('.tw-root', { timeout: 9000 });
+    for (const p of pages) await p.waitForSelector('.waiting-room', { timeout: 9000 });
+    await sleep(500);
+    const citizenPts = await pages[citizen].locator('.pc-value').textContent();
+    log('citizen global points after game:', citizenPts.trim(), '(expected', userPoints[NAMES[citizen]] + ')');
+    if (Number(citizenPts.trim()) !== userPoints[NAMES[citizen]]) throw new Error('Waiting room did not show updated global points');
+    await shot(pages[citizen], '41-phone-waiting-after-game');
+    await shot(host, '42-host-waiting-after-game');
+    await shot(tv, '43-tv-waiting-after-game');
+
+    // ---------------- Admin: updated users & points, adjust points, delete session ----------------
+    await admin.click('#refresh-btn');
+    await sleep(600);
+    const adminText = await admin.locator('#dash-app').innerText();
+    for (const n of NAMES) if (!adminText.includes(n)) throw new Error('Admin overview missing user ' + n);
+    const firstUserId = NAMES[citizen];
+    // adjust points through the admin UI for the first user row matching the citizen's user id
+    const citizenUserRow = admin.locator('.data-row', { hasText: NAMES[citizen] }).first();
+    await citizenUserRow.locator('.dr-pts-input').fill('777');
+    await citizenUserRow.locator('[data-set-points]').click();
+    await sleep(700);
+    await pages[citizen].waitForFunction(() => document.querySelector('.pc-value')?.textContent.trim() === '777', null, { timeout: 7000 });
+    await admin.click('#refresh-btn');
+    await sleep(600);
+    await shot(admin, '44-admin-overview-users');
+    await shot(admin, '45-admin-overview-full', { fullPage: true });
+
+    // Admin deletes the session → host, TV and players are all sent back
+    await admin.locator(`[data-delete-session]`).first().click();
+    await host.waitForSelector('#f-key', { timeout: 9000 });
+    await tv.waitForSelector('#tv-code-input', { timeout: 9000 });
+    for (const p of pages) await p.waitForSelector('#name-input', { timeout: 9000 });
     await sleep(400);
-    await shot(tv, '41-tv-lobby-rematch');
+    await shot(admin, '46-admin-after-delete');
 
     log('DONE. errors:', errors.length);
-    if (errors.length) {
-      for (const e of errors) console.log('  ', e);
-    }
+    if (errors.length) for (const e of errors) console.log('  ', e);
   } finally {
     await browser.close();
     await srv.close();
