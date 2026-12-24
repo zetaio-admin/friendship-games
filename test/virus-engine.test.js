@@ -1,0 +1,829 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createGame, beginRound1, advanceRound, onTimer, handleAction, handleHostAction,
+  publicView, playerView, computeResult, roleTableFor, ROLE_NAMES,
+} from '../src/games/virus/engine.js';
+
+function makePlayers(n) {
+  return Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'Player ' + i }));
+}
+
+function mulberry32(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const SEED = 0xc0ffee;
+
+function setup(n = 10, options = {}) {
+  const state = createGame({ players: makePlayers(n), options: { roundMinutes: 30, ...options }, now: 1000, rng: mulberry32(SEED) });
+  beginRound1(state, 1000);
+  return state;
+}
+
+const all = (s) => Object.values(s.players);
+const byRole = (s, role) => all(s).filter((p) => p.role === role);
+const holder = (s) => all(s).find((p) => p.antibody);
+const atNumber = (s, n) => s.players[s.byNumber[n]];
+const actorOfRole = (s, role) => byRole(s, role).find((p) => p.alive);
+
+function act(state, actor, type, extra = {}, now = 1000) {
+  return handleAction(state, actor.id, { type, ...extra }, now);
+}
+
+function seedByNumber(state, number, now = 1000) {
+  const terrorist = actorOfRole(state, 'terrorist');
+  const res = act(state, terrorist, 'use_virus', { targetId: atNumber(state, number).id }, now);
+  assert.equal(res.ok, true, res.error);
+}
+
+// ---------------------------------------------------------------------------
+
+test('role tables: 8–12 players', () => {
+  const expected = {
+    8: { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 },
+    9: { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
+    10: { terrorist: 2, citizen: 3, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
+    11: { terrorist: 2, citizen: 4, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
+    12: { terrorist: 2, citizen: 5, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
+  };
+  for (const [n, table] of Object.entries(expected)) {
+    const t = roleTableFor(Number(n));
+    assert.deepEqual(t, table);
+    assert.equal(Object.values(t).reduce((a, b) => a + b, 0), Number(n));
+  }
+  assert.throws(() => roleTableFor(7));
+  assert.throws(() => roleTableFor(13));
+});
+
+test('createGame assigns unique numbers, correct roles, and one secret antibody holder', () => {
+  for (const n of [8, 9, 10, 11, 12]) {
+    const state = createGame({ players: makePlayers(n), options: {}, now: 1 });
+    const players = all(state);
+    assert.equal(players.length, n);
+    const numbers = players.map((p) => p.number).sort((a, b) => a - b);
+    assert.deepEqual(numbers, Array.from({ length: n }, (_, i) => i + 1));
+    const table = roleTableFor(n);
+    for (const role of Object.keys(table)) {
+      assert.equal(byRole(state, role).length, table[role], `role ${role} for n=${n}`);
+    }
+    const holders = players.filter((p) => p.antibody);
+    assert.equal(holders.length, 1);
+    assert.equal(holders[0].role, 'citizen');
+    // order is sorted by number
+    assert.deepEqual(
+      state.order.map((id) => state.players[id].number),
+      Array.from({ length: n }, (_, i) => i + 1),
+    );
+  }
+});
+
+test('virus spreads outward two numbers per round with wrap-around and deaths two rounds later', () => {
+  const s = setup(10);
+  const N = 10;
+  seedByNumber(s, N); // seed #10 → neighbors #9 and #1
+  assert.equal(atNumber(s, N).infected, true);
+  assert.equal(atNumber(s, N).infectedRound, 1);
+  assert.equal(atNumber(s, 9).infected, false);
+
+  advanceRound(s, 2000); // round 2
+  assert.equal(s.round, 2);
+  assert.equal(atNumber(s, 9).infected, true);
+  assert.equal(atNumber(s, 1).infected, true);
+  assert.equal(atNumber(s, 9).infectedRound, 2);
+  assert.equal(atNumber(s, 1).infectedRound, 2);
+  assert.equal(atNumber(s, 8).infected, false);
+  assert.equal(atNumber(s, 2).infected, false);
+  assert.equal(atNumber(s, N).alive, true);
+  let ev = s.events.at(-1);
+  assert.equal(ev.type, 'round_started');
+  assert.equal(ev.round, 2);
+  assert.equal(ev.infectedCount, 3);
+  assert.equal(ev.virusDeaths.length, 0);
+
+  advanceRound(s, 3000); // round 3: seed #10 dies; #8 & #2 infected
+  assert.equal(atNumber(s, N).alive, false, 'seed infected in R1 dies at start of R3');
+  assert.equal(atNumber(s, 8).infected, true);
+  assert.equal(atNumber(s, 2).infected, true);
+  assert.equal(atNumber(s, 9).alive, true);
+  ev = s.events.at(-1);
+  assert.equal(ev.round, 3);
+  assert.deepEqual(ev.virusDeaths.map((d) => d.number), [N]);
+  assert.equal(ev.virusDeaths[0].role, atNumber(s, N).role);
+  // alive & infected: 9,1,8,2 = 4
+  assert.equal(ev.infectedCount, 4);
+
+  advanceRound(s, 4000); // round 4: #9 & #1 die; #7 & #3 infected
+  assert.equal(atNumber(s, 9).alive, false);
+  assert.equal(atNumber(s, 1).alive, false);
+  assert.equal(atNumber(s, 7).infected, true);
+  assert.equal(atNumber(s, 3).infected, true);
+  ev = s.events.at(-1);
+  assert.deepEqual(ev.virusDeaths.map((d) => d.number).sort((a, b) => a - b), [1, 9]);
+});
+
+test('dead numbers are skipped when spreading', () => {
+  const s = setup(10);
+  // Seed #10 so CW goes 9,8,7... Pick a player to kill among #9 who is not the officer, or use an eligible killer.
+  const n9 = atNumber(s, 9);
+  const n8 = atNumber(s, 8);
+  if (n9.role === 'officer') {
+    // If #9 is the officer, the terrorist shoots #9 (unless that terrorist is #9, impossible since officer ≠ terrorist).
+    const t = actorOfRole(s, 'terrorist');
+    assert.equal(act(s, t, 'use_bullet', { targetId: n9.id }).ok, true);
+  } else {
+    const officer = actorOfRole(s, 'officer');
+    assert.equal(act(s, officer, 'shoot', { targetId: n9.id }).ok, true);
+  }
+  assert.equal(n9.alive, false);
+  seedByNumber(s, 10);
+  advanceRound(s, 2000); // round 2
+  // CCW: #1 infected. CW: #9 dead → skipped → #8 infected instead.
+  assert.equal(atNumber(s, 1).infected, true);
+  assert.equal(n8.infected, true, 'dead #9 skipped, #8 infected');
+  assert.equal(n9.infected, false);
+});
+
+test('waves converge cleanly on an odd player count', () => {
+  const s = setup(9);
+  // Deterministic roles so the game cannot end before the waves meet.
+  for (const p of all(s)) { p.role = 'citizen'; p.team = 'citizen'; p.antibody = false; }
+  Object.assign(atNumber(s, 5), { role: 'terrorist', team: 'terrorist' });
+  Object.assign(atNumber(s, 6), { role: 'terrorist', team: 'terrorist' });
+  atNumber(s, 7).antibody = true;
+  seedByNumber(s, 1);
+  advanceRound(s, 2000); // 2, 9
+  advanceRound(s, 3000); // 3, 8
+  advanceRound(s, 4000); // 4, 7
+  advanceRound(s, 5000); // 5, 6 — everyone is now infected
+  assert.equal(s.round, 5);
+  assert.equal(atNumber(s, 5).infected, true);
+  assert.equal(atNumber(s, 6).infected, true);
+  const before = s.events.length;
+  advanceRound(s, 6000); // round 6: both directions have nowhere new to go
+  assert.equal(s.round, 6);
+  assert.equal(s.virus.stoppedCW, true);
+  assert.equal(s.virus.stoppedCCW, true);
+  assert.ok(s.events.length >= before + 1);
+});
+
+test('antidote given in the infection round stops spread in that direction only', () => {
+  const s = setup(10);
+  const N = 10;
+  seedByNumber(s, N);
+  advanceRound(s, 2000); // round 2: #9 and #1 infected
+
+  const target = atNumber(s, 9);
+  const healer = target.role === 'terrorist' ? target : actorOfRole(s, 'terrorist');
+  assert.equal(act(s, healer, 'use_antidote', { targetId: target.id }).ok, true);
+  assert.equal(target.infected, false, 'cured immediately');
+  // Seed #10 spreads "up" (10→1→2…) and "down" (10→9→8…). #9 is on the down path.
+  assert.equal(s.virus.stoppedCCW, true);
+  assert.equal(s.virus.stoppedCW, false);
+
+  advanceRound(s, 3000); // round 3
+  assert.equal(target.alive, true, 'cured player does not die');
+  assert.equal(target.infected, false);
+  assert.equal(atNumber(s, 8).infected, false, 'down direction halted at #9');
+  assert.equal(atNumber(s, 2).infected, true, 'up direction continues');
+  assert.equal(atNumber(s, N).alive, false, 'seed dies at start of round 3');
+
+  advanceRound(s, 4000); // round 4
+  assert.equal(atNumber(s, 8).infected, false, 'down direction stays halted');
+  assert.equal(atNumber(s, 3).infected, true);
+});
+
+test('antidote given later cures but does not stop the already-passed wave', () => {
+  // With the fixed test seed, #9 is a Fanatic (not the antibody holder — holder is #8).
+  const s = setup(10);
+  seedByNumber(s, 10);
+  const target = atNumber(s, 9);
+  assert.equal(target.antibody, false);
+  advanceRound(s, 2000); // round 2: 9 and 1 infected
+  advanceRound(s, 3000); // round 3: 8 and 2 infected, 10 dies. #9 is infected since R2 (would die R4)
+  assert.equal(target.infected, true);
+  const healer = target.role === 'terrorist' ? target : actorOfRole(s, 'terrorist');
+  assert.equal(act(s, healer, 'use_antidote', { targetId: target.id }).ok, true);
+  advanceRound(s, 4000); // round 4
+  assert.equal(target.alive, true, 'cured before death');
+  assert.equal(target.infected, false);
+  assert.equal(atNumber(s, 7).infected, true, 'wave already passed #9 and continues');
+});
+
+test('antibody holder recovers, never dies from the virus, and passes it on', () => {
+  // seed the clockwise neighbor of the antibody holder so the wave reaches them in round 2
+  let s = setup(10);
+  let h = holder(s);
+  const seedNum = (h.number % 10) + 1;
+  seedByNumber(s, seedNum);
+  advanceRound(s, 2000); // round 2: holder gets infected
+  assert.equal(h.infected, true, 'antibody holder can be infected');
+  // they can test positive during that round and their view never says "antibody"
+  const testRes = act(s, h, 'test', {}, 2500);
+  assert.equal(testRes.ok, true);
+  const view = playerView(s, h.id, { phase: 'playing', now: 2500 });
+  const lastTest = view.notices.filter((n) => n.type === 'test_result').at(-1);
+  assert.equal(lastTest.positive, true);
+  assert.equal('antibody' in view.you, false);
+  assert.equal(JSON.stringify(view).includes('"antibody"'), false);
+
+  advanceRound(s, 3000); // round 3: holder recovers; the wave continues past them
+  assert.equal(h.alive, true);
+  assert.equal(h.infected, false, 'recovered after the round');
+  const nextNum = (h.number % 10) + 1 === seedNum ? seedNum : (h.number % 10) + 1;
+  // The player on the far side of the holder from the seed is newly infected in round 3.
+  // Walk from seedNum in the CCW direction (decreasing): seedNum-1 is holder, so holder-1 (wrapping) is next.
+  const beyond = ((h.number - 2 + 10) % 10) + 1;
+  assert.notEqual(beyond, seedNum);
+  assert.equal(atNumber(s, beyond).infected, true, 'holder passed the virus onward');
+
+  // Holder never dies from the virus even after the death window passes.
+  for (let i = 0; i < 3; i++) advanceRound(s, 4000 + i * 1000);
+  assert.equal(h.alive, true);
+});
+
+test('cure: two successful missions win for Citizens; progress announced at next round start', () => {
+  const s = setup(10);
+  const h = holder(s);
+  const researchers = byRole(s, 'researcher');
+  const [r1, r2] = researchers;
+
+  // round 1: mission on a non-holder fails
+  const nonHolder = all(s).find((p) => !p.antibody && p.alive && p.id !== r1.id);
+  assert.equal(act(s, r1, 'research', { targetId: nonHolder.id }).ok, true);
+  // second researcher cannot also attempt this round
+  const second = act(s, r2, 'research', { targetId: h.id });
+  assert.equal(second.ok, false);
+  advanceRound(s, 2000); // round 2
+  let ev = s.events.at(-1);
+  assert.equal(ev.round, 2);
+  assert.equal(ev.cureProgress, 0);
+  assert.equal(ev.progressed, false);
+  assert.equal(ev.completed, false);
+  assert.equal(s.ended, false);
+
+  // round 2: mission on the holder succeeds
+  assert.equal(act(s, r1, 'research', { targetId: h.id }).ok, true);
+  advanceRound(s, 3000); // round 3
+  ev = s.events.at(-1);
+  assert.equal(ev.round, 3);
+  assert.equal(ev.cureProgress, 1);
+  assert.equal(ev.progressed, true);
+  assert.equal(s.ended, false);
+  // researchers get no immediate success notice — only the public announcement
+  const rv = playerView(s, r2.id, { phase: 'playing', now: 3000 });
+  assert.equal(rv.notices.some((n) => /success/i.test(n.type)), false);
+
+  // round 3: mission on the holder succeeds again → cure completes at the start of round 4
+  assert.equal(act(s, r2, 'research', { targetId: h.id }).ok, true);
+  advanceRound(s, 4000); // round 4
+  ev = s.events.at(-1);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.winner, 'citizens');
+  assert.equal(s.result.reason, 'cure');
+  assert.equal(s.result.round, 4);
+  assert.equal(s.research.cureRound, 4);
+  const roundEv = s.events.filter((e) => e.type === 'round_started').at(-1);
+  assert.equal(roundEv.completed, true);
+  assert.equal(roundEv.cureProgress, 2);
+  assert.equal(s.events.at(-1).type, 'game_over');
+
+  // Scoring: terrorists 0; citizens 1 each; alive ordinary citizens +1; alive journalist +1; researchers +1 cure.
+  // No guesses were made, so every role was "least guessed" → everyone also gets the Secret Keeper bonus (+3).
+  const pts = s.result.points;
+  for (const t of byRole(s, 'terrorist')) assert.equal(pts[t.id], 3, 'terrorists: 0 + Secret Keeper 3');
+  for (const p of byRole(s, 'citizen')) assert.equal(pts[p.id], 5, 'citizen alive: base 1 + survival 1 + Secret Keeper 3');
+  assert.equal(pts[holder(s).id], 5);
+  const journalist = byRole(s, 'journalist')[0];
+  assert.equal(pts[journalist.id], 5);
+  for (const r of researchers) assert.equal(pts[r.id], 5);
+  assert.equal(s.result.secretBonus.points, 3);
+  assert.equal(s.result.secretBonus.recipients.length, 10, 'nobody was guessed → everyone shares the bonus');
+});
+
+test('if the antibody holder dies before the cure, the cure is impossible and only killing both Terrorists wins', () => {
+  const s = setup(10);
+  const h = holder(s);
+  const officer = actorOfRole(s, 'officer');
+  const terrorists = byRole(s, 'terrorist');
+
+  // Round 1: Officer shoots the antibody holder.
+  assert.equal(act(s, officer, 'shoot', { targetId: h.id }, 1000).ok, true);
+  assert.equal(h.alive, false);
+  assert.equal(s.ended, false);
+  // Public death reveals role only, not antibodies.
+  const deathEv = s.events.filter((e) => e.type === 'death').at(-1);
+  assert.equal(deathEv.deaths[0].role, 'citizen');
+  assert.equal('antibody' in deathEv.deaths[0], false);
+
+  // Researchers cannot target the dead holder; every mission fails.
+  const researcher = actorOfRole(s, 'researcher');
+  assert.equal(act(s, researcher, 'research', { targetId: h.id }, 1100).ok, false, 'dead target rejected');
+  const anyAlive = all(s).find((p) => p.alive && p.id !== researcher.id);
+  assert.equal(act(s, researcher, 'research', { targetId: anyAlive.id }, 1100).ok, true);
+  advanceRound(s, 2000); // round 2
+  assert.equal(s.research.progress, 0);
+
+  // Round 2: Officer kills the first Terrorist; cannot shoot twice in a round.
+  assert.equal(act(s, officer, 'shoot', { targetId: terrorists[0].id }, 2500).ok, true);
+  assert.equal(s.ended, false, 'one terrorist still alive');
+  assert.equal(act(s, officer, 'shoot', { targetId: terrorists[1].id }, 2500).ok, false, 'one shot per round');
+  advanceRound(s, 3000); // round 3
+
+  // Round 3: Officer kills the second Terrorist → Citizens win.
+  assert.equal(act(s, officer, 'shoot', { targetId: terrorists[1].id }, 3500).ok, true);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.winner, 'citizens');
+  assert.equal(s.result.reason, 'terrorists_dead');
+  assert.equal(s.result.round, 3);
+  // Officer personally killed both: second kill in round 3 → 3 points, +3 Secret Keeper (nobody guessed) = 6.
+  assert.equal(s.result.points[officer.id], 6);
+  // Dead terrorists lost with their team (0) but were never guessed → +3 Secret Keeper.
+  assert.equal(s.result.points[terrorists[0].id], 3);
+});
+
+test('Terrorists win when every living player is a Terrorist or the antibody holder', () => {
+  const s = setup(10);
+  const terrorists = byRole(s, 'terrorist');
+  const officer = actorOfRole(s, 'officer');
+  const h = holder(s);
+
+  // Keep the antibody holder alive; kill every other non-terrorist.
+  const blockers = all(s).filter((p) => p.alive && p.role !== 'terrorist' && !p.antibody);
+  const nonOfficer = blockers.filter((b) => b.id !== officer.id);
+  let tick = 2000;
+  // One Terrorist bullet for a non-officer blocker.
+  assert.equal(act(s, terrorists[0], 'use_bullet', { targetId: nonOfficer[0].id }, tick).ok, true);
+  // The Officer shoots the rest of the non-officer blockers, one per round.
+  for (const target of nonOfficer.slice(1)) {
+    if (s.ended) break;
+    if (officer.officerLastShotRound === s.round) advanceRound(s, (tick += 1000));
+    assert.equal(act(s, officer, 'shoot', { targetId: target.id }, (tick += 10)).ok, true, 'officer shoots ' + target.role);
+  }
+  assert.equal(s.ended, false);
+  // The Officer is the last blocker remaining — the second Terrorist bullet finishes the job.
+  assert.equal(act(s, terrorists[1], 'use_bullet', { targetId: officer.id }, (tick += 100)).ok, true);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.winner, 'terrorists');
+  assert.equal(s.result.reason, 'terrorists_win');
+  assert.equal(h.alive, true, 'antibody holder is spared');
+  // Terrorists: 4 win + 3 Secret Keeper each (nobody guessed) = 7.
+  for (const t of terrorists) assert.equal(s.result.points[t.id], 7);
+  assert.equal(s.result.points[h.id], 3, 'holder: 0 + Secret Keeper 3');
+});
+
+test('citizens win immediately when the last Terrorist dies; dead Terrorist still earns 4 if team wins', () => {
+  const s = setup(10);
+  const terrorists = byRole(s, 'terrorist');
+  const officer = actorOfRole(s, 'officer');
+  assert.equal(act(s, officer, 'shoot', { targetId: terrorists[0].id }).ok, true);
+  assert.equal(s.ended, false);
+  advanceRound(s, 2000);
+  assert.equal(act(s, officer, 'shoot', { targetId: terrorists[1].id }, 2500).ok, true);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.reason, 'terrorists_dead');
+  assert.equal(s.result.winner, 'citizens');
+  assert.equal(s.result.points[terrorists[0].id], 3, '0 + Secret Keeper 3');
+  // officer second kill in round 2 → 4 points, +3 Secret Keeper (nobody guessed) = 7
+  assert.equal(s.result.points[officer.id], 7);
+});
+
+test('scoring: officer and fanatic tables (direct computeResult)', () => {
+  const base = () => createGame({ players: makePlayers(10), options: {}, now: 1, rng: mulberry32(SEED) });
+  const score = (s) => computeResult(s, { winner: 'citizens', reason: 'terrorists_dead', round: 3 }).points;
+  const SK = 3; // Secret Keeper bonus when nobody was guessed (all states below have no guesses)
+
+  // Officer: both terrorists killed by officer, by round 2/3/4/5/6
+  const cases = [
+    [1, 2, 4],
+    [1, 3, 3],
+    [2, 4, 2],
+    [3, 5, 1],
+    [5, 6, 0],
+  ];
+  for (const [rA, rB, expected] of cases) {
+    const s = base();
+    const officer = byRole(s, 'officer')[0];
+    const [t1, t2] = byRole(s, 'terrorist');
+    Object.assign(t1, { alive: false, deathRound: rA, deathCause: 'officer', killedByOfficer: true });
+    Object.assign(t2, { alive: false, deathRound: rB, deathCause: 'officer', killedByOfficer: true });
+    assert.equal(score(s)[officer.id], expected + SK, `officer kills in rounds ${rA},${rB}`);
+  }
+  // Officer: one terrorist dies another way → 0
+  {
+    const s = base();
+    const officer = byRole(s, 'officer')[0];
+    const [t1, t2] = byRole(s, 'terrorist');
+    Object.assign(t1, { alive: false, deathRound: 1, deathCause: 'officer', killedByOfficer: true });
+    Object.assign(t2, { alive: false, deathRound: 1, deathCause: 'virus', killedByOfficer: false });
+    assert.equal(score(s)[officer.id], 0 + SK);
+  }
+  // Fanatic: any death cause counts; round 1→3, 2→2, 3→2, 4→1, 5→0
+  for (const [round, expected] of [[1, 3], [2, 2], [3, 2], [4, 1], [5, 0]]) {
+    const s = base();
+    const fanatic = byRole(s, 'fanatic')[0];
+    Object.assign(fanatic, { alive: false, deathRound: round, deathCause: round % 2 ? 'officer' : 'virus' });
+    assert.equal(score(s)[fanatic.id], expected + SK, `fanatic died round ${round}`);
+  }
+  // Fanatic alive → 0
+  { const s = base(); assert.equal(score(s)[byRole(s, 'fanatic')[0].id], 0 + SK); }
+  // Dead citizen still gets base 1; dead journalist does not get survival bonus
+  {
+    const s = base();
+    const journalist = byRole(s, 'journalist')[0];
+    Object.assign(journalist, { alive: false, deathRound: 2 });
+    assert.equal(score(s)[journalist.id], 1 + SK);
+    const citizen = byRole(s, 'citizen')[0];
+    Object.assign(citizen, { alive: false, deathRound: 2 });
+    assert.equal(score(s)[citizen.id], 1 + SK);
+    const researcher = byRole(s, 'researcher')[0];
+    Object.assign(researcher, { alive: false, deathRound: 2 });
+    s.research.progress = 2;
+    assert.equal(score(s)[researcher.id], 2 + SK, 'researcher gets cure bonus even if dead');
+  }
+});
+
+test('8-player games have no Fanatic; 9–12 have a Fanatic', () => {
+  const s8 = createGame({ players: makePlayers(8), options: {}, now: 1 });
+  assert.equal(byRole(s8, 'fanatic').length, 0);
+  for (const n of [9, 10, 11, 12]) {
+    const s = createGame({ players: makePlayers(n), options: {}, now: 1 });
+    assert.equal(byRole(s, 'fanatic').length, 1);
+  }
+});
+
+test('action validation: roles, dead actors, per-round limits, self-targeting, once-per-game limits', () => {
+  const s = setup(10);
+  const [t1, t2] = byRole(s, 'terrorist');
+  const researcher = byRole(s, 'researcher')[0];
+  const journalist = byRole(s, 'journalist')[0];
+  const officer = byRole(s, 'officer')[0];
+  const citizen = byRole(s, 'citizen')[0];
+
+  // Safe targets: ordinary citizens + fanatic (killing them never ends the game early).
+  const pool = all(s).filter((p) => p.role === 'citizen' || p.role === 'fanatic').map((p) => p.id);
+  const take = () => s.players[pool.shift()];
+  const victim = take();
+
+  assert.equal(act(s, citizen, 'use_virus', { targetId: victim.id }).ok, false);
+  assert.equal(act(s, citizen, 'shoot', { targetId: victim.id }).ok, false);
+  assert.equal(act(s, citizen, 'investigate', { targetId: victim.id }).ok, false);
+  assert.equal(act(s, citizen, 'research', { targetId: victim.id }).ok, false);
+  assert.equal(act(s, citizen, 'use_bullet', { targetId: victim.id }).ok, false);
+
+  // Journalist: once per round, not self, never learns antibody status.
+  const h = holder(s);
+  assert.equal(act(s, journalist, 'investigate', { targetId: journalist.id }, 800).ok, false);
+  assert.equal(act(s, journalist, 'investigate', { targetId: h.id }, 800).ok, true);
+  assert.equal(act(s, journalist, 'investigate', { targetId: victim.id }, 800).ok, false);
+  const jv = playerView(s, journalist.id, { phase: 'playing', now: 800 });
+  const inv = jv.notices.filter((n) => n.type === 'investigation_result').at(-1);
+  assert.equal(inv.role, 'citizen');
+  assert.equal('antibody' in inv, false);
+  assert.equal(JSON.stringify(inv).includes('antibody'), false);
+
+  // Officer: shoot self not allowed; one shot per round, resets next round.
+  assert.equal(act(s, officer, 'shoot', { targetId: officer.id }).ok, false);
+  assert.equal(act(s, officer, 'shoot', { targetId: victim.id }).ok, true);
+  assert.equal(victim.alive, false);
+  const someoneElse = all(s).find((p) => p.alive && p.role !== 'officer');
+  assert.equal(act(s, officer, 'shoot', { targetId: someoneElse.id }).ok, false, 'one shot per round');
+  advanceRound(s, 2000);
+  const target2 = take();
+  assert.equal(act(s, officer, 'shoot', { targetId: target2.id }, 2500).ok, true, 'resets next round');
+
+  // Dead players cannot act.
+  assert.equal(act(s, victim, 'test').ok, false);
+
+  // Test: once per game.
+  const p = all(s).find((x) => x.alive && x.role === 'researcher');
+  assert.equal(act(s, p, 'test', {}, 2700).ok, true);
+  assert.equal(act(s, p, 'test', {}, 2700).ok, false);
+
+  // Virus only once (shared).
+  const someTarget = all(s).find((x) => x.alive && x.id !== t1.id);
+  assert.equal(act(s, t1, 'use_virus', { targetId: someTarget.id }, 2800).ok, true);
+  assert.equal(act(s, t2, 'use_virus', { targetId: h.id }, 2800).ok, false);
+
+  // Individual bullets: each Terrorist has one; they still need living targets.
+  const bt = take();
+  assert.equal(act(s, t1, 'use_bullet', { targetId: bt.id }, 2900).ok, true);
+  assert.equal(act(s, t1, 'use_bullet', { targetId: bt.id }, 2900).ok, false);
+  // The remaining pool player (the antibody holder) is alive; use them as the second bullet target.
+  const remaining = all(s).find((x) => x.alive && x.role === 'citizen') || all(s).find((x) => x.alive && x.role !== 'terrorist');
+  if (remaining) {
+    const bt2 = remaining;
+    assert.equal(act(s, t2, 'use_bullet', { targetId: bt2.id }, 2900).ok, true);
+    assert.equal(act(s, t2, 'use_bullet', { targetId: bt2.id }, 2900).ok, false);
+  }
+});
+
+test('terrorists and researchers see their partner; nobody else sees teammates', () => {
+  const s = setup(10);
+  const [t1, t2] = byRole(s, 'terrorist');
+  const [r1, r2] = byRole(s, 'researcher');
+  const jv1 = playerView(s, t1.id, { phase: 'playing', now: 1000 });
+  assert.deepEqual(jv1.teammates.map((x) => x.id), [t2.id]);
+  assert.equal(jv1.teammates[0].bulletAvailable, true);
+  const rv1 = playerView(s, r1.id, { phase: 'playing', now: 1000 });
+  assert.deepEqual(rv1.teammates.map((x) => x.id), [r2.id]);
+  for (const role of ['citizen', 'journalist', 'officer', 'fanatic']) {
+    const p = byRole(s, role)[0];
+    if (!p) continue;
+    const v = playerView(s, p.id, { phase: 'playing', now: 1000 });
+    assert.deepEqual(v.teammates, []);
+  }
+});
+
+test('views redact secrets (TV view and other players)', () => {
+  const s = setup(10);
+  const h = holder(s);
+  seedByNumber(s, 1);
+  const pub = publicView(s, { phase: 'playing' });
+  const pubJson = JSON.stringify(pub);
+  assert.equal(pubJson.includes('"antibody"'), false);
+  assert.equal(pubJson.includes('"infected"'), false);
+  assert.equal(pubJson.includes('"attempts"'), false);
+  assert.equal(pub.players.every((p) => p.alive), true);
+  assert.ok(pub.players.every((p) => p.role === null), 'no roles revealed while everyone is alive');
+  // Before round 2, infected count is not announced
+  assert.equal(pub.current.infectedCount, null);
+
+  // Non-teammate views must not reveal other living players' roles
+  const journalist = byRole(s, 'journalist')[0];
+  const jv = playerView(s, journalist.id, { phase: 'playing', now: 1000 });
+  assert.ok(jv.players.filter((p) => p.alive).every((p) => p.role === null));
+  assert.equal(JSON.stringify(jv).includes('"antibody"'), false);
+  assert.equal(JSON.stringify(jv).includes('"role":"terrorist"'), false);
+  // not holding someone else's notices
+  assert.ok(jv.notices.every((n) => !('to' in n)));
+  const youKeys = Object.keys(jv.you);
+  assert.equal(youKeys.includes('antibody'), false);
+  assert.equal(youKeys.includes('role'), true);
+  assert.equal(jv.you.role, 'journalist');
+
+  // A terrorist's own view never says "antibody" either
+  const t = byRole(s, 'terrorist')[0];
+  const tv = playerView(s, t.id, { phase: 'playing', now: 1000 });
+  assert.equal(JSON.stringify(tv).includes('"antibody"'), false);
+
+  // Dead players' roles appear in views, without antibody info
+  const officer = actorOfRole(s, 'officer');
+  act(s, officer, 'shoot', { targetId: h.id }, 1200);
+  const pub2 = publicView(s, { phase: 'playing' });
+  const deadRow = pub2.players.find((p) => p.id === h.id);
+  assert.equal(deadRow.alive, false);
+  assert.equal(deadRow.role, 'citizen');
+  assert.equal('antibody' in deadRow, false);
+
+  // Result (after game over) DOES reveal antibodies and full roles
+  advanceRound(s, 2000);
+  assert.equal(s.ended, false);
+  // End the game: shoot both terrorists
+  const terrorist2 = byRole(s, 'terrorist').find((p) => p.alive);
+  const terrorist1 = byRole(s, 'terrorist').find((p) => p.alive);
+  for (const tt of byRole(s, 'terrorist')) {
+    const v = playerView(s, tt.id, { phase: 'playing', now: 2000 });
+    assert.equal(JSON.stringify(v).includes('"antibody"'), false);
+  }
+  const res = computeResult(s, { winner: 'citizens', reason: 'cure', round: 3 });
+  assert.ok(res.players.some((p) => p.antibody === true));
+  assert.equal(res.players.find((p) => p.antibody).role, 'citizen');
+});
+
+test('dealing-phase view hides everything until the player draws', () => {
+  const s = createGame({ players: makePlayers(10), options: {}, now: 1 });
+  const p = all(s)[0];
+  const before = playerView(s, p.id, { phase: 'dealing', drawn: false, drawnCount: 0, totalPlayers: 10 });
+  assert.equal(before.drawn, false);
+  assert.equal(before.you, null);
+  assert.equal(before.teammates.length, 0);
+  // role counts are public info (like the show's rule sheet); only the player's own secret stays hidden
+  assert.ok(before.roleTable.terrorist >= 2);
+  assert.equal(JSON.stringify(before).includes('"antibody"'), false);
+  const after = playerView(s, p.id, { phase: 'dealing', drawn: true, drawnCount: 1, totalPlayers: 10 });
+  assert.equal(after.drawn, true);
+  assert.equal(after.you.number, p.number);
+  assert.equal(after.you.role, p.role);
+});
+
+test('timer: pause, resume, expiry, host endRound', () => {
+  const s = createGame({ players: makePlayers(10), options: { roundMinutes: 1 }, now: 0 });
+  beginRound1(s, 10000);
+  assert.equal(s.timer.endsAt, 10000 + 60_000);
+  onTimer(s, 69_999);
+  assert.equal(s.round, 1);
+  // pause
+  assert.equal(handleHostAction(s, { type: 'pause' }, 40_000).ok, true);
+  assert.equal(s.timer.paused, true);
+  assert.equal(s.timer.remainingMs, 30_000);
+  assert.equal(s.timer.endsAt, null);
+  onTimer(s, 999_999);
+  assert.equal(s.round, 1, 'paused timer does not advance');
+  assert.equal(handleHostAction(s, { type: 'resume' }, 100_000).ok, true);
+  assert.equal(s.timer.endsAt, 130_000);
+  onTimer(s, 129_999);
+  assert.equal(s.round, 1);
+  onTimer(s, 130_000);
+  assert.equal(s.round, 2);
+  assert.equal(s.timer.endsAt, 190_000);
+  // host ends round early
+  assert.equal(handleHostAction(s, { type: 'endRound' }, 140_000).ok, true);
+  assert.equal(s.round, 3);
+  assert.equal(s.timer.endsAt, 200_000);
+});
+
+test('round_started announcement carries cure status, virus deaths and infected count', () => {
+  const s = setup(10);
+  seedByNumber(s, 5);
+  advanceRound(s, 2000);
+  const ev = s.events.at(-1);
+  assert.equal(ev.type, 'round_started');
+  assert.equal(ev.round, 2);
+  assert.equal(ev.infectedCount, 3);
+  assert.equal(typeof ev.cureProgress, 'number');
+  assert.ok(Array.isArray(ev.virusDeaths));
+  advanceRound(s, 3000);
+  const ev3 = s.events.at(-1);
+  assert.equal(ev3.virusDeaths.length, 1);
+  assert.deepEqual(Object.keys(ev3.virusDeaths[0]).sort(), ['name', 'number', 'playerId', 'role']);
+});
+
+test('wave terminates cleanly once all numbers are infected (no double infection)', () => {
+  const s = setup(8);
+  for (const p of all(s)) { p.role = 'citizen'; p.team = 'citizen'; p.antibody = false; }
+  Object.assign(atNumber(s, 1), { role: 'terrorist', team: 'terrorist' });
+  Object.assign(atNumber(s, 2), { role: 'terrorist', team: 'terrorist' });
+  atNumber(s, 8).antibody = true;
+  seedByNumber(s, 4);
+  for (let i = 0; i < 5; i++) advanceRound(s, 2000 + i * 1000);
+  assert.equal(s.round, 6);
+  assert.equal(s.virus.stoppedCW, true);
+  assert.equal(s.virus.stoppedCCW, true);
+  // Everyone except the antibody holder was infected exactly once and died on schedule.
+  assert.equal(atNumber(s, 8).alive, true);
+  assert.equal(atNumber(s, 8).infected, false);
+});
+
+test('every role name is mapped', () => {
+  for (const role of ['terrorist', 'citizen', 'researcher', 'journalist', 'officer', 'fanatic']) {
+    assert.ok(ROLE_NAMES[role]);
+  }
+});
+
+test('sealed role guesses: one per game, validation, privacy, and end-of-game scoring', () => {
+  const s = setup(10);
+  const [t1, t2] = byRole(s, 'terrorist');
+  const [r1, r2] = byRole(s, 'researcher');
+  const officer = actorOfRole(s, 'officer');
+  const h = holder(s);
+  const citizens = byRole(s, 'citizen');
+  const citizen = citizens.find((c) => c.id !== h.id);
+  const c2 = citizens.find((c) => c.id !== h.id && c.id !== citizen.id);
+
+  // Round 1 validation
+  assert.equal(act(s, t1, 'guess', { targetId: t1.id, role: 'citizen' }).ok, false, 'cannot guess self');
+  assert.equal(act(s, t1, 'guess', { targetId: t2.id, role: 'terrorist' }).ok, false, 'cannot guess partner');
+  assert.equal(act(s, r1, 'guess', { targetId: r2.id, role: 'researcher' }).ok, false, 'cannot guess research partner');
+  assert.equal(act(s, r1, 'guess', { targetId: t1.id, role: 'nonsense' }).ok, false, 'invalid character');
+  assert.equal(act(s, r1, 'guess', { targetId: t1.id }).ok, false, 'role required');
+
+  // Wrong guess by the officer: he thinks r1 (a Researcher) is a Terrorist.
+  assert.equal(act(s, officer, 'guess', { targetId: r1.id, role: 'terrorist' }).ok, true);
+  assert.equal(act(s, officer, 'guess', { targetId: t1.id, role: 'terrorist' }).ok, false, 'one guess per game');
+
+  // Correct guess by a citizen: t1 is a Terrorist.
+  assert.equal(act(s, citizen, 'guess', { targetId: t1.id, role: 'terrorist' }).ok, true);
+  assert.equal(act(s, citizen, 'guess', { targetId: r1.id, role: 'officer' }).ok, false, 'only one ever');
+
+  // Correct guess by r1 on the antibody holder: the character is Ordinary Citizen (antibodies don't matter).
+  assert.equal(act(s, r1, 'guess', { targetId: h.id, role: 'citizen' }).ok, true);
+
+  // Notice + view only for the guesser; the target is never told, and nothing leaks publicly.
+  const cv = playerView(s, citizen.id, { phase: 'playing', now: 1000 });
+  const gn = cv.notices.filter((n) => n.type === 'guess_submitted');
+  assert.equal(gn.length, 1);
+  assert.equal(gn[0].targetId, t1.id);
+  assert.equal(gn[0].role, 'terrorist');
+  assert.equal(cv.you.guessUsed, true);
+  assert.equal(cv.you.guessAvailable, false);
+  assert.deepEqual(
+    { targetId: cv.you.guess.targetId, role: cv.you.guess.role, round: cv.you.guess.round },
+    { targetId: t1.id, role: 'terrorist', round: 1 },
+  );
+  const tv1 = playerView(s, t1.id, { phase: 'playing', now: 1000 });
+  assert.equal(tv1.notices.some((n) => n.type === 'guess_submitted'), false);
+  assert.equal(tv1.you.guessUsed, false);
+  assert.equal(tv1.you.guess, null);
+  assert.equal(tv1.you.guessAvailable, true);
+  assert.equal(JSON.stringify(tv1).includes('guess_submitted'), false);
+  assert.equal(JSON.stringify(tv1).includes('"guesses"'), false);
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(JSON.stringify(pub).includes('guess'), false);
+
+  // A dead target cannot be guessed; a dead player cannot guess.
+  assert.equal(act(s, officer, 'shoot', { targetId: c2.id }, 1500).ok, true);
+  const fanatic = byRole(s, 'fanatic')[0];
+  assert.equal(act(s, fanatic, 'guess', { targetId: c2.id, role: 'citizen' }, 1500).ok, false, 'dead target rejected');
+  // Kill the officer (who already sealed a wrong guess) — his guess still resolves at game end.
+  const tshooter = t1.bulletUsed === false ? t1 : t2;
+  assert.equal(act(s, tshooter, 'use_bullet', { targetId: officer.id }, 1600).ok, true);
+  assert.equal(officer.alive, false);
+  assert.equal(act(s, officer, 'guess', { targetId: h.id, role: 'citizen' }, 1700).ok, false, 'dead players cannot act');
+
+  // Resolve scoring as if Citizens win in round 2 (no cure).
+  const res = computeResult(s, { winner: 'citizens', reason: 'terrorists_dead', round: 2 });
+  const pts = res.points;
+  // Guesser adjustments + Secret Keeper bonus (everyone except t1 and h was correctly guessed 0 times → +3)
+  assert.equal(pts[citizen.id], 1 + 1 + 2 + 3, 'alive citizen: base + survival + correct guess + Secret Keeper');
+  assert.equal(pts[t1.id], 0 - 1, 'Terrorist targeted by a correct guess: team lost 0 − 1, and no Secret Keeper bonus');
+  assert.equal(pts[r1.id], 1 + 2 + 3, 'Researcher: base + correct guess + Secret Keeper (no cure)');
+  assert.equal(pts[h.id], 1 + 1 - 1, 'alive ordinary citizen: base + survival − 1 for being guessed; no Secret Keeper bonus');
+  assert.equal(pts[officer.id], -1 + 3, 'dead neutral: wrong guess costs 1, but unguessed → Secret Keeper +3');
+  // Result guesses summary
+  assert.equal(res.guesses.length, 3);
+  const byGuesser = Object.fromEntries(res.guesses.map((g) => [g.guesserId, g]));
+  assert.equal(byGuesser[citizen.id].correct, true);
+  assert.equal(byGuesser[citizen.id].deltaGuesser, 2);
+  assert.equal(byGuesser[citizen.id].deltaTarget, -1);
+  assert.equal(byGuesser[citizen.id].role, 'terrorist');
+  assert.equal(byGuesser[officer.id].correct, false);
+  assert.equal(byGuesser[officer.id].deltaGuesser, -1);
+  assert.equal(byGuesser[officer.id].deltaTarget, 0);
+  assert.equal(byGuesser[r1.id].correct, true);
+  assert.equal(byGuesser[r1.id].targetId, h.id);
+  // Breakdown records the negative adjustments
+  assert.ok(res.breakdown[h.id].some((b) => b.value === -1 && /guessed/i.test(b.label)));
+  assert.ok(res.breakdown[officer.id].some((b) => b.value === -1 && /wrong/i.test(b.label)));
+  assert.ok(res.breakdown[citizen.id].some((b) => b.value === 2));
+  // Dead guesser's sealed guess is still included in the result
+  assert.ok(res.guesses.some((g) => g.guesserId === officer.id));
+  // Secret Keeper summary
+  assert.equal(res.secretBonus.points, 3);
+  assert.equal(res.secretBonus.minCorrectGuesses, 0);
+  assert.equal(res.secretBonus.recipients.length, 8, 'everyone except the two correctly guessed players');
+  assert.ok(!res.secretBonus.recipients.includes(t1.id));
+  assert.ok(!res.secretBonus.recipients.includes(h.id));
+  assert.equal(res.secretBonus.correctGuessesAgainst[t1.id], 1);
+  assert.equal(res.secretBonus.correctGuessesAgainst[h.id], 1);
+  assert.equal(res.secretBonus.correctGuessesAgainst[citizen.id], 0);
+  assert.ok(res.breakdown[citizen.id].some((b) => /Secret Keeper/.test(b.label) && b.value === 3));
+});
+
+test('Secret Keeper bonus: least-guessed players win +3; ties share it', () => {
+  // 1) Nobody guessed → everyone is tied at 0 → everyone +3
+  {
+    const s = setup(10);
+    const res = computeResult(s, { winner: 'citizens', reason: 'cure', round: 2 });
+    assert.equal(res.secretBonus.minCorrectGuesses, 0);
+    assert.equal(res.secretBonus.recipients.length, 10);
+    for (const p of Object.values(s.players)) assert.equal(res.points[p.id] >= 3, true);
+  }
+  // 2) Everyone guessed correctly exactly once → minimum is 1 → everyone still gets +3
+  {
+    const s = setup(10);
+    const allP = all(s);
+    s.guesses = allP.map((p, i) => ({
+      guesserId: p.id,
+      targetId: allP[(i + 1) % allP.length].id,
+      role: allP[(i + 1) % allP.length].role,
+      round: 1,
+      ts: 1000,
+    }));
+    const res = computeResult(s, { winner: 'terrorists', reason: 'terrorists_win', round: 3 });
+    assert.equal(res.secretBonus.minCorrectGuesses, 1);
+    assert.equal(res.secretBonus.recipients.length, 10);
+    assert.ok(res.guesses.every((g) => g.correct === true));
+  }
+  // 3) One player is correctly guessed; the other nine share the minimum (0) → nine bonuses, one without
+  {
+    const s = setup(10);
+    const allP = all(s);
+    const target = allP[0];
+    const guesser = allP.find((p) => p.id !== target.id && p.role !== target.role);
+    s.guesses = [{ guesserId: guesser.id, targetId: target.id, role: target.role, round: 1, ts: 1000 }];
+    const res = computeResult(s, { winner: 'citizens', reason: 'cure', round: 2 });
+    assert.equal(res.secretBonus.minCorrectGuesses, 0);
+    assert.equal(res.secretBonus.recipients.length, 9);
+    assert.ok(!res.secretBonus.recipients.includes(target.id));
+    assert.ok(res.secretBonus.recipients.includes(guesser.id));
+    assert.ok(res.breakdown[target.id].every((b) => !/Secret Keeper/.test(b.label)));
+  }
+});
+
+test('8-player game: Fanatic cannot be guessed; guesses cannot target teammates', () => {
+  const s = setup(8);
+  assert.equal(byRole(s, 'fanatic').length, 0);
+  const citizen = byRole(s, 'citizen')[0];
+  const someone = all(s).find((p) => p.id !== citizen.id && p.role !== 'citizen');
+  assert.equal(act(s, citizen, 'guess', { targetId: someone.id, role: 'fanatic' }).ok, false, 'no Fanatic in an 8-player game');
+  const [t1, t2] = byRole(s, 'terrorist');
+  assert.equal(act(s, t1, 'guess', { targetId: t2.id, role: 'terrorist' }).ok, false);
+  // Valid role on a valid target works
+  assert.equal(act(s, citizen, 'guess', { targetId: t1.id, role: 'terrorist' }).ok, true);
+});

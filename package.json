@@ -1,0 +1,26 @@
+{
+  "name": "devils-plan-party",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TV + phone party games inspired by The Devil's Plan. First game: The Virus Game (8\u201312 players, PWA + TV screen).",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test",
+    "icons": "node scripts/gen-icons.mjs",
+    "qa": "node scripts/qa-smoke.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "socket.io-client": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

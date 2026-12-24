@@ -1,0 +1,47 @@
+// Runtime connection helpers — work both on a local server (base '') and on Vercel
+// (the API + Socket.IO live under /api/server/* inside a single WebSocket Function).
+
+let cachedBase = null;
+
+async function probeHealth(base) {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 2500);
+    const res = await fetch(`${base}/api/health`, { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(t);
+    if (!res.ok) return false;
+    const json = await res.json().catch(() => null);
+    return !!(json && json.app === 'dp-party');
+  } catch {
+    return false;
+  }
+}
+
+export async function detectBase() {
+  if (cachedBase !== null) return cachedBase;
+  if (await probeHealth('')) cachedBase = '';
+  else if (await probeHealth('/api/server')) cachedBase = '/api/server';
+  else cachedBase = '';
+  return cachedBase;
+}
+
+export function getBase() {
+  return cachedBase || '';
+}
+
+export function makeSocket(base) {
+  const opts = { path: `${base}/socket.io` };
+  if (base) opts.transports = ['websocket']; // required on Vercel WebSocket Functions
+  return window.io(opts);
+}
+
+export async function apiPost(base, path, body) {
+  const res = await fetch(`${base}/api${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(body || {}),
+  });
+  const json = await res.json().catch(() => ({}));
+  return { ok: res.ok && json.ok !== false, status: res.status, json, error: json.error };
+}

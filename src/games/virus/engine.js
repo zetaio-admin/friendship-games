@@ -1,0 +1,1057 @@
+// The Virus Game — pure rules engine (no I/O, no sockets, deterministic given inputs).
+// Inspired by The Devil's Plan (Season 1, Episode 1), adapted for 8–12 phone players.
+//
+// Terminology: rewards are called "points" (the show calls them Pieces).
+
+export const ROLE = Object.freeze({
+  TERRORIST: 'terrorist',
+  CITIZEN: 'citizen',
+  RESEARCHER: 'researcher',
+  JOURNALIST: 'journalist',
+  OFFICER: 'officer',
+  FANATIC: 'fanatic',
+});
+
+export const TEAM = Object.freeze({
+  TERRORIST: 'terrorist',
+  CITIZEN: 'citizen',
+  NEUTRAL: 'neutral',
+});
+
+export const ROLE_NAMES = Object.freeze({
+  terrorist: 'Terrorist',
+  citizen: 'Ordinary Citizen',
+  researcher: 'Researcher',
+  journalist: 'Journalist',
+  officer: 'Officer',
+  fanatic: 'Fanatic',
+});
+
+export const MIN_PLAYERS = 8;
+export const MAX_PLAYERS = 12;
+
+// Sealed role guess scoring (one guess per player per game, resolved at the end):
+//   correct → guesser +2, guessed player −1;  wrong → guesser −1.
+export const GUESS_CORRECT_BONUS = 2;
+export const GUESS_TARGET_PENALTY = -1;
+export const GUESS_WRONG_PENALTY = -1;
+// Secret Keeper bonus: every player who was correctly guessed the FEWEST times
+// (0 if nobody guessed their role right) receives this many points at game end.
+export const SECRET_KEEPER_BONUS = 3;
+
+/**
+ * Role composition by player count.
+ * Fixed core: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer (6 players).
+ *  - 8 players: 2 Ordinary Citizens, no Fanatic
+ *  - 9–12 players: Fanatic + (n - 7) Ordinary Citizens
+ * One Ordinary Citizen is always the secret antibody holder.
+ */
+export function roleTableFor(n) {
+  n = Number(n);
+  if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
+    throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
+  }
+  if (n === 8) {
+    return { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
+  }
+  return { terrorist: 2, citizen: n - 7, researcher: 2, journalist: 1, officer: 1, fanatic: 1 };
+}
+
+export const meta = {
+  id: 'virus',
+  title: 'The Virus Game',
+  tagline: 'A battle of wits, whispers, and infection.',
+  description:
+    "Inspired by The Devil's Plan (Season 1, Episode 1). Two hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.",
+  minPlayers: MIN_PLAYERS,
+  maxPlayers: MAX_PLAYERS,
+  playersLabel: '8–12 players',
+  durationLabel: '45–120 min',
+  accent: '#e5484d',
+  optionDefs: [
+    {
+      key: 'roundMinutes',
+      label: 'Round length',
+      type: 'select',
+      default: 30,
+      choices: [
+        { value: 5, label: '5 minutes' },
+        { value: 10, label: '10 minutes' },
+        { value: 15, label: '15 minutes' },
+        { value: 20, label: '20 minutes' },
+        { value: 30, label: '30 minutes' },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function shuffle(arr, rng = Math.random) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const ok = () => ({ ok: true });
+const fail = (error) => ({ ok: false, error });
+
+function ordered(state) {
+  return state.order.map((id) => state.players[id]);
+}
+
+function pushEvent(state, ev, ts = Date.now()) {
+  const e = { id: ++state.seq, ts, ...ev };
+  state.events.push(e);
+  return e;
+}
+
+function addNotice(state, to, notice, ts = Date.now()) {
+  const n = { id: ++state.seq, to, ts, ...notice };
+  state.notices.push(n);
+  return n;
+}
+
+function deathInfo(p) {
+  // Public death info: name, number, character. Antibody status is NEVER included.
+  return { playerId: p.id, name: p.name, number: p.number, role: p.role };
+}
+
+function countInfected(state) {
+  return ordered(state).filter((p) => p.alive && p.infected).length;
+}
+
+function teamOf(role) {
+  if (role === 'terrorist') return TEAM.TERRORIST;
+  if (role === 'citizen' || role === 'researcher' || role === 'journalist') return TEAM.CITIZEN;
+  return TEAM.NEUTRAL;
+}
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+export function createGame({ players, options = {}, now = Date.now(), rng = Math.random }) {
+  const n = players.length;
+  const table = roleTableFor(n);
+
+  const deck = [];
+  for (const [role, count] of Object.entries(table)) {
+    for (let i = 0; i < count; i++) deck.push(role);
+  }
+  if (deck.length !== n) throw new Error('Role table does not match player count.');
+
+  const roles = shuffle(deck, rng);
+  const numbers = shuffle(
+    Array.from({ length: n }, (_, i) => i + 1),
+    rng,
+  );
+
+  const roundMinutes = Number(options.roundMinutes) || 30;
+  const state = {
+    gameId: 'virus',
+    createdAt: now,
+    startedAt: null,
+    endedAt: null,
+    ended: false,
+    round: 0,
+    roundMs: Math.round(roundMinutes * 60_000),
+    timer: { endsAt: null, remainingMs: null, paused: false },
+    roleTable: table,
+    players: {},
+    byNumber: {},
+    order: [],
+    virus: {
+      used: false,
+      seeded: false,
+      seedNumber: null,
+      seedRound: null,
+      frontCW: null,
+      frontCCW: null,
+      stoppedCW: false,
+      stoppedCCW: false,
+    },
+    research: { progress: 0, attempts: {}, resolved: [], cureRound: null },
+    // Sealed role guesses: one per player per game, resolved at game end.
+    guesses: [],
+    events: [],
+    notices: [],
+    seq: 0,
+    lastInfectedCount: null,
+    result: null,
+  };
+
+  players.forEach((pl, i) => {
+    const role = roles[i];
+    const number = numbers[i];
+    state.players[pl.id] = {
+      id: pl.id,
+      name: pl.name,
+      number,
+      role,
+      team: teamOf(role),
+      antibody: false,
+      alive: true,
+      deathRound: null,
+      deathCause: null,
+      killedByOfficer: false,
+      bulletUsed: false,
+      antidoteUsed: false,
+      officerLastShotRound: 0,
+      journalistLastInvestigatedRound: 0,
+      testUsed: false,
+      testResults: [],
+      infected: false,
+      infectedRound: null,
+    };
+  });
+
+  // One ordinary citizen secretly carries antibodies. Even they do not know.
+  const citizens = Object.values(state.players).filter((p) => p.role === 'citizen');
+  const holder = citizens[Math.floor(rng() * citizens.length)];
+  holder.antibody = true;
+
+  state.order = Object.values(state.players)
+    .sort((a, b) => a.number - b.number)
+    .map((p) => p.id);
+  for (const p of Object.values(state.players)) state.byNumber[p.number] = p.id;
+
+  return state;
+}
+
+// ---------------------------------------------------------------------------
+// Round lifecycle
+// ---------------------------------------------------------------------------
+
+export function beginRound1(state, now = Date.now()) {
+  if (state.ended) throw new Error('Game already ended.');
+  if (state.round !== 0) throw new Error('Round 1 has already begun.');
+  state.startedAt = now;
+  state.round = 1;
+  state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
+  pushEvent(
+    state,
+    {
+      type: 'round_started',
+      round: 1,
+      cureProgress: 0,
+      progressed: false,
+      completed: false,
+      virusDeaths: [],
+      infectedCount: null,
+    },
+    now,
+  );
+}
+
+function killPlayer(state, target, cause, round, ts) {
+  if (!target.alive) return false;
+  target.alive = false;
+  target.deathRound = round;
+  target.deathCause = cause;
+  target.infected = false;
+  target.infectedRound = null;
+  if (target.role === 'terrorist') target.killedByOfficer = cause === 'officer';
+  addNotice(state, target.id, { type: 'you_died', round, role: target.role }, ts);
+  return true;
+}
+
+function endGame(state, { winner, reason, round }, now) {
+  if (state.ended) return;
+  state.ended = true;
+  state.endedAt = now;
+  state.round = round;
+  state.timer = { endsAt: null, remainingMs: null, paused: false };
+  state.result = computeResult(state, { winner, reason, round });
+  pushEvent(state, { type: 'game_over', round, winner, reason }, now);
+}
+
+function checkWin(state, round, now) {
+  if (state.ended) return true;
+  const all = ordered(state);
+  const aliveTerrorists = all.filter((p) => p.role === 'terrorist' && p.alive);
+  if (aliveTerrorists.length === 0) {
+    endGame(state, { winner: 'citizens', reason: 'terrorists_dead', round }, now);
+    return true;
+  }
+  // Everything that is not a living Terrorist or the antibody holder must be gone.
+  const blockers = all.filter((p) => p.alive && p.role !== 'terrorist' && !p.antibody);
+  if (blockers.length === 0) {
+    endGame(state, { winner: 'terrorists', reason: 'terrorists_win', round }, now);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Ends the current round and resolves the start of the next one, in the show's order:
+ *  1. Antibody holder recovers from any infection.
+ *  2. Cure-development mission from the round that just ended resolves.
+ *     (Cure completed → Citizens win immediately.)
+ *  3. Virus spreads one step outward in each unstopped direction (skipping dead players).
+ *  4. Infected players who were infected two rounds ago die.
+ *  5. Timer resets, public round-start announcement is emitted.
+ *  6. Win conditions are checked again.
+ */
+export function advanceRound(state, now = Date.now()) {
+  if (state.ended || state.round < 1) return;
+
+  const prevRound = state.round;
+  const newRound = prevRound + 1;
+  const N = state.order.length;
+
+  // 1. Antibody holder recovers after each round.
+  for (const p of ordered(state)) {
+    if (p.antibody && p.infected) {
+      p.infected = false;
+      p.infectedRound = null;
+    }
+  }
+
+  // 2. Resolve pending cure-development mission.
+  const attempt = state.research.attempts[prevRound];
+  let progressed = false;
+  if (attempt) {
+    const target = state.players[attempt.targetId];
+    const success = !!(target && target.alive && target.antibody);
+    if (success) {
+      state.research.progress += 1;
+      progressed = true;
+    }
+    state.research.resolved.push({
+      round: prevRound,
+      targetId: attempt.targetId,
+      byId: attempt.byId,
+      success,
+    });
+  }
+
+  state.round = newRound;
+
+  if (state.research.progress >= 2) {
+    state.research.cureRound = newRound;
+    const infectedCount = countInfected(state);
+    state.lastInfectedCount = infectedCount;
+    pushEvent(
+      state,
+      {
+        type: 'round_started',
+        round: newRound,
+        cureProgress: 2,
+        progressed: true,
+        completed: true,
+        virusDeaths: [],
+        infectedCount,
+      },
+      now,
+    );
+    endGame(state, { winner: 'citizens', reason: 'cure', round: newRound }, now);
+    return;
+  }
+
+  // 3. Spread the virus one step in each direction.
+  if (state.virus.seeded && state.virus.seedRound < newRound) {
+    for (const dir of ['CW', 'CCW']) {
+      if (state.virus['stopped' + dir]) continue;
+      const front = state.virus['front' + dir];
+      let num = front;
+      let found = null;
+      for (let step = 0; step < N; step++) {
+        num = dir === 'CW' ? (num % N) + 1 : (((num - 2) % N) + N) % N + 1;
+        const candidate = state.players[state.byNumber[num]];
+        if (!candidate.alive) continue; // dead players are skipped
+        if (candidate.infected) {
+          found = null; // reached an already-infected player: this direction ends
+          break;
+        }
+        found = candidate;
+        break;
+      }
+      if (found) {
+        found.infected = true;
+        found.infectedRound = newRound;
+        state.virus['front' + dir] = found.number;
+      } else {
+        state.virus['stopped' + dir] = true;
+      }
+    }
+  }
+
+  // 4. Virus deaths: infected in round R → dies at the start of round R + 2.
+  const virusDeaths = [];
+  for (const p of ordered(state)) {
+    if (p.alive && p.infected && !p.antibody && p.infectedRound <= newRound - 2) {
+      killPlayer(state, p, 'virus', newRound, now);
+      virusDeaths.push(deathInfo(p));
+    }
+  }
+
+  // 5. New timer + public announcement.
+  state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
+  const infectedCount = countInfected(state);
+  state.lastInfectedCount = infectedCount;
+  pushEvent(
+    state,
+    {
+      type: 'round_started',
+      round: newRound,
+      cureProgress: state.research.progress,
+      progressed,
+      completed: false,
+      virusDeaths,
+      infectedCount,
+    },
+    now,
+  );
+
+  // 6. Win check (virus deaths can end the game).
+  checkWin(state, newRound, now);
+}
+
+export function onTimer(state, now = Date.now()) {
+  if (state.ended || state.round < 1) return;
+  const t = state.timer;
+  if (!t || t.paused || !t.endsAt || now < t.endsAt) return;
+  advanceRound(state, now);
+}
+
+export function handleHostAction(state, action, now = Date.now()) {
+  const type = action?.type;
+  if (type === 'pause' || type === 'resume') {
+    if (state.ended) return fail('The game has ended.');
+    if (state.round < 1) return fail('The game has not started yet.');
+    const t = state.timer;
+    if (type === 'pause') {
+      if (t.paused) return fail('The clock is already paused.');
+      if (!t.endsAt) return fail('There is no running clock.');
+      t.remainingMs = Math.max(0, t.endsAt - now);
+      t.endsAt = null;
+      t.paused = true;
+    } else {
+      if (!t.paused) return fail('The clock is not paused.');
+      t.endsAt = now + (t.remainingMs || 0);
+      t.remainingMs = null;
+      t.paused = false;
+    }
+    return ok();
+  }
+  if (type === 'endRound') {
+    if (state.ended) return fail('The game has ended.');
+    if (state.round < 1) return fail('The game has not started yet.');
+    advanceRound(state, now);
+    return ok();
+  }
+  return fail('Unknown host action.');
+}
+
+// ---------------------------------------------------------------------------
+// Player actions
+// ---------------------------------------------------------------------------
+
+export function handleAction(state, playerId, action, now = Date.now()) {
+  if (!action || typeof action !== 'object') return fail('Invalid action.');
+  if (state.ended) return fail('The game has ended.');
+  if (state.round < 1) return fail('The game has not started yet.');
+  const actor = state.players[playerId];
+  if (!actor) return fail('Unknown player.');
+  if (!actor.alive) return fail('You have been eliminated. You can no longer take actions.');
+
+  switch (action.type) {
+    case 'use_virus':
+      return actUseVirus(state, actor, action, now);
+    case 'use_bullet':
+      return actUseBullet(state, actor, action, now);
+    case 'use_antidote':
+      return actUseAntidote(state, actor, action, now);
+    case 'shoot':
+      return actShoot(state, actor, action, now);
+    case 'investigate':
+      return actInvestigate(state, actor, action, now);
+    case 'research':
+      return actResearch(state, actor, action, now);
+    case 'test':
+      return actTest(state, actor, action, now);
+    case 'guess':
+      return actGuess(state, actor, action, now);
+    default:
+      return fail('Unknown action.');
+  }
+}
+
+function notifyTerrorists(state, actor, notice, extra = {}, now) {
+  for (const t of ordered(state)) {
+    if (t.role === 'terrorist' && t.alive) {
+      addNotice(
+        state,
+        t.id,
+        { ...notice, ...extra, byYou: t.id === actor.id, byName: actor.name },
+        now,
+      );
+    }
+  }
+}
+
+function actUseVirus(state, actor, action, now) {
+  if (actor.role !== 'terrorist') return fail('Only Terrorists can release the virus.');
+  if (state.virus.used) return fail('The virus has already been released.');
+  const target = state.players[action.targetId];
+  if (!target || !target.alive) return fail('Choose a player who is still alive.');
+
+  state.virus.used = true;
+  if (!target.infected) {
+    state.virus.seeded = true;
+    state.virus.seedNumber = target.number;
+    state.virus.seedRound = state.round;
+    state.virus.frontCW = target.number;
+    state.virus.frontCCW = target.number;
+    state.virus.stoppedCW = false;
+    state.virus.stoppedCCW = false;
+    target.infected = true;
+    target.infectedRound = state.round;
+  }
+  notifyTerrorists(
+    state,
+    actor,
+    {
+      type: 'virus_released',
+      round: state.round,
+      targetId: target.id,
+      targetName: target.name,
+      targetNumber: target.number,
+    },
+    {},
+    now,
+  );
+  return ok();
+}
+
+function actUseBullet(state, actor, action, now) {
+  if (actor.role !== 'terrorist') return fail('Only Terrorists carry a bullet.');
+  if (actor.bulletUsed) return fail('You have already used your bullet.');
+  const target = state.players[action.targetId];
+  if (!target || !target.alive) return fail('Choose a player who is still alive.');
+  if (target.id === actor.id) return fail('You cannot shoot yourself.');
+
+  actor.bulletUsed = true;
+  killPlayer(state, target, 'terrorist', state.round, now);
+  pushEvent(state, { type: 'death', round: state.round, deaths: [deathInfo(target)] }, now);
+  notifyTerrorists(
+    state,
+    actor,
+    {
+      type: 'bullet_fired',
+      round: state.round,
+      targetId: target.id,
+      targetName: target.name,
+      targetNumber: target.number,
+    },
+    {},
+    now,
+  );
+  checkWin(state, state.round, now);
+  return ok();
+}
+
+function actUseAntidote(state, actor, action, now) {
+  if (actor.role !== 'terrorist') return fail('Only Terrorists carry an antidote.');
+  if (actor.antidoteUsed) return fail('You have already used your antidote.');
+  const target = state.players[action.targetId];
+  if (!target || !target.alive) return fail('Choose a player who is still alive.');
+
+  actor.antidoteUsed = true;
+  if (target.infected) {
+    const infectionRound = target.infectedRound;
+    target.infected = false;
+    target.infectedRound = null;
+    const v = state.virus;
+    // Only an antidote given during the round the player was infected halts the spread.
+    if (infectionRound === state.round && v.seeded) {
+      if (target.number === v.frontCW && !v.stoppedCW) v.stoppedCW = true;
+      if (target.number === v.frontCCW && !v.stoppedCCW) v.stoppedCCW = true;
+    }
+  }
+  notifyTerrorists(
+    state,
+    actor,
+    {
+      type: 'antidote_used',
+      round: state.round,
+      targetId: target.id,
+      targetName: target.name,
+      targetNumber: target.number,
+    },
+    {},
+    now,
+  );
+  return ok();
+}
+
+function actShoot(state, actor, action, now) {
+  if (actor.role !== 'officer') return fail('Only the Officer can shoot.');
+  if (actor.officerLastShotRound === state.round) return fail('You may only shoot once per round.');
+  const target = state.players[action.targetId];
+  if (!target || !target.alive) return fail('Choose a player who is still alive.');
+  if (target.id === actor.id) return fail('You cannot shoot yourself.');
+
+  actor.officerLastShotRound = state.round;
+  killPlayer(state, target, 'officer', state.round, now);
+  pushEvent(state, { type: 'death', round: state.round, deaths: [deathInfo(target)] }, now);
+  addNotice(
+    state,
+    actor.id,
+    {
+      type: 'shot_fired',
+      round: state.round,
+      targetId: target.id,
+      targetName: target.name,
+      targetNumber: target.number,
+    },
+    now,
+  );
+  checkWin(state, state.round, now);
+  return ok();
+}
+
+function actInvestigate(state, actor, action, now) {
+  if (actor.role !== 'journalist') return fail('Only the Journalist can investigate.');
+  if (actor.journalistLastInvestigatedRound === state.round) {
+    return fail('You may only investigate once per round.');
+  }
+  const target = state.players[action.targetId];
+  if (!target || !target.alive) return fail('Choose a player who is still alive.');
+  if (target.id === actor.id) return fail('Choose another player to investigate.');
+
+  actor.journalistLastInvestigatedRound = state.round;
+  addNotice(
+    state,
+    actor.id,
+    {
+      type: 'investigation_result',
+      round: state.round,
+      targetId: target.id,
+      targetName: target.name,
+      targetNumber: target.number,
+      role: target.role, // Antibody status is never revealed — even the holder shows as Ordinary Citizen.
+    },
+    now,
+  );
+  return ok();
+}
+
+function actResearch(state, actor, action, now) {
+  if (actor.role !== 'researcher') return fail('Only Researchers can work on the cure.');
+  if (state.research.attempts[state.round]) {
+    return fail('Your team has already carried out a cure-development mission this round.');
+  }
+  const target = state.players[action.targetId];
+  if (!target || !target.alive) return fail('Choose a player who is still alive.');
+
+  state.research.attempts[state.round] = { targetId: target.id, byId: actor.id };
+  for (const r of ordered(state)) {
+    if (r.role === 'researcher' && r.alive) {
+      addNotice(
+        state,
+        r.id,
+        {
+          type: 'research_submitted',
+          round: state.round,
+          targetId: target.id,
+          targetName: target.name,
+          targetNumber: target.number,
+          byYou: r.id === actor.id,
+          byName: actor.name,
+        },
+        now,
+      );
+    }
+  }
+  return ok();
+}
+
+function actTest(state, actor, action, now) {
+  if (actor.testUsed) return fail('You have already used your test.');
+  actor.testUsed = true;
+  const positive = actor.infected;
+  actor.testResults.push({ round: state.round, positive });
+  addNotice(state, actor.id, { type: 'test_result', round: state.round, positive }, now);
+  return ok();
+}
+
+// Sealed role guess — the incentive against telling people your identity.
+// One guess per player per game. It is locked in during the round, never revealed
+// publicly until the end of the game, and scored with the final points:
+//   correct → guesser +2, guessed player −1
+//   wrong   → guesser −1
+function actGuess(state, actor, action, now) {
+  if (!Array.isArray(state.guesses)) state.guesses = [];
+  if (state.guesses.some((g) => g.guesserId === actor.id)) {
+    return fail('You have already used your one sealed guess.');
+  }
+  const target = state.players[action.targetId];
+  if (!target || !target.alive) return fail('Choose a player who is still alive.');
+  if (target.id === actor.id) return fail('You cannot guess your own role.');
+  if ((actor.role === 'terrorist' || actor.role === 'researcher') && target.role === actor.role) {
+    return fail("You cannot guess your partner's role.");
+  }
+  const role = action.role;
+  if (!Object.prototype.hasOwnProperty.call(ROLE_NAMES, role) || !(state.roleTable[role] > 0)) {
+    return fail('Choose a valid character for this game.');
+  }
+  state.guesses.push({
+    guesserId: actor.id,
+    targetId: target.id,
+    role,
+    round: state.round,
+    ts: now,
+  });
+  addNotice(
+    state,
+    actor.id,
+    {
+      type: 'guess_submitted',
+      round: state.round,
+      targetId: target.id,
+      targetName: target.name,
+      targetNumber: target.number,
+      role,
+    },
+    now,
+  );
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+// Scoring
+// ---------------------------------------------------------------------------
+
+/**
+ * Points:
+ *  - Terrorists: 4 points each if the Terrorists win (even if dead).
+ *  - Citizens (Ordinary Citizens, Researchers, Journalist): 1 point each if Citizens win.
+ *      +1 for surviving Ordinary Citizens; +1 for a surviving Journalist;
+ *      +1 for Researchers if the cure was developed.
+ *  - Officer (neutral): ONLY if the Officer personally shot BOTH Terrorists.
+ *      4 points if the second Terrorist kill is by round 2, then −1 per round: 3 (R3), 2 (R4), 1 (R5), 0 (R6+).
+ *      If either Terrorist dies another way, the Officer scores 0.
+ *  - Fanatic (neutral): points for dying, from ANY cause, in round 1 / 2–3 / 4 / 5+ → 3 / 2 / 1 / 0.
+ */
+export function computeResult(state, { winner, reason, round }) {
+  const all = ordered(state);
+  const points = {};
+  const breakdown = {};
+  for (const p of all) {
+    points[p.id] = 0;
+    breakdown[p.id] = [];
+  }
+  const add = (p, value, label) => {
+    if (!value) return;
+    points[p.id] += value;
+    breakdown[p.id].push({ label, value });
+  };
+
+  const terrorists = all.filter((p) => p.role === 'terrorist');
+  const cureDeveloped = state.research.progress >= 2;
+
+  if (winner === 'citizens') {
+    for (const p of all.filter((x) => x.team === 'citizen')) {
+      add(p, 1, 'Citizens win');
+      if (p.role === 'citizen' && p.alive) add(p, 1, 'Survival bonus');
+      if (p.role === 'journalist' && p.alive) add(p, 1, 'Survived as Journalist');
+      if (p.role === 'researcher' && cureDeveloped) add(p, 1, 'Cure developed');
+    }
+  }
+
+  if (winner === 'terrorists') {
+    for (const p of terrorists) add(p, 4, 'Terrorists win');
+  }
+
+  // Sealed role guesses: correct → guesser +2, target −1; wrong → guesser −1.
+  const guesses = (state.guesses || []).map((g) => {
+    const guesser = state.players[g.guesserId];
+    const target = state.players[g.targetId];
+    if (!guesser || !target) return null;
+    const correct = g.role === target.role;
+    if (correct) {
+      add(guesser, GUESS_CORRECT_BONUS, `Correct role guess on #${target.number} ${target.name}`);
+      add(target, GUESS_TARGET_PENALTY, `Role guessed correctly by #${guesser.number} ${guesser.name}`);
+    } else {
+      add(guesser, GUESS_WRONG_PENALTY, `Wrong role guess on #${target.number} ${target.name}`);
+    }
+    return {
+      round: g.round,
+      guesserId: guesser.id,
+      guesserName: guesser.name,
+      guesserNumber: guesser.number,
+      targetId: target.id,
+      targetName: target.name,
+      targetNumber: target.number,
+      role: g.role,
+      correct,
+      deltaGuesser: correct ? GUESS_CORRECT_BONUS : GUESS_WRONG_PENALTY,
+      deltaTarget: correct ? GUESS_TARGET_PENALTY : 0,
+    };
+  }).filter(Boolean);
+
+  // Secret Keeper bonus: reward the players whose character stayed the hardest to guess.
+  // Count correct guesses made against each player; everyone tied for the fewest
+  // (zero if nobody guessed their role right) receives SECRET_KEEPER_BONUS points.
+  const correctAgainst = {};
+  for (const p of all) correctAgainst[p.id] = 0;
+  for (const g of guesses) {
+    if (g.correct) correctAgainst[g.targetId] = (correctAgainst[g.targetId] || 0) + 1;
+  }
+  const minCorrect = Math.min(...all.map((p) => correctAgainst[p.id]));
+  const secretRecipients = all.filter((p) => correctAgainst[p.id] === minCorrect).map((p) => p.id);
+  for (const id of secretRecipients) {
+    add(state.players[id], SECRET_KEEPER_BONUS, 'Secret Keeper bonus (least-guessed role)');
+  }
+
+  const officer = all.find((p) => p.role === 'officer');
+  if (
+    officer &&
+    terrorists.length === 2 &&
+    terrorists.every((t) => t.killedByOfficer && !t.alive)
+  ) {
+    const secondKillRound = Math.max(...terrorists.map((t) => t.deathRound));
+    const value = Math.min(4, Math.max(0, 6 - secondKillRound));
+    if (value > 0) add(officer, value, `Personally killed both Terrorists by round ${secondKillRound}`);
+  }
+
+  const fanatic = all.find((p) => p.role === 'fanatic');
+  if (fanatic && !fanatic.alive) {
+    const r = fanatic.deathRound;
+    const value = r === 1 ? 3 : r <= 3 ? 2 : r === 4 ? 1 : 0;
+    if (value > 0) add(fanatic, value, `Died in round ${r}`);
+  }
+
+  return {
+    winner,
+    reason,
+    round,
+    endedAt: state.endedAt,
+    cureDeveloped,
+    points,
+    breakdown,
+    guesses,
+    secretBonus: {
+      points: SECRET_KEEPER_BONUS,
+      minCorrectGuesses: minCorrect,
+      recipients: secretRecipients,
+      correctGuessesAgainst: correctAgainst,
+    },
+    players: all.map((p) => ({
+      id: p.id,
+      name: p.name,
+      number: p.number,
+      role: p.role,
+      team: p.team,
+      antibody: p.antibody,
+      alive: p.alive,
+      deathRound: p.deathRound,
+      deathCause: p.deathCause,
+      killedByOfficer: p.killedByOfficer,
+      points: points[p.id],
+      breakdown: breakdown[p.id],
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Views (redacted, per audience)
+// ---------------------------------------------------------------------------
+
+function currentStats(state) {
+  return {
+    cureProgress: state.research.progress,
+    infectedCount: state.lastInfectedCount,
+    aliveCount: ordered(state).filter((p) => p.alive).length,
+  };
+}
+
+function researchAttemptInfo(state) {
+  const a = state.research.attempts[state.round];
+  if (!a) return null;
+  const t = state.players[a.targetId];
+  if (!t) return null;
+  return { targetId: t.id, targetName: t.name, targetNumber: t.number, byId: a.byId };
+}
+
+function teammatesFor(state, actor) {
+  if (actor.role !== 'terrorist' && actor.role !== 'researcher') return [];
+  return ordered(state)
+    .filter((p) => p.role === actor.role && p.id !== actor.id)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      number: p.number,
+      alive: p.alive,
+      ...(actor.role === 'terrorist'
+        ? { bulletAvailable: !p.bulletUsed, antidoteAvailable: !p.antidoteUsed }
+        : {}),
+    }));
+}
+
+/** Public view — safe to display on the TV or send to every client. Contains no secrets. */
+export function publicView(state, ctx = {}) {
+  if (ctx.phase === 'dealing') {
+    return {
+      phase: 'dealing',
+      round: 0,
+      roundMs: state.roundMs,
+      timer: state.timer,
+      roleTable: state.roleTable,
+      drawnCount: ctx.drawnCount ?? 0,
+      totalPlayers: ctx.totalPlayers ?? state.order.length,
+    };
+  }
+  return {
+    phase: state.ended ? 'ended' : 'playing',
+    started: state.round >= 1,
+    ended: state.ended,
+    round: state.round,
+    roundMs: state.roundMs,
+    timer: state.timer,
+    roleTable: state.roleTable,
+    current: currentStats(state),
+    players: ordered(state).map((p) => ({
+      id: p.id,
+      name: p.name,
+      number: p.number,
+      alive: p.alive,
+      deathRound: p.deathRound,
+      role: p.alive ? null : p.role, // character is revealed on death only
+    })),
+    events: state.events,
+    result: state.ended ? state.result : null,
+  };
+}
+
+/** Private view for one player. Never contains another player's secret or even their own antibody status. */
+export function playerView(state, playerId, ctx = {}) {
+  const actor = state.players[playerId];
+  if (!actor) return null;
+
+  if (ctx.phase === 'dealing') {
+    const view = {
+      phase: 'dealing',
+      round: 0,
+      roundMs: state.roundMs,
+      timer: state.timer,
+      roleTable: state.roleTable,
+      drawn: !!ctx.drawn,
+      drawnCount: ctx.drawnCount ?? 0,
+      totalPlayers: ctx.totalPlayers ?? state.order.length,
+      you: null,
+      teammates: [],
+    };
+    if (ctx.drawn) {
+      view.you = {
+        id: actor.id,
+        name: actor.name,
+        number: actor.number,
+        role: actor.role,
+        team: actor.team,
+        alive: true,
+      };
+      view.teammates = teammatesFor(state, actor).map((t) => ({
+        id: t.id,
+        name: t.name,
+        number: t.number,
+        alive: t.alive,
+      }));
+    }
+    return view;
+  }
+
+  const ended = state.ended;
+  const you = {
+    id: actor.id,
+    name: actor.name,
+    number: actor.number,
+    role: actor.role,
+    team: actor.team,
+    alive: actor.alive,
+    deathRound: actor.deathRound,
+    deathCause: actor.deathCause,
+    testAvailable: !actor.testUsed,
+    canAct: !ended && actor.alive,
+  };
+  if (actor.role === 'terrorist') {
+    you.bulletAvailable = !actor.bulletUsed;
+    you.antidoteAvailable = !actor.antidoteUsed;
+    you.virusUsed = state.virus.used;
+  }
+  if (actor.role === 'researcher') {
+    const attempt = researchAttemptInfo(state);
+    you.researchAvailable = !ended && actor.alive && !attempt;
+    you.researchAttempt = attempt;
+  }
+  if (actor.role === 'journalist') {
+    you.investigateAvailable = actor.journalistLastInvestigatedRound !== state.round;
+  }
+  if (actor.role === 'officer') {
+    you.shootAvailable = actor.officerLastShotRound !== state.round;
+  }
+  // Sealed role guess (available to every role; resolved at game end).
+  const myGuess = (state.guesses || []).find((g) => g.guesserId === actor.id) || null;
+  you.guessUsed = !!myGuess;
+  you.guessAvailable = !ended && actor.alive && !myGuess;
+  you.guess = null;
+  if (myGuess) {
+    const gt = state.players[myGuess.targetId];
+    if (gt) {
+      you.guess = {
+        targetId: gt.id,
+        targetName: gt.name,
+        targetNumber: gt.number,
+        role: myGuess.role,
+        round: myGuess.round,
+      };
+    }
+  }
+
+  return {
+    phase: ended ? 'ended' : 'playing',
+    round: state.round,
+    roundMs: state.roundMs,
+    timer: state.timer,
+    roleTable: state.roleTable,
+    you,
+    teammates: teammatesFor(state, actor),
+    players: ordered(state).map((p) => ({
+      id: p.id,
+      name: p.name,
+      number: p.number,
+      alive: p.alive,
+      deathRound: p.deathRound,
+      role: p.alive ? null : p.role,
+      isYou: p.id === playerId,
+    })),
+    events: state.events,
+    notices: state.notices.filter((n) => n.to === playerId).map(({ to, ...rest }) => rest),
+    current: currentStats(state),
+    result: ended ? state.result : null,
+  };
+}
+
+export function isEnded(state) {
+  return !!state?.ended;
+}
+
+export default {
+  meta,
+  createGame,
+  beginRound1,
+  advanceRound,
+  handleAction,
+  handleHostAction,
+  onTimer,
+  isEnded,
+  publicView,
+  playerView,
+};

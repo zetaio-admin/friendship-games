@@ -1,0 +1,948 @@
+// All player-facing copy for The Virus Game: role cards, tips, secrecy guide,
+// full rules (phone), TV slides, and event/notice formatting.
+import { esc } from '/js/shared/util.js';
+
+export const ROLE_ORDER = ['terrorist', 'citizen', 'researcher', 'journalist', 'officer', 'fanatic'];
+
+export const ROLE_META = {
+  terrorist: {
+    name: 'Terrorist',
+    short: 'Terrorist',
+    team: 'terrorist',
+    teamLabel: 'Terrorist team',
+    color: '#ff5a5f',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="16" fill="currentColor" fill-opacity=".15"/><path d="M32 16V7M32 48v9M16 32H7M48 32h9M20 20l-6-6M44 44l6 6M44 20l6-6M20 44l-6 6"/><circle cx="26" cy="29" r="3" fill="currentColor" stroke="none"/><circle cx="38" cy="30" r="2.5" fill="currentColor" stroke="none"/><circle cx="31" cy="39" r="3.5" fill="currentColor" stroke="none"/></svg>',
+  },
+  citizen: {
+    name: 'Ordinary Citizen',
+    short: 'Citizen',
+    team: 'citizen',
+    teamLabel: 'Citizen team',
+    color: '#d5dce6',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="22" r="10"/><path d="M12 54c2-11 10-17 20-17s18 6 20 17"/></svg>',
+  },
+  researcher: {
+    name: 'Researcher',
+    short: 'Researcher',
+    team: 'citizen',
+    teamLabel: 'Citizen team',
+    color: '#4cc9f0',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M25 9h14M28 9v16L13 48a5 5 0 0 0 4.5 7h29a5 5 0 0 0 4.5-7L36 25V9"/><path d="M19 41h26"/><circle cx="29" cy="47" r="2" fill="currentColor" stroke="none"/><circle cx="37" cy="44" r="1.5" fill="currentColor" stroke="none"/></svg>',
+  },
+  journalist: {
+    name: 'Journalist',
+    short: 'Journalist',
+    team: 'citizen',
+    teamLabel: 'Citizen team',
+    color: '#f4b942',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M52 10L26 36l-6 10 10-6 26-26-4-4z"/><path d="M31 23l6 6"/><path d="M10 54c6-2 10-2 14-6"/></svg>',
+  },
+  officer: {
+    name: 'Officer',
+    short: 'Officer',
+    team: 'neutral',
+    teamLabel: 'Neutral',
+    color: '#98a8ff',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M32 7l20 7v16c0 13-8 22-20 27C20 52 12 43 12 30V14l20-7z"/><circle cx="32" cy="29" r="7" fill="currentColor" fill-opacity=".2"/><path d="M32 25v8M28 29h8"/></svg>',
+  },
+  fanatic: {
+    name: 'Fanatic',
+    short: 'Fanatic',
+    team: 'neutral',
+    teamLabel: 'Neutral',
+    color: '#d17cff',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M33 6c2 11 15 17 15 32a16 16 0 0 1-32 0c0-8 4-12 7-17 1 5 3 7 6 9 0-9 1-17 4-24z"/><path d="M32 54c-5 0-9-4-9-9 0-4 2-7 5-10 1 3 2 5 4 6 0-3 1-6 2-8 3 4 7 7 7 12 0 5-4 9-9 9z" fill="currentColor" fill-opacity=".28"/></svg>',
+  },
+};
+
+export function roleName(role) {
+  return ROLE_META[role]?.name || role;
+}
+
+export function formatRoleCounts(roleTable) {
+  return ROLE_ORDER.filter((r) => roleTable[r] > 0)
+    .map((r) => `${roleTable[r]} ${roleTable[r] === 1 ? roleName(r) : roleName(r) + 's'}`)
+    .join(' · ');
+}
+
+export function roleCountsList(roleTable) {
+  return ROLE_ORDER.filter((r) => roleTable[r] > 0)
+    .map(
+      (r) =>
+        `<div class="rc-row" style="--rc:${ROLE_META[r].color}"><span class="rc-ico">${ROLE_META[r].icon}</span><span class="rc-name">${esc(roleName(r))}${roleTable[r] > 1 ? 's' : ''}</span><span class="rc-count">×${roleTable[r]}</span></div>`,
+    )
+    .join('');
+}
+
+// ---------------------------------------------------------------------------
+// Role cards (shown privately on phones)
+// ---------------------------------------------------------------------------
+
+const TIPS_FOR_ALL = [
+  'The app has no chat. Whisper, pass notes, pull people aside, use hand signals — secret conversation is part of the game. Be careful who is watching you do it.',
+  'Everyone\'s number is public. Learn the circle: if #4 is infected, #3 and #5 are next, then #2 and #6, and so on. Numbers wrap around from 1 to N.',
+  'Watch the TV at the start of every round. Cure progress, virus deaths, and the number of infected players are the only official truth. Compare them with what people claim.',
+  'Nobody\'s role claim can be verified while they are alive — anyone can claim to be the Officer, Journalist, Researcher, or a plain citizen. Even the person who dies as an "Ordinary Citizen" might have been the secret antibody holder (and the TV will never tell you).',
+  'You can use your abilities at any moment during a round, but many are once per round or once per game. Check your phone before the round ends — a missed shot or investigation is lost forever.',
+  'The timer is real. Rounds end automatically when the clock hits zero. The host can also end a round early, so don\'t save your move for the last second.',
+  'Your phone is private. Shield your screen, don\'t read results aloud, and never hand your phone to someone else.',
+  'You are allowed to lie, bluff, and spread false information. You are also allowed to say nothing at all.',
+  'Every player can seal ONE role guess per game on another living player (never yourself or your partner — it stays hidden until the end). Correct guess: guesser +2, guessed player −1. Wrong guess: guesser −1. At game end, every player whose character was correctly guessed the fewest times (often zero) receives the Secret Keeper bonus: +3 points. Telling someone your character — or letting them work it out — is expensive.',
+];
+
+export const GENERAL_TIPS = [...TIPS_FOR_ALL];
+
+export const SECRECY_GUIDE = {
+  title: 'Should I keep my identity secret?',
+  intro:
+    'There is no rule forcing you to tell the truth about your character. Your identity is information, and information is the real currency of this game. The points system backs this up: sealed role guesses reward players whose characters stay unreadable and punish players who hand out their identities. Here is how to think about sharing it.',
+  whyHide: [
+    'Revealing a powerful role makes you a target. Each Terrorist has a bullet, and they can kill you at any moment once they believe you are dangerous.',
+    'The Terrorist team only needs at least one of them alive and everyone except the antibody holder dead. They will happily spend a bullet on a revealed Officer, Journalist, or Researcher.',
+    'A revealed Researcher becomes a target before the cure is finished. A revealed Officer gets shot before they can shoot. A revealed Journalist stops learning anything useful because everyone starts hiding from them.',
+    'Claims are cheap: anyone can claim your role. If a Terrorist claims to be the Journalist too, your truthful claim may not even be believed.',
+    'Your role is not proof of anything until you die or make verifiable things happen. Silence keeps you flexible.',
+    'Points punish blabbing: anyone who works out (or is told) your character can seal a correct role guess at any time. That earns them +2 points and takes 1 point from you — and being correctly guessed can cost you the +3 Secret Keeper bonus that goes to the least-guessed roles.',
+  ],
+  whenReveal: [
+    'When you need others to act on what you know. Example: the Journalist has confirmed a Terrorist and wants the hidden Officer to shoot them — announcing it publicly (or via whispers that reach the Officer) can win the game on the spot.',
+    'When you need protection or a cure. A citizen who has tested positive might reveal it to rally an antidote, even though it makes them a target.',
+    'When a partial truth buys you more than the whole truth. You can claim "I\'m just an ordinary citizen" or "I\'m the Researcher" without revealing everything. Bluffing is expected.',
+    'When you are a neutral and it helps your points. The Fanatic may pretend to be dangerous so someone shoots them. The Officer may pretend to be a citizen while hunting Terrorists, or hint at being the Officer to scare them.',
+    'When you are a Terrorist, a careful fake claim can deflect suspicion or bait the real roles into revealing themselves. Do it only if you can keep the story consistent with the TV announcements.',
+    'Before you reveal anything, price it: whoever you tell can seal a correct guess (+2 for them, −1 for you), and your Secret Keeper bonus (+3, for being among the least-guessed roles) is on the line. Reveal only if it buys you more than that.',
+  ],
+  rulesOfThumb: [
+    'Share the minimum that gets you what you want. Reveal your conclusion, not your source.',
+    'If you reveal a role, expect to be asked to prove it. Think ahead about how you would prove it without dying.',
+    'Secret conversations should look accidental. Terrorists and Researchers know their partner — never make it obvious you are always whispering to the same person.',
+    'The Journalist and Officer should never demand each other\'s identity in public. The Journalist can announce findings publicly; the real Officer will hear them (and a fake Officer might too).',
+    'Never show anyone your phone or read your private results aloud.',
+    'Never tell anyone your character “in confidence”. A sealed guess does not need your permission — and can be locked in before you even finish the sentence.',
+    'You may still bluff about your character: guesses check the character you actually hold, not what you claimed. A convincing lie can make someone waste their one guess on the wrong character.',
+  ],
+};
+
+export const ROLE_CARDS = {
+  terrorist: {
+    tagline: 'Patient zero is in your hands.',
+    summary:
+      'You and one secret partner are the Terrorists. You planted a virus in the house, and it is spreading through the circle of numbers. Most players have no idea who you are. To win, you must outlast everyone except the single player who secretly carries antibodies — and you do not know who that is.',
+    know: [
+      'You know your partner\'s name and number (shown above your action buttons). They know you. Nobody else knows either of you.',
+      'You both draw from one shared Virus (once per game). Each of you also has your own Bullet (once per game) and your own Antidote (once per game).',
+      'You will never learn who has antibodies from your phone. Only the end of the game reveals it.',
+    ],
+    abilities: [
+      {
+        name: 'Release the Virus',
+        limit: 'Once per game · shared by both Terrorists',
+        how: 'Tap "Release the Virus", choose any living player, confirm.',
+        detail:
+          'That player becomes patient zero. From the start of the NEXT round, the virus spreads one number outward in each direction along the circle every round (two new infections per round; 1 and N are connected). Infected players die at the start of the round after next unless an antidote is used or they are the antibody holder.',
+        advice: 'Releasing early spreads chaos quickly; releasing late keeps the trail cold. Remember the wave can kill you or your partner too — the virus does not care which team you are on.',
+      },
+      {
+        name: 'Use Bullet',
+        limit: 'Once per game · belongs to you alone',
+        how: 'Tap "Use Bullet", choose any living player other than yourself, confirm.',
+        detail: 'The target dies immediately. The TV publicly announces their name, number, and character (never antibody status).',
+        advice: 'Save it for someone whose death changes the game — or use it to silence a confirmed threat before they act.',
+      },
+      {
+        name: 'Use Antidote',
+        limit: 'Once per game · belongs to you alone',
+        how: 'Tap "Use Antidote", choose any living player, confirm.',
+        detail:
+          'If the target is infected, they are cured. If they were infected in the SAME round, the virus stops spreading forever in that player\'s direction. If they were infected in an earlier round, the cure saves them but does not stop the wave (the wave has already moved past them). Using it on a healthy player wastes it.',
+        advice: 'You can save your partner, save yourself, or "save" someone publicly to buy their trust.',
+      },
+    ],
+    win: 'At least one Terrorist is alive AND every player other than the antibody holder is dead. You do not need to find the antibody holder — if the antibody holder dies, simply make sure every non-Terrorist is dead.',
+    points: [
+      { label: 'Terrorist team wins', value: '4 points each (even a dead Terrorist still gets them)' },
+      { label: 'Citizens win', value: '0 points' },
+    ],
+    tips: [
+      'Protect your partner. If they are infected, your antidote or a well-timed story might save them. Never both act suspiciously at once.',
+      'Build a believable good-guy persona. "Honest citizen", "amateur investigator", "confused newcomer" — whichever fits you.',
+      'Use the virus to create a public puzzle. When the TV announces the infected count, everyone will try to work out patient zero. Steer the conversation toward an innocent conclusion.',
+      'Seeding near your own numbers is dangerous — the wave comes back around. Seeding next to a loud, trusted player can make the room suspect them instead.',
+      'Bullets are loud. Killing a confirmed Officer or Journalist is worth more than killing a quiet citizen — but killing a player right after they accused you is an obvious confession.',
+      'If cornered, claim a role yourself (Journalist or Researcher are popular). Fake results that match the TV announcements. A well-timed fake claim splits the room.',
+      'Remember the antibody holder cannot die from the virus. If someone survives an infection the timelines said should kill them, that player is probably the antibody holder — keep them alive.',
+    ],
+    secrecy: {
+      hide: [
+        'Always, by default. Your whole win condition depends on the room not knowing who you are.',
+        'If you reveal you are a Terrorist, the Officer gets a clean target, the Journalist verifies you, and every citizen unites.',
+      ],
+      reveal: [
+        'Almost never truthfully. Only as a bluff: claim a citizen role, or claim a role that creates confusion. Keep your story consistent with the public timeline.',
+        'If you must misdirect away from your partner, sacrifice yourself with a convincing lie — your partner can still win 4 points for both of you.',
+      ],
+    },
+    mistakes: [
+      'Shooting someone immediately after they accuse you.',
+      'Both Terrorists spending too much time whispering where others can see.',
+      'Releasing the virus in a direction that kills your own partner early.',
+      'Using the antidote on someone who is not infected (the app will not tell you whether it worked).',
+    ],
+  },
+
+  citizen: {
+    tagline: 'No powers. One voice. One test.',
+    summary:
+      'You are an Ordinary Citizen. You have no special ability — no gun, no investigation, no cure. One ordinary citizen secretly carries antibodies. It might be you, and you would not even know it: nobody, not even the antibody holder, learns who it is until the game ends.',
+    know: [
+      'You know nothing for sure except your own character and your number.',
+      'You might secretly be the antibody holder. You never find out during the game. If you are, you cannot die from the virus and you recover after every round — but a bullet still kills you, and the Researchers need you alive to develop the cure.',
+      'You have one private self-test for the whole game.',
+    ],
+    abilities: [
+      {
+        name: 'Test Yourself',
+        limit: 'Once per game',
+        how: 'Tap "Test Yourself" and confirm. The result appears privately on your phone.',
+        detail: 'Tells you whether you are infected at the moment you test. It does not tell you your character, antibodies, or who infected you.',
+        advice: 'Testing early gives you a snapshot; testing after a spread announcement tells you more. A positive result is valuable information — and possibly a death sentence if you shout it too loudly.',
+      },
+    ],
+    win: 'Citizens win when BOTH Terrorists are dead OR the cure is developed. If the antibody holder dies before the cure is finished, the cure becomes impossible — then the only way to win is to eliminate both Terrorists.',
+    points: [
+      { label: 'Citizens win', value: '1 point' },
+      { label: 'You survive until the end', value: '+1 point (ordinary citizens only)' },
+      { label: 'You are the antibody holder', value: 'no extra points — but the team cannot win by cure without you' },
+      { label: 'Terrorists win', value: '0 points' },
+    ],
+    tips: [
+      'You are the eyes and ears of the Citizens. Track the number circle and the announced infected count every round. If the count goes up by 2, both waves are spreading; if it goes up by 1 or stays flat, something or someone is blocking a direction.',
+      'Share your test result if it helps — but remember anyone can lie about theirs. Ask others what they tested and when, and compare notes.',
+      'Watch for players pushing for a quick bullet without evidence. The Officer is a neutral, not a citizen ally; they will shoot whoever they think is a Terrorist, and they can be wrong.',
+      'If you tested positive, you may be able to talk a Terrorist into "proving" themselves with an antidote — or you may be the antibody holder and never die at all. Do not panic.',
+      'Loud players attract bullets. Being useful does not have to mean being the loudest.',
+      'If someone survives an infection that should have killed them, they are probably the antibody holder. Pass that conclusion to the Researchers (in a whisper) and keep them alive.',
+    ],
+    secrecy: {
+      hide: [
+        'Being known as an "Ordinary Citizen" is low-risk, but broadcasting it does not protect you from the virus (numbers decide that) — and it tells the Researchers where to look for antibodies, which the Terrorists will also hear.',
+        'Your test result is private. A positive result can make you a target for panic or for bullets.',
+      ],
+      reveal: [
+        'Claiming "I\'m just an ordinary citizen" is cheap and plausible. So are lies — Terrorists will claim it too.',
+        'Revealing your test result can help the room build a timeline, especially if you can catch a liar in an inconsistency.',
+      ],
+    },
+    mistakes: [
+      'Trusting a role claim without proof.',
+      'Forgetting to test — you lose nothing by testing early.',
+      'Ignoring the numbers. The circle predicts who is in danger next.',
+    ],
+  },
+
+  researcher: {
+    tagline: 'Two of you. Two successes. One cure.',
+    summary:
+      'You and one secret partner are the Researchers. You know each other, and nobody else knows either of you. Once per round your team can run a cure-development mission on one living player. If that player is the secret antibody holder, the mission succeeds; two successes develop the cure and win the game for the Citizens.',
+    know: [
+      'You know your partner\'s name and number (shown above your action buttons), and they know you.',
+      'If one of you dies, the other can keep running missions alone.',
+      'You get NO immediate feedback from a mission. Whether it succeeded is announced publicly on the TV at the start of the NEXT round.',
+      'The antibody holder does not know they are the antibody holder. You are looking for someone who has no idea.',
+    ],
+    abilities: [
+      {
+        name: 'Develop Cure',
+        limit: 'Once per round · shared by both Researchers',
+        how: 'Tap "Develop Cure", choose any living player, confirm. Result (success or failure) is announced at the start of the next round.',
+        detail:
+          'If the chosen player is the living antibody holder, the mission succeeds. After the first success the TV announces cure progress 1 of 2. A second success on any later round completes the cure — the TV announces it at the start of the next round and the Citizens win immediately. If the antibody holder dies before the cure is complete, every mission will fail forever.',
+        advice: 'Since the result is only announced next round, a success on the TV tells you the exact player you picked is the antibody holder! From then on, protect them: the Terrorists will try to work out who you picked and shoot them (the virus cannot kill the antibody holder, but bullets can).',
+      },
+    ],
+    win: 'Citizens win when the cure is developed (two successful missions) OR both Terrorists are dead. If the antibody holder dies before the cure is complete, the cure is impossible and you can only win by killing both Terrorists.',
+    points: [
+      { label: 'Citizens win', value: '1 point' },
+      { label: 'The cure is developed', value: '+1 point each' },
+      { label: 'You survive', value: 'no survival bonus for Researchers' },
+      { label: 'Terrorists win', value: '0 points' },
+    ],
+    tips: [
+      'Think like a detective. The antibody holder is an Ordinary Citizen — but Terrorists can lie and claim to be one, so "claims citizen" is a starting point, not proof.',
+      'The antibody holder is immune to the virus: if someone is infected and would have died on schedule but is still alive, they are the antibody holder. That is your strongest clue.',
+      'Watch the infected count. A player whose infection does not fit the wave might be the immune holder.',
+      'Coordinate with your partner in whispers. Do not both act suspicious. One of you can pose as a clueless citizen while the other watches the room.',
+      'Once the TV announces "cure progress 1 of 2", whoever you targeted last round is confirmed as the antibody holder. Target the same player again next round and keep them safe from bullets — the cure is one click away.',
+      'Beware fake partners: nobody except your real partner can be trusted, even if someone claims to be a Researcher. Your real partner is shown on your phone.',
+    ],
+    secrecy: {
+      hide: [
+        'By default, keep your role private. Once the Terrorists know who you are, a bullet can end the only path to the cure.',
+        'If you publicly reveal, conceal your partner\'s identity so a single bullet cannot kill both of you.',
+      ],
+      reveal: [
+        'If you are under suspicion, revealing "I can make the cure" can buy you protection from the Citizens — and attention from the Terrorists.',
+        'After a public success announcement (progress 1 of 2), the room knows the Researchers are close. You may choose to stay hidden and protect your target quietly.',
+      ],
+    },
+    mistakes: [
+      'Both Researchers running a mission in the same round (the second attempt is rejected because your team gets only one per round).',
+      'Choosing the same target forever after a failure without using new evidence.',
+      'Telling people your target when the TV announces progress 1 of 2 — the Terrorists will shoot them.',
+    ],
+  },
+
+  journalist: {
+    tagline: 'One player. One truth. Every round.',
+    summary:
+      'You are the Journalist. Once per round you can secretly investigate one living player and learn their true character. You are the Citizens\' best source of truth — if you live long enough to use it, and if the right ears hear it.',
+    know: [
+      'You are on the Citizen team. You do not know any other player\'s character at the start.',
+      'Your investigation never reveals antibodies: the antibody holder shows up as an "Ordinary Citizen".',
+      'You choose whom to share findings with — publicly, by whisper, or not at all. The hidden Officer is listening; so are the Terrorists.',
+    ],
+    abilities: [
+      {
+        name: 'Investigate',
+        limit: 'Once per round',
+        how: 'Tap "Investigate", choose any living player other than yourself, confirm. The result appears privately on your phone and stays in your Log.',
+        detail: 'You learn the player\'s exact character: Terrorist, Ordinary Citizen, Researcher, Officer, or Fanatic. Antibody status is never revealed.',
+        advice: 'Keep a private list of what you learn each round. The value of your findings is highest when the Information is fresh and when you can get it to the Officer without getting yourself shot.',
+      },
+    ],
+    win: 'Citizens win when both Terrorists are dead OR the cure is developed.',
+    points: [
+      { label: 'Citizens win', value: '1 point' },
+      { label: 'You survive until the end', value: '+1 point' },
+      { label: 'Terrorists win', value: '0 points' },
+    ],
+    tips: [
+      'Investigate people whose claims do not add up. If someone claims Officer or Researcher or "ordinary citizen", your result tells you whether their story is even possible.',
+      'Finding a Terrorist is huge — but announcing "I am the Journalist and #8 is a Terrorist!" may get you shot before the Officer can act. Consider announcing the finding publicly without revealing how you know, then let the room pressure the Officer to shoot.',
+      'You never learn who the antibody holder is. "Ordinary Citizen" only means they are not a Terrorist or neutral.',
+      'A fake "Officer" may try to befriend you to extract your results. The Officer should never need to prove their identity to you in private — publicly announce findings and let whoever is the Officer decide what to do.',
+      'If the TV confirms a killed player was a Terrorist right after you named them, the room knows your claim was real. That credibility shrinks the space for the remaining Terrorist(s).',
+      'Remember the Fanatic exists (in games with 9+ players). Killing the Fanatic is a mistake for the Citizens — and the Fanatic will lie to make someone shoot them.',
+    ],
+    secrecy: {
+      hide: [
+        'Your survival matters: if you are known as the Journalist, Terrorist bullets come looking for you.',
+        'Your investigation results are private for a reason. Keep them on your phone, not on the table.',
+      ],
+      reveal: [
+        'Publicly announcing a confirmed Terrorist can win the game immediately if the Officer hears you and shoots. The cost: the Terrorist\'s partner now knows you are dangerous.',
+        'Revealing yourself as the Journalist can make your findings credible — and can make you a bullet magnet. Weigh it against what the room already believes.',
+        'If you are about to be shot anyway, shout your findings to the room before the bullet lands.',
+      ],
+    },
+    mistakes: [
+      'Revealing yourself as the Journalist to someone who claims to be the Officer — they may be a Terrorist fishing.',
+      'Sitting on a confirmed Terrorist until the game runs out.',
+      'Forgetting to investigate in a round — you lose a round of information forever.',
+    ],
+  },
+
+  officer: {
+    tagline: 'You are the only one with a gun that never runs out of rounds.',
+    summary:
+      'You are the Officer — a neutral. You care about points, not teams. You can shoot one player per round, for the entire game, with no total limit. You earn points ONLY if you personally shoot BOTH Terrorists, and you earn more the earlier you do it.',
+    know: [
+      'You are neutral. Neither Citizens nor Terrorists are your team, and you earn nothing from either winning.',
+      'Nobody knows you are the Officer. You do not know who anyone else is.',
+      'You can shoot once EVERY round (not once per game). Each shot kills the target immediately and reveals their character on the TV.',
+    ],
+    abilities: [
+      {
+        name: 'Shoot',
+        limit: 'Once per round · unlimited rounds',
+        how: 'Tap "Shoot", choose any living player other than yourself, confirm. They die immediately.',
+        detail:
+          'Each shot reveals the victim\'s character publicly. Shooting a Terrorist publicly proves your worth; shooting a Citizen or the antibody holder helps no one and costs you a round.',
+        advice: 'You only score if BOTH Terrorists die from your shots. If a Terrorist dies from the virus, their own actions, or anything else, you get 0 for the whole game — so you must be the one who shoots both of them.',
+      },
+    ],
+    win: 'You do not win or lose with a team. Your objective is to personally kill both Terrorists as early as possible.',
+    points: [
+      { label: 'You shoot both Terrorists — second kill by round 2', value: '4 points' },
+      { label: 'Second kill in round 3', value: '3 points' },
+      { label: 'Second kill in round 4', value: '2 points' },
+      { label: 'Second kill in round 5', value: '1 point' },
+      { label: 'Second kill in round 6 or later', value: '0 points' },
+      { label: 'Not both Terrorists killed by your own bullets', value: '0 points (no partial credit)' },
+    ],
+    tips: [
+      'You are the game\'s chaos agent. Shooting at random is terrible for you: every miss costs a round and makes the real Terrorists less cautious.',
+      'Listen harder than you act. The Journalist may announce a confirmed Terrorist; a Real Journalist has no reason to lie, but a Terrorist might fake it to make you shoot a Citizen.',
+      'If you shoot the second Terrorist, the Citizens win on the spot — and you get paid for it. If your partner-less remaining Terrorist is killed by the virus instead, your points vanish. Shoot them before the virus does.',
+      'Revealing yourself as the Officer can rally the Citizens around you, but it also tells the Terrorists exactly who to shoot or infect. Hiding lets you watch everyone.',
+      'A player who survives a vote? There is no vote. The only way to eliminate people is the virus, Terrorist bullets, and your gun. The room will look to whoever has a gun.',
+      'Shooting the Fanatic wastes a round but the Fanatic gets points for dying — they may deliberately act like a Terrorist to bait you. Be suspicious of anyone who seems too eager to be shot.',
+      'You can fire in round 1. The earlier you start, the more points are on the table, but patience until you have real evidence may be worth more.',
+    ],
+    secrecy: {
+      hide: [
+        'Keeping your role hidden keeps the Terrorists guessing and stops them from spending a bullet on you.',
+        'Not revealing also lets you hear more — people talk more freely around someone they think is an ordinary citizen.',
+      ],
+      reveal: [
+        'Claiming to be the Officer (truthfully or not) can make Terrorists act cautiously around you. It can also make the room demand you shoot someone on the spot.',
+        'If you are revealed, you gain influence but you become a priority target. Only do it if the extra information is worth your life — or if you already have enough to shoot.',
+      ],
+    },
+    mistakes: [
+      'Shooting someone "to see what happens".',
+      'Assuming the Citizens\' goals are yours — your points only come from personally killing both Terrorists.',
+      'Letting a Terrorist get killed by the virus when you still needed the kill for your points.',
+    ],
+  },
+
+  fanatic: {
+    tagline: 'All you want is a good death — the earlier, the better.',
+    summary:
+      'You are the Fanatic — a neutral. You have no abilities. You earn points when you die, from ANY cause: the virus, a Terrorist bullet, or the Officer shooting you. The sooner you die, the more points you get. If you are still alive when the game ends, you get nothing.',
+    know: [
+      'You are neutral. You have no team and no actions.',
+      'Every death counts for you — nobody has to be "on your side". If the Officer shoots you, it still counts.',
+      'The Terrorists need every non-Terrorist except the antibody holder dead to win, so with a little help they may be willing to kill you early.',
+    ],
+    abilities: [
+      {
+        name: 'None',
+        limit: 'Passive',
+        how: 'You have no buttons except your once-per-game self-test. Convince someone to eliminate you.',
+        detail: 'Death by virus (you were infected), by a Terrorist bullet, or by the Officer\'s gun all count equally.',
+        advice:
+          'If you test positive you may want to keep it quiet — an antidote would save you and cost you your points. The best route is a bullet from the Officer or a Terrorist.',
+      },
+    ],
+    win: 'You do not win or lose with a team. Your objective is to die as early as possible.',
+    points: [
+      { label: 'You die in round 1', value: '3 points' },
+      { label: 'You die in round 2 or 3', value: '2 points' },
+      { label: 'You die in round 4', value: '1 point' },
+      { label: 'You die in round 5 or later — or survive', value: '0 points' },
+    ],
+    tips: [
+      'Act like a threat. Falsely claim to be a Terrorist, a Journalist, or a Researcher. The real Terrorists know you are lying (they know who they are) and may shoot you to keep the room quiet — exactly what you want.',
+      'Draw suspicion onto yourself: contradict the timeline, "slip up", or accuse the wrong people loudly.',
+      'Remember the Officer is unlikely to shoot randomly, and the Terrorists need a reason to spend a bullet. Give them a reason that feels safe for them.',
+      'Once someone has been infected for two rounds, trust the virus to do the job — waiting is the hardest part. Do not take an antidote, and hope nobody offers you one.',
+      'Do not be too obvious. If everyone can see you want to die, they will refuse to kill you, and the Terrorists may keep you alive as a shield.',
+    ],
+    secrecy: {
+      hide: [
+        'Revealing you are the Fanatic usually makes people avoid shooting you — the opposite of what you want.',
+        'Keep your death wish secret and pose as something dangerous or valuable.',
+      ],
+      reveal: [
+        'Only as a bluff: "I\'m the Journalist" or "I\'m a Terrorist" can bait a bullet. If the room believes you are dangerous, death comes faster.',
+      ],
+    },
+    mistakes: [
+      'Being so obviously suicidal that nobody wants to kill you.',
+      'Forgetting that being cured of the virus (or being the antibody holder) will keep you alive and scoreless.',
+    ],
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Public events / private notices → readable summaries
+// ---------------------------------------------------------------------------
+
+export function eventSummary(ev) {
+  if (ev.type === 'round_started') {
+    const lines = [];
+    if (ev.round === 1) {
+      lines.push('The game has begun. Your number is public — your character is not.');
+      if (ev.roleTable) lines.push('Make sure you know your role card and tips on your phone.');
+    } else {
+      const cure = ev.completed
+        ? 'Cure developed — Citizens win!'
+        : ev.progressed
+          ? `Cure research: progress made (${ev.cureProgress} of 2)`
+          : `Cure research: no progress (${ev.cureProgress} of 2)`;
+      lines.push(cure);
+      if (ev.virusDeaths && ev.virusDeaths.length) {
+        for (const d of ev.virusDeaths) {
+          lines.push(`#${d.number} ${d.name} — ${roleName(d.role)} — died from the virus`);
+        }
+      } else if (ev.round > 1) {
+        lines.push('No one died from the virus this round.');
+      }
+      if (typeof ev.infectedCount === 'number') {
+        lines.push(`Infected players: ${ev.infectedCount}`);
+      }
+    }
+    return {
+      tone: ev.completed ? 'cure' : 'round',
+      title: ev.round === 1 ? 'Round 1 begins' : `Round ${ev.round} begins`,
+      lines,
+    };
+  }
+  if (ev.type === 'death') {
+    const lines = ev.deaths.map((d) => `#${d.number} ${d.name} — ${roleName(d.role)} — eliminated`);
+    return { tone: 'death', title: 'Elimination', lines };
+  }
+  if (ev.type === 'game_over') {
+    const title = ev.winner === 'citizens' ? 'Citizens win' : 'Terrorists win';
+    const why =
+      ev.reason === 'cure'
+        ? 'The cure was developed.'
+        : ev.reason === 'terrorists_dead'
+          ? 'Both Terrorists were eliminated.'
+          : 'Every player except the antibody holder was eliminated.';
+    return { tone: 'gameover', title, lines: [why] };
+  }
+  return { tone: 'info', title: ev.type || 'Update', lines: [] };
+}
+
+export function noticeSummary(n) {
+  switch (n.type) {
+    case 'test_result':
+      return {
+        tone: n.positive ? 'danger' : 'good',
+        icon: 'test',
+        title: n.positive ? 'Positive' : 'Negative',
+        text: `Round ${n.round} self-test: you ${n.positive ? 'ARE' : 'are NOT'} infected right now.`,
+      };
+    case 'investigation_result':
+      return {
+        tone: n.role === 'terrorist' ? 'danger' : 'info',
+        icon: 'eye',
+        title: `${roleName(n.role)}`,
+        text: `Round ${n.round}: you investigated #${n.targetNumber} ${n.targetName} — ${roleName(n.role)}.`,
+      };
+    case 'research_submitted':
+      return {
+        tone: 'info',
+        icon: 'flask',
+        title: 'Cure mission submitted',
+        text: n.byYou
+          ? `Round ${n.round}: you ran a cure-development mission on #${n.targetNumber} ${n.targetName}. Result announced at the next round start.`
+          : `Round ${n.round}: ${n.byName} ran a cure-development mission on #${n.targetNumber} ${n.targetName}. Result announced at the next round start.`,
+      };
+    case 'virus_released':
+      return {
+        tone: 'danger',
+        icon: 'virus',
+        title: 'Virus released',
+        text: n.byYou
+          ? `Round ${n.round}: you released the virus on #${n.targetNumber} ${n.targetName}. It starts spreading at the next round start.`
+          : `Round ${n.round}: ${n.byName} released the virus on #${n.targetNumber} ${n.targetName}. It starts spreading at the next round start.`,
+      };
+    case 'bullet_fired':
+      return {
+        tone: 'danger',
+        icon: 'bullet',
+        title: 'Bullet fired',
+        text: n.byYou
+          ? `Round ${n.round}: you shot #${n.targetNumber} ${n.targetName}.`
+          : `Round ${n.round}: ${n.byName} shot #${n.targetNumber} ${n.targetName}.`,
+      };
+    case 'antidote_used':
+      return {
+        tone: 'info',
+        icon: 'antidote',
+        title: 'Antidote administered',
+        text: n.byYou
+          ? `Round ${n.round}: you administered the antidote to #${n.targetNumber} ${n.targetName}.`
+          : `Round ${n.round}: ${n.byName} administered the antidote to #${n.targetNumber} ${n.targetName}.`,
+      };
+    case 'shot_fired':
+      return {
+        tone: 'danger',
+        icon: 'bullet',
+        title: 'You fired',
+        text: `Round ${n.round}: you shot #${n.targetNumber} ${n.targetName}.`,
+      };
+    case 'guess_submitted':
+      return {
+        tone: 'info',
+        icon: 'eye',
+        title: 'Sealed role guess',
+        text: `Round ${n.round}: you sealed a guess that #${n.targetNumber} ${n.targetName} is a ${roleName(n.role)}. It is revealed and scored at the end of the game (correct: you +2, them −1; wrong: you −1).`,
+      };
+    case 'you_died':
+      return {
+        tone: 'danger',
+        icon: 'skull',
+        title: 'You were eliminated',
+        text: `You were eliminated in round ${n.round}. Your character (${roleName(n.role)}) has been announced.`,
+      };
+    default:
+      return { tone: 'info', icon: 'info', title: n.type || 'Notice', text: '' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Adapter for the engine's numeric role keys from TV/phone views
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Phone: full rules (accordion)
+// ---------------------------------------------------------------------------
+
+function circleSVG(n, opts = {}) {
+  const size = opts.size || 220;
+  const c = size / 2;
+  const r = c - 28;
+  const seed = Math.min(4, n);
+  const cw = (seed % n) + 1;
+  const ccw = ((seed - 2 + n) % n) + 1;
+  const nodes = [];
+  for (let num = 1; num <= n; num++) {
+    // position: go clockwise starting at the top for number 1
+    const angle = (-90 + ((num - 1) * 360) / n) * (Math.PI / 180);
+    const x = c + r * Math.cos(angle);
+    const y = c + r * Math.sin(angle);
+    const isSeed = num === seed;
+    const isNext = num === cw || num === ccw;
+    const cls = isSeed ? 'seed' : isNext ? 'next' : '';
+    nodes.push(
+      `<g class="cv-node ${cls}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${isSeed ? 16 : 13}"/><text x="${x.toFixed(1)}" y="${(y + 4.5).toFixed(1)}" text-anchor="middle">${num}</text></g>`,
+    );
+  }
+  return `<svg class="circle-svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle class="cv-ring" cx="${c}" cy="${c}" r="${r}" />${nodes.join('')}</svg>`;
+}
+
+export function rulesSections(roleTable) {
+  const n = Object.values(roleTable).reduce((a, b) => a + b, 0);
+  const hasFanatic = roleTable.fanatic > 0;
+  const seed = Math.min(4, n);
+  const cw = (seed % n) + 1;
+  const ccw = ((seed - 2 + n) % n) + 1;
+
+  return [
+    {
+      id: 'story',
+      title: '1 · The story',
+      html: `
+        <p>You are trapped in a house with a spreading virus. Two hidden <strong>Terrorists</strong> released it. Most of you are <strong>Citizens</strong> trying to stop them; two of you are <strong>Neutrals</strong> chasing points of their own.</p>
+        <p>The game is played in <strong>rounds</strong> (30 minutes each by default). Talk face-to-face, scheme in whispers, and use your phone for private actions. When a round ends, the TV announces what happened — and the virus spreads.</p>
+        <p class="callout">The app has <strong>no chat</strong>. All conversation happens in person. Find ways to talk to the people you need to talk to — without being seen.</p>`,
+    },
+    {
+      id: 'roles',
+      title: `2 · The roles in this game (${n} players)`,
+      html: `
+        <p>Every player has a secret character and a public <strong>number</strong> (1–${n}). The role counts for this game are:</p>
+        <div class="rc-list">${roleCountsList(roleTable)}</div>
+        <ul>
+          <li><strong>Terrorists (2)</strong> — know each other. Share one Virus; each also has one Bullet and one Antidote.</li>
+          <li><strong>Ordinary Citizens (${roleTable.citizen})</strong> — no powers. One of them is secretly the <strong>antibody holder</strong>. Nobody knows who, not even the holder.</li>
+          <li><strong>Researchers (2)</strong> — know each other. Run one cure-development mission per round.</li>
+          <li><strong>Journalist (1)</strong> — investigates one living player per round and learns their character.</li>
+          <li><strong>Officer (1, neutral)</strong> — can shoot one player per round, every round.</li>
+          ${hasFanatic ? '<li><strong>Fanatic (1, neutral)</strong> — has no powers and scores points by dying early.</li>' : ''}
+        </ul>
+        <p class="muted">All numbers and role counts are public knowledge. Only each player\'s own role (and teammates) is private.</p>`,
+    },
+    {
+      id: 'virus',
+      title: '3 · The virus and the circle',
+      html: `
+        <p>Players are arranged in a circle of numbers. <strong>1 and ${n} are neighbours.</strong> When the Terrorists release the virus on one player, that player becomes <strong>patient zero</strong>. At the start of every following round the infection spreads one step in each direction — two new players infected per round (only one if the two waves meet).</p>
+        <div class="circle-wrap">${circleSVG(n, { size: 210 })}<div class="circle-legend"><span><i class="dot seed"></i>Infected in Round 1: #${seed}</span><span><i class="dot next"></i>Infected at the start of Round 2: #${ccw} and #${cw}</span></div></div>
+        <ul>
+          <li><strong>Death timing:</strong> someone infected in round R dies at the start of round R + 2, unless they are cured or immune. (#${seed} infected in round 1 dies when round 3 begins.)</li>
+          <li><strong>Dead players are skipped:</strong> the wave jumps over their number in the circle.</li>
+          <li><strong>Antidote:</strong> if a player receives an antidote during the round they were infected in, the infection stops permanently in that player\'s direction. An antidote given later cures that player but does not stop the wave.</li>
+          <li><strong>The antibody holder</strong> can be infected and can pass the virus on, but recovers after every round and never dies from the virus.</li>
+          <li><strong>Self-test:</strong> everyone has one private test for the whole game that says whether they are infected at that moment.</li>
+        </ul>
+        <p class="muted">Terrorists can release the virus at any time during a round. It only starts spreading at the start of the NEXT round.</p>`,
+    },
+    {
+      id: 'cure',
+      title: '4 · The cure',
+      html: `
+        <p>The two Researchers know each other. <strong>Once per round, together,</strong> they can run a cure-development mission on one living player (either Researcher taps the button; the team shares one attempt per round).</p>
+        <ul>
+          <li>If the chosen player is the <strong>living antibody holder</strong>, the mission is a success. Otherwise it fails.</li>
+          <li>Results are <strong>not</strong> shown immediately. The TV announces the cure status at the start of the next round: "no progress" or "progress 1 of 2".</li>
+          <li>Two successful missions develop the cure — announced at the start of the next round — and <strong>Citizens win immediately</strong>.</li>
+          <li>If the antibody holder dies before the cure is complete, <strong>the cure becomes impossible</strong>. From then on, Citizens can only win by eliminating both Terrorists.</li>
+        </ul>`,
+    },
+    {
+      id: 'actions',
+      title: '5 · Your phone actions',
+      html: `
+        <p>Everything secret happens on your own phone. Actions can be used at any time during a round. Disabled buttons tell you why.</p>
+        <ul>
+          <li><strong>Terrorists:</strong> Release the Virus (once per game, shared) · Bullet (once per game, personal) · Antidote (once per game, personal).</li>
+          <li><strong>Researchers:</strong> Develop Cure (once per round, shared). You will not learn the result until the next round\'s TV announcement.</li>
+          <li><strong>Journalist:</strong> Investigate (once per round) — privately learn the target\'s character. Antibody status is never revealed.</li>
+          <li><strong>Officer:</strong> Shoot (once per round, unlimited rounds).</li>
+          <li><strong>Everyone:</strong> Test Yourself (once per game) — privately learn whether you are infected right now.</li>
+          <li><strong>Fanatic:</strong> no abilities. Your "Test" button still works.</li>
+        </ul>
+        <p>You can cancel any action before confirming. Once confirmed, it happens instantly and cannot be undone.</p>`,
+    },
+    {
+      id: 'guesses',
+      title: '6 · Sealed role guesses & the Secret Keeper bonus',
+      html: `
+        <p>The game gives everyone a private reason to keep their character to themselves. <strong>Every player gets one sealed role guess per game.</strong></p>
+        <ul>
+          <li><strong>How to guess:</strong> on your phone, tap "Seal a Role Guess", choose a living player (not yourself, and not your partner if you are a Terrorist or Researcher), choose the character you believe they hold, and confirm. It cannot be changed or cancelled.</li>
+          <li><strong>It stays sealed:</strong> nobody is told, not even the player you guessed. Guesses are revealed and scored only at the end of the game, alongside the final points.</li>
+          <li><strong>Guess the character, not antibodies:</strong> the possible answers are the characters in this game — Terrorist, Ordinary Citizen, Researcher, Journalist, Officer${hasFanatic ? ', Fanatic' : ''}. Guessing "Ordinary Citizen" for the secret antibody holder counts as correct.</li>
+          <li><strong>Correct guess:</strong> you gain <strong>+2 points</strong>, and the guessed player loses <strong>1 point</strong>.</li>
+          <li><strong>Wrong guess:</strong> you lose <strong>1 point</strong>; the guessed player is unaffected.</li>
+          <li>You can only guess a player who is alive at the moment you seal it. If they die later, your sealed guess still counts at the end.</li>
+          <li>Points can go below zero. A sealed guess still counts even if the guesser or the guessed player is eliminated before the end.</li>
+        </ul>
+        <h4>Secret Keeper bonus</h4>
+        <p>At the end of the game, count how many times each player's character was <strong>correctly guessed</strong> (wrong guesses do not count). Every player tied for the <strong>fewest correct guesses against them</strong> — zero if nobody guessed their character right — receives a <strong>Secret Keeper bonus of +3 points</strong>.</p>
+        <p class="callout">So revealing your identity is expensive: someone can earn +2 by guessing you, you lose 1, and you may miss out on the +3 Secret Keeper bonus. But remember — anyone can lie about their character, and a false claim can make someone waste their only guess.</p>`,
+    },
+    {
+      id: 'announcements',
+      title: '7 · Deaths and announcements',
+      html: `
+        <ul>
+          <li><strong>Bullet and Officer deaths</strong> happen immediately. The TV announces the victim\'s name, number, and character.</li>
+          <li><strong>Virus deaths</strong> are announced at the start of the new round, together with the cure status and the total number of infected players.</li>
+          <li><strong>Antibody status is never announced</strong> — even when the antibody holder dies, they are shown only as an "Ordinary Citizen". It is revealed only at the end of the game.</li>
+          <li>From round 2 onward, the TV always announces: <strong>cure status</strong>, <strong>who died from the virus</strong>, and <strong>how many players are infected</strong> (a count, not names).</li>
+          <li>Eliminated players are out: their phone locks to a spectator view. They cannot act or speak any more.</li>
+        </ul>`,
+    },
+    {
+      id: 'points',
+      title: '8 · Points',
+      html: `
+        <table class="pts-table">
+          <tbody>
+            <tr><th>Terrorist</th><td><strong>4 points</strong> each if the Terrorists win (even if dead). 0 otherwise.</td></tr>
+            <tr><th>Ordinary Citizen</th><td><strong>1 point</strong> if Citizens win, <strong>+1</strong> if they survive. 0 otherwise.</td></tr>
+            <tr><th>Researcher</th><td><strong>1 point</strong> if Citizens win, <strong>+1</strong> if the cure is developed. 0 otherwise.</td></tr>
+            <tr><th>Journalist</th><td><strong>1 point</strong> if Citizens win, <strong>+1</strong> if they survive. 0 otherwise.</td></tr>
+            <tr><th>Officer <span class="tag">neutral</span></th><td>Points <strong>only if the Officer personally shoots BOTH Terrorists</strong>. Second kill by round 2 → <strong>4</strong>, round 3 → <strong>3</strong>, round 4 → <strong>2</strong>, round 5 → <strong>1</strong>, round 6+ → <strong>0</strong>. If either Terrorist dies another way → <strong>0</strong>.</td></tr>
+            ${hasFanatic ? '<tr><th>Fanatic <span class="tag">neutral</span></th><td>Points for dying from <strong>any</strong> cause: round 1 → <strong>3</strong>, rounds 2–3 → <strong>2</strong>, round 4 → <strong>1</strong>, round 5+ or alive → <strong>0</strong>.</td></tr>' : ''}
+            <tr><th>Sealed role guess <span class="tag">everyone</span></th><td>Once per game on another living player (not yourself or your partner). <strong>Correct:</strong> guesser <strong>+2</strong>, guessed player <strong>−1</strong>. <strong>Wrong:</strong> guesser <strong>−1</strong>. Scored at game end.</td></tr>
+            <tr><th>Secret Keeper bonus <span class="tag">everyone</span></th><td>Every player whose character was correctly guessed the <strong>fewest times</strong> (0 if nobody got it right) receives <strong>+3</strong>. Ties share the bonus.</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Everyone also remembers: this is a game of information. Points are settled at the end.</p>`,
+    },
+    {
+      id: 'win',
+      title: '9 · Winning the game',
+      html: `
+        <ul>
+          <li><strong>Citizens win</strong> if <strong>both Terrorists are dead</strong> OR the <strong>cure is developed</strong>.</li>
+          <li><strong>Terrorists win</strong> if at least one Terrorist is alive AND <strong>every other player except the antibody holder is dead</strong>.</li>
+          <li>If the antibody holder dies before the cure, the cure can no longer be developed — the Citizens must kill both Terrorists.</li>
+          <li>The game ends the moment a win condition is met.</li>
+        </ul>
+        <p>Neutrals (Officer, Fanatic) do not belong to either side — they score points by their own rules no matter who wins.</p>`,
+    },
+    {
+      id: 'tips',
+      title: '10 · Tips for success',
+      html: `<ul>${TIPS_FOR_ALL.map((t) => `<li>${t}</li>`).join('')}</ul>`,
+    },
+    {
+      id: 'secrecy',
+      title: '11 · Should I keep my identity secret?',
+      html: `
+        <p>${SECRECY_GUIDE.intro}</p>
+        <h4>Why keep it secret</h4><ul>${SECRECY_GUIDE.whyHide.map((t) => `<li>${t}</li>`).join('')}</ul>
+        <h4>When revealing (or bluffing) helps</h4><ul>${SECRECY_GUIDE.whenReveal.map((t) => `<li>${t}</li>`).join('')}</ul>
+        <h4>Rules of thumb</h4><ul>${SECRECY_GUIDE.rulesOfThumb.map((t) => `<li>${t}</li>`).join('')}</ul>`,
+    },
+    {
+      id: 'host',
+      title: '12 · Host controls & tech',
+      html: `
+        <ul>
+          <li>The first player to join is the <strong>host</strong>. In the lobby the host picks the round length and can remove players.</li>
+          <li>After the game starts, the host can <strong>pause / resume</strong> the clock and <strong>end the round early</strong>. Use these if the room needs a moment.</li>
+          <li>After the draw, the host starts Round 1. When the game ends, the host can start a rematch.</li>
+          <li>Refreshing your phone is safe: your seat and private info come back. Do not clear cookies or switch browsers mid-game.</li>
+          <li>If the TV disconnects, refresh <code>/tv</code> on the laptop. Nothing secret is ever shown on the TV.</li>
+        </ul>`,
+    },
+  ];
+}
+
+export function renderRulesHTML(roleTable) {
+  return `<div class="rules-doc">${rulesSections(roleTable)
+    .map(
+      (s) => `<details class="rule-sec" ${s.id === 'story' ? 'open' : ''} id="rule-${s.id}"><summary>${esc(s.title)}</summary><div class="rule-body">${s.html}</div></details>`,
+    )
+    .join('')}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// TV slides (concise, visual, public)
+// ---------------------------------------------------------------------------
+
+export function tvSlides(roleTable) {
+  const n = Object.values(roleTable).reduce((a, b) => a + b, 0);
+  const hasFanatic = roleTable.fanatic > 0;
+  const citizenTeam = roleTable.citizen + roleTable.researcher + roleTable.journalist;
+  const seed = Math.min(4, n);
+  const cw = (seed % n) + 1;
+  const ccw = ((seed - 2 + n) % n) + 1;
+
+  return [
+    {
+      kicker: 'Welcome to the house',
+      title: 'The Virus Game',
+      html: `
+        <p class="tv-lead">A virus is spreading through the circle of numbers. Two hidden Terrorists planted it. The Citizens must stop them — and two Neutrals are playing for points of their own.</p>
+        <div class="tv-two-col">
+          <div class="tv-pill red"><strong>Terrorists ×2</strong><span>Spread the virus. Outlast everyone except the antibody holder.</span></div>
+          <div class="tv-pill blue"><strong>Citizens ×${citizenTeam}</strong><span>Find the Terrorists or develop the cure.</span></div>
+        </div>
+        <p class="tv-note">Everyone has a public number and a secret character. Your phone shows your role, abilities, and private results. The TV shows the truth — and only the truth.</p>`,
+    },
+    {
+      kicker: `This game · ${n} players`,
+      title: 'The roles in the room',
+      html: `
+        <div class="tv-role-grid">
+          ${ROLE_ORDER.filter((r) => roleTable[r] > 0)
+            .map(
+              (r) => `
+            <div class="tv-role" style="--rc:${ROLE_META[r].color}">
+              <div class="tv-role-ico">${ROLE_META[r].icon}</div>
+              <div class="tv-role-name">${esc(roleName(r))}${roleTable[r] > 1 ? 's' : ''} <b>×${roleTable[r]}</b></div>
+              <div class="tv-role-team">${esc(ROLE_META[r].teamLabel)}</div>
+            </div>`,
+            )
+            .join('')}
+        </div>
+        <p class="tv-note">One Ordinary Citizen secretly carries antibodies — even they don't know who. Full role cards and tips are on each player's phone.</p>`,
+    },
+    {
+      kicker: 'The circle',
+      title: 'How the virus spreads',
+      html: `
+        <div class="tv-circle-row">
+          <div class="tv-circle">${circleSVG(n, { size: 260 })}</div>
+          <div class="tv-circle-text">
+            <p><strong>1 and ${n} are neighbours.</strong> The Terrorists infect patient zero. From the start of the next round, the virus spreads <strong>one number in each direction every round</strong>.</p>
+            <ul>
+              <li>Example: <span class="hl-seed">#${seed}</span> infected in round 1 → <span class="hl-next">#${ccw} &amp; #${cw}</span> at the start of round 2 → two more at round 3, when #${seed} dies.</li>
+              <li>Infected in round R → <strong>dies at the start of round R + 2</strong> unless cured.</li>
+              <li><strong>Dead numbers are skipped.</strong></li>
+              <li><strong>Antidote</strong> in the infection round stops that direction forever.</li>
+              <li>The <strong>antibody holder</strong> recovers every round, never dies from the virus, but still passes it on. A bullet can kill them.</li>
+            </ul>
+          </div>
+        </div>`,
+    },
+    {
+      kicker: 'The cure',
+      title: 'Two successes and the Citizens win',
+      html: `
+        <div class="tv-big-icons"><span class="tv-flask">${ROLE_META.researcher.icon}</span><span class="tv-arrow">→</span><span class="tv-flask">${ROLE_META.researcher.icon}</span><span class="tv-arrow">→</span><span class="tv-cure">CURE</span></div>
+        <ul class="tv-rules">
+          <li>The two Researchers know each other. Together they get <strong>one mission per round</strong> on any living player.</li>
+          <li>The mission succeeds only if that player is the <strong>antibody holder</strong>.</li>
+          <li>No immediate answer — the TV announces progress at the <strong>start of the next round</strong>.</li>
+          <li>Two successful missions → cure developed → <strong>Citizens win</strong>.</li>
+          <li>If the antibody holder dies before the cure is complete, the cure is <strong>impossible</strong>. Then only killing both Terrorists wins.</li>
+        </ul>`,
+    },
+    {
+      kicker: 'On your phones',
+      title: 'How a round works',
+      html: `
+        <div class="tv-steps">
+          <div class="tv-step"><b>1</b><span>Talk in person. No chat in the app — whisper, pass notes, use signals.</span></div>
+          <div class="tv-step"><b>2</b><span>Use your phone for secret actions: bullets, antidotes, investigations, cure missions, shooting, and your one self-test.</span></div>
+          <div class="tv-step"><b>3</b><span>Watch the clock. When the round ends (or the host ends it), the virus spreads and deaths are announced here on the TV.</span></div>
+        </div>
+        <p class="tv-note">Every role card on your phone includes full instructions, tips for success, and a secrecy guide. Read it during round 1.</p>`,
+    },
+    {
+      kicker: 'Truth from the TV',
+      title: 'Deaths & announcements',
+      html: `
+        <ul class="tv-rules">
+          <li><strong>Bullet and Officer kills</strong> are announced immediately with <strong>name, number, and character</strong>.</li>
+          <li>At the start of every round from round 2 the TV announces: <strong>cure status</strong> · <strong>virus deaths</strong> · <strong>number of infected players</strong> (a count, never names).</li>
+          <li><strong>Antibody status is never announced</strong> — not even when the holder dies. It is revealed only at the end of the game.</li>
+          <li>Eliminated players cannot act, speak, or chat. Their phone locks to a spectator view.</li>
+        </ul>`,
+    },
+    {
+      kicker: 'Points',
+      title: 'What everyone is playing for',
+      html: `
+        <div class="tv-points">
+          <div><b style="color:${ROLE_META.terrorist.color}">Terrorist</b><span>4 pts each if Terrorists win</span></div>
+          <div><b style="color:${ROLE_META.citizen.color}">Ordinary Citizen</b><span>1 pt if Citizens win · +1 if they survive</span></div>
+          <div><b style="color:${ROLE_META.researcher.color}">Researcher</b><span>1 pt if Citizens win · +1 if the cure is developed</span></div>
+          <div><b style="color:${ROLE_META.journalist.color}">Journalist</b><span>1 pt if Citizens win · +1 if they survive</span></div>
+          <div><b style="color:${ROLE_META.officer.color}">Officer</b><span>Only if they personally shoot BOTH Terrorists: 4 / 3 / 2 / 1 / 0 by round of second kill (R2 / R3 / R4 / R5 / R6+). Otherwise 0.</span></div>
+          ${hasFanatic ? `<div><b style="color:${ROLE_META.fanatic.color}">Fanatic</b><span>Any death: R1 = 3 · R2–3 = 2 · R4 = 1 · R5+ = 0</span></div>` : ''}
+        </div>
+        <p class="tv-note">Plus, for everyone: sealed role guesses and the Secret Keeper bonus — explained on the next slide.</p>`,
+    },
+    {
+      kicker: 'Hidden identities pay',
+      title: 'Sealed guesses & Secret Keeper bonus',
+      html: `
+        <div class="tv-two-col">
+          <div class="tv-pill blue"><strong>One sealed guess each</strong><span>Guess a living player's character (not yourself or your partner). Hidden until the game ends. Correct → you +2, them −1. Wrong → you −1.</span></div>
+          <div class="tv-pill gold"><strong>Secret Keeper bonus +3</strong><span>At the end, whoever's character was correctly guessed the fewest times (zero if nobody got it right) wins +3. Ties all win.</span></div>
+        </div>
+        <ul class="tv-rules tight">
+          <li>Guesses are made secretly on your phone and revealed only in the final scores.</li>
+          <li>Guess the character, not antibodies: "Ordinary Citizen" is correct for the antibody holder.</li>
+          <li>Tell someone your role and they can lock in a correct guess: +2 for them, −1 for you — and you may miss the +3 bonus.</li>
+          <li>Bluffing is still fair: a lie can make someone waste their one guess.</li>
+        </ul>`,
+    },
+    {
+      kicker: 'Victory & secrets',
+      title: 'How to win',
+      html: `
+        <div class="tv-two-col">
+          <div class="tv-win"><strong>Citizens win</strong><span>Both Terrorists are dead — or the cure is developed.</span></div>
+          <div class="tv-win dark"><strong>Terrorists win</strong><span>At least one Terrorist lives, and everyone except the antibody holder is dead.</span></div>
+        </div>
+        <ul class="tv-rules tight">
+          <li><strong>Keep your identity secret by default.</strong> Revealed power roles become targets — and anyone can fake a role.</li>
+          <li><strong>Reveal only when it buys something:</strong> a Journalist naming a Terrorist, a positive test rallying help, a bluff that protects you.</li>
+          <li>Watch the TV timeline. Compare it with claims. Whisper carefully — especially with your partner.</li>
+          <li>Full rules, role cards, tips, and the secrecy guide are on every phone.</li>
+        </ul>`,
+    },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// TV dashboard helpers
+// ---------------------------------------------------------------------------
+
+export function tvEventLine(ev) {
+  if (ev.type === 'round_started') {
+    if (ev.round === 1) return { icon: 'round', text: `Round 1 begins — good luck`, tone: 'round' };
+    const bits = [`Cure ${ev.completed ? 'developed!' : ev.progressed ? `progress ${ev.cureProgress}/2` : `no progress (${ev.cureProgress}/2)`}`];
+    if (ev.virusDeaths?.length) bits.push(`${ev.virusDeaths.length} virus death${ev.virusDeaths.length > 1 ? 's' : ''}`);
+    bits.push(`${ev.infectedCount} infected`);
+    return { icon: 'round', text: `Round ${ev.round} began — ${bits.join(' · ')}`, tone: 'round' };
+  }
+  if (ev.type === 'death') {
+    const d = ev.deaths[0];
+    return { icon: 'skull', text: `#${d.number} ${d.name} eliminated — ${roleName(d.role)}`, tone: 'death' };
+  }
+  if (ev.type === 'game_over') {
+    return { icon: 'trophy', text: `Game over — ${ev.winner === 'citizens' ? 'Citizens' : 'Terrorists'} win`, tone: 'gameover' };
+  }
+  return { icon: 'info', text: ev.type, tone: 'info' };
+}
+
+/** Client-side copy of the role table, used for lobby rules before a game exists. */
+export function roleTableForClient(n) {
+  const count = Math.max(8, Math.min(12, Number(n) || 10));
+  if (count === 8) return { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
+  return { terrorist: 2, citizen: count - 7, researcher: 2, journalist: 1, officer: 1, fanatic: 1 };
+}
