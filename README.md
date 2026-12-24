@@ -220,8 +220,9 @@ If you run **multiple server instances** (e.g., Vercel with several concurrent W
 
 `vercel.json` + `api/server.js` are set up for Vercel's WebSocket Functions (Socket.IO over WebSockets, `fluid: true`, static `public/`, `cleanUrls`):
 
-- Vercel serves everything in `public/` from the CDN (`/`, `/tv` → `tv.html` with `cleanUrls`).
-- `api/server.js` exports an `http.Server` with Express + Socket.IO under `/api/server/*` (API at `/api/server/api/...`, Socket.IO at `/api/server/socket.io`). The clients **auto-detect** this: they probe `/api/health`, fall back to `/api/server/api/health`, and then connect with `path: '/api/server/socket.io'` and `transports: ['websocket']` (required on Vercel — polling handshakes can hit different instances).
+- `"framework": null` stops Vercel from auto-detecting the local root `server.js`/Express as an Express app (which would try to run the local entrypoint as a function).
+- Vercel serves everything in `public/` from the CDN (`/`, `/tv` → `tv.html` with `cleanUrls`), and every game folder under `public/games/<id>/` is served from the same static root.
+- `api/server.js` exports an `http.Server` with Express + Socket.IO under `/api/server/*` (API at `/api/server/api/...`, Socket.IO at `/api/server/socket.io`). The single `rewrites` rule in `vercel.json` — `"/api/server/(.*)" → "/api/server"` — is what lets Vercel hand **all subpaths** (including Socket.IO's trailing-slash URLs) to that one Function while preserving the original URL path. The clients **auto-detect** this base: they probe `/api/health`, fall back to `/api/server/api/health`, then connect with `path: '/api/server/socket.io'` and `transports: ['websocket']` (required on Vercel — polling handshakes can hit different instances).
 - Set `PUBLIC_URL=https://your-domain` if you want the TV QR to use a fixed public URL (otherwise the TV uses `location.origin`, which is already correct on Vercel).
 - Deploy: push this repo to GitHub and import it in Vercel (Framework preset: **Other**, no build command, output directory `public`), or run `npx vercel deploy` while logged in. `vercel deploy --temporary` also produces a claimable deployment without login.
 

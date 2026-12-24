@@ -1,7 +1,7 @@
-// Vercel Function entry point — serves the HTTP API and Socket.IO WebSockets.
+// Vercel Function entry — serves the HTTP API and Socket.IO WebSockets for every game.
 // Vercel serves static files from /public and routes /api/server/* here.
-// The Socket.IO client must use path '/api/server/socket.io' and transports: ['websocket']
-// (the client detects the base path automatically; see public/js/shared/api.js).
+// The browser clients auto-detect this base path (public/js/shared/conn.js):
+// API at /api/server/api/*, Socket.IO at /api/server/socket.io with transports: ['websocket'].
 import { createAppServer } from '../src/server.js';
 
 const { httpServer } = createAppServer({
