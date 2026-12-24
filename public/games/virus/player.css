@@ -885,9 +885,129 @@
 .secret-chip b { color: var(--spot); font-family: var(--font-mono); }
 .sc-num { width: 18px; height: 18px; border-radius: 50%; background: var(--spot); color: var(--on-gold); font-family: var(--font-display); font-weight: 800; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 
+/* Why this result — compact evidence card between the banner and your result.
+   Primary rows always visible; the rest fold into a 44px-tall disclosure row. */
+.res-why {
+  background: var(--ink-2);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  padding: 14px 14px 10px;
+  margin-bottom: 10px;
+}
+.res-why-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.res-why-headline {
+  margin: 4px 0 5px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  color: var(--paper);
+}
+.res-why.citizens .res-why-headline { color: var(--mint); }
+.res-why.terrorists .res-why-headline { color: var(--flame); }
+.res-why-summary {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.res-why-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.res-why-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-2);
+  border-radius: 10px;
+  padding: 8px 10px 8px 9px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.res-why-row.tone-mint { border-left-color: var(--mint); }
+.res-why-row.tone-flame { border-left-color: var(--flame); }
+.res-why-row.tone-neutral { border-left-color: var(--spot); }
+.res-why-label {
+  flex: 0 0 72px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.45;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.res-why-text { min-width: 0; font-weight: 650; line-height: 1.4; color: var(--paper); overflow-wrap: anywhere; }
+
+/* "More detail (N)" — full-width 44px tap row with a rotating chevron */
+.res-why-more {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 2px;
+}
+.res-why-more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--spot);
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s var(--ease-out);
+}
+.res-why-more summary::-webkit-details-marker { display: none; }
+.res-why-more summary::marker { content: ''; }
+.res-why-more summary::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.18s var(--ease-out);
+}
+.res-why-more[open] summary::after { transform: rotate(45deg); }
+.res-why-more summary:hover { background: rgba(243, 245, 249, 0.05); }
+.res-why-more summary:active { background: rgba(243, 245, 249, 0.09); }
+.res-why-more summary:focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
+.res-why-more .res-why-rows { margin-top: 4px; margin-bottom: 4px; }
+
 @media (max-width: 360px) {
-  .v-stage-name { font-size: 17px; }
-  .v-clock-time { font-size: 21px; }
+  .v-head { padding-left: 12px; padding-right: 12px; }
+  .v-head-top { gap: 6px; }
+  .v-head-left { flex: 1 1 auto; gap: 6px; }
+  .v-head-right { gap: 6px; }
+  .round-pill { font-size: 12px; letter-spacing: 0.04em; padding: 2px 6px; }
+  .v-stage-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; letter-spacing: 0.02em; }
+  .v-clock-time { font-size: 19px; }
   .hero-role h2 { font-size: 26px; }
   .num-medallion { width: 56px; height: 56px; font-size: 28px; }
+  .res-why { padding: 12px 11px 8px; }
+  .res-why-row { padding: 7px 8px; gap: 7px; }
+  .res-why-label { flex-basis: 68px; font-size: 9px; letter-spacing: 0.05em; }
+  .res-why-text { font-size: 12.5px; }
 }

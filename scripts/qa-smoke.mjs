@@ -474,6 +474,17 @@ async function main() {
     if (!citizenText.includes('Victory!')) throw new Error('Citizen should see Victory!');
     const tvResultText = await tv.locator('.tv-result').innerText();
     if (!tvResultText.includes('CITIZENS WIN')) throw new Error('TV result missing winner');
+    // Both result screens explain how the win happened (result.win → winExplanation).
+    await tv.waitForSelector('.tvr-why .tvr-why-headline', { timeout: 6000 });
+    const tvWhyText = await tv.locator('.tvr-why').innerText();
+    if (!/HOW THE WIN HAPPENED/i.test(tvWhyText)) throw new Error('TV result missing win-explanation kicker: ' + tvWhyText.slice(0, 120));
+    if (!/Cure developed/i.test(tvWhyText)) throw new Error('TV win explanation missing cure headline: ' + tvWhyText.slice(0, 160));
+    if ((await tv.locator('.tvr-why .tvr-why-row').count()) < 1) throw new Error('TV win explanation has no evidence rows');
+    await pages[citizen].waitForSelector('.res-why .res-why-headline', { timeout: 6000 });
+    const phoneWhyText = await pages[citizen].locator('.res-why').innerText();
+    if (!/WHY THIS RESULT/i.test(phoneWhyText)) throw new Error('Phone result missing win-explanation kicker: ' + phoneWhyText.slice(0, 120));
+    if (!/Cure developed/i.test(phoneWhyText)) throw new Error('Phone win explanation missing cure headline: ' + phoneWhyText.slice(0, 160));
+    if ((await pages[citizen].locator('.res-why .res-why-row').count()) < 1) throw new Error('Phone win explanation has no evidence rows');
     // Phone rules stay reachable on the final result screen.
     for (const p of pages) await p.waitForSelector('#v-rules-btn', { timeout: 6000 });
     await pages[citizen].click('#v-rules-btn');

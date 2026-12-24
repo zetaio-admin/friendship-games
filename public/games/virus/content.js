@@ -454,6 +454,197 @@ export const ROLE_CARDS = {
 // Public events / private notices → readable summaries
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Final verdict copy — "how the win happened" for the TV + phone result screens
+// ---------------------------------------------------------------------------
+
+function winPerson(p) {
+  return `#${p.number} ${p.name}`;
+}
+
+function winCause(cause) {
+  switch (cause) {
+    case 'officer':
+      return 'shot by the Officer';
+    case 'terrorist':
+      return 'shot with the Terrorists’ bullet';
+    case 'virus':
+      return 'died from the virus';
+    case 'excluded':
+      return 'removed by the host';
+    default:
+      return 'eliminated';
+  }
+}
+
+function citizensCauseLine(by) {
+  if (!by) return '';
+  const parts = [];
+  if (by.virus) parts.push(`${by.virus} died from the virus`);
+  if (by.officer) parts.push(`${by.officer} shot by the Officer`);
+  if (by.terrorist) parts.push(`${by.terrorist} shot with the Terrorists’ bullet`);
+  if (by.excluded) parts.push(`${by.excluded} removed by the host`);
+  if (by.unknown) parts.push(`${by.unknown} eliminated`);
+  return parts.join(' · ');
+}
+
+/**
+ * Human-readable explanation of the final result (engine `result.win` data).
+ * Returns { title, tone, headline, reasonTitle, summary, facts[], rows[] }.
+ * `rows` are the compact evidence lines ({ label, text, tone }) shown on the
+ * TV and phone verdict screens.
+ */
+export function winExplanation(res) {
+  const win = res?.win || null;
+  const citizensWin = res?.winner === 'citizens';
+  const reason = res?.reason;
+  const title = citizensWin ? 'Citizens win' : 'Terrorists win';
+  const tone = citizensWin ? 'citizens' : 'terrorists';
+  const facts = [];
+  const rows = [];
+  let headline = title;
+  let reasonTitle = citizensWin ? 'CITIZENS WIN' : 'TERRORISTS WIN';
+  let summary = 'The game has ended.';
+
+  if (reason === 'cure') {
+    reasonTitle = 'THE CURE WAS DEVELOPED';
+    headline = 'Cure developed by the Researchers';
+    const cure = win?.cure || {};
+    const researchers = (cure.researchers || []).map(winPerson);
+    summary = researchers.length
+      ? `The Researchers (${researchers.join(' and ')}) tested the antibody holder and developed the cure.`
+      : 'Two successful missions on the antibody holder developed the cure.';
+    const successes = cure.successes || [];
+    successes.forEach((m, i) => {
+      const by = m.byName ? `#${m.byNumber ?? '?'} ${m.byName}` : 'a Researcher';
+      const target = m.targetNumber != null ? `#${m.targetNumber} ${m.targetName}` : m.targetName || 'the antibody holder';
+      facts.push(`Round ${m.round}: ${by} tested ${target} — the antibody holder.`);
+      rows.push({
+        label: `Mission ${i + 1}`,
+        text: `Round ${m.round} · ${by} tested ${target}, the antibody holder`,
+        tone: 'mint',
+      });
+    });
+    const lastSuccess = successes.at(-1);
+    if (lastSuccess) {
+      facts.push(`The cure was completed at the end of Round ${lastSuccess.round} — Citizens win immediately.`);
+      rows.unshift({
+        label: 'Outcome',
+        text: `Cure completed at the end of Round ${lastSuccess.round} — Citizens win immediately`,
+        tone: 'mint',
+      });
+    } else {
+      facts.push('Two successful missions develop the cure — Citizens win immediately.');
+      rows.unshift({ label: 'Outcome', text: 'Two successful missions develop the cure — Citizens win immediately', tone: 'mint' });
+    }
+    const aliveT = win?.terrorists?.alive || [];
+    if (aliveT.length) {
+      facts.push(`${aliveT.length} Terrorist${aliveT.length === 1 ? '' : 's'} still alive when the cure was completed.`);
+      rows.push({
+        label: 'Terrorists',
+        text: `${aliveT.length === 1 ? 'Still alive' : 'Both still alive'} when the cure completed: ${aliveT
+          .map(winPerson)
+          .join(', ')}`,
+        tone: 'flame',
+      });
+    }
+    if (cure.failures) {
+      facts.push(`${cure.failures} mission${cure.failures === 1 ? '' : 's'} missed the antibody holder.`);
+      rows.push({
+        label: 'Misses',
+        text: `${cure.failures} mission${cure.failures === 1 ? '' : 's'} missed the antibody holder`,
+        tone: 'neutral',
+      });
+    }
+  } else if (reason === 'terrorists_dead') {
+    reasonTitle = 'ALL TERRORISTS ELIMINATED';
+    headline = 'Every Terrorist eliminated';
+    summary = 'Both Terrorists were eliminated — the Citizens win the moment the last one is out.';
+    const dead = win?.terrorists?.dead || [];
+    if (dead.length) {
+      for (const t of dead) {
+        facts.push(`#${t.number} ${t.name} — ${winCause(t.cause)} in Round ${t.round ?? '?'}.`);
+        rows.push({
+          label: 'Terrorist',
+          text: `#${t.number} ${t.name} — ${winCause(t.cause)} in Round ${t.round ?? '?'}`,
+          tone: 'flame',
+        });
+      }
+    } else {
+      facts.push('Both Terrorists were eliminated.');
+      rows.push({ label: 'Terrorists', text: 'Both Terrorists eliminated', tone: 'flame' });
+    }
+    const lastRound = dead.reduce((max, t) => Math.max(max, t.round || 0), 0);
+    const outcome = lastRound
+      ? `Last Terrorist out in Round ${lastRound} — Citizens win immediately`
+      : 'Both Terrorists out — Citizens win immediately';
+    facts.push(`${outcome}.`);
+    rows.unshift({ label: 'Outcome', text: outcome, tone: 'mint' });
+  } else if (reason === 'citizens_dead') {
+    reasonTitle = 'ALL CITIZENS ELIMINATED';
+    headline = 'All citizens eliminated';
+    const c = win?.citizens || {};
+    const total = c.total;
+    summary = `${
+      total ? `All ${total} citizens` : 'All citizens'
+    } — Ordinary Citizens, Researchers and the Journalist — were eliminated. The Terrorists win.`;
+    const lastRound = (c.dead || []).reduce((max, p) => Math.max(max, p.round || 0), 0);
+    if (lastRound) {
+      const down = total ? `${c.deadCount} of ${total} eliminated` : 'All citizens eliminated';
+      facts.push(`The last citizen was eliminated in Round ${lastRound}.`);
+      facts.push(`Last citizen out in Round ${lastRound} — Terrorists win immediately.`);
+      rows.push({
+        label: 'Outcome',
+        text: `Last citizen out in Round ${lastRound} — Terrorists win immediately`,
+        tone: 'flame',
+      });
+      rows.push({ label: 'Citizens down', text: `${down} by Round ${lastRound}`, tone: 'flame' });
+    } else {
+      rows.push({ label: 'Outcome', text: 'All citizens eliminated — Terrorists win', tone: 'flame' });
+    }
+    const causeLine = citizensCauseLine(c.deathsByCause);
+    if (causeLine) {
+      facts.push(`Citizen deaths — ${causeLine}.`);
+      rows.push({ label: 'Causes', text: causeLine, tone: 'flame' });
+    }
+    const aliveT = win?.terrorists?.alive || [];
+    if (aliveT.length) {
+      facts.push(`Living Terrorists: ${aliveT.map(winPerson).join(', ')}.`);
+      rows.push({
+        label: 'Still standing',
+        text: `Living Terrorists: ${aliveT.map(winPerson).join(', ')}`,
+        tone: 'neutral',
+      });
+    }
+  } else if (reason === 'round_limit') {
+    reasonTitle = citizensWin ? 'ROUND 7 ENDED · CITIZENS WIN' : 'ROUND 7 ENDED · TERRORISTS WIN';
+    headline = citizensWin ? 'Round 7 cap — no Terrorist left alive' : 'Round 7 cap — a Terrorist survived';
+    if (citizensWin) {
+      summary = 'The 8-player round cap was reached: Round 7 ended with no Terrorist alive, so the Citizens win.';
+      facts.push(summary);
+      rows.push({ label: 'Outcome', text: 'No Terrorist alive after Round 7 — Citizens win', tone: 'mint' });
+      rows.push({ label: 'Round cap', text: '8-player game ended after Round 7', tone: 'neutral' });
+    } else {
+      summary = 'The 8-player round cap was reached: Round 7 ended with a Terrorist still alive, so the Terrorists win.';
+      facts.push(summary);
+      rows.push({ label: 'Outcome', text: 'A Terrorist survived Round 7 — Terrorists win', tone: 'flame' });
+      const aliveT = win?.terrorists?.alive || [];
+      if (aliveT.length) {
+        const names = aliveT.map(winPerson).join(', ');
+        facts.push(`Still alive: ${names}.`);
+        rows.push({
+          label: 'Still alive',
+          text: `${names} — ${aliveT.length === 1 ? 'Terrorist' : 'Terrorists'} alive at the buzzer`,
+          tone: 'flame',
+        });
+      }
+      rows.push({ label: 'Round cap', text: '8-player game ended after Round 7', tone: 'neutral' });
+    }
+  }
+
+  return { title, tone, headline, reasonTitle, summary, facts, rows };
+}
+
 export function eventSummary(ev) {
   if (ev.type === 'round_started') {
     if (ev.round === 1) {

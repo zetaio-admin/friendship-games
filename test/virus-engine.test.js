@@ -1152,3 +1152,115 @@ test('host excludePlayer: immediately eliminates, reveals role, applies win chec
   assert.equal(s2.result.reason, 'terrorists_dead');
   assert.equal(s2.result.points[t1.id], 0);
 });
+
+// ---------------------------------------------------------------------------
+// result.win — structured "how the win happened" explanation for the verdict screens
+// ---------------------------------------------------------------------------
+
+test('result.win (cure): lists the two successful researcher missions, antibody holder and living terrorists', () => {
+  const s = setup(10);
+  const h = holder(s);
+  const [r1, r2] = byRole(s, 'researcher');
+  const nonHolder = all(s).find((p) => !p.antibody && p.alive && p.id !== r1.id);
+  assert.equal(act(s, r1, 'research', { targetId: nonHolder.id }, 1500).ok, true);
+  advanceRound(s, 2000); // R2: first mission fails
+  assert.equal(act(s, r1, 'research', { targetId: h.id }, 2500).ok, true);
+  advanceRound(s, 3000); // R3: progress 1
+  assert.equal(act(s, r2, 'research', { targetId: h.id }, 3500).ok, true);
+  advanceRound(s, 4000); // R4: cure completes
+  assert.equal(s.ended, true);
+  const win = s.result.win;
+  assert.equal(win.winner, 'citizens');
+  assert.equal(win.reason, 'cure');
+  assert.equal(win.round, 4);
+  assert.equal(win.cure.developed, true);
+  assert.equal(win.cure.progress, 2);
+  assert.equal(win.cure.completedRound, 4);
+  assert.equal(win.cure.failures, 1);
+  assert.equal(win.cure.successes.length, 2);
+  assert.deepEqual(win.cure.successes.map((m) => m.round), [2, 3]);
+  for (const m of win.cure.successes) {
+    assert.equal(m.targetId, h.id);
+    assert.equal(m.targetNumber, h.number);
+    assert.equal(m.targetName, h.name);
+    assert.ok([r1.id, r2.id].includes(m.byId));
+    assert.ok(m.byName);
+  }
+  assert.deepEqual(win.cure.researchers.map((p) => p.id).sort(), [r1.id, r2.id].sort());
+  assert.equal(win.cure.antibodyHolder.id, h.id);
+  assert.equal(win.cure.antibodyHolder.alive, true);
+  assert.equal(win.terrorists.alive.length, 2);
+  assert.equal(win.terrorists.dead.length, 0);
+  assert.ok(win.citizens.aliveCount > 0);
+  // Publicly exposed at game end via the normal result payloads
+  assert.equal(publicView(s, { phase: 'playing' }).result.win.reason, 'cure');
+  assert.equal(playerView(s, r1.id, { phase: 'playing' }).result.win.cure.successes.length, 2);
+});
+
+test('result.win (terrorists_dead): each dead Terrorist carries round, cause and officer flag', () => {
+  const s = setup(10);
+  const officer = actorOfRole(s, 'officer');
+  const [t1, t2] = byRole(s, 'terrorist');
+  assert.equal(act(s, officer, 'shoot', { targetId: t1.id }, 1500).ok, true);
+  advanceRound(s, 2000);
+  assert.equal(act(s, officer, 'shoot', { targetId: t2.id }, 2500).ok, true);
+  assert.equal(s.ended, true);
+  const win = s.result.win;
+  assert.equal(win.reason, 'terrorists_dead');
+  assert.equal(win.terrorists.alive.length, 0);
+  assert.equal(win.terrorists.dead.length, 2);
+  const rows = win.terrorists.dead.slice().sort((a, b) => a.round - b.round);
+  assert.deepEqual(rows.map((t) => t.id).sort(), [t1.id, t2.id].sort());
+  assert.deepEqual(rows.map((t) => t.round), [1, 2]);
+  for (const t of rows) {
+    assert.equal(t.cause, 'officer');
+    assert.equal(t.byOfficer, true);
+    assert.ok(t.name && t.number >= 1);
+  }
+  assert.equal(win.cure.developed, false);
+});
+
+test('result.win (citizens_dead): causes of citizen deaths, last round and living Terrorists', () => {
+  const s = setup(10);
+  const terrorists = byRole(s, 'terrorist');
+  const officer = actorOfRole(s, 'officer');
+  const targets = all(s).filter((p) => p.team === 'citizen').map((p) => p.id);
+  // Two Terrorists use their bullets in round 1.
+  assert.equal(act(s, terrorists[0], 'use_bullet', { targetId: targets.shift() }, 2000).ok, true);
+  assert.equal(act(s, terrorists[1], 'use_bullet', { targetId: targets.shift() }, 2010).ok, true);
+  let tick = 2100;
+  while (!s.ended && targets.length) {
+    assert.equal(act(s, officer, 'shoot', { targetId: targets.shift() }, (tick += 10)).ok, true);
+    if (s.ended) break;
+    advanceRound(s, (tick += 1000));
+  }
+  assert.equal(s.ended, true);
+  const win = s.result.win;
+  assert.equal(win.reason, 'citizens_dead');
+  assert.equal(win.citizens.aliveCount, 0);
+  assert.equal(win.citizens.deadCount, win.citizens.total);
+  assert.equal(win.citizens.dead.length, win.citizens.total);
+  const by = win.citizens.deathsByCause;
+  assert.equal(by.terrorist, 2, 'two citizens died from the Terrorists’ bullets');
+  assert.equal(by.virus + by.officer + by.terrorist + by.excluded + by.unknown, win.citizens.total);
+  assert.equal(win.terrorists.alive.length, 2);
+  assert.ok(win.terrorists.alive.every((t) => t.role === 'terrorist'));
+  // The last recorded citizen death round is the game end round
+  const lastRound = Math.max(...win.citizens.dead.map((p) => p.round || 0));
+  assert.equal(lastRound, s.result.round);
+});
+
+test('result.win (round_limit): records the 8-player cap and the surviving Terrorists', () => {
+  const s = setup(8);
+  for (let r = 1; r <= 7; r++) advanceRound(s, 1000 + r * 100);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.reason, 'round_limit');
+  const win = s.result.win;
+  assert.equal(win.roundCap, 7);
+  assert.equal(win.winner, 'terrorists');
+  assert.equal(win.terrorists.alive.length, 2);
+  assert.ok(win.terrorists.alive.every((t) => t.role === 'terrorist'));
+  // 9–12 player games have no round cap
+  const s10 = setup(10);
+  assert.equal(computeResult(s10, { winner: 'citizens', reason: 'terrorists_dead', round: 3 }).win.roundCap, null);
+});

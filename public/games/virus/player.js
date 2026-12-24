@@ -5,7 +5,7 @@
 // public events are sound-only on phones so they never block a player mid-action.
 import {
   ROLE_META, ROLE_ORDER, ROLE_CARDS, GENERAL_TIPS, SECRECY_GUIDE, renderRulesHTML, roleTableForClient,
-  eventSummary, noticeSummary, roleName, publicInfoLog,
+  eventSummary, noticeSummary, roleName, publicInfoLog, winExplanation,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, stageSteps } from '/js/shared/reveal.js';
@@ -1245,6 +1245,13 @@ function renderResult() {
   if (myTeam === 'neutral') verdict = `You played as a neutral and earned <b>${yourPts} point${yourPts === 1 ? '' : 's'}</b>.`;
   else if (myTeam === res.winner) verdict = `Victory! Your team won — you earned <b>${yourPts} point${yourPts === 1 ? '' : 's'}</b>.`;
   else verdict = `Defeat — your team lost, but you earned <b>${yourPts} point${yourPts === 1 ? '' : 's'}</b>.`;
+  const why = winExplanation(res);
+  const whyRow = (r) => `<li class="res-why-row tone-${esc(r.tone)}">
+      <span class="res-why-label">${esc(r.label)}</span>
+      <span class="res-why-text">${esc(r.text)}</span>
+    </li>`;
+  const whyPrimary = why.rows.slice(0, 2).map(whyRow).join('');
+  const whyMore = why.rows.slice(2);
   const rows = res.players
     .slice()
     .sort((a, b) => a.number - b.number)
@@ -1271,6 +1278,20 @@ function renderResult() {
           <h1>${res.winner === 'citizens' ? 'CITIZENS WIN' : 'TERRORISTS WIN'}</h1>
           <p>${esc(reasonText)}</p>
         </div>
+        <section class="res-why ${esc(res.winner)}" aria-label="Why this result">
+          <div class="res-why-kicker">WHY THIS RESULT</div>
+          <h2 class="res-why-headline">${esc(why.headline)}</h2>
+          <p class="res-why-summary">${esc(why.summary)}</p>
+          <ul class="res-why-rows">${whyPrimary}</ul>
+          ${
+            whyMore.length
+              ? `<details class="res-why-more">
+                  <summary>More detail (${whyMore.length})</summary>
+                  <ul class="res-why-rows">${whyMore.map(whyRow).join('')}</ul>
+                </details>`
+              : ''
+          }
+        </section>
         <div class="res-you">${verdict}</div>
         <section class="card res-table">
           <div class="card-head"><h3>FINAL REVEAL</h3><span class="muted small">all roles &amp; points</span></div>

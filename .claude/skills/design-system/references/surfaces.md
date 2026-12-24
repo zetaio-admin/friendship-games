@@ -140,9 +140,12 @@ per screen — phone hero + ≤2–3 supporting chips/rows; TV one focal area + 
     plain "NO ONE FELL" if none → flame "N INFECTED" → spot "WAITING FOR HOST" when
     `nextRound`; `death` (bullet/officer) → flame shake card; `game_over` → result.
   - Result `.tv-reveal.show.result` → `.tv-result`: giant "CITIZENS WIN" (mint) /
-    "TERRORISTS WIN" (flame) with confetti, 2-col role+points grid, one notes line
-    (guesses / Secret Keeper / host instruction). `playWin`, `playElimination`,
-    `playStageSlam`, `playCheckpoint`.
+    "TERRORISTS WIN" (flame) with confetti; under the hero the `.tvr-why` card
+    (kicker "HOW THE WIN HAPPENED", `h2.tvr-why-headline`, 2-col `.tvr-why-row`
+    evidence grid, up to 4 rows, tone bar + text label); then the 2-col role+points
+    grid and one notes line (guesses / Secret Keeper / host instruction). Must fit
+    1366×768 with 12 players. `playWin`, `playElimination`, `playStageSlam`,
+    `playCheckpoint`.
 - **Phone** (`player.js`, `player.css`): stages = `stageSteps(['Draw','Play','Verdict'])`.
   - Stage bar `.v-head`: `.round-pill` "ROUND N", stage name, sound button, clock;
     stepper; banners `.v-banner.waiting/.paused`.
@@ -169,8 +172,11 @@ per screen — phone hero + ≤2–3 supporting chips/rows; TV one focal area + 
     "N INFECTED". `.v-alert-layer[data-dismiss-alert]`, auto-dismiss, tap to
     dismiss, sound + haptic, queue paused while a sheet is open.
   - Result `.result-screen`: stage bar "STAGE 3 OF 3 VERDICT", `.res-banner` winner,
-    `.res-you` verdict ("Victory!"…), FINAL REVEAL list, sealed guesses, Secret
-    Keeper bonus, footnote.
+    `.res-why` card ("WHY THIS RESULT", `h2.res-why-headline`, summary, 2 primary
+    `.res-why-row`s, `<details class="res-why-more">` "More detail (N)" 44px summary
+    row with chevron for the rest), `.res-you` verdict ("Victory!"…), FINAL REVEAL
+    list, sealed guesses, Secret Keeper bonus, footnote. At ≤360px the stage bar
+    shrinks pill/stage name/clock (stage name ellipsizes) so it never clips.
 
 ## 4. Remove One — `public/games/remove-one/`
 

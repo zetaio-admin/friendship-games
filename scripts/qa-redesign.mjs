@@ -472,6 +472,29 @@ async function main() {
     await shot(pages[alertPhone], '10-virus-phone-result-390', { fullPage: true });
     await shot(pages[p320], victimIs320 ? '10-virus-phone-result-320' : '10-virus-phone-result-390-b');
 
+    // Win explanation ("how the win happened"): TV card + phone card, readable and tappable.
+    const tvWhy = await tv.locator('.tvr-why').innerText();
+    if (!/how the win happened/i.test(tvWhy) || !/cure developed by the researchers/i.test(tvWhy) || !/cure completed at the end of round 2/i.test(tvWhy)) {
+      throw new Error('TV win-explanation card incomplete: ' + tvWhy.replace(/\s+/g, ' '));
+    }
+    await tvSm.locator('.tvr-why').waitFor({ timeout: 6000 });
+    const phoneWhy = await pages[0].locator('.res-why').innerText();
+    if (!/why this result/i.test(phoneWhy) || !/cure developed by the researchers/i.test(phoneWhy) || !/cure completed at the end of round 2/i.test(phoneWhy)) {
+      throw new Error('Phone win-explanation card incomplete: ' + phoneWhy.replace(/\s+/g, ' '));
+    }
+    const moreBtn = pages[0].locator('.res-why-more summary');
+    const moreBox = (await moreBtn.count()) ? await moreBtn.boundingBox() : null;
+    if (!moreBox || moreBox.height < 44) throw new Error('Phone "More detail" fold missing or under 44px: ' + JSON.stringify(moreBox));
+    await moreBtn.click();
+    await pages[0].waitForSelector('.res-why-more[open] .res-why-row', { timeout: 4000 });
+    await sleep(250);
+    await shot(pages[0], '10-virus-phone-result-details-390', { fullPage: true });
+    await moreBtn.click();
+    for (const [label, pg] of [['tv1920', tv], ['tv1366', tvSm], ['phone390', pages[0]], ['phone320', pages[p320]]]) {
+      const ov = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (ov > 1) throw new Error(`Verdict screen overflows horizontally on ${label} by ${ov}px`);
+    }
+
     // Finish game → waiting room (both TVs refresh to the new waiting layout)
     await host.click('#finish-game-btn');
     await host.waitForSelector('#start-game-btn', { timeout: 9000 });

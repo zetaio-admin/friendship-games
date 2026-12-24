@@ -115,6 +115,24 @@ One primary action per screen. Press state translates down 1–2px; no hard-offs
   instead of a blocking layer; the round result is the step panel (`.ro-result-step`,
   `.ro-winner-line` authored case) with checkpoint card.
 
+## Win explanation (Virus verdict)
+
+- Copy + evidence comes from `winExplanation(res)` in `public/games/virus/content.js`
+  (reads `result.win`): `{ title, tone, headline, reasonTitle, summary, facts,
+  rows[{ label, text, tone }] }`, Outcome row first, for `cure`, `terrorists_dead`,
+  `citizens_dead` and `round_limit`. Tone is never colour-only: every row carries a
+  text label + sentence.
+- TV `.tvr-why` (between `.tvr-head` and `.tvr-grid`): kicker "HOW THE WIN HAPPENED",
+  `h2.tvr-why-headline` (mint citizens / flame terrorists), `.tvr-why-rows` 2-col
+  grid (first 4 rows), `.tvr-why-row.tone-mint/.tone-flame/.tone-neutral` with a left
+  tone bar. Secondary to the winner hero and sized to stay inside 1366×768 at 12
+  players.
+- Phone `.res-why` (between `.res-banner` and `.res-you`): kicker "WHY THIS RESULT",
+  `h2.res-why-headline`, `.res-why-summary`, two primary `.res-why-row`s, then
+  `<details class="res-why-more">` whose `<summary>` is a full-width ≥44px tap row
+  ("More detail (N)") with a rotating chevron, hover/active tint, focus-visible ring
+  and Enter/Space toggle. Rows wrap at 320px with no horizontal scroll.
+
 ## Copy
 
 - Buttons verb-led, 1–3 words, uppercase styling in CSS (`LOCK IN 3 & 7`, `KEEP CARD 1`).

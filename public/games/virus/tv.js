@@ -4,7 +4,7 @@
 // (round slam, cure status, dramatic elimination, infected count, waiting for
 // host) and the final verdict.
 import {
-  ROLE_META, HUMAN_ICON, roleName, roleTableForClient, tvSlides, tvEventLine, publicInfoLog,
+  ROLE_META, HUMAN_ICON, roleName, roleTableForClient, tvSlides, tvEventLine, publicInfoLog, winExplanation,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
@@ -843,6 +843,16 @@ function resultHTML(res) {
     .filter(Boolean)
     .map((p) => `#${p.number} ${esc(p.name)}`)
     .join(' · ');
+  const why = winExplanation(res);
+  const whyRows = why.rows
+    .slice(0, 4)
+    .map(
+      (r) => `<li class="tvr-why-row tone-${esc(r.tone)}">
+        <span class="tvr-why-label">${esc(r.label)}</span>
+        <span class="tvr-why-text">${esc(r.text)}</span>
+      </li>`,
+    )
+    .join('');
   return `<div class="tv-result-wrap">
     ${winnerCitizens ? confetti(40) : ''}
     <div class="tv-result ${res.winner}">
@@ -850,6 +860,13 @@ function resultHTML(res) {
         <div class="tvr-kicker">GAME OVER · ROUND ${res.round} · ${esc(reasonText)}</div>
         <h1>${winnerCitizens ? 'CITIZENS WIN' : 'TERRORISTS WIN'}</h1>
       </header>
+      <section class="tvr-why ${esc(res.winner)}" aria-label="How the win happened">
+        <div class="tvr-why-top">
+          <span class="tvr-why-kicker">HOW THE WIN HAPPENED</span>
+          <h2 class="tvr-why-headline">${esc(why.headline)}</h2>
+        </div>
+        <ul class="tvr-why-rows">${whyRows}</ul>
+      </section>
       <div class="tvr-grid">${rows}</div>
       <div class="tvr-notes">
         <span>${esc(guessLine)}</span>

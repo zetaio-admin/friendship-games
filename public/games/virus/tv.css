@@ -875,6 +875,85 @@
   padding: 0.3rem 0.4rem 0;
 }
 
+/* How the win happened — one compact evidence card under the verdict hero.
+   Secondary to the winner hero: quieter panel, small-caps labels, 2-col grid
+   (Outcome first) that stays inside the 1366×768 budget even at 12 players. */
+.tvr-why {
+  width: min(100%, 62rem);
+  margin: 0.2rem auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.58rem 0.8rem 0.65rem;
+  background: var(--ink-2);
+  border: 1px solid var(--line-2);
+  border-radius: 0.9rem;
+  animation: fg-rise 0.4s var(--ease-out) both;
+}
+.tvr-why-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.15rem 0.7rem;
+  text-align: center;
+}
+.tvr-why-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tvr-why-headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.15rem, 1.55vw, 1.5rem);
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+  color: var(--paper);
+}
+.tvr-why.citizens .tvr-why-headline { color: var(--mint); }
+.tvr-why.terrorists .tvr-why-headline { color: var(--flame); }
+.tvr-why-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 0.34rem 0.5rem;
+}
+.tvr-why-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.36rem 0.6rem;
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+  border-left: 0.26rem solid var(--line-2);
+  border-radius: 0.55rem;
+  font-size: 0.95rem;
+  line-height: 1.32;
+  color: var(--paper);
+}
+.tvr-why-row.tone-mint { border-left-color: var(--mint); }
+.tvr-why-row.tone-flame { border-left-color: var(--flame); }
+.tvr-why-row.tone-neutral { border-left-color: var(--spot); }
+.tvr-why-label {
+  flex: none;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tvr-why-text { min-width: 0; font-weight: 700; line-height: 1.32; overflow-wrap: anywhere; }
+
 @media (max-width: 1100px) {
   .dash-grid { grid-template-columns: minmax(0, 1fr) 16rem; }
   .publog-full-grid { grid-template-columns: 1fr; }

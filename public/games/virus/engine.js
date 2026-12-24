@@ -862,6 +862,98 @@ function actGuess(state, actor, action, now) {
  *      If either Terrorist dies another way, the Officer scores 0.
  *  - Fanatic (neutral): points for dying, from ANY cause, in round 1 / 2–3 / 4 / 5+ → 3 / 2 / 1 / 0.
  */
+/**
+ * Structured explanation of how the game was won. Shown on the final screens
+ * (TV + phones) and safe to reveal once the game has ended: every character,
+ * death cause, round and cure mission is public at this point.
+ */
+function buildWinInfo(state, { winner, reason, round }) {
+  const all = ordered(state);
+  const compact = (p) => ({ id: p.id, name: p.name, number: p.number, role: p.role });
+  const terrorists = all.filter((p) => p.role === 'terrorist');
+  const citizens = all.filter((p) => p.team === 'citizen');
+  const neutrals = all.filter((p) => p.team === 'neutral');
+
+  const deadTerrorists = terrorists
+    .filter((p) => !p.alive)
+    .map((p) => ({
+      ...compact(p),
+      round: p.deathRound ?? null,
+      cause: p.deathCause || 'unknown',
+      byOfficer: !!p.killedByOfficer,
+    }));
+  const aliveTerrorists = terrorists.filter((p) => p.alive).map(compact);
+
+  const deadCitizens = citizens
+    .filter((p) => !p.alive)
+    .map((p) => ({
+      ...compact(p),
+      round: p.deathRound ?? null,
+      cause: p.deathCause || 'unknown',
+    }));
+  const aliveCitizens = citizens.filter((p) => p.alive).map(compact);
+  const citizensByCause = { virus: 0, officer: 0, terrorist: 0, excluded: 0, unknown: 0 };
+  for (const p of deadCitizens) {
+    const key = Object.prototype.hasOwnProperty.call(citizensByCause, p.cause) ? p.cause : 'unknown';
+    citizensByCause[key] += 1;
+  }
+
+  const research = state.research || {};
+  const resolved = Array.isArray(research.resolved) ? research.resolved : [];
+  const missionRow = (m) => {
+    const target = state.players?.[m.targetId];
+    const by = state.players?.[m.byId];
+    return {
+      round: m.round,
+      targetId: m.targetId,
+      targetName: target?.name ?? null,
+      targetNumber: target?.number ?? null,
+      byId: m.byId,
+      byName: by?.name ?? null,
+      byNumber: by?.number ?? null,
+    };
+  };
+  const successes = resolved.filter((m) => m.success).map(missionRow);
+  const failures = resolved.filter((m) => !m.success).length;
+  const holder = all.find((p) => p.antibody) || null;
+  const progress = Number(research.progress) || 0;
+
+  return {
+    winner,
+    reason,
+    round,
+    terrorists: {
+      total: terrorists.length,
+      alive: aliveTerrorists,
+      dead: deadTerrorists,
+    },
+    citizens: {
+      total: citizens.length,
+      aliveCount: aliveCitizens.length,
+      deadCount: deadCitizens.length,
+      alive: aliveCitizens,
+      dead: deadCitizens,
+      deathsByCause: citizensByCause,
+    },
+    neutrals: {
+      total: neutrals.length,
+      alive: neutrals.filter((p) => p.alive).map(compact),
+    },
+    cure: {
+      developed: reason === 'cure' || progress >= 2,
+      progress,
+      completedRound: research.cureRound ?? null,
+      researchers: all.filter((p) => p.role === 'researcher').map(compact),
+      successes,
+      failures,
+      antibodyHolder: holder
+        ? { ...compact(holder), alive: holder.alive, deathRound: holder.deathRound ?? null, deathCause: holder.deathCause || null }
+        : null,
+    },
+    roundCap: all.length === 8 ? EIGHT_PLAYER_ROUND_CAP : null,
+  };
+}
+
 export function computeResult(state, { winner, reason, round }) {
   const all = ordered(state);
   const points = {};
@@ -957,6 +1049,7 @@ export function computeResult(state, { winner, reason, round }) {
     reason,
     round,
     endedAt: state.endedAt,
+    win: buildWinInfo(state, { winner, reason, round }),
     cureDeveloped,
     points,
     breakdown,
