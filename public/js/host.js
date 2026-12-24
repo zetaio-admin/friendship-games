@@ -27,6 +27,10 @@ let hostLogOpen = false; // action-log modal (only when the admin shares the log
 let lastStateSig = '';
 let lastRev = -1;
 let lastEpoch = '';
+// Connection status + manual reconnect.
+let connState = 'connecting'; // 'online' | 'connecting' | 'offline'
+let hadConnect = false;
+let manualReconnect = false;
 
 const params = new URLSearchParams(location.search);
 let form = {
@@ -118,6 +122,13 @@ function wireSocket() {
     // Fresh connection: the server sends a fresh snapshot (possibly a new epoch).
     lastRev = -1;
     lastEpoch = '';
+    const wasDown = hadConnect && connState !== 'online';
+    const wasManual = manualReconnect;
+    hadConnect = true;
+    manualReconnect = false;
+    setConnState('online');
+    if (wasDown && screen === 'dashboard') toast(wasManual ? 'Reconnected — latest state loaded.' : 'Reconnected.', 'ok');
+    if (wasManual) resyncHostState(true);
   });
   socket.on('host:state', (p) => {
     if (!acceptState(p)) return;
@@ -134,17 +145,44 @@ function wireSocket() {
     lastEpoch = '';
     createError = d?.reason || 'Your session was closed.';
     screen = 'create';
-    socket.disconnect();
-    socket.connect();
+    reconnectSocket();
     render();
   });
+  socket.on('disconnect', () => {
+    if (manualReconnect) {
+      setConnState('connecting');
+      return;
+    }
+    setConnState('offline');
+    if (screen === 'dashboard') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
+  });
   socket.on('connect_error', () => {
+    setConnState('offline');
     if (screen === 'loading') {
       createError = 'Cannot reach the game server. Retrying…';
       screen = 'create';
       render();
     }
   });
+  if (socket.io && typeof socket.io.on === 'function') {
+    socket.io.on('reconnect_attempt', () => setConnState('connecting'));
+  }
+}
+
+function updateConnUI() {
+  document.querySelectorAll('[data-fg-reconnect]').forEach((btn) => {
+    btn.classList.toggle('is-connecting', connState === 'connecting');
+    btn.classList.toggle('is-offline', connState === 'offline');
+    const label = btn.querySelector('.conn-label');
+    if (label) label.textContent = connState === 'connecting' ? 'Reconnecting…' : connState === 'offline' ? 'Reconnect now' : 'Reconnect';
+    btn.setAttribute('aria-label', connState === 'offline' ? 'Connection lost — reconnect and load the latest state' : 'Reconnect and load the latest state');
+    btn.title = connState === 'offline' ? 'Connection lost — click to reconnect' : 'Reconnect and load the latest state';
+  });
+}
+
+function setConnState(next) {
+  connState = next;
+  updateConnUI();
 }
 
 function tick() {
@@ -163,11 +201,12 @@ function stateSig(p) {
     return '';
   }
 }
-async function resyncHostState() {
-  if (pollBusy || busy || screen !== 'dashboard' || !state) return;
-  if (document.visibilityState === 'hidden') return;
+async function resyncHostState(force = false) {
+  if (pollBusy || screen !== 'dashboard' || !state) return;
+  if (!force && busy) return;
+  if (!force && document.visibilityState === 'hidden') return;
   const active = document.activeElement;
-  if (active && /INPUT|TEXTAREA|SELECT/.test(active.tagName)) return;
+  if (!force && active && /INPUT|TEXTAREA|SELECT/.test(active.tagName)) return;
   pollBusy = true;
   try {
     const res = await apiGet(base, '/host/state');
@@ -203,8 +242,25 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('focus', () => resyncHostState());
 
 function reconnectSocket() {
-  socket.disconnect();
-  socket.connect();
+  manualReconnect = true;
+  lastRev = -1;
+  lastEpoch = '';
+  setConnState('connecting');
+  try { socket.disconnect(); } catch {}
+  try { socket.connect(); } catch {}
+}
+
+// Force a fresh socket handshake + host:state snapshot, with a REST resync as
+// a fallback so the dashboard always lands on the latest state.
+function manualReconnectNow() {
+  if (!socket) return;
+  manualReconnect = true;
+  lastRev = -1;
+  lastEpoch = '';
+  setConnState('connecting');
+  try { socket.disconnect(); } catch {}
+  try { socket.connect(); } catch {}
+  setTimeout(() => resyncHostState(true), 250);
 }
 
 async function hostAct(action, { okMessage = '' } = {}) {
@@ -229,6 +285,7 @@ function render() {
   }
   if (screen === 'create') renderCreate();
   else renderDashboard();
+  updateConnUI();
 }
 
 // ---------------------------------------------------------------------------
@@ -374,6 +431,7 @@ function renderDashboard() {
                 }</button>`
               : ''
           }
+          <button class="btn ghost small conn-btn" data-fg-reconnect type="button" title="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span> <span class="conn-label">Reconnect</span></button>
           <button class="btn ghost small" id="end-session-btn" ${g && !g.ended ? 'disabled title="Finish the active game first"' : ''}>End session</button>
         </div>
       </header>
@@ -420,6 +478,7 @@ function renderFinalView(p) {
         </div>
         <div class="d-top-actions">
           <span class="pill gold">Final standings</span>
+          <button class="btn ghost small conn-btn" data-fg-reconnect type="button" title="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span> <span class="conn-label">Reconnect</span></button>
           <button class="btn ghost small" id="reopen-session-btn">↩ Return to lobby</button>
           <button class="btn danger small" id="close-session-btn">Close session</button>
         </div>
@@ -1108,6 +1167,12 @@ function bindDashboard(p, joinUrl, tvUrl) {
     });
   }
 }
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('[data-fg-reconnect]')) return;
+  e.preventDefault();
+  manualReconnectNow();
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && hostLogOpen) {

@@ -120,8 +120,17 @@ kbd {
 }
 .tv-corner button:active { transform: translateY(0.18rem); box-shadow: none; }
 .tv-close-btn[hidden] { display: none; }
+.tv-corner button[data-fg-reconnect] .conn-ico { display: inline-block; font-size: 1.1rem; line-height: 1; }
+.tv-corner button[data-fg-reconnect].is-connecting .conn-ico { animation: fg-spin 0.9s linear infinite; }
+.tv-corner button[data-fg-reconnect].is-offline {
+  border-color: var(--line-flame);
+  color: var(--flame);
+  background: rgba(240, 100, 95, 0.16);
+}
 #tv.in-game > .tv-corner,
 #tv.in-game > .tv-sound-hint { display: none; }
+#tv.in-game.briefing > .tv-corner { display: flex; }
+#tv.in-game.briefing > .tv-sound-hint { display: none; }
 
 .tv-sound-hint {
   position: absolute;
@@ -391,7 +400,7 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-right: 9.5rem;
+  padding-right: 12.5rem;
 }
 .ltv-brand { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
 .ltv-emblem {
@@ -1101,7 +1110,7 @@ kbd {
   align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
-  padding-right: 9.5rem;
+  padding-right: 12.5rem;
   flex: none;
   margin-bottom: 0.5rem;
 }
@@ -1222,7 +1231,7 @@ kbd {
   gap: 0.7rem;
   padding: 1.1rem 2.2rem 0.85rem;
 }
-.tbr-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.tbr-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-right: 9.5rem; }
 .tbr-brand { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
 .tbr-mark {
   flex: none;

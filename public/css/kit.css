@@ -542,6 +542,9 @@
   60% { transform: scale(1.04); }
   100% { transform: scale(1); }
 }
+@keyframes fg-spin {
+  to { transform: rotate(360deg); }
+}
 @keyframes fg-pulse {
   50% { opacity: 0.45; }
 }

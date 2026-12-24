@@ -31,6 +31,11 @@ let finalSoundKey = '';
 let lastRev = -1;
 let lastEpoch = '';
 let stateSeq = 0;
+// Connection status + manual reconnect (button lives outside #app so it
+// survives every screen/game render).
+let connState = 'connecting'; // 'online' | 'connecting' | 'offline'
+let hadConnect = false;
+let manualReconnect = false;
 function resetRev() {
   lastRev = -1;
   lastEpoch = '';
@@ -63,6 +68,13 @@ document.addEventListener('click', (e) => {
   const muted = sound.toggleMute();
   syncSoundButtons(muted);
   if (!muted) sound.playTap();
+});
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-fg-reconnect]');
+  if (!btn) return;
+  e.preventDefault();
+  manualReconnectNow();
 });
 
 function syncSoundButtons(muted = sound.muted) {
@@ -102,23 +114,80 @@ function toast(message, kind = 'info') {
 boot();
 
 async function boot() {
+  ensureReconnectButton();
   base = await detectBase();
   socket = makeSocket(base, 'player');
   wireSocket();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 
+function ensureReconnectButton() {
+  if (document.getElementById('phone-reconnect')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'phone-reconnect';
+  btn.className = 'conn-reconnect phone-reconnect';
+  btn.dataset.fgReconnect = '';
+  btn.innerHTML = '<span class="conn-ico" aria-hidden="true">↻</span><span class="conn-label">Reconnect</span>';
+  document.body.appendChild(btn);
+  updateConnUI();
+}
+
+function updateConnUI() {
+  document.querySelectorAll('[data-fg-reconnect]').forEach((btn) => {
+    btn.classList.toggle('is-connecting', connState === 'connecting');
+    btn.classList.toggle('is-offline', connState === 'offline');
+    const label = btn.querySelector('.conn-label');
+    if (label) label.textContent = connState === 'connecting' ? 'Reconnecting…' : connState === 'offline' ? 'Reconnect now' : 'Reconnect';
+    btn.setAttribute('aria-label', connState === 'offline' ? 'Connection lost — reconnect now' : 'Reconnect and refresh the latest state');
+    btn.title = connState === 'offline' ? 'Connection lost — click to reconnect' : 'Reconnect and refresh the latest state';
+  });
+}
+
+function setConnState(next) {
+  connState = next;
+  updateConnUI();
+}
+
+// Force a fresh socket handshake + latest player:state snapshot. Keeps the
+// current screen visible while reconnecting (no blank flash).
+function manualReconnectNow() {
+  if (!socket) return;
+  manualReconnect = true;
+  resetRev();
+  setConnState('connecting');
+  try { socket.disconnect(); } catch {}
+  try { socket.connect(); } catch {}
+}
+
 function wireSocket() {
-  socket.on('connect', () => resetRev());
+  socket.on('connect', () => {
+    resetRev();
+    const wasDown = hadConnect && connState !== 'online';
+    const wasManual = manualReconnect;
+    hadConnect = true;
+    manualReconnect = false;
+    setConnState('online');
+    if (wasDown && screenKey !== 'landing') toast(wasManual ? 'Reconnected — latest state loaded.' : 'Reconnected.', 'ok');
+  });
   socket.on('connect_error', () => {
+    setConnState('offline');
     if (screenKey === 'landing' && !landBusy) {
       landError = 'Cannot reach the game server. Check your Wi-Fi and refresh the page.';
       renderLanding();
     }
   });
   socket.on('disconnect', () => {
-    if (screenKey !== 'landing') toast('Connection lost — reconnecting…', 'error');
+    if (manualReconnect) {
+      setConnState('connecting');
+      return;
+    }
+    setConnState('offline');
+    if (screenKey !== 'landing') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
   });
+  if (socket.io && typeof socket.io.on === 'function') {
+    socket.io.on('reconnect_attempt', () => setConnState('connecting'));
+  }
   socket.on('player:no_session', () => {
     if (screenKey === 'landing') return;
     leaveToLanding('');
@@ -145,8 +214,10 @@ function leaveToLanding(message) {
 function reconnectSocket() {
   payload = null;
   resetRev();
-  socket.disconnect();
-  socket.connect();
+  manualReconnect = true;
+  setConnState('connecting');
+  try { socket.disconnect(); } catch {}
+  try { socket.connect(); } catch {}
 }
 
 function onPlayerState(p) {

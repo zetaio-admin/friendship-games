@@ -158,6 +158,11 @@ export function createAppServer(options = {}) {
     path: `${basePath}/socket.io`,
     serveClient: false,
     cors: options.cors,
+    // Socket.IO defaults are pingInterval 25s + pingTimeout 20s (a socket is
+    // dropped after ~45s of missed heartbeats). Give phones/TVs on flaky Wi-Fi
+    // more grace: ping every 30s and wait up to 60s for a pong (~90s total).
+    pingInterval: 30000,
+    pingTimeout: 60000,
   });
 
   const liveRooms = new Map(); // code -> live room (runtime + game state)

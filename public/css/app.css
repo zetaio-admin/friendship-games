@@ -481,6 +481,60 @@ kbd {
   max-width: 17rem;
 }
 
+/* --- Reconnect button (phone shell) --------------------------------------- */
+.conn-reconnect {
+  position: fixed;
+  right: 12px;
+  bottom: calc(14px + var(--safe-b));
+  z-index: 70;
+  min-height: 44px;
+  padding: 0 14px;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: rgba(18, 21, 29, 0.94);
+  color: var(--paper);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  touch-action: manipulation;
+}
+body[data-screen='session'] .phone-reconnect,
+body[data-screen='game'] .phone-reconnect { display: inline-flex; }
+/* In-game: compact ↻ button above the bottom nav so it never covers a move
+   row; it expands to "Reconnect now" only when the connection is lost. */
+body[data-screen='game'] .phone-reconnect {
+  right: 10px;
+  bottom: calc(74px + var(--safe-b));
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+body[data-screen='game'] .phone-reconnect .conn-label { display: none; }
+body[data-screen='game'] .phone-reconnect.is-offline {
+  width: auto;
+  padding: 0 14px;
+  gap: 6px;
+}
+body[data-screen='game'] .phone-reconnect.is-offline .conn-label { display: inline; }
+.conn-reconnect .conn-ico { font-size: 15px; line-height: 1; display: inline-block; }
+.conn-reconnect.is-connecting .conn-ico { animation: fg-spin 0.9s linear infinite; }
+.conn-reconnect.is-offline {
+  border-color: var(--line-flame);
+  background: rgba(240, 100, 95, 0.16);
+  color: #ffd9d7;
+}
+.conn-reconnect:active { transform: translateY(1px); }
+@media (max-width: 360px) {
+  .phone-reconnect { padding: 0 11px; font-size: 11px; }
+}
+
 /* ==========================================================================
    Rules & characters overlays (shared by every game on the phone)
    ========================================================================== */

@@ -116,7 +116,7 @@
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding-right: 9.6rem;
+  padding-right: 12.6rem;
 }
 .dash-brand { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1; }
 .db-mark {

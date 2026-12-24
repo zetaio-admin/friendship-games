@@ -159,6 +159,20 @@ async function main() {
     await shot(tv, '10-tv-waiting-full');
     await shot(host, '11-host-dashboard-members');
 
+    // Reconnect buttons on phone, TV and host: clicking forces a fresh socket
+    // handshake and keeps the latest snapshot on screen.
+    await pages[0].waitForSelector('#phone-reconnect', { state: 'visible', timeout: 6000 });
+    await pages[0].click('#phone-reconnect');
+    await pages[0].waitForSelector('.waiting-room', { timeout: 7000 });
+    await tv.waitForSelector('#tv > .tv-corner [data-fg-reconnect]', { state: 'visible', timeout: 6000 });
+    await tv.click('#tv > .tv-corner [data-fg-reconnect]');
+    await waitFor(async () => (await tv.locator('.tw-root').count()) === 1, 7000, 'TV stays attached after reconnect');
+    await host.waitForSelector('.d-top-actions [data-fg-reconnect]', { state: 'visible', timeout: 6000 });
+    await host.click('.d-top-actions [data-fg-reconnect]');
+    await waitFor(async () => (await host.locator('.member-row').count()) === 8, 7000, 'host refreshes state after reconnect');
+    await sleep(250);
+    await shot(host, '11a-host-after-reconnect');
+
     // ---------------- Host configures & starts game ----------------
     await host.waitForSelector('[data-opt="roundMinutes"]');
     await host.selectOption('[data-opt="roundMinutes"]', '15');
@@ -192,6 +206,9 @@ async function main() {
     await shot(tv, '13-tv-deal-empty');
     await shot(host, '14-host-dealing');
 
+    // Reconnect stays reachable during the game (phone pill + TV game corner).
+    await pages[0].waitForSelector('#phone-reconnect', { state: 'visible', timeout: 6000 });
+    await tv.waitForSelector('.tv-game-mount .tv-corner [data-fg-reconnect]', { state: 'visible', timeout: 6000 });
     // Instructions are reachable on the phone during the deal too ("?" rules button).
     await pages[0].waitForSelector('#v-rules-btn', { timeout: 6000 });
     await pages[0].click('#v-rules-btn');

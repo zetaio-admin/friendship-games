@@ -57,6 +57,7 @@ function mount(el, c) {
       <button type="button" data-hw-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
       <button type="button" data-hw-btn="rules" title="How to play (R)" aria-label="Show how to play">?</button>
       <button type="button" data-hw-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
+      <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span></button>
     </div>
     <div class="tv-sound-hint" id="hw-sound-hint">🔊 Click anywhere to switch sound on</div>`;
   stageEl = root.querySelector('#hw-tv-stage');

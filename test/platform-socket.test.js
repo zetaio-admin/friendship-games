@@ -1740,3 +1740,17 @@ test('admin test bench: Hidden Word bots pick words, clue, guess and pause at th
     await env.close();
   }
 });
+
+// ---------------------------------------------------------------------------
+// Longer websocket heartbeat (defaults: pingInterval 25s + pingTimeout 20s)
+// ---------------------------------------------------------------------------
+
+test('websocket heartbeat uses the extended pingInterval/pingTimeout', async () => {
+  const env = await startServer();
+  try {
+    assert.equal(env.srv.io.engine.opts.pingInterval, 30000);
+    assert.equal(env.srv.io.engine.opts.pingTimeout, 60000);
+  } finally {
+    await env.close();
+  }
+});

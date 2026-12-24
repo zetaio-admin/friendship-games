@@ -36,7 +36,19 @@ export function getBase() {
 }
 
 export function makeSocket(base, role = 'player') {
-  const opts = { path: `${base}/socket.io`, auth: { role } };
+  const opts = {
+    path: `${base}/socket.io`,
+    auth: { role },
+    // Longer connection grace than Socket.IO's defaults (timeout 20s, backoff
+    // max 5s): the initial handshake gets 30s and automatic retries back off
+    // to 8s. The server heartbeat is pingInterval 30s / pingTimeout 60s.
+    timeout: 30000,
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 8000,
+    randomizationFactor: 0.5,
+  };
   if (base) opts.transports = ['websocket']; // required on Vercel WebSocket Functions
   return window.io(opts);
 }

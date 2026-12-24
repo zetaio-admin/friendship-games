@@ -43,6 +43,11 @@ function resetRev() {
   lastRev = -1;
   lastEpoch = '';
 }
+// Connection status + manual reconnect (button is in the corner controls on
+// every TV screen; the platform corner stays visible during the briefing).
+let connState = 'connecting'; // 'online' | 'connecting' | 'offline'
+let hadConnect = false;
+let manualReconnect = false;
 // Returns true when the payload is stale and should be ignored. Payloads
 // without rev/epoch (older servers) pass straight through.
 function isStaleState(p) {
@@ -90,6 +95,7 @@ function buildSkeleton() {
     <div class="tv-corner">
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
       <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
+      <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span></button>
       <button type="button" data-tv-btn="leave" class="tv-close-btn" title="Change session" aria-label="Leave this session" hidden>✕</button>
     </div>
     <div class="tv-sound-hint" id="tv-sound-hint">🔊 Click anywhere to switch sound on</div>`;
@@ -141,6 +147,12 @@ function wireChrome() {
     }
   };
   window.addEventListener('keydown', keyHandler);
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-fg-reconnect]');
+    if (!btn) return;
+    e.preventDefault();
+    manualReconnectNow();
+  });
   // Briefing slide controls (delegated: the briefing DOM is re-rendered per slide)
   gameLayerEl?.addEventListener('click', (e) => {
     if (currentScreen !== 'briefing') return;
@@ -168,15 +180,51 @@ function toggleFullscreen() {
 function wireSocket() {
   socket.on('connect', () => {
     resetRev();
+    hadConnect = true;
+    manualReconnect = false;
+    setConnState('online');
     if (attachedCode) doAttach(attachedCode, true);
   });
   socket.on('tv:state', (p) => onTvState(p));
   socket.on('tv:session_closed', (d) => {
     detachToLanding(d?.reason || 'The session was closed.');
   });
+  socket.on('disconnect', () => {
+    setConnState(manualReconnect ? 'connecting' : 'offline');
+  });
   socket.on('connect_error', () => {
+    setConnState('offline');
     if (currentScreen === 'landing') showLanding('Cannot reach the game server. Check the connection.');
   });
+  if (socket.io && typeof socket.io.on === 'function') {
+    socket.io.on('reconnect_attempt', () => setConnState('connecting'));
+  }
+}
+
+function updateConnUI() {
+  document.querySelectorAll('[data-fg-reconnect]').forEach((btn) => {
+    btn.classList.toggle('is-connecting', connState === 'connecting');
+    btn.classList.toggle('is-offline', connState === 'offline');
+    btn.setAttribute('aria-label', connState === 'offline' ? 'Connection lost — reconnect and load the latest state' : 'Reconnect and load the latest state');
+    btn.title = connState === 'offline' ? 'Connection lost — click to reconnect' : 'Reconnect and load the latest state';
+  });
+}
+
+function setConnState(next) {
+  connState = next;
+  root.dataset.conn = connState;
+  updateConnUI();
+}
+
+// Force a fresh handshake + tv:attach so the TV immediately gets the latest
+// session/game snapshot (the current screen stays visible while it reconnects).
+function manualReconnectNow() {
+  if (!socket) return;
+  manualReconnect = true;
+  resetRev();
+  setConnState('connecting');
+  try { socket.disconnect(); } catch {}
+  try { socket.connect(); } catch {}
 }
 
 async function doAttach(code, silent = false) {
@@ -223,7 +271,7 @@ function showLanding(message = '') {
   landingEl.hidden = false;
   waitingEl.hidden = true;
   gameLayerEl.hidden = true;
-  root.classList.remove('in-game');
+  root.classList.remove('in-game', 'briefing');
   root.classList.add('on-landing');
   setLeaveVisible(false);
   const prefill = attachedCode || new URLSearchParams(location.search).get('code') || '';
@@ -298,6 +346,7 @@ function onTvState(p) {
     stopBriefingTimer();
     showGame(p);
   }
+  updateConnUI();
 }
 
 function showFinal(p) {
@@ -311,7 +360,7 @@ function showFinal(p) {
   finalKey = key;
 
   currentScreen = 'final';
-  root.classList.remove('in-game', 'on-landing');
+  root.classList.remove('in-game', 'on-landing', 'briefing');
   landingEl.hidden = true;
   gameLayerEl.hidden = true;
   waitingEl.hidden = false;
@@ -383,7 +432,7 @@ function showWaiting() {
   const p = payload;
   if (!p) return;
   currentScreen = 'waiting';
-  root.classList.remove('in-game', 'on-landing');
+  root.classList.remove('in-game', 'on-landing', 'briefing');
   landingEl.hidden = true;
   gameLayerEl.hidden = true;
   waitingEl.hidden = false;
@@ -624,7 +673,7 @@ async function showBriefing(p) {
   waitingEl.hidden = true;
   gameLayerEl.hidden = false;
   root.classList.remove('on-landing');
-  root.classList.add('in-game');
+  root.classList.add('in-game', 'briefing');
   setLeaveVisible(false);
   stopSlides();
   // A briefing is always pre-draw: make sure no game module from a previous game stays mounted.
@@ -740,7 +789,7 @@ async function showGame(p) {
   landingEl.hidden = true;
   waitingEl.hidden = true;
   gameLayerEl.hidden = false;
-  root.classList.remove('on-landing');
+  root.classList.remove('on-landing', 'briefing');
   root.classList.add('in-game');
   setLeaveVisible(false);
   stopSlides();
@@ -764,6 +813,7 @@ async function showGame(p) {
     gameMounted = true;
     mountedMod = mod;
     mountedGameId = game.gameId;
+    updateConnUI();
   }
   mod.update({ room: game.room, view: game.view, serverNow: p.serverNow });
 }

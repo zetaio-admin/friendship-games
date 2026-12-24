@@ -66,6 +66,7 @@ function mount(el, c) {
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
       <button type="button" data-tv-btn="rules" title="How to play (R)" aria-label="Show how to play">?</button>
       <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
+      <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span></button>
       <button type="button" data-tv-btn="close" title="Close room and pick another game" class="tv-close-btn" hidden>✕</button>
     </div>
     <div class="tv-sound-hint" id="tv-sound-hint">🔊 Click anywhere to switch sound on</div>`;

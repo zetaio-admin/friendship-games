@@ -113,7 +113,7 @@
   padding: 0.95rem 1.5rem 0.55rem;
 }
 
-.ro-tv-top { flex: none; display: flex; align-items: center; gap: 1rem; padding-right: 9.6rem; }
+.ro-tv-top { flex: none; display: flex; align-items: center; gap: 1rem; padding-right: 12.6rem; }
 .ro-tv-brand { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1; }
 .ro-tv-mark {
   width: 3rem;
