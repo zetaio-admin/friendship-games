@@ -30,7 +30,7 @@
   background: var(--spot);
 }
 .ro-head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ro-head-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ro-head-l { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
 .ro-head-r { display: flex; align-items: center; gap: 7px; flex: none; }
 
 .ro-round {
@@ -588,10 +588,14 @@ details:not([open]) > .ro-table-sum { margin-bottom: 0; }
 .ro-end-row .delta.pos { color: var(--mint); }
 .ro-end-row .delta.neg { color: var(--flame); }
 
+/* Narrow phones: the 4-step stepper already names the stage — drop the redundant chip */
+@media (max-width: 420px) {
+  .ro-step { display: none; }
+}
+
 @media (max-width: 360px) {
   .ro-head-top { gap: 6px; }
   .ro-head-l { gap: 6px; overflow: hidden; }
-  .ro-step { display: none; } /* the 4-step stepper below already names the stage */
   .ro-head-r { gap: 5px; }
   .ro-head-r .snd-btn,
   .ro-head-r .ro-icon-btn { width: 38px; height: 38px; border-radius: 10px; }
