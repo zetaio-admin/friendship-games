@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { MemoryStore } from './core/store.js';
-import { getGame, listGameMetas } from './games/index.js';
+import { getGame, listGameMetas } from './games.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');

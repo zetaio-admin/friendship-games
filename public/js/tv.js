@@ -65,11 +65,32 @@ function unmountMod() {
   pendingGameId = null;
 }
 
+const gameCssPromises = new Map();
+function loadGameCss(href) {
+  if (!gameCssPromises.has(href)) {
+    gameCssPromises.set(
+      href,
+      new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        link.onload = () => resolve();
+        link.onerror = () => resolve();
+        document.head.appendChild(link);
+      }),
+    );
+  }
+  return gameCssPromises.get(href);
+}
+
 async function ensureMod(gameId) {
   if (mod && modGameId === gameId) return mod;
   if (modPromise && pendingGameId === gameId) return modPromise;
   pendingGameId = gameId;
-  modPromise = import(`/games/${gameId}/tv.js`).then((m) => m.default);
+  modPromise = Promise.all([
+    import(`/games/${gameId}/tv.js`),
+    loadGameCss(`/games/${gameId}/tv.css`),
+  ]).then(([m]) => m.default);
   const m = await modPromise;
   if (pendingGameId === gameId && !mod) {
     mod = m;

@@ -121,12 +121,35 @@ function leaveGameUi() {
   payload = null;
 }
 
+const gameCssPromises = new Map();
+function loadGameCss(href) {
+  if (!gameCssPromises.has(href)) {
+    gameCssPromises.set(
+      href,
+      new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = href;
+        link.onload = () => resolve();
+        link.onerror = () => resolve();
+        document.head.appendChild(link);
+      }),
+    );
+  }
+  return gameCssPromises.get(href);
+}
+
 async function ensureGame(gameId) {
   if (gameMod && gameModId === gameId) return gameMod;
-  const mod = (await import(`/games/${gameId}/player.js`)).default;
-  gameMod = mod;
-  gameModId = gameId;
-  return mod;
+  const [m] = await Promise.all([
+    import(`/games/${gameId}/player.js`),
+    loadGameCss(`/games/${gameId}/player.css`),
+  ]);
+  if (!gameMod || gameModId !== gameId) {
+    gameMod = m.default;
+    gameModId = gameId;
+  }
+  return gameMod;
 }
 
 const gameCtx = {

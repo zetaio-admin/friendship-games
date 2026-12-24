@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createGame, beginRound1, advanceRound, onTimer, handleAction, handleHostAction,
   publicView, playerView, computeResult, roleTableFor, ROLE_NAMES,
-} from '../src/games/virus/engine.js';
+} from '../public/games/virus/engine.js';
 
 function makePlayers(n) {
   return Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'Player ' + i }));

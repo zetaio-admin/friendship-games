@@ -1,8 +1,7 @@
-// Game registry. Add new games here — each module exports a default object with:
-//   meta, createGame, beginRound1, handleAction, handleHostAction, onTimer,
-//   isEnded, publicView, playerView
-// and ships client UIs at public/games/<id>/player.js and public/games/<id>/tv.js.
-import virus from './virus/engine.js';
+// Game registry — one entry per game folder under public/games/<id>/.
+// To add a game: create public/games/<id>/ with engine.js + player.js + tv.js (+ css/content),
+// then import its engine here. Every game shares this server, TV picker, and Vercel deployment.
+import virus from '../public/games/virus/engine.js';
 
 export const games = {
   [virus.meta.id]: virus,

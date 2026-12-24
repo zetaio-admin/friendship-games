@@ -8,7 +8,7 @@ The first game is **The Virus Game** (Season 1, Episode 1): 8–12 players sit i
 - 🔊 **Sound** — procedural Web Audio only (no audio files): lobby ambience, join chimes, card-draw sounds, round gongs, death stings, cure chimes, win fanfares, final-10-seconds ticks. Press `M` to mute, `F` for fullscreen, `R` for rules overlay; click / press Space to skip reveal cards.
 - 🔒 **No player URLs** — there are no per-player links to guess. Identity is an opaque, random, **HttpOnly cookie** issued by the server; every payload is redacted server-side. The TV never receives secrets.
 - 💬 **No in-app chat** — players must scheme face-to-face (whisper, pass notes, use signals). The rules and tips teach them how.
-- 🧩 **Not a one-game app** — games are drop-in modules (`src/games/<id>/` + `public/games/<id>/`); the TV picker lists every registered game.
+- 🧩 **Not a one-game app** — games are drop-in modules in their own folders (`public/games/<id>/`); the TV picker lists every registered game.
 - 🗃️ **In-memory by default** — zero external services. A tiny async store interface makes adding Redis/Postgres a ~20-line adapter.
 
 > Fan-made project, not affiliated with Netflix or the show.
@@ -121,26 +121,28 @@ Every player also has a **public number** (1–N, shown on the TV). The antibody
 ├── server.js                 # local entry: `npm start` on PORT (default 3000)
 ├── api/server.js             # Vercel Function entry (Express API + Socket.IO over WebSockets)
 ├── vercel.json               # fluid compute, static outputDirectory=public, cleanUrls
-├── src/
+├── src/                      # PLATFORM (shared by every game)
 │   ├── server.js             # createAppServer(): HTTP API, rooms, sessions, timers, broadcasting
-│   ├── core/store.js         # MemoryStore + Store interface docs (plug a database here)
-│   └── games/
-│       ├── index.js          # game registry
-│       └── virus/engine.js   # pure rules engine (no I/O)
-├── public/
+│   ├── games.js              # game registry — import each game's engine.js here
+│   └── core/store.js         # MemoryStore + Store interface docs (plug a database here)
+├── public/                   # static root (CDN on Vercel)
 │   ├── index.html            # phone shell (PWA)
 │   ├── tv.html               # TV shell
 │   ├── manifest.webmanifest, sw.js, icons/, vendor/socket.io.min.js
-│   ├── css/app.css           # phone styles
-│   ├── css/tv.css            # TV styles (scales with rem)
-│   ├── js/phone.js           # landing → join → lobby → delegates to game module
-│   ├── js/tv.js              # game picker → delegates to game module
+│   ├── css/app.css           # platform phone styles (landing, lobby, buttons, cards, toast)
+│   ├── css/tv.css            # platform TV styles (canvas, corner controls, sound hint, game picker)
+│   ├── js/phone.js           # landing → join → lobby → loads the game's player.js/css
+│   ├── js/tv.js              # game picker → loads the game's tv.js/css
 │   ├── js/tv-sound.js        # procedural Web Audio engine
 │   ├── js/shared/{util,conn}.js
-│   └── games/virus/
-│       ├── content.js        # role cards, tips, secrecy guide, rules, TV slides, formatters
-│       ├── player.js         # phone UI (deal, play, log, card, host sheet, result)
-│       └── tv.js             # TV UI (lobby slides, draw, dashboard, reveals, result)
+│   └── games/                # ONE FOLDER PER GAME (drop-in modules)
+│       └── virus/
+│           ├── engine.js     # pure rules engine (server-imported, no I/O)
+│           ├── content.js    # role cards, tips, secrecy guide, rules, TV slides, formatters
+│           ├── player.js     # phone UI (deal, play, log, card, host sheet, result)
+│           ├── player.css    # phone styles for this game (loaded on demand)
+│           ├── tv.js         # TV UI (lobby slides, draw, dashboard, reveals, result)
+│           └── tv.css        # TV styles for this game (loaded on demand)
 ├── scripts/
 │   ├── gen-icons.mjs         # pure-Node PNG icon generator (npm run icons)
 │   └── qa-smoke.mjs          # headless-Chrome 10-phone + TV end-to-end QA (npm run qa)
@@ -151,44 +153,40 @@ Runtime model: a **Room** holds lobby membership, host, phase (`lobby → dealin
 
 ---
 
-## Adding another game
+## Adding another game (same repo, same server, same Vercel deploy)
 
-A game is a folder in `src/games/<id>/` (engine) plus `public/games/<id>/` (two browser ES modules). The core needs no knowledge of its rules.
+Every game is **a single self-contained folder** — `public/games/<game-id>/` — and every game runs on the same Node/Vercel server and shares the same TV picker, lobby, QR, dealing ceremony, timers, cookies, host controls and rematch. To add one:
 
-**1. Engine module — default export:**
-
-```js
-export default {
-  meta: {
-    id: 'rules-race', title: 'Rules Race', tagline: '…', description: '…',
-    minPlayers: 4, maxPlayers: 12, playersLabel: '4–12 players', durationLabel: '20 min',
-    accent: '#3ddc97',
-    optionDefs: [{ key: 'roundMinutes', label: 'Round length', type: 'select', default: 10,
-                   choices: [{ value: 10, label: '10 minutes' }] }],
-  },
-  createGame({ players, options, now }) { /* → JSON-serializable state (runs before dealing) */ },
-  beginRound1(state, now) { /* set state.timer = { endsAt, remainingMs: null, paused: false }; push events */ },
-  handleAction(state, playerId, action, now) { /* mutate state; return { ok: true } | { ok: false, error } */ },
-  handleHostAction(state, action, now) { /* 'pause' | 'resume' | 'endRound' → { ok } */ },
-  onTimer(state, now) { /* advance the round when the clock expires */ },
-  isEnded(state) { return state.ended; }, // setting state.ended/state.result ends the game
-  publicView(state, ctx) { /* TV-safe data: no secrets */ },
-  playerView(state, playerId, ctx) { /* that player's private data (ctx.phase, ctx.drawn, ctx.drawnCount, …) */ },
-};
-```
-
-**2. Register it** in `src/games/index.js`:
-`import rulesRace from './rules-race/engine.js'; export const games = { [virus.meta.id]: virus, [rulesRace.meta.id]: rulesRace };`
-The TV landing page, `/api/games`, lobby, dealing ceremony, timers, cookies, rooms, host controls, rematch, and redaction infrastructure all work automatically.
-
-**3. Browser modules:**
-- `public/games/<id>/player.js` — default export `{ mount(root, ctx), update(payload, skewMs), unmount(), showRules?(opts) }`. `ctx` = `{ send(action), host(action), draw(), leave(), toast(msg, kind), haptic(pattern) }`. The shell handles landing/join/lobby; your module renders phases `dealing | playing | ended` (state lives in `payload.room` and `payload.view`).
-- `public/games/<id>/tv.js` — default export `{ mount(root, ctx), update(payload), unmount() }`. `ctx` = `{ sound, apiBase, closeRoom() }`. It renders every in-room TV phase; reuse `public/js/tv-sound.js` (`playJoin`, `playDraw`, `playDeath`, `playWin`, `scene('lobby'|'deal'|'game'|'result')`, …).
-- Add both files (and any new CSS) to `public/sw.js` `CORE` if you want offline caching.
-
-**4. Tests:** put a `*.test.js` in `test/` — the pure engine is easy to unit test, and the existing integration test shows how to drive rooms over HTTP + Socket.IO with bot clients.
-
----
+1. Create `public/games/<game-id>/` with:
+   - **`engine.js`** — pure rules module, default export:
+     ```js
+     export default {
+       meta: { id: 'rules-race', title: 'Rules Race', tagline: '…', description: '…',
+               minPlayers: 4, maxPlayers: 12, playersLabel: '4–12 players', durationLabel: '20 min',
+               accent: '#3ddc97',
+               optionDefs: [{ key: 'roundMinutes', label: 'Round length', type: 'select', default: 10,
+                              choices: [{ value: 10, label: '10 minutes' }] }] },
+       createGame({ players, options, now }) { /* → JSON-serializable state */ },
+       beginRound1(state, now) { /* set state.timer = { endsAt, remainingMs: null, paused: false }; push events */ },
+       handleAction(state, playerId, action, now) { /* mutate; return { ok: true } | { ok: false, error } */ },
+       handleHostAction(state, action, now) { /* 'pause' | 'resume' | 'endRound' → { ok } */ },
+       onTimer(state, now) { /* advance the round when the clock expires */ },
+       isEnded(state) { return state.ended; },            // set state.ended/state.result to finish
+       publicView(state, ctx) { /* TV-safe data: NO secrets */ },
+       playerView(state, playerId, ctx) { /* that player's private data (ctx.phase/drawn/drawnCount/…) */ },
+     };
+     ```
+   - **`player.js`** — default export `{ mount(root, ctx), update(payload, skewMs), unmount(), showRules?(opts) }`. `ctx = { send(action), host(action), draw(), leave(), toast(msg, kind), haptic(pattern) }`. The platform shell handles landing/join/lobby; your module renders `dealing | playing | ended` from `payload.room` and `payload.view`.
+   - **`tv.js`** — default export `{ mount(root, ctx), update(payload), unmount() }`. `ctx = { sound, apiBase, closeRoom() }`. Reuse `public/js/tv-sound.js` (`playJoin`, `playDraw`, `playDeath`, `playWin`, `scene('lobby'|'deal'|'game'|'result')`, …).
+   - **`player.css`** and **`tv.css`** — optional styles; the shells inject them automatically the first time the game is opened.
+2. Register the engine with **one import** in `src/games.js`:
+   ```js
+   import rulesRace from '../public/games/rules-race/engine.js';
+   export const games = { [virus.meta.id]: virus, [rulesRace.meta.id]: rulesRace };
+   ```
+   That's it: the TV landing picker, `/api/games`, lobby, dealing, timers, sessions, host controls, rematch and redaction infrastructure work automatically, and Vercel serves the new folder from the same deployment + bundles its `engine.js` into the same Function.
+3. Optionally add the new files to `public/sw.js` `CORE` for offline caching and bump `CACHE`.
+4. Add `test/<game>.test.js` — the pure engine is trivial to unit test; `test/virus-socket.test.js` shows how to drive rooms over real sockets with bot clients.
 
 ## Adding a database
 
