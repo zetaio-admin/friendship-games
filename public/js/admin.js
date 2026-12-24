@@ -13,6 +13,8 @@ let loginError = '';
 let loginKey = '';
 let busy = false;
 let refreshTimer = null;
+// Remember the test-bench form so the 6s overview refresh never wipes a selection.
+let benchForm = { gameId: '', bots: null, botSpeed: 'fast' };
 
 boot();
 
@@ -57,6 +59,23 @@ function fmtWhen(ts) {
   }
 }
 
+function botOptions(min, max, pick) {
+  const lo = Math.max(1, Number(min) || 1);
+  const hi = Math.max(lo, Number(max) || lo);
+  const chosen = Math.min(hi, Math.max(lo, Number(pick) || lo));
+  let out = '';
+  for (let n = lo; n <= hi; n++) out += `<option value="${n}" ${n === chosen ? 'selected' : ''}>${n} bots</option>`;
+  return out;
+}
+
+function lastGameLabel(last) {
+  if (!last) return '';
+  const label =
+    last.winnerLabel ||
+    (last.winner === 'citizens' ? 'Citizens win' : last.winner === 'terrorists' ? 'Terrorists win' : 'complete');
+  return `last game: ${last.title} (${label})`;
+}
+
 function stopRefresh() {
   if (refreshTimer) {
     clearInterval(refreshTimer);
@@ -68,6 +87,9 @@ function startRefresh() {
   stopRefresh();
   refreshTimer = setInterval(async () => {
     if (view !== 'overview' || busy) return;
+    // Don't re-render underneath an admin who is using the test-bench form.
+    const active = document.activeElement;
+    if (active && active.closest && active.closest('.test-bench')) return;
     const res = await apiGet(base, '/admin/overview');
     if (res.ok) {
       data = res.json;
@@ -184,6 +206,11 @@ function renderOverview() {
   const d = data;
   const sessions = d.sessions || [];
   const sessionById = Object.fromEntries(sessions.map((s) => [s.id, s]));
+  const benchGames = (d.games || []).filter((g) => g.bots);
+  const firstBench = benchGames[0] || null;
+  const benchSelGame = benchGames.find((g) => g.id === benchForm.gameId) || firstBench;
+  const testRooms = sessions.filter((s) => s.status === 'open' && s.sandbox);
+  const gameTitle = (id) => (d.games || []).find((g) => g.id === id)?.title || id;
   app.innerHTML = `
     <div class="dash-wrap">
       <header class="d-top">
@@ -207,6 +234,67 @@ function renderOverview() {
 
       <div class="admin-grid">
         <div class="col">
+          <section class="card test-bench">
+            <div class="card-head"><h2>Game test bench</h2><span class="pill gold">No extra phones</span></div>
+            <p class="hint" style="margin-top:0;margin-bottom:10px">Spin up a sandbox game night filled with auto-playing bots. Open the TV screen and press <b>Start game</b> to watch it play itself — or open the phone link on one device to take a seat yourself (pick fewer bots than the maximum to leave room).</p>
+            ${
+              firstBench
+                ? `<form id="test-form" class="inline-form" autocomplete="off">
+                    <label class="field" style="min-width:150px">Game
+                      <select id="test-game">
+                        ${benchGames.map((g) => `<option value="${esc(g.id)}" data-min="${g.minPlayers}" data-max="${g.maxPlayers}" ${benchSelGame && g.id === benchSelGame.id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}
+                      </select>
+                    </label>
+                    <label class="field" style="max-width:120px">Bots
+                      <select id="test-bots">${botOptions(benchSelGame.minPlayers, benchSelGame.maxPlayers, benchForm.bots ?? benchSelGame.minPlayers)}</select>
+                    </label>
+                    <label class="field" style="max-width:170px">Bot speed
+                      <select id="test-speed">
+                        <option value="fast" ${benchForm.botSpeed !== 'normal' ? 'selected' : ''}>Fast · quick run</option>
+                        <option value="normal" ${benchForm.botSpeed === 'normal' ? 'selected' : ''}>Normal · watchable</option>
+                      </select>
+                    </label>
+                    <button class="btn primary small" type="submit">Create test room</button>
+                  </form>`
+                : '<p class="empty-note">No games on this server support bot testing yet.</p>'
+            }
+            <div class="test-rooms">
+              ${
+                testRooms.length
+                  ? testRooms
+                      .map((s) => {
+                        const title = gameTitle(s.defaultGameId);
+                        const pill =
+                          s.finalized
+                            ? '<span class="pill gold">Final standings</span>'
+                            : s.activeGame
+                              ? s.activeGame.phase === 'ended'
+                                ? `<span class="pill">${esc(s.activeGame.title)} · game over${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
+                                : `<span class="pill live">${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
+                              : '<span class="pill gold">Lobby · not started</span>';
+                        return `<div class="data-row test-room-row" data-test-room="${esc(s.id)}">
+                          <div class="dr-top">
+                            <span class="dr-title">${esc(title)}</span>
+                            <span class="pill blue">${esc(s.code)}</span>
+                            ${pill}
+                            <span class="dr-actions">
+                              ${!s.activeGame && !s.finalized ? `<button class="btn small primary" data-test-start="${esc(s.id)}">▶ Start game</button>` : ''}
+                              <button class="btn small ghost" data-test-host="${esc(s.id)}">Host dashboard ↗</button>
+                              <a class="btn small ghost" href="/tv?code=${esc(s.code)}" target="_blank" rel="noopener">TV screen ↗</a>
+                              <a class="btn small ghost" href="/play?session=${esc(s.code)}" target="_blank" rel="noopener">Phone join ↗</a>
+                              <button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>
+                            </span>
+                          </div>
+                          <span class="dr-sub">${s.botSpeed === 'fast' ? 'Fast bots' : 'Normal-speed bots'} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'}${s.activeGame ? ` · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' · round ' + s.activeGame.round : ''}` : ''}${s.lastGame ? ` · ${esc(lastGameLabel(s.lastGame))}` : ''} · created ${esc(fmtWhen(s.createdAt))}</span>
+                        </div>`;
+                      })
+                      .join('')
+                  : '<p class="empty-note">No open test rooms. Create one above; bots draw, play and keep automatically, and the game starts itself once everyone is in.</p>'
+              }
+            </div>
+            <p class="hint">Test rooms are sandbox sessions: bots never appear on the leaderboard, in the users list or in platform stats, and their throwaway profiles are removed when the room is closed. A phone that joins a seat is a normal player profile (kept after the room closes).</p>
+          </section>
+
           <section class="card">
             <div class="card-head"><h2>Session creation keys</h2><span class="muted small">UUIDs that authorise creating a session</span></div>
             <form id="keys-form" class="inline-form" style="margin-bottom:10px">
@@ -254,7 +342,7 @@ function renderOverview() {
             <div class="card-head"><h2>Games</h2><span class="muted small">available on this server</span></div>
             <div class="games-list">
               ${d.games
-                .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}–${g.maxPlayers} players`)} · ${esc(g.durationLabel || '')}</span></div></div>`)
+                .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}–${g.maxPlayers} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`)
                 .join('')}
             </div>
             <p class="hint">Every game shares this server, the session system, and the global player points.</p>
@@ -269,18 +357,19 @@ function renderOverview() {
                 sessions.length
                   ? sessions
                       .map((s) => {
-                        const pill = s.status !== 'open' ? '<span class="pill">Closed</span>' : s.activeGame ? `<span class="pill live">Playing · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>` : '<span class="pill gold">Open · waiting</span>';
+                        const pill = s.status !== 'open' ? '<span class="pill">Closed</span>' : s.activeGame ? (s.activeGame.phase === 'ended' ? `<span class="pill">Game over · ${esc(s.activeGame.title)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>` : `<span class="pill live">Playing · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`) : '<span class="pill gold">Open · waiting</span>';
                         return `<div class="data-row">
                           <div class="dr-top">
                             <span class="dr-title">${esc(s.name)}</span>
                             <span class="pill blue">${esc(s.code)}</span>
+                            ${s.sandbox ? '<span class="pill">Test room</span>' : ''}
                             ${pill}
                             <span class="dr-actions">
                               ${s.status === 'open' ? `<button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>` : ''}
                               <button class="btn small ghost" data-delete-session="${esc(s.id)}">Delete</button>
                             </span>
                           </div>
-                          <span class="dr-sub">Host: ${esc(s.hostName)} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'} · starting ${s.startingPoints} pts · created ${esc(fmtWhen(s.createdAt))}${s.lastGame ? ` · last game: ${esc(s.lastGame.title)} (${s.lastGame.winner === 'citizens' ? 'Citizens' : 'Terrorists'} won)` : ''}</span>
+                          <span class="dr-sub">Host: ${esc(s.hostName)} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'} · starting ${s.startingPoints} pts · created ${esc(fmtWhen(s.createdAt))}${s.lastGame ? ` · ${esc(lastGameLabel(s.lastGame))}` : ''}</span>
                         </div>`;
                       })
                       .join('')
@@ -332,6 +421,62 @@ function bindOverview() {
   });
 
   app.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', () => copy(btn.dataset.copy)));
+
+  // ---- Game test bench ----
+  const testGameSel = document.getElementById('test-game');
+  const testBotsSel = document.getElementById('test-bots');
+  if (testGameSel && testBotsSel) {
+    testGameSel.addEventListener('change', () => {
+      const opt = testGameSel.selectedOptions[0];
+      const min = Number(opt?.dataset.min) || 1;
+      const max = Number(opt?.dataset.max) || min;
+      benchForm.gameId = testGameSel.value;
+      benchForm.bots = min;
+      testBotsSel.innerHTML = botOptions(min, max, min);
+    });
+    testBotsSel.addEventListener('change', () => {
+      benchForm.bots = Number(testBotsSel.value);
+    });
+    const speedSel = document.getElementById('test-speed');
+    if (speedSel) speedSel.addEventListener('change', () => (benchForm.botSpeed = speedSel.value));
+  }
+  const testForm = document.getElementById('test-form');
+  if (testForm) {
+    testForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const gameId = document.getElementById('test-game').value;
+      const bots = Number(document.getElementById('test-bots').value);
+      const botSpeed = document.getElementById('test-speed').value;
+      benchForm = { gameId, bots, botSpeed };
+      const res = await act(
+        { type: 'testSession', gameId, bots, botSpeed },
+        { okMessage: 'Test room created — open the TV screen, then press “Start game”.' },
+      );
+      if (res.ok && res.json?.session) {
+        // Highlight the freshly created room in the bench list.
+        const row = app.querySelector(`[data-test-room="${CSS.escape(res.json.session.id)}"]`);
+        if (row) row.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+  app.querySelectorAll('[data-test-start]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      act({ type: 'testStart', sessionId: btn.dataset.testStart }, { okMessage: 'Bots are on the move!' });
+    });
+  });
+  app.querySelectorAll('[data-test-host]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      const res = await apiPost(base, '/admin/action', { type: 'testHostCookie', sessionId: btn.dataset.testHost });
+      busy = false;
+      if (!res.ok) {
+        toast(res.error || 'Could not open the host dashboard.', 'error');
+        return;
+      }
+      window.location.href = '/host';
+    });
+  });
 
   app.querySelectorAll('[data-revoke-key]').forEach((btn) => {
     btn.addEventListener('click', () => act({ type: 'revokeKey', keyId: btn.dataset.revokeKey }, { okMessage: 'Key revoked.' }));

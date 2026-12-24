@@ -27,11 +27,14 @@ let slideTimer = null;
 let slideKey = '';
 let prevMembers = new Set();
 let prevSessionId = null;
+let finalKey = '';
 
 let gameMod = null;
 let gameModId = null;
 let gameMounted = false;
 let gameMountEl = null;
+let mountedMod = null;
+let mountedGameId = null;
 let modPromises = new Map();
 const cssPromises = new Map();
 
@@ -233,11 +236,64 @@ function onTvState(p) {
   payload = p;
   phase = p.phase;
   if (p.phase === 'waiting') {
+    finalKey = '';
     unmountGame();
     showWaiting();
+  } else if (p.phase === 'final') {
+    unmountGame();
+    stopSlides();
+    showFinal(p);
   } else {
     showGame(p);
   }
+}
+
+function showFinal(p) {
+  const s = p.session;
+  const ranking = p.finalRanking || [];
+  const winners = ranking.filter((r) => r.rank === 1);
+  const winnerNames = winners.map((w) => w.name).join(' & ') || '—';
+  const topPts = winners[0]?.points ?? 0;
+  const key = `${s.code}:${p.finalizedAt || 0}`;
+  const first = key !== finalKey;
+  finalKey = key;
+
+  currentScreen = 'final';
+  root.classList.remove('in-game');
+  landingEl.hidden = true;
+  gameLayerEl.hidden = true;
+  waitingEl.hidden = false;
+  setLeaveVisible(true);
+
+  if (first) {
+    sound.scene('result');
+    sound.playWin('citizens');
+  }
+  waitingEl.innerHTML = `
+    <div class="tv-final">
+      <header class="tvf-head">
+        <div class="eyebrow">FRIENDSHIP GAMES · ${esc(s.name)} · SESSION ${esc(s.code)}</div>
+        <h1 class="tvf-title">FINAL STANDINGS</h1>
+      </header>
+      <section class="tvf-hero">
+        <div class="tvf-crown" aria-hidden="true">♛</div>
+        <div class="tvf-winner">${esc(winnerNames)}</div>
+        <div class="tvf-winner-sub">${winners.length === 1 ? 'wins' : 'tie for first'} with <b>${esc(String(topPts))}</b> point${Math.abs(Number(topPts)) === 1 ? '' : 's'}</div>
+      </section>
+      <section class="tvf-rows ${ranking.length > 8 ? 'dense' : ''}">
+        ${ranking
+          .map(
+            (r, i) => `<div class="tvf-row ${r.rank === 1 ? 'champ' : ''}" style="--i:${i}">
+              <span class="tvf-rank">${r.rank}</span>
+              <span class="tvf-name">${esc(r.name)}</span>
+              <span class="tvf-games">${r.gamesPlayed || 0} game${(r.gamesPlayed || 0) === 1 ? '' : 's'}</span>
+              <b class="tvf-pts">${r.points}</b>
+            </div>`,
+          )
+          .join('')}
+      </section>
+      <footer class="tvf-foot">Highest game-night score wins · the host can close the session now. Great game, everyone.</footer>
+    </div>`;
 }
 
 function computeJoinUrl(session, joinUrls, publicUrl) {
@@ -328,17 +384,20 @@ function showWaiting() {
       </div>
       <footer class="tw-foot">
         <div class="tw-board">
-          <span class="tw-foot-label">Global leaderboard</span>
+          <span class="tw-foot-label">Tonight’s standings</span>
           ${
-            (p.leaderboard || [])
+            (p.standings || [])
               .slice(0, 5)
-              .map((u, i) => `<span class="tw-leader"><i>${i + 1}</i>${esc(u.name)} <b>${u.points}</b></span>`)
+              .map((u, i) => `<span class="tw-leader"><i>${u.rank ?? i + 1}</i>${esc(u.name)} <b>${u.points}</b></span>`)
               .join('') || '<span class="tw-foot-muted">No players yet</span>'
           }
         </div>
         <div class="tw-recent">${
           s.history && s.history.length
-            ? `Last game: <b>${esc(s.history[0].title)}</b> — ${s.history[0].winner === 'citizens' ? 'Citizens' : 'Terrorists'} won`
+            ? `Last game: <b>${esc(s.history[0].title)}</b> — ${esc(
+                s.history[0].winnerLabel ||
+                  (s.history[0].winner === 'citizens' ? 'Citizens win' : s.history[0].winner === 'terrorists' ? 'Terrorists win' : 'complete'),
+              )}`
             : `<span class="tw-foot-muted">No games finished yet</span>`
         }</div>
       </footer>
@@ -444,16 +503,20 @@ function loadCss(href) {
 
 function ensureTvModule(gameId) {
   if (gameMod && gameModId === gameId) return Promise.resolve(gameMod);
-  if (modPromises.has(gameId)) return modPromises.get(gameId);
-  const p = Promise.all([import(`/games/${gameId}/tv.js`), loadCss(`/games/${gameId}/tv.css`)]).then(([m]) => {
-    if (!gameMod) {
-      gameMod = m.default;
+  let p = modPromises.get(gameId);
+  if (!p) {
+    p = Promise.all([import(`/games/${gameId}/tv.js`), loadCss(`/games/${gameId}/tv.css`)]).then(([m]) => m.default);
+    modPromises.set(gameId, p);
+  }
+  // A TV can switch games between nights: always make the latest requested
+  // module the active one so mounting checks compare against the right game.
+  return p.then((mod) => {
+    if (gameModId !== gameId) {
+      gameMod = mod;
       gameModId = gameId;
     }
-    return m.default;
+    return mod;
   });
-  modPromises.set(gameId, p);
-  return p;
 }
 
 async function showGame(p) {
@@ -467,12 +530,12 @@ async function showGame(p) {
 
   const game = p.game;
   const mod = await ensureTvModule(game.gameId);
-  if (!payload || payload.phase === 'waiting') return; // state changed while loading
+  if (!payload || payload.phase === 'waiting' || payload.phase === 'final') return; // state changed while loading
 
-  if (!gameMounted || gameModId !== game.gameId || !gameMountEl) {
-    if (gameMounted && gameMod && typeof gameMod.unmount === 'function') {
+  if (!gameMounted || mountedGameId !== game.gameId || !gameMountEl) {
+    if (gameMounted && mountedMod && typeof mountedMod.unmount === 'function') {
       try {
-        gameMod.unmount();
+        mountedMod.unmount();
       } catch {}
     }
     gameLayerEl.innerHTML = '';
@@ -481,17 +544,21 @@ async function showGame(p) {
     gameLayerEl.appendChild(gameMountEl);
     mod.mount(gameMountEl, { sound, apiBase: base, closeRoom: () => {} });
     gameMounted = true;
+    mountedMod = mod;
+    mountedGameId = game.gameId;
   }
   mod.update({ room: game.room, view: game.view, serverNow: p.serverNow });
 }
 
 function unmountGame() {
-  if (gameMounted && gameMod && typeof gameMod.unmount === 'function') {
+  if (gameMounted && mountedMod && typeof mountedMod.unmount === 'function') {
     try {
-      gameMod.unmount();
+      mountedMod.unmount();
     } catch {}
   }
   gameMounted = false;
+  mountedMod = null;
+  mountedGameId = null;
   gameMountEl = null;
   if (gameLayerEl) {
     gameLayerEl.innerHTML = '';

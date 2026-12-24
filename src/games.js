@@ -2,9 +2,12 @@
 // To add a game: create public/games/<id>/ with engine.js + player.js + tv.js (+ css/content),
 // then import its engine here. Every game shares this server, TV picker, and Vercel deployment.
 import virus from '../public/games/virus/engine.js';
+import removeOne from '../public/games/remove-one/engine.js';
+import { hasBot } from './bots.js';
 
 export const games = {
   [virus.meta.id]: virus,
+  [removeOne.meta.id]: removeOne,
 };
 
 export function getGame(id) {
@@ -22,5 +25,8 @@ export function listGameMetas() {
     playersLabel: g.meta.playersLabel,
     durationLabel: g.meta.durationLabel,
     accent: g.meta.accent,
+    // Games with a registered public/games/<id>/bot.js brain can be run from
+    // the admin test bench without real phones.
+    bots: hasBot(g.meta.id),
   }));
 }

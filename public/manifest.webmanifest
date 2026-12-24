@@ -1,7 +1,7 @@
 {
-  "name": "Friendship Games — The Virus Game",
-  "short_name": "Virus Game",
-  "description": "The Virus Game: social deduction with your phone and a TV.",
+  "name": "Friendship Games — TV + phone party games",
+  "short_name": "Friendship",
+  "description": "Friendship Games: The Virus Game, Remove One and more — your phone plus a TV.",
   "start_url": "/play",
   "shortcuts": [
     { "name": "Join a session", "url": "/play" },

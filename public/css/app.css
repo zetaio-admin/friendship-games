@@ -186,3 +186,10 @@ kbd { font-family: ui-monospace, monospace; background: rgba(255, 255, 255, 0.1)
 .wm-name { flex: 1; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wm-name em { font-style: normal; font-size: 10px; font-weight: 850; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); border: 1px solid var(--line-gold); border-radius: 6px; padding: 1px 5px; margin-left: 4px; vertical-align: middle; }
 .wm-pts { font-size: 12.5px; font-weight: 750; color: var(--gold); white-space: nowrap; }
+
+/* ==========================================================================
+   Session final ranking (phone)
+   ========================================================================== */
+.final-hero-m h1 { color: #f6d58f; }
+.wm-row.champ { border-color: var(--line-gold); background: rgba(232, 184, 90, 0.1); }
+.wm-row.champ .wm-rank, .wm-row.champ .wm-pts { color: var(--gold); }

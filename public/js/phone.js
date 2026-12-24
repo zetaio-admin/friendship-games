@@ -94,6 +94,12 @@ function reconnectSocket() {
 function onPlayerState(p) {
   payload = p;
   clockSkew = p.serverNow - Date.now();
+  if (p.mode === 'final') {
+    if (screenKey === 'game') teardownGameUi();
+    screenKey = 'final';
+    renderFinal();
+    return;
+  }
   if (p.mode === 'waiting') {
     if (screenKey === 'game') teardownGameUi();
     screenKey = 'waiting';
@@ -119,8 +125,8 @@ function renderLanding() {
       <div class="landing-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
       <header class="landing-brand">
         <div class="eyebrow">FRIENDSHIP GAMES</div>
-        <h1 class="display">The Virus<br><em>Game</em></h1>
-        <p class="tagline">One session. Many games. Your points follow you everywhere.</p>
+        <h1 class="display">Game<br><em>Night</em></h1>
+        <p class="tagline">One session. Many games. One scoreboard.</p>
       </header>
       <form id="join-form" class="card join-card" autocomplete="off">
         <h2>Join a session</h2>
@@ -133,7 +139,7 @@ function renderLanding() {
         </label>
         <p id="join-error" class="form-error" ${landError ? '' : 'hidden'}>${esc(landError)}</p>
         <button class="btn primary big" id="join-btn" type="submit" ${landBusy ? 'disabled' : ''}>${landBusy ? 'Joining…' : 'Join the session'}</button>
-        <p class="hint">This page is your private player console. Your name keeps your points across games and sessions on this phone.</p>
+        <p class="hint">This page is your private player console. Everyone starts the game night at the session’s starting points; your name also keeps your all-time profile on this phone.</p>
       </form>
       <footer class="landing-foot">
         <span>📺 On the TV? Open <code>/tv</code> on the laptop connected to the TV and enter the session code.</span>
@@ -197,7 +203,7 @@ function renderWaiting() {
   else if (n < gs.minPlayers) statusLine = `Waiting for ${gs.minPlayers - n} more player${gs.minPlayers - n === 1 ? '' : 's'} — the host can start at ${gs.minPlayers}.`;
   else if (n > gs.maxPlayers) statusLine = `${n} players — over the ${gs.maxPlayers}-player limit for ${gs.title}. The host may trim the roster.`;
   else statusLine = `You're ready! The host can start ${gs.title} at any moment.`;
-  const sortedBoard = p.leaderboard || [];
+  const sortedBoard = p.standings || [];
 
   app.innerHTML = `
     <div class="lobby-screen waiting-room">
@@ -214,12 +220,12 @@ function renderWaiting() {
 
         <section class="card points-card">
           <div class="pc-main">
-            <span class="pc-label">Your global points</span>
+            <span class="pc-label">Your points tonight</span>
             <b class="pc-value">${you.points}</b>
           </div>
           <div class="pc-side">
             <span><b>${you.gamesPlayed}</b> game${you.gamesPlayed === 1 ? '' : 's'} played</span>
-            <span><b>${you.wins || 0}</b> team win${(you.wins || 0) === 1 ? '' : 's'}</span>
+            <span><b>${you.wins || 0}</b> win${(you.wins || 0) === 1 ? '' : 's'}</span>
           </div>
         </section>
 
@@ -234,7 +240,7 @@ function renderWaiting() {
         </section>
 
         <section class="card">
-          <div class="card-head"><h2>Players in this session</h2><span class="muted small">points are global</span></div>
+          <div class="card-head"><h2>Players in this session</h2><span class="muted small">game-night points</span></div>
           <div class="waiting-members">
             ${members
               .map(
@@ -250,11 +256,10 @@ function renderWaiting() {
         ${
           sortedBoard.length
             ? `<section class="card">
-                <div class="card-head"><h2>Global leaderboard</h2><span class="muted small">all-time points</span></div>
+                <div class="card-head"><h2>Tonight’s standings</h2><span class="muted small">highest score wins the night</span></div>
                 <div class="waiting-members">${sortedBoard
-                  .slice(0, 5)
                   .map(
-                    (u2, i) => `<div class="wm-row ${u2.id === you.id ? 'you' : ''}"><span class="wm-rank">${i + 1}</span><span class="wm-name">${esc(u2.name)}</span><span class="wm-pts">${u2.points} pts</span></div>`,
+                    (u2) => `<div class="wm-row ${u2.id === you.id ? 'you' : ''} ${u2.rank === 1 ? 'champ' : ''}"><span class="wm-rank">${u2.rank}</span><span class="wm-name">${esc(u2.name)}${u2.id === you.id ? ' <em>you</em>' : ''}</span><span class="wm-pts">${u2.points} pts</span></div>`,
                   )
                   .join('')}</div>
               </section>`
@@ -286,6 +291,62 @@ function renderWaiting() {
   });
 }
 
+function renderFinal() {
+  document.body.dataset.screen = 'session';
+  screenKey = 'final';
+  const p = payload;
+  const s = p.session;
+  const you = p.you || {};
+  const ranking = p.finalRanking || [];
+  const winners = ranking.filter((r) => r.rank === 1);
+  const winnerNames = winners.map((w) => w.name).join(' & ') || '—';
+  const topPts = winners[0]?.points ?? 0;
+  const myPlace = p.finalPlace || ranking.find((r) => r.id === you.id) || null;
+  app.innerHTML = `
+    <div class="lobby-screen waiting-room final-screen">
+      <header class="topbar">
+        <div class="brand-mini">♛ Friendship Games</div>
+        <div class="room-chip">SESSION <b>${esc(s.code)}</b></div>
+      </header>
+      <main class="lobby-main">
+        <div class="lobby-hero final-hero-m">
+          <div class="eyebrow">GAME NIGHT OVER</div>
+          <h1>${esc(winnerNames)} ${winners.length === 1 ? 'wins!' : 'tie for first!'}</h1>
+          <p class="muted">${esc(String(topPts))} point${Math.abs(Number(topPts)) === 1 ? '' : 's'} · ${esc(s.name)}</p>
+        </div>
+        ${
+          myPlace
+            ? `<section class="card points-card final-you">
+                <div class="pc-main">
+                  <span class="pc-label">YOUR FINISH</span>
+                  <b class="pc-value">#${myPlace.rank}</b>
+                </div>
+                <div class="pc-side">
+                  <span><b>${myPlace.points}</b> point${Math.abs(myPlace.points) === 1 ? '' : 's'} tonight</span>
+                  <span><b>${you.globalPoints ?? 0}</b> all-time</span>
+                </div>
+              </section>`
+            : ''
+        }
+        <section class="card">
+          <div class="card-head"><h2>Final ranking</h2><span class="pill gold">${ranking.length} player${ranking.length === 1 ? '' : 's'}</span></div>
+          <div class="waiting-members">
+            ${ranking
+              .map(
+                (r) => `<div class="wm-row ${r.id === you.id ? 'you' : ''} ${r.rank === 1 ? 'champ' : ''}">
+                  <span class="wm-rank">${r.rank}</span>
+                  <span class="wm-name">${esc(r.name)}${r.id === you.id ? ' <em>you</em>' : ''}</span>
+                  <span class="wm-pts">${r.points} pts</span>
+                </div>`,
+              )
+              .join('')}
+          </div>
+        </section>
+        <p class="footnote">The host will close the session soon. Thanks for playing!</p>
+      </main>
+    </div>`;
+}
+
 function renderSpectator() {
   document.body.dataset.screen = 'session';
   const p = payload;
@@ -305,7 +366,7 @@ function renderSpectator() {
           <p class="muted">${esc(g?.title || 'A game')} is being played right now (${esc(g?.phase || 'starting')}${g?.round ? ` · round ${g.round}` : ''}). You joined after it started — you'll play in the next one.</p>
         </div>
         <section class="card points-card">
-          <div class="pc-main"><span class="pc-label">Your global points</span><b class="pc-value">${you.points}</b></div>
+          <div class="pc-main"><span class="pc-label">Your points tonight</span><b class="pc-value">${you.points}</b></div>
           <div class="pc-side"><span><b>${you.gamesPlayed}</b> game${you.gamesPlayed === 1 ? '' : 's'} played</span></div>
         </section>
         <section class="card">

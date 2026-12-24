@@ -1,13 +1,13 @@
 # Friendship Games 🎭☣️
 
-A **session-based, multi-game party platform** (TV + phones). The first game is **The Virus Game**; every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles. Inspired by the Devil's Plan games.
+A **session-based, multi-game party platform** (TV + phones). Two games ship today — **The Virus Game** and **Remove One** — and every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles. Game briefs for the next games (sourced from The Devil's Plan S1–S3) live in [`game-briefs/`](./game-briefs/README.md). Inspired by the Devil's Plan games.
 
 - 🏠 **Landing page** (`/`) — mobile-responsive, platform-first marketing homepage: hero, how-it-works, a **live game shelf** (hydrated from `/api/games`, so any game registered in `src/games.js` gets a card automatically), The Virus Game spotlight, roles, features, FAQ and CTAs into `/play`, `/host` and `/tv`. Self-contained (no external fonts/scripts). Old join links like `/?session=CODE` automatically redirect to `/play?session=CODE`.
-- 🎙️ **Host dashboard** (`/host`) — a session host (authorised by a one-time **creation UUID**) creates a session, configures starting points, shares the join code / QR / TV link, manages members, picks a game, starts it when satisfied, and controls the live clock (pause / resume / end round) until results are settled.
-- 🛡️ **Admin console** (`/admin`, protected by `ADMIN_KEY`) — platform-wide controls across games: generate / revoke session creation keys, default starting points, all sessions (close/delete), all global users & points (set points, delete), registered games.
-- 📱 **Players** (`/play`) — join a session on their phone with the code/QR. Each phone keeps a **global player profile** (opaque HttpOnly cookie) so **points accumulate across games and sessions** on the same phone. A brand-new player starts with the session's configured **starting points**. Between games they see the waiting room, session members, upcoming game, and the global leaderboard.
+- 🎙️ **Host dashboard** (`/host`) — a session is one **game night**. A session host (authorised by a one-time **creation UUID**) creates the session, sets the **starting points every player joins with**, shares the join code / QR / TV link, manages members, and picks **which game to play next — any game, any order, as many times as they like**. During a game the host controls the live clock (pause / resume / force-resolve). Between games the host sees **tonight's standings**. Pressing **End session** freezes and reveals the **final ranking** on the host dashboard, TV and every phone — highest game-night score wins — with *Return to lobby* (undo) and *Close session* (disconnect everyone).
+- 🛡️ **Admin console** (`/admin`, protected by `ADMIN_KEY`) — platform-wide controls across games: **Game test bench** (spin up a sandbox room filled with auto-playing bots — test any bot-capable game with just the TV/host screen, or join one phone as a human seat), generate / revoke session creation keys, default starting points, all sessions (close/delete), all global users & points (set points, delete), registered games.
+- 📱 **Players** (`/play`) — join a session on their phone with the code/QR. Every player **starts the game night with the session's configured starting points**; each finished game adds its point delta to their **game-night score** (tracked per session) and to their **all-time profile** (opaque HttpOnly cookie, persists across sessions on the same phone). Between games they see the waiting room, session members, **tonight's standings**, and the next game the host picks. When the host ends the session they get the final ranking screen.
 - 📺 **TV screen** (`/tv`) — enter the session code; shows the join QR, member list, global leaderboard and a rules carousel while waiting, then hands the screen to the active game's TV module (lobby-free: draw, live dashboard, cinematic reveals, sounds, final reveal).
-- 🎮 **Pluggable games** — each game is one self-contained folder `public/games/<id>/` (engine + phone UI + TV UI + CSS + copy). Register one import in `src/games.js`; it appears in the host dashboard picker and works in every session.
+- 🎮 **Pluggable games** — each game is one self-contained folder `public/games/<id>/` (engine + phone UI + TV UI + CSS + copy). Register one import in `src/games.js`; it appears in the host dashboard picker and works in every session. Shipping: **`virus` — The Virus Game** (S1) and **`remove-one` — Remove One** (S2).
 - 🗃️ **In-memory live games + backend database** — live game rooms are fast process memory, written through to a KV database after every mutation (and rehydrated from it on demand). Users, sessions, keys, settings, history and room snapshots live in the database. Zero-config in-memory by default; **one env var pair enables Upstash Redis** (free tier) — see “Database / free backend service” below.
 - 🔊 Procedural Web Audio on the TV (no files), 📱 installable PWA that also works as a plain web page, 🔒 no player URLs, server-side redaction, 💬 no in-app chat (players scheme face-to-face).
 
@@ -23,10 +23,11 @@ npm start            # → http://localhost:3000  (landing page)
 ```
 
 1. **Admin** — open **http://localhost:3000/admin** and log in with the admin key (local dev default: `dev-admin`; set `ADMIN_KEY` in production). Generate a **session creation key** (UUID) and copy it.
-2. **Host** — open **http://localhost:3000/host** (on your phone or laptop), paste the creation key, enter your name, a session name, and the **starting points** for new players (blank = platform default). You get a **session code**, a **QR code** for phones, and a **TV link**.
+2. **Host** — open **http://localhost:3000/host** (on your phone or laptop), paste the creation key, enter your name, a session name, and the **starting points every player joins the game night with** (blank = platform default). You get a **session code**, a **QR code** for phones, and a **TV link**.
 3. **TV** — on the laptop connected/mirrored to the TV open **http://localhost:3000/tv** and enter the session code (or open the TV link from the dashboard, which pre-fills it). Click once anywhere to allow sound; `F` toggles fullscreen.
 4. **Players** — 8–12 players scan the QR / open the URL on their phones (**`/play?session=CODE`**), enter a name, and wait in the session waiting room. New players' global balance starts at the configured starting points. The marketing homepage lives at **`/`**; players who open `/` can tap **Join a session** to get to `/play`.
-5. **Start a game** — the host dashboard shows the live member count vs. the game's limits. Pick the game and options (e.g. round length), then **Start**. Phones show **The Draw**; the host taps **Begin Round 1** once all cards are drawn. During play the host can pause/resume the clock or end the round early. When the game ends, points are immediately added to each player's global profile; the host taps **Return everyone to the waiting room** for the next game.
+5. **Start a game** — the host dashboard shows the live member count vs. the game's limits. Pick the game (The Virus Game, Remove One, …) and its options, then **Start**. Phones show the game's draw/ready screen; the host taps **Begin Round 1** once everyone has drawn. During play the host can pause/resume the clock or force the current step to resolve. When the game ends, the point deltas are immediately added to every player's **game-night score** (and all-time profile); the host taps **Return everyone to the waiting room** and picks the next game — any game, any order.
+6. **End the game night** — when the host presses **End session**, the final ranking is revealed on the host dashboard, TV and every phone: the highest game-night score wins (ties share the rank). *Return to lobby* undoes it; *Close session* disconnects everyone and the closing message names the winner(s).
 
 Requirements: Node 20+. No database, no accounts, no external services needed for local play.
 
@@ -86,11 +87,48 @@ Every player has a **public number** (1–N). The antibody holder is chosen secr
 | **Sealed Role Guess** (everyone) | Once per game guess a living player's character (not yourself or partner). Sealed until game end. **Correct:** guesser **+2**, target **−1**. **Wrong:** guesser **−1**. |
 | **Secret Keeper bonus** (everyone) | Every player correctly guessed the **fewest** times (0 if nobody got it right) receives **+3** (ties share). |
 
-Sealed guesses are the built-in incentive not to reveal identities, and they only resolve at the end so they don't act as a second investigation. Points can go negative. Global totals = starting points + all game deltas (across games and sessions on that phone's profile).
+Sealed guesses are the built-in incentive not to reveal identities, and they only resolve at the end so they don't act as a second investigation. Points can go negative. Game-night totals = the session's starting points + every game delta played in that session (the highest total wins when the host ends the session); the all-time profile total on that phone accumulates every delta across sessions.
 
 **Edge decisions:** abilities via phone buttons; rounds default 30 min (host picks 5–30); dead Terrorist's personal bullet/antidote are lost while the shared Virus stays with the survivor; dead Researchers' surviving partner keeps going; antidote on a healthy player is consumed silently; guesses can't target yourself/your partner/dead players and ignore antibodies ("Ordinary Citizen" is correct for the holder).
 
 ---
+
+## How Remove One works
+
+Full rules are in the app (TV rules carousel / phone rules overlay, `public/games/remove-one/content.js`). Short version (8–12 players):
+
+- **Hand:** every player starts with the cards **1–8**. (Cards are rendered on your phone; no physical deck.)
+- **Each round, step 1 — play two:** secretly pick **two available cards** and lock them in. Nobody sees them until every player has locked in, then all pairs flip face up.
+- **Step 2 — keep one:** after seeing the whole table, secretly **keep one** of your two cards and return the other. Kept cards are revealed together.
+- **Winning the round:** any number kept by 2+ players is **void**. The **lowest unique kept number** wins: its owner scores that number in **card points** + **1 victory mark**. If every kept number is void, nobody scores.
+- **Card economy:** the kept card is used up until the deck resets; the returned card sits out the next round, then comes back. All 8 cards reset after **rounds 6, 12 and 18** (every 6 rounds). In the 6th round of a cycle only two cards remain — the play is forced.
+- **Checkpoints every 3 rounds:** tally = points scored since the last checkpoint + **1 per victory mark held**. The highest tally is **Safe** and earns **+2 toward the final score** (ties: more marks → most recent round win → lower pre-game draw). Then round points reset (marks stay).
+- **Final score** = card points + victory marks + **2 per checkpoint title**. Ties: more marks → most recent round win → lower pre-game draw.
+- **Game-night points by final rank:** 1st **+4**, 2nd **+2**, 3rd **+1**; second-last **−1**, last **−2**; everyone else 0.
+- **The Draw:** the dealing phase draws a secret tie-break number (1–N) per phone — only it breaks a complete tie on score.
+- **Options:** deck cycles (1/2/3 → 6/12/18 rounds, default 3), play-two timer (default 90 s), keep-one timer (default 45 s). Result pause is fixed at 6 s.
+- **Timeouts / host force:** missing plays auto-play the two lowest available cards; missing keeps keep the lower played card. The host can pause/resume the clock or force the current step to resolve.
+
+**Files:** `public/games/remove-one/{engine,content,player,tv}.js`, `player.css`, `tv.css` · engine tests `test/remove-one-engine.test.js` · socket integration in `test/platform-socket.test.js` · browser QA `npm run qa:remove-one` (screenshots in `qa/remove-one/`).
+
+**Adding more games:** see [`game-briefs/README.md`](./game-briefs/README.md) for the filtered list of suitable Devil's Plan games, per-game rules/scoring/engine briefs, and `game-briefs/_excluded.md` for what was ruled out and why.
+
+---
+
+## Testing a game without 8 phones (Admin → Game test bench)
+
+Open **`/admin`** → **Game test bench**. It creates a **sandbox test room**: a normal session filled with 8–12 **bot players** (`Bot Ava`, `Bot Ben`, …) whose profiles are throwaway — they never appear on the global leaderboard, in the admin users list or in global stats, and they are deleted when the room is closed.
+
+1. Pick a game (only games with a registered bot brain are offered — today **Remove One** and **The Virus Game**), the bot count and a speed (**Fast · quick run** or **Normal · watchable**), then **Create test room**.
+2. The bench lists the open room with: **Start game**, **Host dashboard ↗** (uses the `dp_host` cookie the admin API just set for your browser), **TV screen ↗**, **Phone join ↗** and **Close**.
+3. Open the TV link, press **Start game** and watch: bots tap their draw, Round 1 begins automatically once everyone is drawn, bots play/keep (or take Virus actions) on a think-delay, and the tester nudges rounds forward when no bot has anything left to do. Test rooms always use the **quickest options** (e.g. Remove One = 1 deck cycle / 6 rounds; Virus = 5-minute rounds) and stay paused when you pause the clock from the host dashboard.
+4. Want to try a human seat? Open **Phone join ↗** on one phone/tablet (or another browser) **before** starting and join with your name — up to the game's max players (`8 bots + you` = 9 works; leave room by choosing fewer bots). Humans play the real phone UI; bots still act automatically. On mixed tables the auto-advance nudge is off, so the host's force-step control (or the game clock) moves the game on. A phone seat is a normal player profile (its all-time profile and points persist after the room closes) — only bots are throwaway. Sandbox rooms and their games are also excluded from the platform stats (open sessions / games played / users / points in circulation).
+
+**How bots work (the contract):** each game's optional `public/games/<id>/bot.js` exports `actions(view, ctx)` where `view` is exactly the player's private `playerView(...)` (same as a phone — no hidden state) and `ctx = { round, rng? }`. It returns candidate action(s) in priority order; the server (`src/server.js` → `scheduleBots`) trial-validates them on a cloned state via the real `handleAction`, applies the first accepted one on a timer, and only ever queues actions for bots. Register a brain in `src/bots.js` (`getBot(gameId)`, `hasBot(gameId)`); `listGameMetas()` then advertises `bots: true` so the bench offers the game automatically. `public/games/remove-one/bot.js` and `public/games/virus/bot.js` are the reference implementations. Pacing defaults live in `TEST_TIMING` inside `createAppServer` and can be overridden with `createAppServer({ testTiming: { dealStartMs, drawMs, beginRoundMs, tickMs, stepMs } })` (used by tests).
+
+**Admin API actions** (all `POST /api/admin/action`): `testSession { gameId, bots, botSpeed }` (creates the sandbox room, sets the caller's `dp_host` cookie, returns the room + links), `testStart { sessionId }` (starts / plays-again the quickest game, cleaning up an ended room first), `testHostCookie { sessionId }`, plus the existing `closeSession` / `deleteSession` (closing a sandbox room removes its bots). Sandbox sessions are flagged `sandbox: true` on the session document and show a **Test room · bots** pill on the host dashboard.
+
+**Tests & QA:** `test/remove-one-engine.test.js` covers the Remove One bot brain; `test/platform-socket.test.js` runs a full bot-played Remove One room and a bot-played Virus room through the admin API (auto draw → auto begin → auto play → settle → close → bots deleted, bots excluded from users). Browser QA: `npm run qa:bench` (Phase A: all-bots room watched on TV, no phones; Phase B: one phone joins a bot room) → screenshots in `qa/test-bench/`.
 
 ## Architecture
 
@@ -120,9 +158,9 @@ Sealed guesses are the built-in incentive not to reveal identities, and they onl
 
 - Cookies (HttpOnly, SameSite=Lax, Secure on HTTPS): `dp_user` (global player, 1 year), `dp_host` (session host, 7 days), `dp_admin` (admin console, 2 days). There are **no player URLs**.
 - Socket.IO clients pass `auth: { role: 'player' | 'host' | 'tv' }`:
-  - **player**: server validates `dp_user` → `player:state` (`mode: waiting | spectator | game`). Events: `game:draw`, `game:action`, `session:leave`. Session closed/kicked → `session:closed` / `session:kicked` + `player:no_session`.
-  - **host**: validates `dp_host` → `host:state` (session, members, game summary, leaderboard, games). Events: `host:action` (`setGameSetup`, `setStartingPoints`, `removeMember`, `startGame`, `revealAll`, `beginRound1`, `pause`, `resume`, `endRound`, `finishGame`, `closeSession`). `host:closed` when the session ends.
-  - **tv**: public display; `tv:attach { code }` → `tv:state` (`phase: 'waiting'` with join info/slides, or `dealing | playing | ended` with the game's public view). `tv:session_closed` on close.
+  - **player**: server validates `dp_user` → `player:state` (`mode: waiting | spectator | game | final`). Events: `game:draw`, `game:action`, `session:leave`. Session closed/kicked → `session:closed` / `session:kicked` + `player:no_session`. `you.points` is the **game-night (session) score**; `you.globalPoints` is the all-time profile total.
+  - **host**: validates `dp_host` → `host:state` (session, members with game-night + all-time points, `standings`, game summary, leaderboard, games). Events: `host:action` (`setGameSetup`, `setStartingPoints`, `removeMember`, `startGame`, `revealAll`, `beginRound1`, `pause`, `resume`, `endRound`, `finishGame`, `endSession`, `cancelEndSession`, `closeSession`). `host:closed` when the session ends.
+  - **tv**: public display; `tv:attach { code }` → `tv:state` (`phase: 'waiting'` with join info/standings/slides, `dealing | playing | ended` with the game's public view, or `phase: 'final'` with `finalRanking`). `tv:session_closed` on close.
 - REST under `/api` (or `/api/server/api` on Vercel): `health`, `games`, `qr`, `join`, `host/create`, `admin/login|logout|session|overview|action`.
 - **Persistence**: every mutation writes the room snapshot and/or the session/users to the store before acknowledging/broadcasting. A second instance or a restarted process rehydrates live rooms from `dp:room:<code>` on demand and reschedules timers.
 
@@ -133,7 +171,7 @@ Sealed guesses are the built-in incentive not to reveal identities, and they onl
 | `dp:settings` | `{ defaultStartingPoints, updatedAt }` |
 | `dp:createkey:<uuid>` | `{ id, label, createdAt, usedAt, usedBySessionId, revokedAt }` |
 | `dp:user:<uuid>` / `dp:usertoken:<token>` | global user (`points`, `gamesPlayed`, `wins`, `sessionId`, …) / token→id |
-| `dp:session:<uuid>` | session (code, hostName, startingPoints, members, gameCode, gameOptions, history, status) |
+| `dp:session:<uuid>` | session (code, hostName, startingPoints, members, **`scores`** per-member game-night points, gameCode, gameOptions, history, status, **`finalRanking`/`finalizedAt`**) |
 | `dp:sessioncode:<CODE>` / `dp:hosttoken:<token>` | lookups → session id |
 | `dp:room:<code>` | live game snapshot (gameState, players, phase, options, settled) |
 | `dp:adminsession:<token>` | admin login session |
@@ -177,7 +215,8 @@ Each game is **one folder** `public/games/<game-id>/`:
      playerView(state, playerId, ctx) { /* that player's private data; ctx.drawn etc. */ },
    };
    ```
-   `state.result` must be `{ points: { [playerId]: delta }, ... }` — the platform adds `points[playerId]` to each global user, increments `gamesPlayed` / `wins`, and stores a history entry. Player ids in the game are global **user ids**.
+   `state.result` must be `{ points: { [playerId]: delta }, players: [{ id, name, points, ... }], ... }` — the platform adds `points[playerId]` to each player's **game-night score** (session.scores) and all-time profile (`user.points`), increments `gamesPlayed` / `wins` (team wins match `row.team` against `result.winner`; solo winners use `row.team = 'champion'` with `result.winner = 'champion'`), and stores a history entry. Optional result fields `winnerLabel`, `headline`, `subline` drive host history/result copy. Player ids in the game are global **user ids**.
+   Optional `publicView(...).host = { hint?, stepLabel, stats: [{ label, value }], feed: [{ tone, text }], roster: [{ rank, name, right, sub }] }` switches the host dashboard to its **generic** live/dealing/ended panels (see `public/games/remove-one/engine.js`); without it the Virus-specific host panel is used. **Never put secrets in `host`** — it is rendered on the host dashboard.
 2. **`player.js`** — default export `{ mount(root, ctx), update(payload, skewMs), unmount(), showRules?(opts) }`. `ctx = { send(action), draw(), leave(), toast(msg, kind), haptic(pattern) }`. The platform handles landing, waiting room, spectator mode, and result/lobby transitions; your module renders `dealing | playing | ended` from `payload.room` and `payload.view`. `showRules` is used by the waiting-room “Rules” button.
 3. **`tv.js`** — default export `{ mount(root, ctx), update(payload), unmount() }` with `ctx = { sound, apiBase, closeRoom }`. It receives `{ room, view, serverNow }` for `dealing | playing | ended` and owns the full TV screen during a game. Optional named export `waitingSlides({ memberCount }) → [{ kicker, title, html }]` feeds the waiting-room rules carousel. Reuse `public/js/tv-sound.js` (`playDraw`, `playRoundStart`, `playDeath`, `playWin`, `scene('lobby'|'deal'|'game'|'result')`, …).
 4. **`player.css`** / **`tv.css`** — optional styles; the shells inject them automatically when the game is opened.
@@ -187,7 +226,8 @@ Each game is **one folder** `public/games/<game-id>/`:
    export const games = { [virus.meta.id]: virus, [rulesRace.meta.id]: rulesRace };
    ```
    The host dashboard picker, `/api/games`, session start (member count validation against `meta.minPlayers/maxPlayers`, options from `optionDefs`), timers, host controls, point settlement, history, TV, phones and Vercel deployment all work automatically.
-6. Add `test/<game>.test.js`; see `test/platform-socket.test.js` for driving rooms over real sockets.
+6. Optional — **admin test bench support**: add `public/games/<id>/bot.js` exporting `actions(view, ctx)` (private playerView in, candidate actions out) and register it in `src/bots.js`. `listGameMetas()` then reports `bots: true`, the game appears in the admin Game test bench, and sandbox rooms drive its bots automatically.
+7. Add `test/<game>.test.js`; see `test/platform-socket.test.js` for driving rooms over real sockets.
 
 ---
 
@@ -209,8 +249,9 @@ Each game is **one folder** `public/games/<game-id>/`:
 ├── api/server.js             # Vercel Function entry (Express API + Socket.IO over WebSockets)
 ├── vercel.json               # framework:null, fluid, cleanUrls, /api/server/(.*) rewrite
 ├── src/                      # PLATFORM (shared by every game)
-│   ├── server.js             # createAppServer(): REST API, sessions, sockets, rooms, timers, settlement
+│   ├── server.js             # createAppServer(): REST API, sessions, sockets, rooms, timers, bots, settlement
 │   ├── games.js              # game registry — import each game's engine.js here
+│   ├── bots.js               # bot registry for the admin Game test bench (game id → bot.js)
 │   └── core/
 │       ├── data.js           # Data layer: users, sessions, keys, settings, admin sessions, room snapshots
 │       └── store.js          # KV JSON store: MemoryStore, UpstashStore (REST), createStoreFromEnv()
@@ -223,9 +264,11 @@ Each game is **one folder** `public/games/<game-id>/`:
 │   ├── css/{landing,app,tv,dash}.css  # landing / phone / TV / host+admin styles
 │   ├── js/{landing,phone,tv,host,admin,tv-sound}.js, js/shared/{util,conn}.js
 │   ├── manifest.webmanifest, sw.js, icons/, vendor/socket.io.min.js
-│   └── games/virus/          # ONE FOLDER PER GAME
-│       ├── engine.js, content.js, player.js, player.css, tv.js, tv.css
-├── scripts/{gen-icons.mjs, qa-smoke.mjs}
+│   ├── games/virus/          # ONE FOLDER PER GAME — The Virus Game
+│   │   ├── engine.js, content.js, player.js, player.css, tv.js, tv.css, bot.js
+│   ├── games/remove-one/     # Remove One — engine, content, phone & TV modules, bot.js + CSS
+├── game-briefs/              # Research briefs: suitable Devil's Plan S1–S3 games (README + 18 briefs + _excluded.md)
+├── scripts/{gen-icons.mjs, qa-smoke.mjs, qa-remove-one.mjs, qa-test-bench.mjs}
 └── test/                     # node --test: engine rules, store, platform socket integration
 ```
 
@@ -263,14 +306,17 @@ Each game is **one folder** `public/games/<game-id>/`:
 ## Tests & QA
 
 ```bash
-npm test        # 34 node:test cases: engine, store (Memory + fake Upstash), full platform sockets
-npm run qa      # headless-Chrome E2E: admin → key → host session → TV → 8 phones → full game → points → admin
+npm test        # 58 node:test cases: Virus + Remove One engines & bots, store (Memory + fake Upstash), full platform sockets
+npm run qa      # headless-Chrome E2E: admin → key → host session → TV → 8 phones → full Virus game → points → admin
+npm run qa:remove-one  # headless-Chrome E2E: Remove One + session scoring + End-session final ranking
+npm run qa:bench       # headless-Chrome E2E: admin Game test bench (all-bots room on TV, then one phone joins)
 npm run icons   # regenerate PWA icons
 ```
 
-- **Engine** (`test/virus-engine.test.js`): roles 8–12, antibody, spread/wrap/dead-skip/convergence/death timing, antidote timing, antibody recovery, cure, antibody-death, win conditions, officer/fanatic scoring, sealed guesses, Secret Keeper bonus, redaction, timer, action validation.
+- **Remove One engine** (`test/remove-one-engine.test.js`): setup/options, play/keep validation & secrecy, duplicates void & lowest unique wins, card economy (held one round, 2-card round 6, deck reset), checkpoints & tie-breaks, timeouts, host pause/resume/force, final ranking payout table, 12-player game, view redaction, host feed, bot brain (`bot.js` actions + full bot-only game).
+- **Virus engine** (`test/virus-engine.test.js`): roles 8–12, antibody, spread/wrap/dead-skip/convergence/death timing, antidote timing, antibody recovery, cure, antibody-death, win conditions, officer/fanatic scoring, sealed guesses, Secret Keeper bonus, redaction, timer, action validation.
 - **Store** (`test/store.test.js`): MemoryStore & UpstashStore KV/getMany/list isolation, Upstash REST command shapes, env selection, full Data-layer flows on both stores.
-- **Platform** (`test/platform-socket.test.js`): admin login/keys/settings/users/sessions, key-gated host creation, member join/limits/removal/leave, TV attach, host actions, full Virus game over sockets with redaction checks, point settlement (with independent point math), history, finish→waiting, second game, admin force-delete, cross-session global users & points, hydration from a shared store by a second server instance, timer auto-advance, admin permission failures.
+- **Platform** (`test/platform-socket.test.js`): admin login/keys/settings/users/sessions, **admin test bench** (sandbox Remove One room + Virus room created with bots, auto-draw/auto-begin/auto-play → settled, second run, 409 while running, bots excluded from users/leaderboard, cleanup on close), key-gated host creation, member join/limits/removal/leave, TV attach, host actions, full Virus game over sockets with redaction checks, point settlement (game-night + global, with independent point math), history, finish→waiting, second game, admin force-delete, cross-session profiles (each night restarts at the session's starting points while all-time points persist), **Remove One end-to-end over sockets** (draw, play/keep, host force-resolve, two games of accumulating game-night scores, End session final ranking on host/TV/phones, cancel/reopen, close message), hydration from a shared store by a second server instance, timer auto-advance, admin permission failures.
 - **QA** (`scripts/qa-smoke.mjs`): real browser UI flow across admin, host, TV and 8 phone contexts; saves screenshots to `qa/`.
 
 ### Landing page design notes

@@ -27,6 +27,7 @@ export function publicUser(u) {
     points: u.points || 0,
     gamesPlayed: u.gamesPlayed || 0,
     wins: u.wins || 0,
+    bot: !!u.bot,
     createdAt: u.createdAt || null,
   };
 }
@@ -58,7 +59,7 @@ export class Data {
   }
 
   // --- users (global identities + points) ------------------------------------
-  async createUser({ name, points = 0 }) {
+  async createUser({ name, points = 0, bot = false }) {
     const now = Date.now();
     const user = {
       id: crypto.randomUUID(),
@@ -67,6 +68,7 @@ export class Data {
       points: Math.trunc(Number(points) || 0),
       gamesPlayed: 0,
       wins: 0,
+      bot: !!bot,
       sessionId: null,
       createdAt: now,
       updatedAt: now,
@@ -130,7 +132,7 @@ export class Data {
     throw new Error('Could not allocate a session code.');
   }
 
-  async createSession({ hostName, name, startingPoints, creationKeyId }) {
+  async createSession({ hostName, name, startingPoints, creationKeyId, sandbox = false, botSpeed = null }) {
     const now = Date.now();
     const hostToken = randomToken(24);
     const code = await this.newSessionCode();
@@ -139,14 +141,22 @@ export class Data {
       code,
       name,
       hostName,
+      sandbox: !!sandbox,
+      botSpeed: sandbox ? (botSpeed === 'fast' ? 'fast' : 'normal') : null,
       hostToken,
       startingPoints: Math.trunc(Number(startingPoints) || 0),
       status: 'open',
       members: [],
+      // Game-night scores: every member starts at `startingPoints` when they join
+      // this session; each finished game adds its point delta. Global user
+      // profiles still track all-time points separately.
+      scores: {},
       defaultGameId: 'virus',
       gameOptions: {},
       gameCode: null,
       history: [],
+      finalRanking: null,
+      finalizedAt: null,
       creationKeyId: creationKeyId || null,
       createdAt: now,
       updatedAt: now,

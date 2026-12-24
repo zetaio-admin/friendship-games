@@ -13,6 +13,7 @@ import QRCode from 'qrcode';
 import { createStoreFromEnv } from './core/store.js';
 import { Data, randomCode, randomToken, publicUser } from './core/data.js';
 import { getGame, listGameMetas } from './games.js';
+import { getBot } from './bots.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -108,6 +109,26 @@ function clearAuthCookie(req, res, name) {
 const ok = (extra) => ({ ok: true, ...(extra || {}) });
 const fail = (error) => ({ ok: false, error });
 
+// ---- Admin game tester helpers -------------------------------------------------
+
+const TEST_BOT_NAMES = ['Ava', 'Ben', 'Cleo', 'Dax', 'Eli', 'Fay', 'Gus', 'Hana', 'Iris', 'Jax', 'Kira', 'Luca'];
+
+/** Quickest option for every select option (e.g. 5-minute rounds, 1 deck cycle) so test games are short. */
+function quickTestOptions(mod) {
+  const options = {};
+  for (const def of mod?.meta?.optionDefs || []) {
+    if (def.type === 'select' && Array.isArray(def.choices) && def.choices.length) {
+      const numeric = def.choices.filter((c) => Number.isFinite(Number(c.value)));
+      options[def.key] = numeric.length
+        ? numeric.reduce((a, b) => (Number(b.value) < Number(a.value) ? b : a)).value
+        : def.default;
+    } else {
+      options[def.key] = def.default;
+    }
+  }
+  return options;
+}
+
 // ---------------------------------------------------------------------------
 // Server factory
 // ---------------------------------------------------------------------------
@@ -134,6 +155,15 @@ export function createAppServer(options = {}) {
   });
 
   const liveRooms = new Map(); // code -> live room (runtime + game state)
+  // Pacing for simulated players in admin test sessions (overridable in tests).
+  const TEST_TIMING = {
+    dealStartMs: 1500,
+    drawMs: 320,
+    beginRoundMs: 900,
+    tickMs: 320,
+    stepMs: 1500,
+    ...(options.testTiming || {}),
+  };
   const log = (...args) => {
     if (!quiet) console.log(...args);
   };
@@ -156,7 +186,7 @@ export function createAppServer(options = {}) {
       options: { ...room.options },
       gameState: room.gameState,
       settled: !!room.settled,
-      players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, drawn: !!p.drawn })),
+      players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot })),
     };
   }
 
@@ -169,8 +199,9 @@ export function createAppServer(options = {}) {
       options: { ...(snap.options || {}) },
       gameState: snap.gameState || null,
       settled: !!snap.settled,
-      players: new Map((snap.players || []).map((p) => [p.id, { id: p.id, name: p.name, drawn: !!p.drawn }])),
+      players: new Map((snap.players || []).map((p) => [p.id, { id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot }])),
       timerHandle: null,
+      botTimers: new Map(),
       persistChain: Promise.resolve(),
     };
   }
@@ -191,6 +222,8 @@ export function createAppServer(options = {}) {
     room = hydrateRoom(snap);
     liveRooms.set(code, room);
     syncTimer(room);
+    const session = await data.getSession(room.sessionId);
+    if (session) scheduleBots(room, session);
     return room;
   }
 
@@ -207,6 +240,12 @@ export function createAppServer(options = {}) {
       clearTimeout(room.timerHandle);
       room.timerHandle = null;
     }
+  }
+
+  function clearBotTimers(room) {
+    if (!room?.botTimers) return;
+    for (const handle of room.botTimers.values()) clearTimeout(handle);
+    room.botTimers.clear();
   }
 
   function syncTimer(room) {
@@ -240,6 +279,7 @@ export function createAppServer(options = {}) {
   async function deleteRoom(room) {
     if (!room) return;
     clearRoomTimer(room);
+    clearBotTimers(room);
     liveRooms.delete(room.code);
     await data.deleteRoomSnapshot(room.code).catch(() => {});
   }
@@ -249,6 +289,7 @@ export function createAppServer(options = {}) {
     const mod = getGame(room.gameId);
     const res = room.gameState?.result;
     if (!res) return;
+    if (!session.scores || typeof session.scores !== 'object') session.scores = {};
     const users = await data.getUsers([...room.players.keys()]);
     const now = Date.now();
     const pointsRows = [];
@@ -256,15 +297,26 @@ export function createAppServer(options = {}) {
       const user = users.get(userId);
       if (!user) continue;
       const delta = res.points[userId] || 0;
+      // Game-night score: starts at the session's starting points on join and
+      // accumulates this session's game deltas. Global points remain all-time.
+      const prevSession = Number.isFinite(session.scores[userId]) ? session.scores[userId] : session.startingPoints;
+      const sessionTotal = prevSession + delta;
+      session.scores[userId] = sessionTotal;
       user.points = (user.points || 0) + delta;
       user.gamesPlayed = (user.gamesPlayed || 0) + 1;
       const row = res.players.find((p) => p.id === userId);
       const teamWon =
-        row && ((row.team === 'citizen' && res.winner === 'citizens') || (row.team === 'terrorist' && res.winner === 'terrorists'));
+        row &&
+        ((row.team === 'citizen' && res.winner === 'citizens') ||
+          (row.team === 'terrorist' && res.winner === 'terrorists') ||
+          (row.team === 'champion' && res.winner === 'champion'));
       if (teamWon) user.wins = (user.wins || 0) + 1;
       await data.saveUser(user);
-      pointsRows.push({ userId, name: user.name, delta, total: user.points });
+      pointsRows.push({ userId, name: user.name, delta, total: sessionTotal, globalTotal: user.points });
     }
+    const winnerLabel =
+      res.winnerLabel ||
+      (res.winner === 'citizens' ? 'Citizens win' : res.winner === 'terrorists' ? 'Terrorists win' : 'Game complete');
     session.history = session.history || [];
     session.history.push({
       id: crypto.randomUUID(),
@@ -273,14 +325,19 @@ export function createAppServer(options = {}) {
       finishedAt: now,
       round: res.round,
       winner: res.winner,
+      winnerLabel,
+      headline: res.headline || null,
+      subline: res.subline || null,
       reason: res.reason,
       players: res.players.map((p) => ({
         userId: p.id,
         name: p.name,
-        number: p.number,
-        role: p.role,
+        number: p.number ?? null,
+        role: p.role ?? null,
         antibody: !!p.antibody,
-        alive: p.alive,
+        alive: p.alive ?? true,
+        rank: p.rank ?? null,
+        score: p.score ?? null,
         points: p.points,
       })),
       points: pointsRows,
@@ -290,15 +347,226 @@ export function createAppServer(options = {}) {
     await data.saveSession(session);
   }
 
+  function sessionScoreFor(session, userId) {
+    const v = session?.scores?.[userId];
+    return Number.isFinite(v) ? v : session?.startingPoints || 0;
+  }
+
+  function ensureSessionScore(session, userId) {
+    if (!session.scores || typeof session.scores !== 'object') session.scores = {};
+    if (!Number.isFinite(session.scores[userId])) session.scores[userId] = session.startingPoints || 0;
+    return session.scores[userId];
+  }
+
+  /** Session standings (this game night only): highest score first; equal scores share a rank. */
+  function standingsFor(session, members) {
+    const rows = members
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        points: sessionScoreFor(session, u.id),
+        gamesPlayed: u.gamesPlayed || 0,
+        wins: u.wins || 0,
+      }))
+      .sort((a, b) => b.points - a.points || String(a.name).localeCompare(String(b.name)));
+    let prevPoints = null;
+    let prevRank = 0;
+    rows.forEach((row, i) => {
+      if (prevPoints !== null && row.points === prevPoints) row.rank = prevRank;
+      else {
+        row.rank = i + 1;
+        prevRank = row.rank;
+        prevPoints = row.points;
+      }
+    });
+    return rows;
+  }
+
+  function finalRankingFor(session, members) {
+    if (Array.isArray(session.finalRanking) && session.finalRanking.length) {
+      return session.finalRanking
+        .slice()
+        .sort((a, b) => a.rank - b.rank || b.points - a.points || String(a.name).localeCompare(String(b.name)));
+    }
+    return standingsFor(session, members);
+  }
+
   async function afterRoomMutation(room) {
     const session = await data.getSession(room.sessionId);
     const st = room.gameState;
     if (st?.ended && room.phase !== 'ended') room.phase = 'ended';
     if (st?.ended && !room.settled && session) await settleGame(session, room);
-    if (st?.ended) clearRoomTimer(room);
-    else syncTimer(room);
+    if (st?.ended) {
+      clearRoomTimer(room);
+      clearBotTimers(room);
+    } else {
+      syncTimer(room);
+    }
     persistRoom(room);
     if (session) await broadcastSession(session);
+    if (!st?.ended && session) scheduleBots(room, session);
+  }
+
+  // -------------------------------------------------------------------------
+  // Bot players (admin test bench): drive bot members of sandbox rooms
+  // -------------------------------------------------------------------------
+
+  /** Per-speed pacing for simulated players. Fast mode defaults to TEST_TIMING. */
+  function botTiming(session) {
+    if (session?.botSpeed === 'fast') {
+      return {
+        dealStart: TEST_TIMING.dealStartMs,
+        draw: TEST_TIMING.drawMs,
+        begin: TEST_TIMING.beginRoundMs,
+        tick: TEST_TIMING.tickMs,
+        step: TEST_TIMING.stepMs,
+        spacing: Math.max(4, Math.min(TEST_TIMING.tickMs, 40)),
+      };
+    }
+    return { dealStart: 700, draw: 800, begin: 700, tick: 1100, step: 2200, spacing: 140 };
+  }
+
+  /**
+   * Ask the game's bot.js brain what it would do, using only the phone's private
+   * view — then keep only the proposals the engine would accept right now
+   * (trial-run on a cloned state so pending/skip logic never gets stuck on a
+   * stale or rolled-away candidate).
+   */
+  function botCandidateActions(room, mod, bot) {
+    const brain = getBot(room.gameId);
+    if (!brain || typeof brain.actions !== 'function') return [];
+    if (typeof mod.handleAction !== 'function') return [];
+    const list = [...room.players.values()];
+    const ctx = {
+      phase: room.phase,
+      drawn: !!bot.drawn,
+      drawnCount: list.filter((p) => p.drawn).length,
+      totalPlayers: list.length,
+      now: Date.now(),
+    };
+    let out;
+    try {
+      const view = mod.playerView(room.gameState, bot.id, ctx);
+      if (!view) return [];
+      out = brain.actions(view, { round: room.gameState?.round ?? 0, rng: Math.random });
+    } catch {
+      return [];
+    }
+    const listOut = Array.isArray(out) ? out : out ? [out] : [];
+    const valid = [];
+    for (const action of listOut) {
+      if (!action || typeof action !== 'object') continue;
+      try {
+        const probe = structuredClone(room.gameState);
+        if (mod.handleAction(probe, bot.id, action, Date.now()).ok) valid.push(action);
+      } catch {
+        /* ignore malformed candidates */
+      }
+    }
+    return valid;
+  }
+
+  /**
+   * Schedule the next bot moves for a sandbox room. Bots see only what a real
+   * phone would see (playerView) and act through the same handleAction path as
+   * real players; timers are keyed per action so broadcasts cannot stack.
+   */
+  function scheduleBots(room, session) {
+    if (!room || !room.botTimers || !room.gameState || room.gameState.ended) return;
+    if (room.gameState.timer?.paused) return;
+    if (!session?.sandbox) return;
+    if (typeof getBot(room.gameId)?.actions !== 'function') return;
+    const players = [...room.players.values()];
+    const bots = players.filter((p) => p.bot);
+    if (!bots.length) return;
+    const st = room.gameState;
+    const mod = getGame(room.gameId);
+    if (!mod) return;
+    const t = botTiming(session);
+
+    const queue = (key, ms, fn) => {
+      if (room.botTimers.has(key)) return;
+      const handle = setTimeout(async () => {
+        room.botTimers.delete(key);
+        try {
+          const live = await getLiveRoom(room.code);
+          if (!live || live.gameState?.ended) return;
+          await fn(live);
+        } catch (err) {
+          logErr('[bots]', err);
+        }
+      }, Math.max(0, ms));
+      if (typeof handle.unref === 'function') handle.unref();
+      room.botTimers.set(key, handle);
+    };
+
+    if (room.phase === 'dealing') {
+      // Bots draw on a stagger; once every player has drawn, the sandbox begins Round 1 by itself.
+      let slot = 0;
+      for (const bot of bots) {
+        if (bot.drawn) continue;
+        queue(`draw:${bot.id}`, t.dealStart + slot * t.spacing, async (live) => {
+          if (live.phase !== 'dealing') return;
+          const p = live.players.get(bot.id);
+          if (!p || p.drawn) return;
+          p.drawn = true;
+          await afterRoomMutation(live);
+        });
+        slot += 1;
+      }
+      if (players.every((p) => p.drawn) && st.round === 0 && typeof mod.beginRound1 === 'function') {
+        queue('host:begin', t.begin, async (live) => {
+          if (live.phase !== 'dealing') return;
+          const m = getGame(live.gameId);
+          if (!m || typeof m.beginRound1 !== 'function' || live.gameState.round !== 0) return;
+          m.beginRound1(live.gameState, Date.now());
+          live.phase = 'playing';
+          await afterRoomMutation(live);
+        });
+      }
+      return;
+    }
+    if (room.phase !== 'playing') return;
+
+    let pending = 0;
+    let slot = 0;
+    for (const bot of bots) {
+      if (!botCandidateActions(room, mod, bot).length) continue;
+      pending += 1;
+      queue(`act:${bot.id}`, t.tick + slot * t.spacing, async (live) => {
+        if (live.phase !== 'playing') return;
+        const m = getGame(live.gameId);
+        const p = live.players.get(bot.id);
+        if (!m || !p) return;
+        // The view may have changed while the timer waited; re-ask the brain and
+        // apply the first candidate the engine accepts (checked synchronously).
+        const candidates = botCandidateActions(live, m, p);
+        for (const action of candidates) {
+          const result = m.handleAction(live.gameState, bot.id, action, Date.now());
+          if (result.ok) {
+            await afterRoomMutation(live);
+            return;
+          }
+        }
+        // Nothing to do (e.g. a teammate acted first): re-run the scheduler so
+        // other bots or the forced-step timer take over.
+        if (live.phase === 'playing' && !live.gameState?.ended) scheduleBots(live, session);
+      });
+      slot += 1;
+    }
+
+    // Nobody has anything left to do this step: nudge the game forward. Only
+    // all-bot tables are forced — never rush a round while a human seat is open.
+    const allBots = players.every((p) => p.bot);
+    if (pending === 0 && allBots && typeof mod.handleHostAction === 'function') {
+      queue('host:step', t.step, async (live) => {
+        if (live.phase !== 'playing') return;
+        const m = getGame(live.gameId);
+        if (!m || live.gameState?.timer?.paused) return;
+        const result = m.handleHostAction(live.gameState, { type: 'endRound' }, Date.now());
+        if (result.ok) await afterRoomMutation(live);
+      });
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -315,6 +583,7 @@ export function createAppServer(options = {}) {
   async function getLeaderboard(limit = 50) {
     const users = await data.listUsers();
     return users
+      .filter((u) => !u.bot)
       .sort((a, b) => (b.points || 0) - (a.points || 0) || String(a.name).localeCompare(String(b.name)))
       .slice(0, limit)
       .map(publicUser);
@@ -351,7 +620,13 @@ export function createAppServer(options = {}) {
       code: session.code,
       hostName: session.hostName,
       memberCount: members.length,
-      members: members.map((u) => ({ id: u.id, name: u.name, points: u.points || 0 })),
+      finalized: !!session.finalizedAt,
+      members: members.map((u) => ({
+        id: u.id,
+        name: u.name,
+        points: sessionScoreFor(session, u.id),
+        globalPoints: u.points || 0,
+      })),
     };
   }
 
@@ -386,12 +661,14 @@ export function createAppServer(options = {}) {
         infectedCount: pub?.current?.infectedCount ?? null,
         cureProgress: pub?.current?.cureProgress ?? 0,
         events: pub?.events ?? [],
+        host: pub?.host ?? null,
         ended: !!st?.ended,
         settled: !!room.settled,
         result: st?.ended ? st.result : null,
       };
     }
     const games = listGameMetas().map((m) => ({ ...m, optionDefs: getGame(m.id).meta.optionDefs }));
+    const standings = standingsFor(session, members);
     return {
       session: {
         id: session.id,
@@ -399,6 +676,11 @@ export function createAppServer(options = {}) {
         code: session.code,
         hostName: session.hostName,
         status: session.status,
+        sandbox: !!session.sandbox,
+        botSpeed: session.botSpeed || null,
+        finalized: !!session.finalizedAt,
+        finalizedAt: session.finalizedAt || null,
+        finalRanking: session.finalizedAt ? finalRankingFor(session, members) : null,
         startingPoints: session.startingPoints,
         defaultGameId: session.defaultGameId || 'virus',
         gameOptions: session.gameOptions || {},
@@ -407,14 +689,17 @@ export function createAppServer(options = {}) {
         members: members.map((u) => ({
           id: u.id,
           name: u.name,
-          points: u.points || 0,
+          points: sessionScoreFor(session, u.id),
+          globalPoints: u.points || 0,
           gamesPlayed: u.gamesPlayed || 0,
           wins: u.wins || 0,
         })),
+        standings,
         history: (session.history || []).slice().reverse(),
       },
       game,
       games,
+      standings,
       leaderboard: leaderboard.slice(0, 30),
       joinUrls: joinUrlsFor(session.code),
       publicUrl: process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : null,
@@ -423,6 +708,7 @@ export function createAppServer(options = {}) {
   }
 
   function tvPayloadFrom({ session, members, leaderboard, room }) {
+    const standings = standingsFor(session, members);
     const base = {
       session: {
         name: session.name,
@@ -430,17 +716,33 @@ export function createAppServer(options = {}) {
         hostName: session.hostName,
         startingPoints: session.startingPoints,
         memberCount: members.length,
-        members: members.map((u) => ({ name: u.name, points: u.points || 0 })),
+        finalized: !!session.finalizedAt,
+        members: members.map((u) => ({ name: u.name, points: sessionScoreFor(session, u.id) })),
         history: (session.history || [])
           .slice(-5)
           .reverse()
-          .map((h) => ({ title: h.title, winner: h.winner, reason: h.reason, finishedAt: h.finishedAt })),
+          .map((h) => ({
+            title: h.title,
+            winner: h.winner,
+            winnerLabel: h.winnerLabel || null,
+            reason: h.reason,
+            finishedAt: h.finishedAt,
+          })),
       },
+      standings,
       leaderboard: leaderboard.slice(0, 10),
       joinUrls: joinUrlsFor(session.code),
       publicUrl: process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : null,
       serverNow: Date.now(),
     };
+    if (session.finalizedAt) {
+      return {
+        ...base,
+        phase: 'final',
+        finalizedAt: session.finalizedAt,
+        finalRanking: finalRankingFor(session, members),
+      };
+    }
     if (!session.gameCode || !room) {
       const gameId = session.defaultGameId || 'virus';
       const mod = getGame(gameId);
@@ -479,19 +781,43 @@ export function createAppServer(options = {}) {
   }
 
   function playerPayloadFrom({ session, members, leaderboard, room }, user) {
-    const you = publicUser(user);
+    const baseUser = publicUser(user);
+    const you = {
+      ...baseUser,
+      // `points` is this game night's score; `globalPoints` is the all-time profile total.
+      points: sessionScoreFor(session, user.id),
+      globalPoints: baseUser.points || 0,
+    };
     const base = {
       session: {
         name: session.name,
         code: session.code,
         startingPoints: session.startingPoints,
         memberCount: members.length,
-        members: members.map((u) => ({ id: u.id, name: u.name, points: u.points || 0, isYou: u.id === user.id })),
+        finalized: !!session.finalizedAt,
+        members: members.map((u) => ({
+          id: u.id,
+          name: u.name,
+          points: sessionScoreFor(session, u.id),
+          isYou: u.id === user.id,
+        })),
       },
       you,
+      standings: standingsFor(session, members),
       leaderboard: leaderboard.slice(0, 10),
       serverNow: Date.now(),
     };
+    if (session.finalizedAt) {
+      const ranking = finalRankingFor(session, members);
+      const mine = ranking.find((r) => r.id === user.id) || null;
+      return {
+        ...base,
+        mode: 'final',
+        finalRanking: ranking,
+        finalPlace: mine ? { rank: mine.rank, points: mine.points } : null,
+        gameSetup: null,
+      };
+    }
     if (!room || !session.gameCode) {
       const gameId = session.defaultGameId || 'virus';
       const mod = getGame(gameId);
@@ -612,6 +938,54 @@ export function createAppServer(options = {}) {
     session.closedAt = Date.now();
     if (deleteRecord) await data.deleteSessionRecord(session.id);
     else await data.saveSession(session);
+    // Sandbox (admin test bench) bots are throwaway profiles: remove them.
+    if (session.sandbox) {
+      for (const u of members) {
+        if (u.bot) await data.deleteUser(u).catch(() => {});
+      }
+    }
+  }
+
+  async function startGameOnSession(session, gameId) {
+    if (session.finalizedAt) return fail('The session has ended. Return to the lobby to play more games.');
+    if (session.gameCode) return fail('A game is already running. Finish it first.');
+    const mod = getGame(gameId);
+    if (!mod) return fail('Unknown game.');
+    const members = await sessionMembers(session);
+    if (members.length < mod.meta.minPlayers) {
+      return fail(`Need at least ${mod.meta.minPlayers} members to start ${mod.meta.title} (currently ${members.length}).`);
+    }
+    if (members.length > mod.meta.maxPlayers) {
+      return fail(`Too many members for ${mod.meta.title} (max ${mod.meta.maxPlayers}). Remove ${members.length - mod.meta.maxPlayers} member(s) first.`);
+    }
+    const options = { ...(session.gameOptions || {}) };
+    for (const def of mod.meta.optionDefs) if (options[def.key] === undefined) options[def.key] = def.default;
+    // Test rooms always use the quickest options (e.g. 1 deck cycle, 5-minute rounds).
+    if (session.sandbox) Object.assign(options, quickTestOptions(mod));
+    const now = Date.now();
+    const state = mod.createGame({ players: members.map((u) => ({ id: u.id, name: u.name })), options, now });
+    const code = await newRoomCode();
+    const room = {
+      code,
+      gameId,
+      sessionId: session.id,
+      phase: 'dealing',
+      options,
+      gameState: state,
+      settled: false,
+      players: new Map(members.map((u) => [u.id, { id: u.id, name: u.name, drawn: false, bot: !!u.bot }])),
+      timerHandle: null,
+      botTimers: new Map(),
+      persistChain: Promise.resolve(),
+    };
+    liveRooms.set(code, room);
+    session.gameCode = code;
+    session.defaultGameId = gameId;
+    session.gameOptions = options;
+    await data.saveSession(session);
+    persistRoom(room);
+    log(`[game] ${mod.meta.title} started in session ${session.code} (${members.length} players, room ${code})`);
+    return ok({ room });
   }
 
   // -------------------------------------------------------------------------
@@ -622,6 +996,7 @@ export function createAppServer(options = {}) {
     const type = action?.type;
 
     if (type === 'setGameSetup') {
+      if (session.finalizedAt) return fail('The session has ended. Return to the lobby to play more games.');
       if (session.gameCode) return fail('Finish the current game before changing the setup.');
       const gameId = String(action.gameId || session.defaultGameId || 'virus');
       const mod = getGame(gameId);
@@ -645,6 +1020,7 @@ export function createAppServer(options = {}) {
     }
 
     if (type === 'setStartingPoints') {
+      if (session.finalizedAt) return fail('The session has ended. Return to the lobby to change starting points.');
       if (session.gameCode) return fail('Finish the current game before changing starting points.');
       const n = Number(action.startingPoints);
       if (!Number.isFinite(n) || n < 0 || n > MAX_STARTING_POINTS) {
@@ -656,10 +1032,12 @@ export function createAppServer(options = {}) {
     }
 
     if (type === 'removeMember') {
+      if (session.finalizedAt) return fail('The session has ended. Return to the lobby to change the roster.');
       if (session.gameCode) return fail('Members can only be removed between games.');
       const userId = String(action.userId || '');
       if (!session.members.includes(userId)) return fail('That player is not in the session.');
       session.members = session.members.filter((id) => id !== userId);
+      if (session.scores) delete session.scores[userId];
       const user = await data.getUser(userId);
       if (user && user.sessionId === session.id) {
         user.sessionId = null;
@@ -672,42 +1050,8 @@ export function createAppServer(options = {}) {
     }
 
     if (type === 'startGame') {
-      if (session.gameCode) return fail('A game is already running. Finish it first.');
-      const gameId = String(action.gameId || session.defaultGameId || 'virus');
-      const mod = getGame(gameId);
-      if (!mod) return fail('Unknown game.');
-      const members = await sessionMembers(session);
-      if (members.length < mod.meta.minPlayers) {
-        return fail(`Need at least ${mod.meta.minPlayers} members to start ${mod.meta.title} (currently ${members.length}).`);
-      }
-      if (members.length > mod.meta.maxPlayers) {
-        return fail(`Too many members for ${mod.meta.title} (max ${mod.meta.maxPlayers}). Remove ${members.length - mod.meta.maxPlayers} member(s) first.`);
-      }
-      const options = { ...(session.gameOptions || {}) };
-      for (const def of mod.meta.optionDefs) if (options[def.key] === undefined) options[def.key] = def.default;
-      const now = Date.now();
-      const state = mod.createGame({ players: members.map((u) => ({ id: u.id, name: u.name })), options, now });
-      const code = await newRoomCode();
-      const room = {
-        code,
-        gameId,
-        sessionId: session.id,
-        phase: 'dealing',
-        options,
-        gameState: state,
-        settled: false,
-        players: new Map(members.map((u) => [u.id, { id: u.id, name: u.name, drawn: false }])),
-        timerHandle: null,
-        persistChain: Promise.resolve(),
-      };
-      liveRooms.set(code, room);
-      session.gameCode = code;
-      session.defaultGameId = gameId;
-      session.gameOptions = options;
-      await data.saveSession(session);
-      persistRoom(room);
-      log(`[game] ${mod.meta.title} started in session ${session.code} (${members.length} players, room ${code})`);
-      return ok();
+      const started = await startGameOnSession(session, String(action.gameId || session.defaultGameId || 'virus'));
+      return started.ok ? ok() : started;
     }
 
     if (type === 'revealAll') {
@@ -748,12 +1092,56 @@ export function createAppServer(options = {}) {
       return ok();
     }
 
+    if (type === 'endSession') {
+      // Ends the game night: freezes this session's standings and reveals the
+      // final ranking on the host dashboard, TV and every phone.
+      if (session.finalizedAt) return fail('The session has already ended.');
+      if (session.gameCode) {
+        // A finished (settled) game may still be sitting on its result screen;
+        // clean its room up so the host can end the night straight from there.
+        const room = await getLiveRoom(session.gameCode);
+        if (room && !room.gameState?.ended) return fail('Finish the current game before ending the session.');
+        if (room) await deleteRoom(room);
+        session.gameCode = null;
+      }
+      const members = await sessionMembers(session);
+      session.finalRanking = standingsFor(session, members).map((row) => ({
+        id: row.id,
+        name: row.name,
+        points: row.points,
+        rank: row.rank,
+        gamesPlayed: row.gamesPlayed,
+        wins: row.wins,
+      }));
+      session.finalizedAt = Date.now();
+      await data.saveSession(session);
+      return ok();
+    }
+
+    if (type === 'cancelEndSession') {
+      // Undo "End session": back to the lobby with everyone's scores intact.
+      if (!session.finalizedAt) return fail('The session has not ended yet.');
+      session.finalizedAt = null;
+      session.finalRanking = null;
+      await data.saveSession(session);
+      return ok();
+    }
+
     if (type === 'closeSession') {
       if (session.gameCode) {
         const room = await getLiveRoom(session.gameCode);
         if (room && !room.gameState?.ended) return fail('Finish the current game before closing the session.');
       }
-      await closeSessionInternal(session, { reason: `${session.hostName} closed the session.` });
+      let reason = `${session.hostName} closed the session.`;
+      if (Array.isArray(session.finalRanking) && session.finalRanking.length) {
+        const winners = session.finalRanking.filter((r) => r.rank === 1);
+        const pts = winners[0].points;
+        reason =
+          winners.length === 1
+            ? `Game night over — ${winners[0].name} won with ${pts} point${pts === 1 ? '' : 's'}!`
+            : `Game night over — ${winners.map((w) => w.name).join(' & ')} tied for first with ${pts} point${pts === 1 ? '' : 's'}!`;
+      }
+      await closeSessionInternal(session, { reason });
       return ok({ closed: true });
     }
 
@@ -802,6 +1190,7 @@ export function createAppServer(options = {}) {
       data.listSessions(),
       data.listUsers(),
     ]);
+    const humans = users.filter((u) => !u.bot);
     const rooms = new Map();
     for (const s of sessions) {
       if (s.gameCode) {
@@ -820,6 +1209,11 @@ export function createAppServer(options = {}) {
           name: s.name,
           hostName: s.hostName,
           status: s.status,
+          sandbox: !!s.sandbox,
+          botSpeed: s.botSpeed || null,
+          defaultGameId: s.defaultGameId || 'virus',
+          finalized: !!s.finalizedAt,
+          finalizedAt: s.finalizedAt || null,
           startingPoints: s.startingPoints,
           memberCount: (s.members || []).length,
           createdAt: s.createdAt,
@@ -834,20 +1228,21 @@ export function createAppServer(options = {}) {
               }
             : null,
           historyCount: (s.history || []).length,
-          lastGame: last ? { title: last.title, winner: last.winner, finishedAt: last.finishedAt } : null,
+          lastGame: last ? { title: last.title, winner: last.winner, winnerLabel: last.winnerLabel || null, finishedAt: last.finishedAt } : null,
         };
       });
     return {
       settings,
       keys: keys.slice().sort((a, b) => b.createdAt - a.createdAt),
       sessions: sessionRows,
-      users: users.map(publicUser).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)),
+      users: humans.map(publicUser).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)),
       games: listGameMetas(),
       stats: {
-        users: users.length,
-        openSessions: sessions.filter((s) => s.status === 'open').length,
-        totalGamesPlayed: sessions.reduce((a, s) => a + (s.history || []).length, 0),
-        totalPoints: users.reduce((a, u) => a + (u.points || 0), 0),
+        users: humans.length,
+        // Sandbox rooms from the Game test bench are not part of platform stats.
+        openSessions: sessions.filter((s) => s.status === 'open' && !s.sandbox).length,
+        totalGamesPlayed: sessions.filter((s) => !s.sandbox).reduce((a, s) => a + (s.history || []).length, 0),
+        totalPoints: humans.reduce((a, u) => a + (u.points || 0), 0),
       },
       serverNow: Date.now(),
     };
@@ -904,6 +1299,10 @@ export function createAppServer(options = {}) {
         res.status(404).json({ ok: false, error: 'Session not found. Check the code shown on the TV or host screen.' });
         return;
       }
+      if (session.finalizedAt) {
+        res.status(409).json({ ok: false, error: 'This game night has ended. Ask the host for a new session.' });
+        return;
+      }
       const cookies = parseCookies(req.headers.cookie);
       let user = await data.getUserByToken(cookies.dp_user);
 
@@ -937,6 +1336,7 @@ export function createAppServer(options = {}) {
             }
           }
           old.members = (old.members || []).filter((id) => id !== user.id);
+          if (old.scores) delete old.scores[user.id];
           await data.saveSession(old);
           await broadcastSession(old);
         }
@@ -957,12 +1357,16 @@ export function createAppServer(options = {}) {
       } else {
         user.name = name;
       }
-      if (!session.members.includes(user.id)) session.members.push(user.id);
+      if (!session.members.includes(user.id)) {
+        session.members.push(user.id);
+        // Every player starts this game night at the session's starting points.
+        ensureSessionScore(session, user.id);
+      }
       user.sessionId = session.id;
       await data.saveUser(user);
       await data.saveSession(session);
       setAuthCookie(req, res, 'dp_user', user.token, USER_COOKIE_MS);
-      log(`[join] ${user.name} → session ${session.code} (${session.members.length} members)`);
+      log(`[join] ${user.name} → session ${session.code} (${session.members.length} members, ${sessionScoreFor(session, user.id)} pts tonight)`);
       await broadcastSession(session);
       res.json({ ok: true, session: { code: session.code, name: session.name } });
     }),
@@ -1116,6 +1520,16 @@ export function createAppServer(options = {}) {
         }
         user.points = Math.trunc(pts);
         await data.saveUser(user);
+        // If they're in an open session, the admin edit applies to tonight's
+        // game-night score as well as their all-time profile total.
+        if (user.sessionId) {
+          const sess = await data.getSession(user.sessionId);
+          if (sess && sess.status === 'open') {
+            if (!sess.scores || typeof sess.scores !== 'object') sess.scores = {};
+            sess.scores[user.id] = Math.trunc(pts);
+            await data.saveSession(sess);
+          }
+        }
         await broadcastUserSession(user);
         res.json({ ok: true, user: publicUser(user) });
         return;
@@ -1138,6 +1552,7 @@ export function createAppServer(options = {}) {
               }
             }
             session.members = (session.members || []).filter((id) => id !== user.id);
+            if (session.scores) delete session.scores[user.id];
             await data.saveSession(session);
             io.to(`user:${user.id}`).emit('session:kicked', { message: 'Your player profile was removed by the admin.' });
             io.in(`user:${user.id}`).socketsLeave(`user:${user.id}`);
@@ -1145,6 +1560,94 @@ export function createAppServer(options = {}) {
           }
         }
         await data.deleteUser(user);
+        res.json({ ok: true });
+        return;
+      }
+
+      // ---- Admin test bench: sandbox game-night rooms with auto-playing bots ----
+      if (type === 'testSession') {
+        const gameId = String(action.gameId || 'remove-one');
+        const mod = getGame(gameId);
+        if (!mod) {
+          res.status(400).json({ ok: false, error: 'Unknown game.' });
+          return;
+        }
+        if (!getBot(gameId)) {
+          res.status(400).json({ ok: false, error: `${mod.meta.title} does not have a bot brain yet (public/games/${gameId}/bot.js).` });
+          return;
+        }
+        const bots = Math.trunc(Number(action.bots));
+        if (!Number.isFinite(bots) || bots < mod.meta.minPlayers || bots > mod.meta.maxPlayers) {
+          res.status(400).json({ ok: false, error: `Bot count must be between ${mod.meta.minPlayers} and ${mod.meta.maxPlayers} for ${mod.meta.title}.` });
+          return;
+        }
+        const botSpeed = action.botSpeed === 'fast' ? 'fast' : 'normal';
+        const settings = await data.getSettings();
+        const session = await data.createSession({
+          hostName: 'Admin test bench',
+          name: `${mod.meta.title} · test room`,
+          startingPoints: settings.defaultStartingPoints,
+          creationKeyId: null,
+          sandbox: true,
+          botSpeed,
+        });
+        session.defaultGameId = gameId;
+        for (const nm of TEST_BOT_NAMES.slice(0, bots)) {
+          const bot = await data.createUser({ name: `Bot ${nm}`, points: session.startingPoints, bot: true });
+          bot.sessionId = session.id;
+          await data.saveUser(bot);
+          session.members.push(bot.id);
+          ensureSessionScore(session, bot.id);
+        }
+        await data.saveSession(session);
+        // Let this browser open /host as the test room's host right away.
+        setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
+        log(`[test bench] ${mod.meta.title} test room ${session.code} created with ${bots} bots (${botSpeed})`);
+        res.json({
+          ok: true,
+          session: { id: session.id, code: session.code, name: session.name, gameId, gameTitle: mod.meta.title, bots, botSpeed },
+          links: { host: '/host', tv: `/tv?code=${session.code}`, play: `/play?session=${session.code}` },
+        });
+        return;
+      }
+
+      if (type === 'testStart') {
+        const session = await data.getSession(String(action.sessionId || ''));
+        if (!session) {
+          res.status(404).json({ ok: false, error: 'Session not found.' });
+          return;
+        }
+        if (!session.sandbox) {
+          res.status(400).json({ ok: false, error: 'Not a test room.' });
+          return;
+        }
+        if (session.gameCode) {
+          const old = await getLiveRoom(session.gameCode);
+          if (old && !old.gameState?.ended) {
+            res.status(409).json({ ok: false, error: 'The test game is still running. Wait for it to end or force it from the host dashboard.' });
+            return;
+          }
+          if (old) await deleteRoom(old);
+          session.gameCode = null;
+          await data.saveSession(session);
+        }
+        const started = await startGameOnSession(session, String(action.gameId || session.defaultGameId || 'remove-one'));
+        if (!started.ok) {
+          res.status(400).json({ ok: false, error: started.error });
+          return;
+        }
+        await afterRoomMutation(started.room);
+        res.json({ ok: true, code: started.room.code });
+        return;
+      }
+
+      if (type === 'testHostCookie') {
+        const session = await data.getSession(String(action.sessionId || ''));
+        if (!session || !session.sandbox || session.status !== 'open') {
+          res.status(404).json({ ok: false, error: 'Test room not found.' });
+          return;
+        }
+        setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
         res.json({ ok: true });
         return;
       }
@@ -1391,6 +1894,7 @@ export function createAppServer(options = {}) {
             }
           }
           freshSession.members = (freshSession.members || []).filter((id) => id !== freshUser.id);
+          if (freshSession.scores) delete freshSession.scores[freshUser.id];
           freshUser.sessionId = null;
           await data.saveUser(freshUser);
           await data.saveSession(freshSession);

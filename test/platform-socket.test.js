@@ -13,8 +13,8 @@ const ADMIN_KEY = process.env.ADMIN_KEY;
 // Harness
 // ---------------------------------------------------------------------------
 
-async function startServer(store = new MemoryStore()) {
-  const srv = createAppServer({ port: 0, quiet: true, store });
+async function startServer(store = new MemoryStore(), extra = {}) {
+  const srv = createAppServer({ port: 0, quiet: true, store, ...extra });
   await new Promise((resolve) => srv.httpServer.listen(0, '127.0.0.1', resolve));
   const port = srv.httpServer.address().port;
   const url = `http://127.0.0.1:${port}`;
@@ -251,8 +251,9 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.equal(hs.session.hostName, 'Game Master');
     assert.equal(hs.session.startingPoints, 100);
     assert.equal(hs.session.members.length, 0);
-    assert.deepEqual(hs.games.map((g) => g.id), ['virus']);
+    assert.deepEqual(hs.games.map((g) => g.id), ['virus', 'remove-one']);
     assert.equal(hs.games[0].optionDefs[0].key, 'roundMinutes');
+    assert.ok(hs.games[1].optionDefs.some((d) => d.key === 'cycles'), 'Remove One options are exposed');
     assert.equal(hs.game, null);
     // A socket without the host cookie cannot open a dashboard
     const badHost = env.track(new Peer(env.url, { role: 'host', events: ['host:state'] }));
@@ -280,14 +281,19 @@ test('admin keys → host session → join members → TV → full game → glob
       const peer = await connectPlayer(env, j.cookie);
       const st = await peer.wait((s) => s.mode === 'waiting');
       assert.equal(st.you.name, names[i]);
-      assert.equal(st.you.points, 100, 'new global user starts with the session starting points');
+      assert.equal(st.you.points, 100, 'every player starts the game night at the session starting points');
+      assert.equal(st.you.globalPoints, 100, 'all-time profile starts at the same value');
       assert.equal(st.you.gamesPlayed, 0);
+      assert.equal(st.standings[0].points, 100, 'session standings start everyone at 100');
+      assert.equal(st.standings[0].rank, 1);
       players.push({ id: st.you.id, name: names[i], cookie: j.cookie, peer });
     }
     await host.wait((s) => s.session.members.length === 8);
     await tv.wait((s) => s.session.memberCount === 8);
     hs = host.last;
-    assert.ok(hs.session.members.every((m) => m.points === 100));
+    assert.ok(hs.session.members.every((m) => m.points === 100 && m.globalPoints === 100));
+    assert.equal(hs.standings.length, 8);
+    assert.ok(hs.standings.every((r) => r.points === 100 && r.rank === 1), 'equal scores share rank 1');
 
     // Duplicate name rejected; unknown session rejected; bad names rejected
     assert.equal((await joinPlayer(env, code, 'maya')).status, 409);
@@ -536,10 +542,11 @@ test('admin keys → host session → join members → TV → full game → glob
       const row = result.players.find((x) => x.id === p.id);
       assert.equal(u.wins, row.team === 'citizen' ? 1 : 0, `${p.name} team wins`);
     }
-    // Each player's phone shows the ended result and their updated global total
+    // Each player's phone shows the ended result and their updated game-night total
     for (const p of players) {
       const st = await p.peer.wait((s) => s.mode === 'game' && s.view?.phase === 'ended');
-      assert.equal(st.you.points, 100 + result.points[p.id]);
+      assert.equal(st.you.points, 100 + result.points[p.id], 'session score = starting 100 + game delta');
+      assert.equal(st.you.globalPoints, 100 + result.points[p.id], 'global profile also accumulates the delta');
       assert.equal(st.view.result.winner, 'citizens');
     }
     // Session history recorded once
@@ -558,6 +565,14 @@ test('admin keys → host session → join members → TV → full game → glob
       const st = await p.peer.wait((s) => s.mode === 'waiting');
       assert.equal(st.you.points, 100 + result.points[p.id]);
       assert.ok(st.leaderboard.some((l) => l.id === p.id));
+      const mine = st.standings.find((r) => r.id === p.id);
+      assert.equal(mine.points, 100 + result.points[p.id], 'tonight’s standings carry the session score');
+    }
+    // Session history totals are session totals.
+    const histPts = host.last.session.history[0].points;
+    for (const row of histPts) {
+      assert.equal(row.total, 100 + result.points[row.userId]);
+      assert.equal(row.globalTotal, 100 + result.points[row.userId]);
     }
     // Room snapshot removed after finish
     assert.equal(await env.srv.data.getRoomSnapshot(gameCode), null);
@@ -610,7 +625,8 @@ test('admin keys → host session → join members → TV → full game → glob
     const peerB = await connectPlayer(env, rejoinCookie);
     const stB = await peerB.wait((s) => s.session.code === sessionB.code && s.mode === 'waiting');
     assert.equal(stB.you.id, players[0].id, 'same global user');
-    assert.equal(stB.you.points, 100 + result.points[players[0].id], 'global points carried across sessions');
+    assert.equal(stB.you.points, 10, 'a new game night starts everyone at that session’s starting points');
+    assert.equal(stB.you.globalPoints, 100 + result.points[players[0].id], 'all-time points carried across sessions');
     assert.equal(stB.you.gamesPlayed, 1);
     // A brand-new user in session B starts with session B's starting points (10)
     const jNew = await joinPlayer(env, sessionB.code, 'Fresh');
@@ -619,14 +635,42 @@ test('admin keys → host session → join members → TV → full game → glob
     const stNew = await peerNew.wait((s) => s.you.name === 'Fresh');
     assert.equal(stNew.you.points, 10);
 
-    // Host closes session B via dashboard action
+    // Host ends the game night as soon as they like → final ranking reveal
     const hostB = await connectHost(env, hostBCookie);
     await hostB.wait((s) => s.session.code === sessionB.code);
+    const tvB = await connectTv(env, sessionB.code);
+    assert.equal((await hostB.ack('host:action', { type: 'endSession' })).ok, true);
+    let fin = await hostB.wait((s) => s.session.finalized === true);
+    assert.equal(fin.session.finalRanking.length, 2);
+    assert.ok(fin.session.finalRanking.every((r) => r.rank === 1 && r.points === 10), 'tied game-night scores share rank 1');
+    const tvFin = await tvB.peer.wait((s) => s.phase === 'final');
+    assert.equal(tvFin.finalRanking.length, 2);
+    const peerFin = await peerB.wait((s) => s.mode === 'final');
+    assert.deepEqual(peerFin.finalPlace, { rank: 1, points: 10 });
+    assert.equal(peerFin.finalRanking.length, 2);
+    const newFin = await peerNew.wait((s) => s.mode === 'final');
+    assert.equal(newFin.finalRanking.length, 2);
+    // While the final reveal is showing: no joins, no new games.
+    assert.equal((await joinPlayer(env, sessionB.code, 'Late')).status, 409);
+    assert.equal((await hostB.ack('host:action', { type: 'startGame', gameId: 'virus' })).ok, false);
+    assert.equal((await hostB.ack('host:action', { type: 'endSession' })).ok, false);
+    // Host can undo the ending and return to the lobby.
+    assert.equal((await hostB.ack('host:action', { type: 'cancelEndSession' })).ok, true);
+    await hostB.wait((s) => s.session.finalized === false);
+    let tvBack = await tvB.peer.wait((s) => s.phase === 'waiting');
+    assert.equal(tvBack.session.memberCount, 2);
+    const peerBack = await peerB.wait((s) => s.mode === 'waiting');
+    assert.equal(peerBack.you.points, 10);
+    // End again, then close: the closing message names the winner(s).
+    assert.equal((await hostB.ack('host:action', { type: 'endSession' })).ok, true);
+    await hostB.wait((s) => s.session.finalized === true);
     assert.equal((await hostB.ack('host:action', { type: 'closeSession' })).ok, true);
     await sleep(150);
     assert.ok(hostB.closed);
+    assert.ok(tvB.peer.closed);
     assert.ok(peerB.closed);
     assert.ok(peerNew.closed);
+    assert.match(peerB.closed, /tied for first/);
     // Closed session code can no longer be joined
     assert.equal((await joinPlayer(env, sessionB.code, 'Late')).status, 404);
   } finally {
@@ -828,5 +872,407 @@ test('admin actions and hydration from the shared store (simulated second instan
   } finally {
     await envA.close();
     await envB.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Test 4: Remove One end-to-end over sockets, session scoring across games,
+// and the end-of-session final ranking reveal.
+// ---------------------------------------------------------------------------
+
+test('Remove One over sockets: full game, scores accumulate across games, final ranking reveal on endSession', async () => {
+  const env = await startServer();
+  try {
+    const adminCookie = await adminLogin(env);
+    const { hostCookie, session } = await createSession(env, adminCookie, {
+      hostName: 'Night Host',
+      sessionName: 'Remove One Night',
+      startingPoints: 20,
+    });
+    const code = session.code;
+    const host = await connectHost(env, hostCookie);
+    await host.wait((s) => s.session.code === code);
+
+    // 8 players join — every one starts the game night at 20 points.
+    const names = ['Ana', 'Ben', 'Cid', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
+    const players = [];
+    for (const name of names) {
+      const j = await joinPlayer(env, code, name);
+      assert.equal(j.status, 200, JSON.stringify(j.json));
+      const peer = await connectPlayer(env, j.cookie);
+      const st = await peer.wait((s) => s.mode === 'waiting');
+      assert.equal(st.you.points, 20);
+      players.push({ id: st.you.id, name, cookie: j.cookie, peer });
+    }
+    await host.wait((s) => s.session.members.length === 8);
+    const { peer: tv, ack: tvAck } = await connectTv(env, code);
+    assert.equal(tvAck.ok, true);
+    await tv.wait((s) => s.phase === 'waiting');
+
+    // Host picks Remove One (the default game is still Virus) with a quick 6-round game.
+    assert.equal((await host.ack('host:action', { type: 'setGameSetup', gameId: 'remove-one', options: { cycles: 1, playSeconds: 45, keepSeconds: 20 } })).ok, true);
+    await host.wait((s) => s.session.defaultGameId === 'remove-one');
+    assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'remove-one' })).ok, true);
+    let hs = await host.wait((s) => s.game && s.game.gameId === 'remove-one' && s.game.phase === 'dealing');
+    assert.equal(hs.game.title, 'Remove One');
+    assert.ok(hs.game.host?.hint, 'host dealing hint comes from the game');
+    let tvs = await tv.wait((s) => s.phase === 'dealing');
+    assert.equal(tvs.game.view.phase, 'dealing');
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'game' && s.room.phase === 'dealing');
+      assert.equal(st.view.phase, 'dealing');
+      assert.equal(st.view.you, null);
+    }
+
+    // The Draw: every phone draws a private tie-break number.
+    for (const p of players) {
+      assert.equal((await p.peer.ack('game:draw')).ok, true);
+      const st = await p.peer.wait((s) => s.view?.drawn === true);
+      assert.equal(typeof st.view.you.draw, 'number');
+    }
+    const draws = new Set(players.map((p) => p.peer.last.view.you.draw));
+    assert.deepEqual([...draws].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8]);
+    await host.wait((s) => s.game.allDrawn === true);
+    assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, true);
+    hs = await host.wait((s) => s.game.phase === 'playing' && s.game.round === 1);
+    assert.equal(hs.game.host.stepLabel, 'PLAY TWO CARDS');
+    assert.ok(Array.isArray(hs.game.host.stats) && hs.game.host.stats.length === 4);
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'game' && s.view?.step === 'play' && s.view.round === 1);
+      assert.equal(st.view.you.available.length, 8);
+      assert.equal(st.view.you.canPlay, true);
+      assert.equal(st.view.you.score, 0);
+    }
+
+    // ---- Round 1 over sockets: Ana keeps 1; everyone else keeps 3 (void) → Ana wins 1 ----
+    assert.equal((await players[0].peer.ack('game:action', { type: 'play', cards: [1, 2] })).ok, true);
+    await players[0].peer.wait((s) => s.view?.you?.playSubmitted === true);
+    // Another phone cannot see Ana's pair; the TV only sees a count.
+    let p2st = await players[1].peer.wait((s) => s.view?.submittedCount === 1);
+    assert.equal(p2st.view.roundState.played, null, 'pending plays stay secret');
+    assert.equal(JSON.stringify(p2st.view.you).includes('"played":[1,2]'), false);
+    hs = await host.wait((s) => s.game.host.stats[0].value === '1 / 8');
+    assert.equal(hs.game.result, null);
+
+    for (let i = 1; i < players.length; i++) {
+      assert.equal((await players[i].peer.ack('game:action', { type: 'play', cards: [3, 4] })).ok, true);
+    }
+    hs = await host.wait((s) => s.game.host.stepLabel === 'KEEP ONE CARD');
+    tvs = await tv.wait((s) => s.phase === 'playing' && s.game.view.step === 'keep');
+    assert.equal(tvs.game.view.roundState.played.length, 8);
+    const anaRow = tvs.game.view.roundState.played.find((r) => r.playerId === players[0].id);
+    assert.deepEqual(anaRow.cards, [1, 2]);
+    for (const p of players) await p.peer.wait((s) => s.view?.step === 'keep');
+    assert.equal((await players[0].peer.ack('game:action', { type: 'keep', card: 1 })).ok, true);
+    for (let i = 1; i < players.length; i++) {
+      assert.equal((await players[i].peer.ack('game:action', { type: 'keep', card: 3 })).ok, true);
+    }
+    hs = await host.wait((s) => s.game.host.stepLabel === 'ROUND RESULT');
+    await players[0].peer.wait((s) => s.view?.step === 'result' && s.view.lastRound?.round === 1);
+    const r1 = players[0].peer.last.view.lastRound;
+    assert.equal(r1.winnerId, players[0].id);
+    assert.equal(r1.winningNumber, 1);
+    assert.deepEqual(r1.voidNumbers, [3]);
+    assert.ok(r1.kept.every((k) => typeof k.number === 'number'));
+    // Phone's private hand reflects used/held status; score = 1 card pt + 1 mark.
+    const anaView = await players[0].peer.wait((s) => s.view?.you?.score === 2);
+    assert.equal(anaView.view.you.cards.find((c) => c.number === 1).status, 'used');
+    assert.equal(anaView.view.you.cards.find((c) => c.number === 2).status, 'held');
+
+    // ---- Finish the 6-round game using the host's force-resolve control ----
+    // Round 1 result pause → Round 2.
+    assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
+    await host.wait((s) => s.game.round === 2 && s.game.host.stepLabel === 'PLAY TWO CARDS');
+    for (let r = 2; r <= 6; r++) {
+      await host.wait((s) => s.game.round === r && s.game.host.stepLabel === 'PLAY TWO CARDS');
+      assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true); // resolve play
+      await host.wait((s) => s.game.host.stepLabel === 'KEEP ONE CARD');
+      assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true); // resolve keep
+      if (r < 6) {
+        await host.wait((s) => s.game.host.stepLabel === 'ROUND RESULT');
+        assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true); // next round
+      }
+    }
+    hs = await host.wait((s) => s.game.ended === true && s.game.settled === true);
+    const res1 = hs.game.result;
+    assert.equal(res1.winner, 'champion');
+    assert.equal(res1.players.length, 8);
+    assert.deepEqual(res1.players.map((p) => p.points), [4, 2, 1, 0, 0, 0, -1, -2]);
+    assert.equal(hs.game.phase, 'ended');
+    // Session scores = starting 20 + game delta; global profile points likewise.
+    hs = host.last;
+    const hostMembers = Object.fromEntries(hs.session.members.map((m) => [m.id, m]));
+    const standings = Object.fromEntries(hs.standings.map((r) => [r.id, r]));
+    for (const p of players) {
+      assert.equal(hostMembers[p.id].points, 20 + res1.points[p.id], `${p.name} session score after game 1`);
+      assert.equal(hostMembers[p.id].globalPoints, 20 + res1.points[p.id]);
+      assert.equal(standings[p.id].points, 20 + res1.points[p.id]);
+    }
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'game' && s.view?.phase === 'ended');
+      assert.equal(st.you.points, 20 + res1.points[p.id], 'phone shows updated game-night score');
+      assert.equal(st.view.result.winnerId, res1.players[0].id);
+      assert.equal(st.view.you.canPlay, false);
+    }
+    const tvEnd = await tv.wait((s) => s.phase === 'ended' && s.game.view.result);
+    assert.equal(tvEnd.game.view.result.players.length, 8);
+    assert.equal(tvEnd.game.view.result.winner, 'champion');
+    assert.match(hs.session.history[0].winnerLabel, /wins$/);
+    assert.equal(hs.session.history[0].gameId, 'remove-one');
+    assert.equal(hs.session.history[0].players.length, 8);
+
+    // Back to the waiting room; phones show tonight's standings.
+    assert.equal((await host.ack('host:action', { type: 'finishGame' })).ok, true);
+    await host.wait((s) => s.game === null);
+    await tv.wait((s) => s.phase === 'waiting');
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'waiting');
+      assert.equal(st.you.points, 20 + res1.points[p.id]);
+      assert.ok(st.standings.some((r) => r.id === p.id && r.points === 20 + res1.points[p.id]));
+    }
+
+    // ---- Second game in the same session: points accumulate ----
+    assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'remove-one' })).ok, true);
+    await host.wait((s) => s.game && s.game.phase === 'dealing');
+    assert.equal((await host.ack('host:action', { type: 'revealAll' })).ok, true);
+    await host.wait((s) => s.game.allDrawn === true);
+    assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, true);
+    await host.wait((s) => s.game.phase === 'playing' && s.game.round === 1);
+    for (let r = 1; r <= 6; r++) {
+      await host.wait((s) => s.game.round === r && s.game.host.stepLabel === 'PLAY TWO CARDS');
+      assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
+      await host.wait((s) => s.game.host.stepLabel === 'KEEP ONE CARD');
+      assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
+      if (r < 6) {
+        await host.wait((s) => s.game.host.stepLabel === 'ROUND RESULT');
+        assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
+      }
+    }
+    hs = await host.wait((s) => s.game.ended === true && s.game.settled === true);
+    const res2 = hs.game.result;
+    const totals = {};
+    for (const p of players) totals[p.id] = 20 + res1.points[p.id] + res2.points[p.id];
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'game' && s.view?.phase === 'ended');
+      assert.equal(st.you.points, totals[p.id], `${p.name} score accumulates across games`);
+      // The phone’s own game-view result is the current game, not the cumulative total.
+      assert.equal(st.view.result.points[p.id], res2.points[p.id]);
+    }
+    hs = host.last;
+    assert.equal(hs.session.history.length, 2);
+    for (const r of hs.standings) assert.equal(r.points, totals[r.id]);
+
+    // ---- The host can end the game night straight from the result screen (no
+    //      “return to waiting room” needed): the settled game room is cleaned up. ----
+    assert.equal((await host.ack('host:action', { type: 'endSession' })).ok, true);
+    hs = await host.wait((s) => s.session.finalized === true);
+    const ranking = hs.session.finalRanking;
+    assert.equal(ranking.length, 8);
+    assert.ok(ranking.every((r) => typeof r.points === 'number' && typeof r.rank === 'number'));
+    for (let i = 1; i < ranking.length; i++) assert.ok(ranking[i - 1].rank <= ranking[i].rank);
+    const maxPts = Math.max(...Object.values(totals));
+    assert.equal(ranking[0].points, maxPts, 'top of the final ranking has the highest game-night score');
+    for (const r of ranking) assert.equal(r.points, totals[r.id]);
+
+    const tvFinal = await tv.wait((s) => s.phase === 'final');
+    assert.equal(tvFinal.finalRanking.length, 8);
+    assert.equal(tvFinal.finalRanking[0].points, maxPts);
+    for (const p of players) {
+      const st = await p.peer.wait((s) => s.mode === 'final');
+      assert.equal(st.you.points, totals[p.id]);
+      assert.equal(st.finalRanking.length, 8);
+      assert.equal(st.finalPlace.points, totals[p.id]);
+      assert.equal(st.finalPlace.rank, ranking.find((r) => r.id === p.id).rank);
+    }
+    // No more joins while the final ranking is up.
+    assert.equal((await joinPlayer(env, code, 'TooLate')).status, 409);
+
+    // Host closes the session; everyone is disconnected with the result in the message.
+    assert.equal((await host.ack('host:action', { type: 'closeSession' })).ok, true);
+    await sleep(150);
+    assert.ok(host.closed);
+    assert.ok(tv.closed);
+    for (const p of players) {
+      assert.ok(p.peer.closed);
+      assert.match(p.peer.closed, /Game night over/);
+    }
+  } finally {
+    await env.close();
+  }
+});
+
+
+// ---------------------------------------------------------------------------
+// Test 5: admin test bench — sandbox game night with auto-playing bots
+// ---------------------------------------------------------------------------
+
+test('admin test bench: sandbox room with bots auto-plays Remove One (no phones), stays out of users/leaderboard, cleans up on close', async () => {
+  // Tiny tester timings so the 6-round bot game finishes in under a second.
+  const env = await startServer(new MemoryStore(), {
+    testTiming: { dealStartMs: 0, drawMs: 8, beginRoundMs: 8, tickMs: 8, stepMs: 20 },
+  });
+  try {
+    const adminCookie = await adminLogin(env);
+
+    // ---- Create the test room: sets dp_host for the admin browser too ----
+    const created = await adminAction(env, adminCookie, {
+      type: 'testSession',
+      gameId: 'remove-one',
+      bots: 8,
+      botSpeed: 'fast',
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    assert.equal(created.json.ok, true);
+    const info = created.json.session;
+    const code = info.code;
+    assert.equal(info.gameId, 'remove-one');
+    assert.equal(info.bots, 8);
+    assert.equal(info.botSpeed, 'fast');
+    assert.equal(created.json.links.tv, `/tv?code=${code}`);
+    assert.equal(created.json.links.play, `/play?session=${code}`);
+    assert.match(created.cookie, /dp_host=/, 'admin response carries the test-room host cookie');
+
+    // Validation: bot count limits and unknown games are rejected.
+    assert.equal((await adminAction(env, adminCookie, { type: 'testSession', gameId: 'remove-one', bots: 3 })).status, 400);
+    assert.equal((await adminAction(env, adminCookie, { type: 'testSession', gameId: 'remove-one', bots: 13 })).status, 400);
+    assert.equal((await adminAction(env, adminCookie, { type: 'testSession', gameId: 'nope', bots: 8 })).status, 400);
+    // Game registry advertises bot support for every game with a bot.js brain.
+    const gamesRes = await get(env.url, '/api/games');
+    const ro = gamesRes.json.games.find((g) => g.id === 'remove-one');
+    const virus = gamesRes.json.games.find((g) => g.id === 'virus');
+    assert.equal(ro.bots, true);
+    assert.equal(virus.bots, true, 'The Virus Game also has a bot brain');
+    // The Virus Game can be spun up as a bot test room too, then closed again.
+    const virusRoom = await adminAction(env, adminCookie, { type: 'testSession', gameId: 'virus', bots: 8, botSpeed: 'fast' });
+    assert.equal(virusRoom.json.ok, true, virusRoom.json.error);
+    assert.equal((await adminAction(env, adminCookie, { type: 'closeSession', sessionId: virusRoom.json.session.id })).json.ok, true);
+
+    // ---- Bots are hidden from global users/stats; the room is listed as sandbox ----
+    let ov = await get(env.url, '/api/admin/overview', adminCookie);
+    assert.equal(ov.json.users.length, 0, 'bot profiles never show up as global users');
+    assert.equal(ov.json.stats.users, 0);
+    assert.equal(ov.json.stats.totalPoints, 0);
+    let row = ov.json.sessions.find((s) => s.code === code);
+    assert.equal(row.sandbox, true);
+    assert.equal(row.botSpeed, 'fast');
+    assert.equal(row.defaultGameId, 'remove-one');
+    assert.equal(row.memberCount, 8);
+    assert.equal(ov.json.stats.openSessions, 0, 'sandbox rooms are not counted as open platform sessions');
+    assert.equal(ov.json.stats.totalGamesPlayed, 0);
+
+    // ---- Host dashboard + TV open with the admin's cookie / code ----
+    const host = await connectHost(env, created.cookie);
+    let hs = await host.wait((s) => s.session.code === code);
+    assert.equal(hs.session.sandbox, true);
+    assert.equal(hs.session.members.length, 8);
+    assert.ok(hs.session.members.every((m) => m.name.startsWith('Bot ')));
+    const startPts = hs.session.startingPoints;
+    assert.ok(hs.session.members.every((m) => m.points === startPts));
+    const { peer: tv, ack: tvAck } = await connectTv(env, code);
+    assert.equal(tvAck.ok, true);
+    await tv.wait((s) => s.phase === 'waiting' && s.session.memberCount === 8);
+
+    // ---- Start from the bench: bots draw themselves, Round 1 auto-begins, the game plays itself ----
+    const start = await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id });
+    assert.equal(start.json.ok, true, start.json.error);
+    hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
+    assert.equal(hs.game.totalPlayers, 8);
+    hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 6000);
+    const tvPlay = await tv.wait((s) => s.phase === 'playing', 6000);
+    assert.equal(tvPlay.game.gameId, 'remove-one');
+
+    // Test rooms use the quickest engine options: Remove One runs 1 deck cycle (6 rounds).
+    hs = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 20000);
+    const res = hs.game.result;
+    assert.equal(res.winner, 'champion');
+    assert.equal(res.players.length, 8);
+    assert.equal(res.round, 6, 'sandbox rooms force the quickest options (1 cycle = 6 rounds)');
+    assert.ok(res.players.some((p) => p.marks > 0 || p.cardPoints > 0), 'bots actually scored rounds');
+    assert.deepEqual(
+      res.players.map((p) => p.points).sort((a, b) => b - a),
+      [4, 2, 1, 0, 0, 0, -1, -2],
+    );
+    for (const m of hs.session.members) {
+      assert.equal(m.points, startPts + (res.points[m.id] || 0), 'test-room session score settled for bots');
+    }
+    const tvEnd = await tv.wait((s) => s.phase === 'ended' && s.game?.view?.result, 6000);
+    assert.equal(tvEnd.game.view.result.winner, 'champion');
+    // Still no bots in global users; history records the game.
+    ov = await get(env.url, '/api/admin/overview', adminCookie);
+    assert.equal(ov.json.users.length, 0);
+    row = ov.json.sessions.find((s) => s.id === info.id);
+    assert.equal(row.historyCount, 1);
+    assert.equal(row.lastGame.title, 'Remove One');
+    assert.match(row.lastGame.winnerLabel, /wins$/);
+    assert.equal(ov.json.stats.openSessions, 0, 'finished sandbox rooms stay out of platform stats');
+    assert.equal(ov.json.stats.totalGamesPlayed, 0, 'sandbox games are not counted as platform games');
+
+    // ---- "Play again": a second run can start straight from the ended result ----
+    const again = await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id });
+    assert.equal(again.json.ok, true, again.json.error);
+    hs = await host.wait((s) => s.game && s.game.result === null && (s.game.phase === 'dealing' || s.game.phase === 'playing'), 6000);
+    assert.equal(hs.game.totalPlayers, 8);
+    // Starting again while that run is still going is rejected.
+    const blocked = await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id });
+    assert.equal(blocked.status, 409);
+
+    // ---- Close the test room: bots are cleaned up, host/tv disconnected ----
+    assert.equal((await adminAction(env, adminCookie, { type: 'closeSession', sessionId: info.id })).json.ok, true);
+    await sleep(150);
+    assert.ok(host.closed);
+    assert.ok(tv.closed);
+    assert.equal((await env.srv.data.listUsers()).length, 0, 'throwaway bot profiles are deleted on close');
+    ov = await get(env.url, '/api/admin/overview', adminCookie);
+    assert.equal(ov.json.sessions.find((s) => s.id === info.id).status, 'closed');
+    // A host dashboard cookie for the closed test room no longer opens a session.
+    const stale = await connectHost(env, created.cookie);
+    await sleep(150);
+    assert.equal(stale.noSession, true);
+  } finally {
+    await env.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Test 6: the admin test bench also drives The Virus Game (virus/bot.js)
+// ---------------------------------------------------------------------------
+
+test('admin test bench: sandbox Virus Game room auto-plays with bots and cleans up', async () => {
+  const env = await startServer(new MemoryStore(), {
+    testTiming: { dealStartMs: 0, drawMs: 6, beginRoundMs: 6, tickMs: 6, stepMs: 15 },
+  });
+  try {
+    const adminCookie = await adminLogin(env);
+    const created = await adminAction(env, adminCookie, { type: 'testSession', gameId: 'virus', bots: 8, botSpeed: 'fast' });
+    assert.equal(created.json.ok, true, JSON.stringify(created.json));
+    const info = created.json.session;
+    assert.equal(info.gameId, 'virus');
+    assert.equal(info.bots, 8);
+
+    const host = await connectHost(env, created.cookie);
+    let hs = await host.wait((s) => s.session.code === info.code);
+    assert.ok(hs.session.members.every((m) => m.name.startsWith('Bot ')));
+    assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
+    hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
+    assert.equal(hs.game.title, 'The Virus Game');
+    // Quick options: 5-minute rounds; bots draw + begin round 1 + act + force rounds by themselves.
+    hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 6000);
+    assert.equal(hs.game.roundMs, 5 * 60_000, 'sandbox uses the quickest Virus options');
+    hs = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 15000);
+    const res = hs.game.result;
+    assert.ok(['citizens', 'terrorists'].includes(res.winner), 'virus game reached a real win condition');
+    assert.ok(res.round >= 1);
+    assert.equal(res.players.length, 8);
+    assert.equal(Object.keys(res.points).length, 8);
+    const startPts = hs.session.startingPoints;
+    for (const m of hs.session.members) assert.equal(m.points, startPts + (res.points[m.id] || 0));
+    const ov = await get(env.url, '/api/admin/overview', adminCookie);
+    assert.equal(ov.json.users.length, 0, 'virus bots stay out of global users');
+
+    assert.equal((await adminAction(env, adminCookie, { type: 'closeSession', sessionId: info.id })).json.ok, true);
+    await sleep(120);
+    assert.equal((await env.srv.data.listUsers()).length, 0, 'virus bot profiles are removed on close');
+  } finally {
+    await env.close();
   }
 });

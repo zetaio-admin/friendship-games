@@ -3,13 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "TV + phone party games platform (sessions, global points, host dashboard, admin). First game: The Virus Game (8\u201312 players, PWA + TV screen).",
+  "description": "TV + phone party games platform (sessions, game-night points, host dashboard, admin). Games: The Virus Game and Remove One (8\u201312 players, PWA + TV screen).",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test",
     "icons": "node scripts/gen-icons.mjs",
-    "qa": "node scripts/qa-smoke.mjs"
+    "qa": "node scripts/qa-smoke.mjs",
+    "qa:remove-one": "node scripts/qa-remove-one.mjs",
+    "qa:bench": "node scripts/qa-test-bench.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

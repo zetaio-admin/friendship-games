@@ -1,0 +1,21 @@
+// Optional simulated-player brains for the Admin → Game tester (server-side only).
+//
+// To make a game testable from the admin console without real phones, add
+// `public/games/<id>/bot.js` exporting `actions(view, ctx)` (see the contract in
+// public/games/virus/bot.js) and register it below. Games without an entry can
+// still be played normally — they just don't offer simulated players.
+import virusBot from '../public/games/virus/bot.js';
+import removeOneBot from '../public/games/remove-one/bot.js';
+
+const bots = {
+  virus: virusBot,
+  'remove-one': removeOneBot,
+};
+
+export function getBot(gameId) {
+  return bots[gameId] || null;
+}
+
+export function hasBot(gameId) {
+  return !!getBot(gameId);
+}

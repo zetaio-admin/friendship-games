@@ -149,3 +149,31 @@ code { font-family: ui-monospace, monospace; background: rgba(255, 255, 255, 0.0
 .tw-recent { font-size: 0.7rem; color: var(--muted); }
 .tw-recent b { color: var(--txt); font-weight: 700; }
 .tw-foot-muted { color: var(--muted); font-style: italic; }
+
+/* ==========================================================================
+   Session final standings (TV)
+   ========================================================================== */
+.tv-final { height: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.55rem; padding: 1.3rem 3rem 0.8rem; overflow-y: auto; }
+.tvf-head { text-align: center; flex: none; }
+.tvf-title { font-family: var(--display); font-size: 2.5rem; font-weight: 600; letter-spacing: 0.08em; margin-top: 0.1rem; color: #fff; text-shadow: 0 0 2.4rem rgba(232, 184, 90, 0.3); line-height: 1.1; }
+.tvf-hero { text-align: center; flex: none; }
+.tvf-crown { font-size: 2.2rem; color: var(--gold); line-height: 1; text-shadow: 0 0 2rem rgba(232, 184, 90, 0.5); }
+.tvf-winner { font-family: var(--display); font-size: 3.1rem; font-weight: 700; color: #f6d58f; line-height: 1.05; animation: tvfRise 0.5s ease both; }
+.tvf-winner-sub { font-size: 0.95rem; color: var(--muted); margin-top: 0.1rem; }
+.tvf-winner-sub b { color: var(--gold); }
+.tvf-rows { width: min(96vw, 66rem); display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; flex: none; }
+.tvf-rows:not(.dense) { grid-template-columns: 1fr; width: min(96vw, 54rem); }
+.tvf-rows.dense .tvf-row { padding: 0.36rem 0.75rem; }
+.tvf-rows.dense .tvf-name { font-size: 0.92rem; }
+.tvf-rows.dense .tvf-pts { font-size: 1.3rem; }
+.tvf-rows.dense .tvf-rank { font-size: 1.2rem; }
+.tvf-row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto 4.5rem; align-items: center; gap: 0.5rem; background: linear-gradient(180deg, #171725, #101019); border: 1px solid var(--line); border-radius: 0.72rem; padding: 0.32rem 0.8rem; animation: tvfRise 0.45s ease both; animation-delay: calc(0.12s + var(--i) * 0.06s); }
+.tvf-row.champ { border-color: var(--line-gold); background: linear-gradient(180deg, rgba(232, 184, 90, 0.16), #101019); }
+.tvf-rank { font-family: var(--display); font-size: 1.3rem; font-weight: 700; color: var(--muted); text-align: center; }
+.tvf-row.champ .tvf-rank { color: var(--gold); }
+.tvf-name { font-size: 1rem; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvf-games { font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 750; white-space: nowrap; }
+.tvf-pts { font-family: var(--display); font-size: 1.5rem; font-weight: 700; color: var(--gold); text-align: right; line-height: 1; }
+.tvf-foot { margin-top: auto; font-size: 0.72rem; color: var(--muted); text-align: center; }
+@keyframes tvfRise { from { opacity: 0; transform: translateY(0.5rem); } }
+@media (prefers-reduced-motion: reduce) { .tvf-winner, .tvf-row { animation: none; } }
