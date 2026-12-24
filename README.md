@@ -61,7 +61,7 @@ Every player has a **public number** (1–N). The antibody holder is chosen secr
 ### Actions (phone, during any round)
 
 - **Terrorists** (know each other): one **shared Virus** (once per game, seeds patient zero) · each has one **Bullet** and one **Antidote**.
-- **Researchers** (know each other): **Develop Cure** — one mission per round, shared. Success only on the living antibody holder. Result announced at the start of the next round; two successes complete the cure and win at the next round start.
+- **Researchers** (know each other): **Develop Cure** — one mission per round, shared. Success only on the living antibody holder. Result announced at the end of the round in the round results; two successes complete the cure and win immediately.
 - **Journalist**: **Investigate** once per round — privately learn a character (never antibody status).
 - **Officer**: **Shoot** once per round, every round.
 - **Everyone**: **Test Yourself** once per game; **Seal a Role Guess** once per game.
@@ -106,8 +106,25 @@ Full rules are in the app (TV rules carousel / phone rules overlay, `public/game
 - **Final score** = card points + victory marks + **2 per checkpoint title**. Ties: more marks → most recent round win → lower pre-game draw.
 - **Game-night points by final rank:** 1st **+4**, 2nd **+2**, 3rd **+1**; second-last **−1**, last **−2**; everyone else 0.
 - **The Draw:** the dealing phase draws a secret tie-break number (1–N) per phone — only it breaks a complete tie on score.
-- **Options:** deck cycles (1/2/3 → 6/12/18 rounds, default 3), play-two timer (default 90 s), keep-one timer (default 45 s). Result pause is fixed at 6 s.
+- **Options:** deck cycles (1/2/3 → 6/12/18 rounds, default 3), play-two timer (default 90 s), keep-one timer (default 45 s). The round-result screen waits for the host to press **Start next round**.
 - **Timeouts / host force:** missing plays auto-play the two lowest available cards; missing keeps keep the lower played card. The host can pause/resume the clock or force the current step to resolve.
+
+---
+
+## Round pacing (host-started rounds)
+
+Both games are **host-paced**:
+
+- **Round 1** starts when the host presses **Begin Round 1** after the draw.
+- When a round resolves (the clock hits zero, the host presses **End round**, or all submissions are in for Remove One's play/keep steps) the results are announced and the game **waits**: the clock stops (`timer = { endsAt: null, remainingMs: null, paused: false }`), players cannot act, and the TV/host/phones show the waiting state.
+- The host then presses **Start Round N** (host socket action `host:action { type: 'startRound' }`; admin test bench: `POST /api/admin/action { type: 'testNextRound', sessionId }`). That starts the next round's clock and emits the `round_started` announcement.
+
+Engine details:
+
+- **The Virus Game** — `resolveRound(state, now)` resolves the round (cure, spread, deaths) and emits `round_ended { round, nextRound, cureProgress, progressed, completed, virusDeaths, infectedCount }`; `startNextRound(state, now)` starts the waiting round and emits `round_started { round }`. `advanceRound(state, now)` remains as a convenience = resolve + start immediately (used by simulations/tests). Host actions: `pause`, `resume`, `endRound` (resolves only), `startRound`.
+- **Remove One** — after `resolveKeep` the state sits in `step: 'result'` with no clock; `{ type: 'startRound' }` calls `startRound(state, round + 1, now)` (`endRound` on the result screen is kept as an alias). `onTimer` only auto-resolves the `play` and `keep` steps.
+- **Views** — both `publicView` and `playerView` include `awaitingNextRound: boolean` and `nextRound: number | null`; the clock elements render `--:--` while waiting (shared `timerAttrs` emits `data-idle="1"`).
+- **TV announcements are loud**: `public/js/tv-sound.js` routes one-shot effects (round gong, deaths, cure, win fanfares) through a dedicated `fx` bus (gain 1.55) on top of a 0.9 master gain with a gentler compressor, while ambience stays low; phones have their own procedural sound engine (`public/js/phone-sound.js`) plus the Big Reveal alert layer (`public/js/shared/reveal.js`).
 
 **Files:** `public/games/remove-one/{engine,content,player,tv}.js`, `player.css`, `tv.css` · engine tests `test/remove-one-engine.test.js` · socket integration in `test/platform-socket.test.js` · browser QA `npm run qa:remove-one` (screenshots in `qa/remove-one/`).
 
@@ -119,16 +136,16 @@ Full rules are in the app (TV rules carousel / phone rules overlay, `public/game
 
 Open **`/admin`** → **Game test bench**. It creates a **sandbox test room**: a normal session filled with 8–12 **bot players** (`Bot Ava`, `Bot Ben`, …) whose profiles are throwaway — they never appear on the global leaderboard, in the admin users list or in global stats, and they are deleted when the room is closed.
 
-1. Pick a game (only games with a registered bot brain are offered — today **Remove One** and **The Virus Game**), the bot count and a speed (**Fast · quick run** or **Normal · watchable**), then **Create test room**.
-2. The bench lists the open room with: **Start game**, **Host dashboard ↗** (uses the `dp_host` cookie the admin API just set for your browser), **TV screen ↗**, **Phone join ↗** and **Close**.
-3. Open the TV link, press **Start game** and watch: bots tap their draw, Round 1 begins automatically once everyone is drawn, bots play/keep (or take Virus actions) on a think-delay, and the tester nudges rounds forward when no bot has anything left to do. Test rooms always use the **quickest options** (e.g. Remove One = 1 deck cycle / 6 rounds; Virus = 5-minute rounds) and stay paused when you pause the clock from the host dashboard.
-4. Want to try a human seat? Open **Phone join ↗** on one phone/tablet (or another browser) **before** starting and join with your name — up to the game's max players (`8 bots + you` = 9 works; leave room by choosing fewer bots). Humans play the real phone UI; bots still act automatically. On mixed tables the auto-advance nudge is off, so the host's force-step control (or the game clock) moves the game on. A phone seat is a normal player profile (its all-time profile and points persist after the room closes) — only bots are throwaway. Sandbox rooms and their games are also excluded from the platform stats (open sessions / games played / users / points in circulation).
+1. Pick a game (only games with a registered bot brain are offered — today **Remove One** and **The Virus Game**), the bot count and a speed (**Watchable · slow turns** — default — or **Fast · quick run**), then **Create test room**.
+2. The bench lists the open room with: **Start game** / **Start round N**, **Host dashboard ↗** (uses the `dp_host` cookie the admin API just set for your browser), **TV screen ↗**, **Phone join ↗** and **Close**, plus a live **Bot moves** log showing what each bot just did (e.g. `R1 Bot Cleo (Terrorist) released the virus on #3 Bot Kai`, `R1 Bot Ana played cards 2 & 5 face down`). The log is admin-only — it is never included in host/TV/player payloads.
+3. Open the TV link, press **Start game** and watch: bots tap their draw, Round 1 begins automatically once everyone is drawn, and bots then take their turns one at a time (watchable pacing: ~0.5 s stagger, ~1.6 s per bot move; fast pacing is for smoke runs). **Every round waits for you**: when the bots are done, the round resolves and the TV/phones stop on the results or waiting screen; press **Start round N** on the bench row (or **Start Round N** on the host dashboard) to start the next round. Test rooms always use the **quickest options** (e.g. Remove One = 1 deck cycle / 6 rounds; Virus = 5-minute rounds) and stay paused when you pause the clock from the host dashboard.
+4. Want to try a human seat? Open **Phone join ↗** on one phone/tablet (or another browser) **before** starting and join with your name — up to the game's max players (`8 bots + you` = 9 works; leave room by choosing fewer bots). Humans play the real phone UI; bots still act automatically and the game waits for the host between rounds, so you can follow (or play alongside) at your own pace. On mixed tables the bench does not auto-end Virus rounds, so the host's **End round** control (or the game clock) resolves them. A phone seat is a normal player profile (its all-time profile and points persist after the room closes) — only bots are throwaway. Sandbox rooms and their games are also excluded from the platform stats (open sessions / games played / users / points in circulation).
 
-**How bots work (the contract):** each game's optional `public/games/<id>/bot.js` exports `actions(view, ctx)` where `view` is exactly the player's private `playerView(...)` (same as a phone — no hidden state) and `ctx = { round, rng? }`. It returns candidate action(s) in priority order; the server (`src/server.js` → `scheduleBots`) trial-validates them on a cloned state via the real `handleAction`, applies the first accepted one on a timer, and only ever queues actions for bots. Register a brain in `src/bots.js` (`getBot(gameId)`, `hasBot(gameId)`); `listGameMetas()` then advertises `bots: true` so the bench offers the game automatically. `public/games/remove-one/bot.js` and `public/games/virus/bot.js` are the reference implementations. Pacing defaults live in `TEST_TIMING` inside `createAppServer` and can be overridden with `createAppServer({ testTiming: { dealStartMs, drawMs, beginRoundMs, tickMs, stepMs } })` (used by tests).
+**How bots work (the contract):** each game's optional `public/games/<id>/bot.js` exports `actions(view, ctx)` where `view` is exactly the player's private `playerView(...)` (same as a phone — no hidden state) and `ctx = { round, rng? }`. It returns candidate action(s) in priority order; the server (`src/server.js` → `scheduleBots`) trial-validates them on a cloned state via the real `handleAction`, applies the first accepted one on a timer, and only ever queues actions for bots. Bots stop scheduling whenever `state.awaitingNextRound` is true (host-paced rounds). An optional `describe(action, view)` export returns a short human-readable line for the bench activity log (stored on the live room as `room.botLog`, capped and snapshotted). Register a brain in `src/bots.js` (`getBot(gameId)`, `hasBot(gameId)`); `listGameMetas()` then advertises `bots: true` so the bench offers the game automatically. `public/games/remove-one/bot.js` and `public/games/virus/bot.js` are the reference implementations. Pacing defaults live in `TEST_TIMING` inside `createAppServer` and can be overridden with `createAppServer({ testTiming: { dealStartMs, drawMs, beginRoundMs, tickMs, stepMs } })` (used by tests).
 
-**Admin API actions** (all `POST /api/admin/action`): `testSession { gameId, bots, botSpeed }` (creates the sandbox room, sets the caller's `dp_host` cookie, returns the room + links), `testStart { sessionId }` (starts / plays-again the quickest game, cleaning up an ended room first), `testHostCookie { sessionId }`, plus the existing `closeSession` / `deleteSession` (closing a sandbox room removes its bots). Sandbox sessions are flagged `sandbox: true` on the session document and show a **Test room · bots** pill on the host dashboard.
+**Admin API actions** (all `POST /api/admin/action`): `testSession { gameId, bots, botSpeed }` (creates the sandbox room, sets the caller's `dp_host` cookie, returns the room + links), `testStart { sessionId }` (starts / plays-again the quickest game, cleaning up an ended room first), `testNextRound { sessionId }` (host action `startRound` for an awaiting test game — returns `{ ok, round }`), `testHostCookie { sessionId }`, plus the existing `closeSession` / `deleteSession` (closing a sandbox room removes its bots). Admin overview includes `activeGame.awaitingNextRound`, `activeGame.nextRound` and a sandbox-only `botLog` per room. Sandbox sessions are flagged `sandbox: true` on the session document and show a **Test room · bots** pill on the host dashboard.
 
-**Tests & QA:** `test/remove-one-engine.test.js` covers the Remove One bot brain; `test/platform-socket.test.js` runs a full bot-played Remove One room and a bot-played Virus room through the admin API (auto draw → auto begin → auto play → settle → close → bots deleted, bots excluded from users). Browser QA: `npm run qa:bench` (Phase A: all-bots room watched on TV, no phones; Phase B: one phone joins a bot room) → screenshots in `qa/test-bench/`.
+**Tests & QA:** `test/remove-one-engine.test.js` covers the Remove One bot brain and host-paced result step; `test/virus-engine.test.js` covers timer expiry → waiting → `startRound`; `test/platform-socket.test.js` runs full bot-played Remove One and Virus rooms through the admin API, pressing `testNextRound` at every round boundary (auto draw → auto begin → bot turns → awaiting host → start round → … → settle → close → bots deleted, bots excluded from users, bot activity log admin-only). Browser QA: `npm run qa:bench` (Phase A: all-bots room watched on TV with Start round clicks and the bot log; Phase B: one phone joins a bot room) → screenshots in `qa/test-bench/`.
 
 ## Architecture
 
@@ -208,8 +225,8 @@ Each game is **one folder** `public/games/<game-id>/`:
      createGame({ players, options, now }) { /* → JSON-serializable state */ },
      beginRound1(state, now) { /* set state.timer = { endsAt, remainingMs: null, paused: false }; push events */ },
      handleAction(state, playerId, action, now) { /* mutate; return { ok: true } | { ok: false, error } */ },
-     handleHostAction(state, action, now) { /* 'pause' | 'resume' | 'endRound' → { ok } */ },
-     onTimer(state, now) { /* advance the round when the clock expires */ },
+     handleHostAction(state, action, now) { /* 'pause' | 'resume' | 'endRound' | 'startRound' → { ok } */ },
+     onTimer(state, now) { /* resolve the round/step when the clock expires (host then starts the next round) */ },
      isEnded(state) { return state.ended; },            // set state.ended + state.result
      publicView(state, ctx) { /* TV-safe data: NO secrets; ctx.phase/drawnCount/totalPlayers/now */ },
      playerView(state, playerId, ctx) { /* that player's private data; ctx.drawn etc. */ },
@@ -226,7 +243,8 @@ Each game is **one folder** `public/games/<game-id>/`:
    export const games = { [virus.meta.id]: virus, [rulesRace.meta.id]: rulesRace };
    ```
    The host dashboard picker, `/api/games`, session start (member count validation against `meta.minPlayers/maxPlayers`, options from `optionDefs`), timers, host controls, point settlement, history, TV, phones and Vercel deployment all work automatically.
-6. Optional — **admin test bench support**: add `public/games/<id>/bot.js` exporting `actions(view, ctx)` (private playerView in, candidate actions out) and register it in `src/bots.js`. `listGameMetas()` then reports `bots: true`, the game appears in the admin Game test bench, and sandbox rooms drive its bots automatically.
+6. Optional — **admin test bench support**: add `public/games/<id>/bot.js` exporting `actions(view, ctx)` (private playerView in, candidate actions out) and `describe(action, view)` (short text for the admin bot log), and register it in `src/bots.js`. `listGameMetas()` then reports `bots: true`, the game appears in the admin Game test bench, and sandbox rooms drive its bots automatically.
+   For host-paced rounds, expose `awaitingNextRound`/`nextRound` in `publicView`/`playerView`, stop the clock (no `endsAt`) while waiting, refuse player actions until `{ type: 'startRound' }` restarts the clock, and emit a results event (`round_ended`) separately from `round_started`.
 7. Add `test/<game>.test.js`; see `test/platform-socket.test.js` for driving rooms over real sockets.
 
 ---

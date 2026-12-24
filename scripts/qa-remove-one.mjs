@@ -274,19 +274,18 @@ async function main() {
     await skipTvReveals();
     await tv.waitForSelector('.ro-tv-dash', { timeout: 8000 });
 
-    // ---------------- Finish the remaining 5 rounds with host force-resolve ----------------
-    await host.waitForFunction(() => document.body.innerText.includes('ROUND RESULT'), null, { timeout: 6000 });
-    await host.click('#end-round-btn'); // skip result pause → round 2
+    // ---------------- Finish the remaining 5 rounds: the host starts each round ----------------
+    await host.waitForSelector('#start-round-btn', { timeout: 6000 });
+    await host.click('#start-round-btn'); // Start Round 2
     await host.waitForFunction(() => document.body.innerText.includes('PLAY TWO CARDS'), null, { timeout: 6000 });
     for (let r = 2; r <= 6; r++) {
-      await host.waitForFunction((rr) => document.body.innerText.includes(`Round\n${rr}`) || true, r);
       await sleep(250);
       await host.click('#end-round-btn'); // resolve play → keep
       await host.waitForFunction(() => document.body.innerText.includes('KEEP ONE CARD'), null, { timeout: 6000 });
       await host.click('#end-round-btn'); // resolve keep → result (or ended)
       if (r < 6) {
-        await host.waitForFunction(() => document.body.innerText.includes('ROUND RESULT'), null, { timeout: 6000 });
-        await host.click('#end-round-btn'); // next round
+        await host.waitForSelector('#start-round-btn', { timeout: 6000 });
+        await host.click('#start-round-btn'); // Start next round
         await host.waitForFunction(() => document.body.innerText.includes('PLAY TWO CARDS'), null, { timeout: 6000 });
       }
     }
@@ -336,7 +335,7 @@ async function main() {
     if (!tvFinalText.includes('FINAL STANDINGS')) throw new Error('TV final screen missing title');
     const anaFinalText = await pages[0].locator('.final-screen').innerText();
     if (!anaFinalText.includes('GAME NIGHT OVER')) throw new Error('Phone final screen missing heading');
-    if (!anaFinalText.includes('Final ranking')) throw new Error('Phone final screen missing ranking');
+    if (!/final ranking/i.test(anaFinalText)) throw new Error('Phone final screen missing ranking');
 
     // ---------------- Close session → everyone released ----------------
     await host.click('#close-session-btn');

@@ -31,6 +31,11 @@ export function tickCountdowns(root, _skewMs = 0) {
   // so compare against the local clock directly.
   const now = Date.now();
   for (const el of root.querySelectorAll('[data-deadline]')) {
+    if (el.dataset.idle === '1') {
+      if (el.textContent !== '--:--') el.textContent = '--:--';
+      el.classList.remove('urgent', 'ended');
+      continue;
+    }
     const deadline = Number(el.dataset.deadline);
     const paused = el.dataset.paused === '1';
     const remaining = Number(el.dataset.remaining) || 0;
@@ -51,6 +56,8 @@ export function tickCountdowns(root, _skewMs = 0) {
 export function timerAttrs(timer, roundMs, skewMs) {
   if (!timer) return '';
   const paused = !!timer.paused;
+  // No deadline and not paused = between rounds (waiting for the host to start).
+  if (!paused && !timer.endsAt) return `data-idle="1" data-roundms="${roundMs || 0}"`;
   const deadline = !paused && timer.endsAt ? timer.endsAt - skewMs : 0;
   const remaining = paused ? timer.remainingMs || 0 : 0;
   return `data-deadline="${deadline}" data-paused="${paused ? '1' : '0'}" data-remaining="${remaining}" data-roundms="${roundMs || 0}"`;

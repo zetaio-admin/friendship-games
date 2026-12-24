@@ -183,6 +183,10 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     notices: [],
     seq: 0,
     lastInfectedCount: null,
+    // Between rounds the clock stops and the game waits for the host to start
+    // the next round (host action { type: 'startRound' }).
+    awaitingNextRound: false,
+    awaitingRound: null,
     result: null,
   };
 
@@ -233,6 +237,8 @@ export function beginRound1(state, now = Date.now()) {
   if (state.round !== 0) throw new Error('Round 1 has already begun.');
   state.startedAt = now;
   state.round = 1;
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
   state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
   pushEvent(
     state,
@@ -266,6 +272,8 @@ function endGame(state, { winner, reason, round }, now) {
   state.ended = true;
   state.endedAt = now;
   state.round = round;
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
   state.timer = { endsAt: null, remainingMs: null, paused: false };
   state.result = computeResult(state, { winner, reason, round });
   pushEvent(state, { type: 'game_over', round, winner, reason }, now);
@@ -289,17 +297,19 @@ function checkWin(state, round, now) {
 }
 
 /**
- * Ends the current round and resolves the start of the next one, in the show's order:
+ * Ends the current round and resolves its results, in the show's order:
  *  1. Antibody holder recovers from any infection.
  *  2. Cure-development mission from the round that just ended resolves.
  *     (Cure completed → Citizens win immediately.)
  *  3. Virus spreads one step outward in each unstopped direction (skipping dead players).
  *  4. Infected players who were infected two rounds ago die.
- *  5. Timer resets, public round-start announcement is emitted.
+ *  5. The clock stops and the public round-results announcement is emitted. The
+ *     next round does NOT start by itself: the host presses "Start next round"
+ *     (host action { type: 'startRound' } → startNextRound).
  *  6. Win conditions are checked again.
  */
-export function advanceRound(state, now = Date.now()) {
-  if (state.ended || state.round < 1) return;
+export function resolveRound(state, now = Date.now()) {
+  if (state.ended || state.round < 1 || state.awaitingNextRound) return;
 
   const prevRound = state.round;
   const newRound = prevRound + 1;
@@ -340,8 +350,9 @@ export function advanceRound(state, now = Date.now()) {
     pushEvent(
       state,
       {
-        type: 'round_started',
-        round: newRound,
+        type: 'round_ended',
+        round: prevRound,
+        nextRound: newRound,
         cureProgress: 2,
         progressed: true,
         completed: true,
@@ -391,15 +402,18 @@ export function advanceRound(state, now = Date.now()) {
     }
   }
 
-  // 5. New timer + public announcement.
-  state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
+  // 5. Stop the clock, announce this round's results, and wait for the host.
+  state.timer = { endsAt: null, remainingMs: null, paused: false };
   const infectedCount = countInfected(state);
   state.lastInfectedCount = infectedCount;
+  state.awaitingNextRound = true;
+  state.awaitingRound = newRound;
   pushEvent(
     state,
     {
-      type: 'round_started',
-      round: newRound,
+      type: 'round_ended',
+      round: prevRound,
+      nextRound: newRound,
       cureProgress: state.research.progress,
       progressed,
       completed: false,
@@ -413,18 +427,56 @@ export function advanceRound(state, now = Date.now()) {
   checkWin(state, newRound, now);
 }
 
+/**
+ * Convenience for simulations/tests: resolve the current round and immediately
+ * start the next one. The live host flow uses resolveRound + startNextRound
+ * (host actions endRound then startRound) so the host controls each round.
+ */
+export function advanceRound(state, now = Date.now()) {
+  if (state.ended || state.round < 1 || state.awaitingNextRound) return;
+  resolveRound(state, now);
+  if (!state.ended && state.awaitingNextRound) startNextRound(state, now);
+}
+
+/** Starts the round that is waiting after a finished round (host action `startRound`). */
+export function startNextRound(state, now = Date.now()) {
+  if (state.ended) return fail('The game has ended.');
+  if (!state.awaitingNextRound) return fail('There is no round waiting to start.');
+  const round = state.awaitingRound ?? state.round;
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
+  state.round = round;
+  state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
+  pushEvent(
+    state,
+    {
+      type: 'round_started',
+      round,
+      cureProgress: state.research.progress,
+      progressed: false,
+      completed: false,
+      virusDeaths: [],
+      infectedCount: countInfected(state),
+    },
+    now,
+  );
+  return ok();
+}
+
 export function onTimer(state, now = Date.now()) {
-  if (state.ended || state.round < 1) return;
+  if (state.ended || state.round < 1 || state.awaitingNextRound) return;
   const t = state.timer;
   if (!t || t.paused || !t.endsAt || now < t.endsAt) return;
-  advanceRound(state, now);
+  resolveRound(state, now);
 }
 
 export function handleHostAction(state, action, now = Date.now()) {
   const type = action?.type;
+  if (type === 'startRound') return startNextRound(state, now);
   if (type === 'pause' || type === 'resume') {
     if (state.ended) return fail('The game has ended.');
     if (state.round < 1) return fail('The game has not started yet.');
+    if (state.awaitingNextRound) return fail('Waiting for the host to start the next round.');
     const t = state.timer;
     if (type === 'pause') {
       if (t.paused) return fail('The clock is already paused.');
@@ -443,7 +495,8 @@ export function handleHostAction(state, action, now = Date.now()) {
   if (type === 'endRound') {
     if (state.ended) return fail('The game has ended.');
     if (state.round < 1) return fail('The game has not started yet.');
-    advanceRound(state, now);
+    if (state.awaitingNextRound) return fail('The round is over — start the next round.');
+    resolveRound(state, now);
     return ok();
   }
   return fail('Unknown host action.');
@@ -457,6 +510,7 @@ export function handleAction(state, playerId, action, now = Date.now()) {
   if (!action || typeof action !== 'object') return fail('Invalid action.');
   if (state.ended) return fail('The game has ended.');
   if (state.round < 1) return fail('The game has not started yet.');
+  if (state.awaitingNextRound) return fail('Waiting for the host to start the next round.');
   const actor = state.players[playerId];
   if (!actor) return fail('Unknown player.');
   if (!actor.alive) return fail('You have been eliminated. You can no longer take actions.');
@@ -914,6 +968,8 @@ export function publicView(state, ctx = {}) {
     started: state.round >= 1,
     ended: state.ended,
     round: state.round,
+    awaitingNextRound: !!state.awaitingNextRound,
+    nextRound: state.awaitingRound ?? null,
     roundMs: state.roundMs,
     timer: state.timer,
     roleTable: state.roleTable,
@@ -979,7 +1035,7 @@ export function playerView(state, playerId, ctx = {}) {
     deathRound: actor.deathRound,
     deathCause: actor.deathCause,
     testAvailable: !actor.testUsed,
-    canAct: !ended && actor.alive,
+    canAct: !ended && actor.alive && !state.awaitingNextRound,
   };
   if (actor.role === 'terrorist') {
     you.bulletAvailable = !actor.bulletUsed;
@@ -988,7 +1044,7 @@ export function playerView(state, playerId, ctx = {}) {
   }
   if (actor.role === 'researcher') {
     const attempt = researchAttemptInfo(state);
-    you.researchAvailable = !ended && actor.alive && !attempt;
+    you.researchAvailable = !ended && actor.alive && !attempt && !state.awaitingNextRound;
     you.researchAttempt = attempt;
   }
   if (actor.role === 'journalist') {
@@ -1000,7 +1056,7 @@ export function playerView(state, playerId, ctx = {}) {
   // Sealed role guess (available to every role; resolved at game end).
   const myGuess = (state.guesses || []).find((g) => g.guesserId === actor.id) || null;
   you.guessUsed = !!myGuess;
-  you.guessAvailable = !ended && actor.alive && !myGuess;
+  you.guessAvailable = !ended && actor.alive && !myGuess && !state.awaitingNextRound;
   you.guess = null;
   if (myGuess) {
     const gt = state.players[myGuess.targetId];
@@ -1018,6 +1074,8 @@ export function playerView(state, playerId, ctx = {}) {
   return {
     phase: ended ? 'ended' : 'playing',
     round: state.round,
+    awaitingNextRound: !!state.awaitingNextRound,
+    nextRound: state.awaitingRound ?? null,
     roundMs: state.roundMs,
     timer: state.timer,
     roleTable: state.roleTable,
@@ -1048,6 +1106,8 @@ export default {
   createGame,
   beginRound1,
   advanceRound,
+  resolveRound,
+  startNextRound,
   handleAction,
   handleHostAction,
   onTimer,

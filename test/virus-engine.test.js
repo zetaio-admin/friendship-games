@@ -100,9 +100,9 @@ test('virus spreads outward two numbers per round with wrap-around and deaths tw
   assert.equal(atNumber(s, 8).infected, false);
   assert.equal(atNumber(s, 2).infected, false);
   assert.equal(atNumber(s, N).alive, true);
-  let ev = s.events.at(-1);
-  assert.equal(ev.type, 'round_started');
-  assert.equal(ev.round, 2);
+  let ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 1);
+  assert.equal(ev.nextRound, 2);
   assert.equal(ev.infectedCount, 3);
   assert.equal(ev.virusDeaths.length, 0);
 
@@ -111,8 +111,9 @@ test('virus spreads outward two numbers per round with wrap-around and deaths tw
   assert.equal(atNumber(s, 8).infected, true);
   assert.equal(atNumber(s, 2).infected, true);
   assert.equal(atNumber(s, 9).alive, true);
-  ev = s.events.at(-1);
-  assert.equal(ev.round, 3);
+  ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 2);
+  assert.equal(ev.nextRound, 3);
   assert.deepEqual(ev.virusDeaths.map((d) => d.number), [N]);
   assert.equal(ev.virusDeaths[0].role, atNumber(s, N).role);
   // alive & infected: 9,1,8,2 = 4
@@ -123,7 +124,8 @@ test('virus spreads outward two numbers per round with wrap-around and deaths tw
   assert.equal(atNumber(s, 1).alive, false);
   assert.equal(atNumber(s, 7).infected, true);
   assert.equal(atNumber(s, 3).infected, true);
-  ev = s.events.at(-1);
+  ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 3);
   assert.deepEqual(ev.virusDeaths.map((d) => d.number).sort((a, b) => a - b), [1, 9]);
 });
 
@@ -247,7 +249,7 @@ test('antibody holder recovers, never dies from the virus, and passes it on', ()
   assert.equal(h.alive, true);
 });
 
-test('cure: two successful missions win for Citizens; progress announced at next round start', () => {
+test('cure: two successful missions win for Citizens; progress announced at round end', () => {
   const s = setup(10);
   const h = holder(s);
   const researchers = byRole(s, 'researcher');
@@ -260,8 +262,9 @@ test('cure: two successful missions win for Citizens; progress announced at next
   const second = act(s, r2, 'research', { targetId: h.id });
   assert.equal(second.ok, false);
   advanceRound(s, 2000); // round 2
-  let ev = s.events.at(-1);
-  assert.equal(ev.round, 2);
+  let ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 1);
+  assert.equal(ev.nextRound, 2);
   assert.equal(ev.cureProgress, 0);
   assert.equal(ev.progressed, false);
   assert.equal(ev.completed, false);
@@ -270,8 +273,9 @@ test('cure: two successful missions win for Citizens; progress announced at next
   // round 2: mission on the holder succeeds
   assert.equal(act(s, r1, 'research', { targetId: h.id }).ok, true);
   advanceRound(s, 3000); // round 3
-  ev = s.events.at(-1);
-  assert.equal(ev.round, 3);
+  ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 2);
+  assert.equal(ev.nextRound, 3);
   assert.equal(ev.cureProgress, 1);
   assert.equal(ev.progressed, true);
   assert.equal(s.ended, false);
@@ -282,15 +286,16 @@ test('cure: two successful missions win for Citizens; progress announced at next
   // round 3: mission on the holder succeeds again → cure completes at the start of round 4
   assert.equal(act(s, r2, 'research', { targetId: h.id }).ok, true);
   advanceRound(s, 4000); // round 4
-  ev = s.events.at(-1);
   assert.equal(s.ended, true);
   assert.equal(s.result.winner, 'citizens');
   assert.equal(s.result.reason, 'cure');
   assert.equal(s.result.round, 4);
   assert.equal(s.research.cureRound, 4);
-  const roundEv = s.events.filter((e) => e.type === 'round_started').at(-1);
+  const roundEv = s.events.filter((e) => e.type === 'round_ended').at(-1);
   assert.equal(roundEv.completed, true);
   assert.equal(roundEv.cureProgress, 2);
+  assert.equal(roundEv.round, 3);
+  assert.equal(roundEv.nextRound, 4);
   assert.equal(s.events.at(-1).type, 'game_over');
 
   // Scoring: terrorists 0; citizens 1 each; alive ordinary citizens +1; alive journalist +1; researchers +1 cure.
@@ -612,7 +617,7 @@ test('dealing-phase view hides everything until the player draws', () => {
   assert.equal(after.you.role, p.role);
 });
 
-test('timer: pause, resume, expiry, host endRound', () => {
+test('timer: pause, resume, expiry → waits for host startRound; host endRound', () => {
   const s = createGame({ players: makePlayers(10), options: { roundMinutes: 1 }, now: 0 });
   beginRound1(s, 10000);
   assert.equal(s.timer.endsAt, 10000 + 60_000);
@@ -630,26 +635,57 @@ test('timer: pause, resume, expiry, host endRound', () => {
   onTimer(s, 129_999);
   assert.equal(s.round, 1);
   onTimer(s, 130_000);
+  // The round resolves, but the next round waits for the host.
   assert.equal(s.round, 2);
-  assert.equal(s.timer.endsAt, 190_000);
-  // host ends round early
-  assert.equal(handleHostAction(s, { type: 'endRound' }, 140_000).ok, true);
+  assert.equal(s.awaitingNextRound, true);
+  assert.equal(s.awaitingRound, 2);
+  assert.equal(s.timer.endsAt, null);
+  assert.equal(s.events.at(-1).type, 'round_ended');
+  assert.equal(s.ended, false);
+  const pub = publicView(s, { phase: 'playing', now: 130_000 });
+  assert.equal(pub.awaitingNextRound, true);
+  assert.equal(pub.nextRound, 2);
+  const anyAlive = all(s).find((p) => p.alive);
+  const pvWait = playerView(s, anyAlive.id, { phase: 'playing', now: 130_000 });
+  assert.equal(pvWait.awaitingNextRound, true);
+  assert.equal(pvWait.nextRound, 2);
+  assert.equal(pvWait.you.canAct, false, 'phone actions are locked between rounds');
+  assert.equal(handleAction(s, anyAlive.id, { type: 'test' }, 131_000).ok, false, 'no actions while waiting for host');
+  assert.equal(handleHostAction(s, { type: 'endRound' }, 131_000).ok, false);
+  assert.equal(handleHostAction(s, { type: 'pause' }, 131_000).ok, false);
+  // Host presses Start round
+  assert.equal(handleHostAction(s, { type: 'startRound' }, 140_000).ok, true);
+  assert.equal(s.awaitingNextRound, false);
+  assert.equal(s.round, 2);
+  assert.equal(s.timer.endsAt, 140_000 + 60_000);
+  assert.equal(s.events.at(-1).type, 'round_started');
+  assert.equal(s.events.at(-1).round, 2);
+  // Host ends round early → resolves into the break again
+  assert.equal(handleHostAction(s, { type: 'endRound' }, 145_000).ok, true);
   assert.equal(s.round, 3);
-  assert.equal(s.timer.endsAt, 200_000);
+  assert.equal(s.awaitingNextRound, true);
+  assert.equal(s.timer.endsAt, null);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, 150_000).ok, true);
+  assert.equal(s.awaitingNextRound, false);
+  assert.equal(s.round, 3);
+  assert.equal(s.timer.endsAt, 150_000 + 60_000);
+  assert.equal(s.events.at(-1).type, 'round_started');
+  assert.equal(s.events.at(-1).round, 3);
 });
 
-test('round_started announcement carries cure status, virus deaths and infected count', () => {
+test('round_ended announcement carries cure status, virus deaths and infected count', () => {
   const s = setup(10);
   seedByNumber(s, 5);
   advanceRound(s, 2000);
-  const ev = s.events.at(-1);
-  assert.equal(ev.type, 'round_started');
-  assert.equal(ev.round, 2);
+  const ev = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev.round, 1);
+  assert.equal(ev.nextRound, 2);
   assert.equal(ev.infectedCount, 3);
   assert.equal(typeof ev.cureProgress, 'number');
   assert.ok(Array.isArray(ev.virusDeaths));
   advanceRound(s, 3000);
-  const ev3 = s.events.at(-1);
+  const ev3 = s.events.filter((e) => e.type === 'round_ended').at(-1);
+  assert.equal(ev3.round, 2);
   assert.equal(ev3.virusDeaths.length, 1);
   assert.deepEqual(Object.keys(ev3.virusDeaths[0]).sort(), ['name', 'number', 'playerId', 'role']);
 });

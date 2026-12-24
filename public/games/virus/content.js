@@ -10,7 +10,7 @@ export const ROLE_META = {
     short: 'Terrorist',
     team: 'terrorist',
     teamLabel: 'Terrorist team',
-    color: '#ff5a5f',
+    color: '#ff5436',
     icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="16" fill="currentColor" fill-opacity=".15"/><path d="M32 16V7M32 48v9M16 32H7M48 32h9M20 20l-6-6M44 44l6 6M44 20l6-6M20 44l-6 6"/><circle cx="26" cy="29" r="3" fill="currentColor" stroke="none"/><circle cx="38" cy="30" r="2.5" fill="currentColor" stroke="none"/><circle cx="31" cy="39" r="3.5" fill="currentColor" stroke="none"/></svg>',
   },
   citizen: {
@@ -18,7 +18,7 @@ export const ROLE_META = {
     short: 'Citizen',
     team: 'citizen',
     teamLabel: 'Citizen team',
-    color: '#d5dce6',
+    color: '#f7eed9',
     icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="22" r="10"/><path d="M12 54c2-11 10-17 20-17s18 6 20 17"/></svg>',
   },
   researcher: {
@@ -26,7 +26,7 @@ export const ROLE_META = {
     short: 'Researcher',
     team: 'citizen',
     teamLabel: 'Citizen team',
-    color: '#4cc9f0',
+    color: '#2ce3b8',
     icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M25 9h14M28 9v16L13 48a5 5 0 0 0 4.5 7h29a5 5 0 0 0 4.5-7L36 25V9"/><path d="M19 41h26"/><circle cx="29" cy="47" r="2" fill="currentColor" stroke="none"/><circle cx="37" cy="44" r="1.5" fill="currentColor" stroke="none"/></svg>',
   },
   journalist: {
@@ -34,7 +34,7 @@ export const ROLE_META = {
     short: 'Journalist',
     team: 'citizen',
     teamLabel: 'Citizen team',
-    color: '#f4b942',
+    color: '#ffc93c',
     icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M52 10L26 36l-6 10 10-6 26-26-4-4z"/><path d="M31 23l6 6"/><path d="M10 54c6-2 10-2 14-6"/></svg>',
   },
   officer: {
@@ -42,7 +42,7 @@ export const ROLE_META = {
     short: 'Officer',
     team: 'neutral',
     teamLabel: 'Neutral',
-    color: '#98a8ff',
+    color: '#6a94ff',
     icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M32 7l20 7v16c0 13-8 22-20 27C20 52 12 43 12 30V14l20-7z"/><circle cx="32" cy="29" r="7" fill="currentColor" fill-opacity=".2"/><path d="M32 25v8M28 29h8"/></svg>',
   },
   fanatic: {
@@ -50,7 +50,7 @@ export const ROLE_META = {
     short: 'Fanatic',
     team: 'neutral',
     teamLabel: 'Neutral',
-    color: '#d17cff',
+    color: '#b8f14a',
     icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M33 6c2 11 15 17 15 32a16 16 0 0 1-32 0c0-8 4-12 7-17 1 5 3 7 6 9 0-9 1-17 4-24z"/><path d="M32 54c-5 0-9-4-9-9 0-4 2-7 5-10 1 3 2 5 4 6 0-3 1-6 2-8 3 4 7 7 7 12 0 5-4 9-9 9z" fill="currentColor" fill-opacity=".28"/></svg>',
   },
 };
@@ -451,33 +451,40 @@ export const ROLE_CARDS = {
 
 export function eventSummary(ev) {
   if (ev.type === 'round_started') {
-    const lines = [];
     if (ev.round === 1) {
-      lines.push('The game has begun. Your number is public — your character is not.');
-      if (ev.roleTable) lines.push('Make sure you know your role card and tips on your phone.');
-    } else {
-      const cure = ev.completed
-        ? 'Cure developed — Citizens win!'
-        : ev.progressed
-          ? `Cure research: progress made (${ev.cureProgress} of 2)`
-          : `Cure research: no progress (${ev.cureProgress} of 2)`;
-      lines.push(cure);
-      if (ev.virusDeaths && ev.virusDeaths.length) {
-        for (const d of ev.virusDeaths) {
-          lines.push(`#${d.number} ${d.name} — ${roleName(d.role)} — died from the virus`);
-        }
-      } else if (ev.round > 1) {
-        lines.push('No one died from the virus this round.');
-      }
-      if (typeof ev.infectedCount === 'number') {
-        lines.push(`Infected players: ${ev.infectedCount}`);
-      }
+      return {
+        tone: 'round',
+        title: 'Round 1 begins',
+        lines: [
+          'The game has begun. Your number is public — your character is not.',
+          'Make sure you know your role card and tips on your phone.',
+        ],
+      };
     }
     return {
-      tone: ev.completed ? 'cure' : 'round',
-      title: ev.round === 1 ? 'Round 1 begins' : `Round ${ev.round} begins`,
-      lines,
+      tone: 'round',
+      title: `Round ${ev.round} begins`,
+      lines: ['The host started the round — the clock is running. Good luck.'],
     };
+  }
+  if (ev.type === 'round_ended') {
+    const lines = [];
+    const cure = ev.completed
+      ? 'Cure developed — Citizens win!'
+      : ev.progressed
+        ? `Cure research: progress made (${ev.cureProgress} of 2)`
+        : `Cure research: no progress (${ev.cureProgress} of 2)`;
+    lines.push(cure);
+    if (ev.virusDeaths && ev.virusDeaths.length) {
+      for (const d of ev.virusDeaths) {
+        lines.push(`#${d.number} ${d.name} — ${roleName(d.role)} — died from the virus`);
+      }
+    } else {
+      lines.push('No one died from the virus this round.');
+    }
+    if (typeof ev.infectedCount === 'number') lines.push(`Infected players: ${ev.infectedCount}`);
+    if (!ev.completed && ev.nextRound) lines.push(`Waiting for the host to start Round ${ev.nextRound}.`);
+    return { tone: ev.completed ? 'cure' : 'round', title: `Round ${ev.round} results`, lines };
   }
   if (ev.type === 'death') {
     const lines = ev.deaths.map((d) => `#${d.number} ${d.name} — ${roleName(d.role)} — eliminated`);
@@ -925,10 +932,13 @@ export function tvSlides(roleTable) {
 export function tvEventLine(ev) {
   if (ev.type === 'round_started') {
     if (ev.round === 1) return { icon: 'round', text: `Round 1 begins — good luck`, tone: 'round' };
+    return { icon: 'round', text: `Round ${ev.round} started — the clock is running`, tone: 'round' };
+  }
+  if (ev.type === 'round_ended') {
     const bits = [`Cure ${ev.completed ? 'developed!' : ev.progressed ? `progress ${ev.cureProgress}/2` : `no progress (${ev.cureProgress}/2)`}`];
     if (ev.virusDeaths?.length) bits.push(`${ev.virusDeaths.length} virus death${ev.virusDeaths.length > 1 ? 's' : ''}`);
     bits.push(`${ev.infectedCount} infected`);
-    return { icon: 'round', text: `Round ${ev.round} began — ${bits.join(' · ')}`, tone: 'round' };
+    return { icon: 'round', text: `Round ${ev.round} ended — ${bits.join(' · ')}`, tone: 'round' };
   }
   if (ev.type === 'death') {
     const d = ev.deaths[0];

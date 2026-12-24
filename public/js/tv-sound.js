@@ -5,6 +5,7 @@ export class TvSound {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this.fx = null;
     this.muted = false;
     this.amb = null;
     this.sceneName = 'none';
@@ -25,13 +26,18 @@ export class TvSound {
       return;
     }
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.62;
+    this.master.gain.value = this.muted ? 0 : 0.9;
+    // Announcement / one-shot bus — deliberately loud so round gongs, deaths
+    // and cure fanfares cut through the room. Ambience stays quieter on master.
+    this.fx = this.ctx.createGain();
+    this.fx.gain.value = 1.55;
+    this.fx.connect(this.master);
     const comp = this.ctx.createDynamicsCompressor();
-    comp.threshold.value = -16;
-    comp.knee.value = 18;
-    comp.ratio.value = 5;
+    comp.threshold.value = -10;
+    comp.knee.value = 12;
+    comp.ratio.value = 4;
     comp.attack.value = 0.004;
-    comp.release.value = 0.2;
+    comp.release.value = 0.18;
     this.master.connect(comp);
     comp.connect(this.ctx.destination);
     this.unlock();
@@ -52,7 +58,7 @@ export class TvSound {
     this.muted = !this.muted;
     if (this.master && this.ctx) {
       this.master.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.62, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.9, this.ctx.currentTime, 0.03);
     }
     return this.muted;
   }
@@ -71,7 +77,7 @@ export class TvSound {
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(g);
-    g.connect(target || this.master);
+    g.connect(target || this.fx || this.master);
     osc.start(t0);
     osc.stop(t0 + dur + 0.06);
   }
@@ -103,7 +109,7 @@ export class TvSound {
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(f);
     f.connect(g);
-    g.connect(target || this.master);
+    g.connect(target || this.fx || this.master);
     src.start(t0, Math.random() * 1.5);
     src.stop(t0 + dur + 0.06);
   }
@@ -166,7 +172,7 @@ export class TvSound {
     const bus = ctx.createGain();
     bus.gain.value = 0;
     bus.connect(this.master);
-    bus.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 1.4);
+    bus.gain.linearRampToValueAtTime(0.11, ctx.currentTime + 1.4);
     const nodes = [];
     const addDrone = (freq, type, gain, lfo, depth, cutoff) => {
       const osc = ctx.createOscillator();
@@ -341,5 +347,76 @@ export class TvSound {
       this.bell(82.41, 0, 2.8, 0.16);
       this.thump(0, 0.45, 60);
     }
+  }
+
+  // --- broadcast show cues (stage slams, alerts, elimination, celebration) ---
+
+  playStageSlam() {
+    // A new stage/round slams onto the screen: sub hit + two-note brass call.
+    this.thump(0, 0.6, 76);
+    this.noise({ dur: 0.3, gain: 0.14, type: 'lowpass', freq: 1400, endFreq: 240 });
+    this.tone({ freq: 130.81, type: 'sawtooth', dur: 0.55, gain: 0.1 });
+    this.tone({ freq: 196, type: 'sawtooth', dur: 0.5, gain: 0.09, when: 0.1 });
+    this.tone({ freq: 261.63, type: 'triangle', dur: 0.6, gain: 0.08, when: 0.2 });
+    this.bell(523.25, 0.2, 1.2, 0.07);
+  }
+
+  playAlert() {
+    // Attention sting for announcements that aren't eliminations.
+    for (let i = 0; i < 3; i++) {
+      this.tone({ freq: 880, type: 'square', dur: 0.075, gain: 0.075, when: i * 0.14 });
+      this.tone({ freq: 1174.66, type: 'square', dur: 0.07, gain: 0.06, when: i * 0.14 + 0.07 });
+    }
+    this.thump(0.42, 0.3, 84);
+  }
+
+  playElimination(kind = 'generic') {
+    // Dramatic elimination: shock boom, dissonant brass cluster, air-raid sweep,
+    // falling sub and a tolling bell. Kinds: 'virus' | 'shot' | 'terrorist' | 'generic'.
+    this.thump(0, 0.72, 88);
+    this.thump(0.22, 0.5, 62);
+    const base = kind === 'shot' ? 246.94 : 155.56;
+    this.tone({ freq: base, type: 'sawtooth', dur: 1.5, gain: 0.12, endFreq: base * 0.5 });
+    this.tone({ freq: base * 1.059, type: 'sawtooth', dur: 1.5, gain: 0.1, endFreq: base * 0.52, when: 0.03 });
+    this.tone({ freq: base * 1.498, type: 'sawtooth', dur: 1.2, gain: 0.07, endFreq: base * 0.7, when: 0.06 });
+    if (kind === 'shot') {
+      this.noise({ dur: 0.24, gain: 0.34, type: 'highpass', freq: 1100, q: 0.6 });
+      this.thump(0.02, 0.6, 150);
+    }
+    this.noise({ dur: 1.25, gain: 0.16, type: 'bandpass', freq: 300, endFreq: 2600, q: 0.7, when: 0.08 });
+    this.tone({ freq: 73.42, type: 'sine', dur: 2.6, gain: 0.34, endFreq: 28, when: 0.1 });
+    this.bell(98, 0.45, 2.6, 0.16);
+    this.bell(130.81, 0.9, 2.2, 0.09);
+  }
+
+  playCheckpoint() {
+    // Fanfare for "Safe" / checkpoint champions and podium moments.
+    [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.bell(f, i * 0.1, 1.5, 0.11);
+      this.tone({ freq: f / 2, type: 'triangle', dur: 0.5, gain: 0.06, when: i * 0.1 });
+    });
+    this.thump(0, 0.32, 86);
+  }
+
+  playCardFlip() {
+    this.noise({ dur: 0.12, gain: 0.14, type: 'highpass', freq: 1800, q: 0.6 });
+    this.tone({ freq: 720, type: 'triangle', dur: 0.07, gain: 0.06 });
+  }
+
+  playStinger(ok = true) {
+    if (ok) {
+      this.bell(659.25, 0, 1.0, 0.1);
+      this.bell(987.77, 0.1, 1.1, 0.09);
+    } else {
+      this.tone({ freq: 233.08, type: 'triangle', dur: 0.6, gain: 0.1, endFreq: 165 });
+      this.noise({ dur: 0.3, gain: 0.05, type: 'lowpass', freq: 420 });
+    }
+  }
+
+  playCelebrate() {
+    // Extended final-standings fanfare with sparkle runs.
+    this.playWin('citizens');
+    [1318.51, 1567.98, 2093, 2637.02].forEach((f, i) => this.bell(f, 0.8 + i * 0.09, 1.2, 0.06));
+    [1046.5, 1318.51, 1567.98, 2093].forEach((f, i) => this.tone({ freq: f, type: 'sine', dur: 0.5, gain: 0.04, when: 1.3 + i * 0.08 }));
   }
 }

@@ -1,12 +1,13 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'dp-party-v10';
+const CACHE = 'dp-party-v11';
 const CORE = [
   '/',
   '/play',
   '/tv',
   '/host',
   '/admin',
+  '/css/kit.css',
   '/css/app.css',
   '/css/landing.css',
   '/css/tv.css',
@@ -17,6 +18,8 @@ const CORE = [
   '/js/host.js',
   '/js/admin.js',
   '/js/tv-sound.js',
+  '/js/phone-sound.js',
+  '/js/shared/reveal.js',
   '/js/shared/util.js',
   '/js/shared/conn.js',
   '/vendor/socket.io.min.js',

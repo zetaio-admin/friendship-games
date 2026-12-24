@@ -474,19 +474,17 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
 
 function feedLines(events) {
   const lines = [];
-  for (const ev of (events || []).slice(-14)) {
-    if (ev.type === 'round_started') {
-      if (ev.round === 1) {
-        lines.push({ tone: 'round', text: 'Round 1 began' });
-      } else {
-        lines.push({
-          tone: 'round',
-          text: `Round ${ev.round} began · cure ${ev.cureProgress}/2${ev.progressed ? ' (progress made)' : ''} · infected ${ev.infectedCount}`,
-        });
-        for (const d of ev.virusDeaths || []) {
-          lines.push({ tone: 'death', text: `#${d.number} ${d.name} (${roleName(d.role)}) died from the virus` });
-        }
+  for (const ev of (events || []).slice(-16)) {
+    if (ev.type === 'round_ended') {
+      lines.push({
+        tone: 'round',
+        text: `Round ${ev.round} ended · cure ${ev.cureProgress}/2${ev.progressed ? ' (progress made)' : ''} · infected ${ev.infectedCount}`,
+      });
+      for (const d of ev.virusDeaths || []) {
+        lines.push({ tone: 'death', text: `#${d.number} ${d.name} (${roleName(d.role)}) died from the virus` });
       }
+    } else if (ev.type === 'round_started') {
+      lines.push({ tone: 'round', text: ev.round === 1 ? 'Round 1 began' : `Round ${ev.round} started by the host` });
     } else if (ev.type === 'death') {
       for (const d of ev.deaths || []) lines.push({ tone: 'death', text: `#${d.number} ${d.name} eliminated — ${roleName(d.role)}` });
     } else if (ev.type === 'game_over') {
@@ -522,7 +520,38 @@ function renderGamePanel(p, g) {
   if (g.phase === 'playing') {
     if (g.host) return renderGenericLivePanel(p, g);
     const paused = !!g.timer?.paused;
+    const awaiting = !!g.awaitingNextRound;
+    const nextRound = g.nextRound ?? g.round;
     const lines = feedLines(g.events);
+    if (awaiting) {
+      return `
+      <section class="card">
+        <div class="live-head">
+          <div><div class="eyebrow">BETWEEN ROUNDS</div><h2>${esc(g.title)}</h2></div>
+          <span class="pill gold">Waiting for you</span>
+        </div>
+        <div class="live-panel">
+          <div class="live-clock-row">
+            <div class="live-round"><span>Next round</span><b>${nextRound}</b></div>
+            <div class="live-timer" ${timerAttrs(g.timer, g.roundMs, clockSkew)}>--:--</div>
+          </div>
+          <div class="live-stats">
+            <div class="live-stat"><span>Alive</span><b>${g.aliveCount}</b></div>
+            <div class="live-stat"><span>Infected <em>(announced)</em></span><b>${g.infectedCount == null ? '—' : g.infectedCount}</b></div>
+            <div class="live-stat"><span>Cure research</span><b>${g.cureProgress}/2</b></div>
+          </div>
+          <div class="live-controls">
+            <button class="btn primary big" id="start-round-btn">▶ Start Round ${nextRound}</button>
+          </div>
+          <p class="hint" style="margin-top:0">Round ${Math.max(1, nextRound - 1)} is over — the TV and phones are paused until you start Round ${nextRound}.</p>
+          <div>
+            <div class="eyebrow" style="margin-bottom:6px">Public announcements</div>
+            <div class="feed">${lines.length ? lines.map((l) => `<div class="feed-line ${l.tone}">${esc(l.text)}</div>`).join('') : '<div class="feed-line">No announcements yet.</div>'}</div>
+          </div>
+          <p class="hint">${g.players.filter((x) => !x.alive).length ? `Eliminated: ${g.players.filter((x) => !x.alive).map((x) => esc(x.name)).join(', ')}` : 'No one has been eliminated yet.'}</p>
+        </div>
+      </section>`;
+    }
     return `
       <section class="card">
         <div class="live-head">
@@ -543,7 +572,7 @@ function renderGamePanel(p, g) {
             <button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
             <button class="btn ghost" id="end-round-btn">⏭ End round now</button>
           </div>
-          <p class="hint" style="margin-top:0">When the clock hits zero (or you end the round early) the round resolves automatically: cure result, virus spread, virus deaths, TV announcement, then the next round begins.</p>
+          <p class="hint" style="margin-top:0">When the clock hits zero (or you end the round early) the round resolves: cure result, virus spread, virus deaths, TV announcements — then the game waits for you to start the next round.</p>
           <div>
             <div class="eyebrow" style="margin-bottom:6px">Public announcements</div>
             <div class="feed">${lines.length ? lines.map((l) => `<div class="feed-line ${l.tone}">${esc(l.text)}</div>`).join('') : '<div class="feed-line">No announcements yet.</div>'}</div>
@@ -599,6 +628,8 @@ function renderGamePanel(p, g) {
 // (e.g. Remove One). The Virus Game keeps its own tailored panel above.
 function renderGenericLivePanel(p, g) {
   const paused = !!g.timer?.paused;
+  const awaiting = !!g.awaitingNextRound;
+  const nextRound = g.nextRound ?? g.round + 1;
   const stats = (g.host.stats || [])
     .map((st) => `<div class="live-stat"><span>${esc(st.label)}</span><b>${esc(st.value)}</b></div>`)
     .join('');
@@ -615,20 +646,24 @@ function renderGenericLivePanel(p, g) {
   return `
     <section class="card">
       <div class="live-head">
-        <div><div class="eyebrow">LIVE GAME · ${esc(g.host.stepLabel || '')}</div><h2>${esc(g.title)}</h2></div>
-        <span class="pill live">${paused ? 'Paused' : 'Playing'}</span>
+        <div><div class="eyebrow">${awaiting ? 'ROUND RESULTS' : `LIVE GAME · ${esc(g.host.stepLabel || '')}`}</div><h2>${esc(g.title)}</h2></div>
+        <span class="pill ${awaiting ? 'gold' : 'live'}">${awaiting ? 'Waiting for you' : paused ? 'Paused' : 'Playing'}</span>
       </div>
       <div class="live-panel">
         <div class="live-clock-row">
-          <div class="live-round"><span>Round</span><b>${g.round}</b></div>
+          <div class="live-round"><span>${awaiting ? 'Next round' : 'Round'}</span><b>${awaiting ? nextRound : g.round}</b></div>
           <div class="live-timer" ${timerAttrs(g.timer, g.roundMs, clockSkew)}>--:--</div>
         </div>
         <div class="live-stats">${stats}</div>
         <div class="live-controls">
-          <button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
-          <button class="btn ghost" id="end-round-btn">⏭ Force this step to resolve</button>
+          ${
+            awaiting
+              ? `<button class="btn primary big" id="start-round-btn">▶ Start Round ${nextRound}</button>`
+              : `<button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
+          <button class="btn ghost" id="end-round-btn">⏭ Force this step to resolve</button>`
+          }
         </div>
-        <p class="hint" style="margin-top:0">When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.</p>
+        <p class="hint" style="margin-top:0">${awaiting ? `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.` : 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.'}</p>
         <div>
           <div class="eyebrow" style="margin-bottom:6px">Announcements</div>
           <div class="feed">${feed || '<div class="feed-line">No announcements yet.</div>'}</div>
@@ -834,8 +869,16 @@ function bindDashboard(p, joinUrl, tvUrl) {
     endRoundBtn.addEventListener('click', () => {
       const msg = p.game?.host
         ? `Force "${p.game.host.stepLabel || 'this step'}" to resolve now? Missing choices are filled automatically.`
-        : `End round ${p.game.round} now? The virus will spread and the next round begins.`;
+        : `End round ${p.game.round} now? Results are revealed and the game waits for you to start the next round.`;
       hostAct({ type: 'endRound' }, { confirmText: msg });
+    });
+  }
+
+  const startRoundBtn = document.getElementById('start-round-btn');
+  if (startRoundBtn) {
+    startRoundBtn.addEventListener('click', async () => {
+      const res = await hostAct({ type: 'startRound' });
+      if (res.ok) toast('Next round started!', 'ok');
     });
   }
 

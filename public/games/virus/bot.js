@@ -91,4 +91,45 @@ export function actions(view, ctx = {}) {
   return out;
 }
 
-export default { actions };
+const ROLE_LABEL = {
+  terrorist: 'Terrorist',
+  citizen: 'Ordinary Citizen',
+  researcher: 'Researcher',
+  journalist: 'Journalist',
+  officer: 'Officer',
+  fanatic: 'Fanatic',
+};
+
+/** Human-readable description of an action, for the admin test-bench activity log. */
+export function describe(action, view) {
+  if (!action || !action.type) return '';
+  const you = view?.you || {};
+  const players = view?.players || [];
+  const who = (id) => {
+    const p = players.find((x) => x.id === id);
+    return p ? `#${p.number} ${p.name}` : 'someone';
+  };
+  const role = ROLE_LABEL[you.role] || you.role || 'Player';
+  switch (action.type) {
+    case 'use_virus':
+      return `(${role}) released the virus on ${who(action.targetId)}`;
+    case 'use_bullet':
+      return `(${role}) used the bullet on ${who(action.targetId)}`;
+    case 'use_antidote':
+      return `(${role}) gave the antidote to ${who(action.targetId)}`;
+    case 'shoot':
+      return `(${role}) shot ${who(action.targetId)}`;
+    case 'investigate':
+      return `(${role}) investigated ${who(action.targetId)}`;
+    case 'research':
+      return `(${role}) ran cure research on ${who(action.targetId)}`;
+    case 'test':
+      return `(${role}) used the infection self-test`;
+    case 'guess':
+      return `(${role}) sealed a guess: ${who(action.targetId)} is ${ROLE_LABEL[action.role] || action.role}`;
+    default:
+      return `(${role}) ${action.type}`;
+  }
+}
+
+export default { actions, describe };

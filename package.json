@@ -11,7 +11,8 @@
     "icons": "node scripts/gen-icons.mjs",
     "qa": "node scripts/qa-smoke.mjs",
     "qa:remove-one": "node scripts/qa-remove-one.mjs",
-    "qa:bench": "node scripts/qa-test-bench.mjs"
+    "qa:bench": "node scripts/qa-test-bench.mjs",
+    "qa:redesign": "node scripts/qa-redesign.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

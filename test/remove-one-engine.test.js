@@ -551,10 +551,24 @@ test('play timeout auto-plays the two lowest available cards; keep timeout keeps
     assert.equal(state.players[id].cards[2].status, 'held');
   }
 
-  // Result timer expires → round 2 starts; held card 2 is out, 3..8 available.
-  onTimer(state, state.timer.endsAt);
+  // Result screen waits for the host: time passing does not start the next round.
+  assert.equal(state.awaitingNextRound, true);
+  assert.equal(state.awaitingRound, 2);
+  assert.equal(state.timer.endsAt, null);
+  onTimer(state, 999_999_999);
+  assert.equal(state.round, 1, 'no auto-advance from the result screen');
+  assert.equal(handleHostAction(state, { type: 'pause' }, 100_000).ok, false);
+  assert.equal(handleHostAction(state, { type: 'resume' }, 100_000).ok, false);
+  const pv = playerView(state, 'p1', { phase: 'playing', now: 100_000 });
+  assert.equal(pv.awaitingNextRound, true);
+  assert.equal(pv.nextRound, 2);
+  assert.equal(pv.you.canPlay, false);
+  // Host presses Start round → round 2; held card 2 is out, 3..8 available.
+  assert.equal(handleHostAction(state, { type: 'startRound' }, 100_000).ok, true);
+  assert.equal(state.awaitingNextRound, false);
   assert.equal(state.round, 2);
   assert.equal(state.step, 'play');
+  assert.equal(state.timer.endsAt, 100_000 + state.durations.play);
   assert.deepEqual(availableCards(state.players['p1']), [3, 4, 5, 6, 7, 8]);
 });
 
@@ -606,10 +620,11 @@ test('host pause/resume stops the clock and endRound force-resolves the current 
   assert.equal(state.lastRound.winnerId, ids[0]);
   assert.equal(state.lastRound.winningNumber, 5);
 
-  // Host skips the round-result pause → next round begins.
-  assert.equal(handleHostAction(state, { type: 'endRound' }, 5500).ok, true);
+  // Host presses Start round on the result screen → next round begins.
+  assert.equal(handleHostAction(state, { type: 'startRound' }, 5500).ok, true);
   assert.equal(state.round, 2);
   assert.equal(state.step, 'play');
+  assert.equal(state.awaitingNextRound, false);
   assert.equal(state.timer.endsAt, 5500 + 90_000);
   assert.equal(handleHostAction(state, { type: 'nope' }, 5600).ok, false);
 });
@@ -780,7 +795,17 @@ test('playing views: no draw leakage, hand statuses, schedule and standings are 
   assert.equal(playerView(state, 'ghost', { phase: 'playing' }), null);
 
   // After a played card is used, the phone's hand reflects it.
+  assert.deepEqual(pub.lockedNames, []);
+  assert.equal(pub.waitingNames.length, 8);
   handleAction(state, p1, { type: 'play', cards: [1, 2] }, 1100);
+  // TV/phone helpers: who has locked in and who is still to act this step.
+  const pubMid = publicView(state, { phase: 'playing' });
+  assert.deepEqual(pubMid.lockedNames, [state.players[p1].name]);
+  assert.equal(pubMid.waitingNames.length, 7);
+  assert.ok(!pubMid.waitingNames.includes(state.players[p1].name));
+  const pvMid = playerView(state, p1, { phase: 'playing' });
+  assert.deepEqual(pvMid.lockedNames, pubMid.lockedNames);
+  assert.deepEqual(pvMid.waitingNames, pubMid.waitingNames);
   for (const id of ids.slice(1)) handleAction(state, id, { type: 'play', cards: [3, 4] }, 1100);
   handleAction(state, p1, { type: 'keep', card: 1 }, 1200);
   for (const id of ids.slice(1)) handleAction(state, id, { type: 'keep', card: 3 }, 1200);
@@ -795,6 +820,15 @@ test('playing views: no draw leakage, hand statuses, schedule and standings are 
   assert.equal(pvResult.roundState.winningNumber, 1);
   assert.equal(pvResult.you.score, 2, '1 card point + 1 mark');
   assert.equal(pvResult.lastRound.round, 1);
+  // The result screen waits for the host; nobody is "still to act".
+  assert.equal(pvResult.awaitingNextRound, true);
+  assert.equal(pvResult.nextRound, 2);
+  assert.deepEqual(pvResult.lockedNames, []);
+  assert.deepEqual(pvResult.waitingNames, []);
+  const pubResult = publicView(state, { phase: 'playing' });
+  assert.equal(pubResult.awaitingNextRound, true);
+  assert.equal(pubResult.nextRound, 2);
+  assert.equal(pubResult.timer.endsAt, null);
   // Schedule during the result pause points at the NEXT checkpoint/reset.
   assert.deepEqual(pvResult.schedule, { nextCheckpointRound: 3, nextDeckResetRound: 6 });
 

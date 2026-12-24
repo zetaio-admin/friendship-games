@@ -464,32 +464,45 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.equal((await host.ack('host:action', { type: 'resume' })).ok, true);
     await host.wait((s) => s.game.timer.paused === false && s.game.timer.endsAt > 0);
 
-    // ---- End round 1 → round 2: virus spreads to both neighbours ----
+    // ---- End round 1 → results are revealed; the game waits for the host to start round 2 ----
     assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
-    hs = await host.wait((s) => s.game && s.game.round === 2);
-    tvs = await tv.wait((s) => s.phase === 'playing' && s.game.view.round === 2);
-    const ev2 = tvs.game.view.events.filter((e) => e.type === 'round_started').at(-1);
+    hs = await host.wait((s) => s.game && s.game.round === 2 && s.game.awaitingNextRound === true);
+    tvs = await tv.wait((s) => s.phase === 'playing' && s.game.view.round === 2 && s.game.view.awaitingNextRound === true);
+    const ev2 = tvs.game.view.events.filter((e) => e.type === 'round_ended').at(-1);
+    assert.equal(ev2.round, 1);
+    assert.equal(ev2.nextRound, 2);
     assert.equal(ev2.infectedCount, 3);
     assert.equal(ev2.virusDeaths.length, 0);
     assert.equal(ev2.cureProgress, 0);
     assert.equal(hs.game.infectedCount, 3);
+    assert.equal(hs.game.nextRound, 2);
     const nPlus = (seedNum % 8) + 1;
     const nMinus = ((seedNum - 2 + 8) % 8) + 1;
     assert.equal(atNumber(state, nPlus).infected, true);
     assert.equal(atNumber(state, nMinus).infected, true);
+    // Nobody can act between rounds; the host presses Start round 2.
+    assert.equal((await r1.ack('game:action', { type: 'research', targetId: holderP.id })).ok, false, 'actions wait for the host');
+    assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, false, 'round already resolved');
+    assert.equal((await host.ack('host:action', { type: 'startRound' })).ok, true);
+    hs = await host.wait((s) => s.game && s.game.round === 2 && s.game.awaitingNextRound === false && s.game.timer.endsAt > 0);
+    tvs = await tv.wait((s) => s.phase === 'playing' && s.game.view.round === 2 && s.game.view.awaitingNextRound === false);
 
     // ---- Round 2: Researcher mission on holder succeeds → progress 1 at R3 ----
     assert.equal((await r1.ack('game:action', { type: 'research', targetId: holderP.id })).ok, true);
     assert.equal((await host.ack('host:action', { type: 'endRound' })).ok, true);
-    hs = await host.wait((s) => s.game && s.game.round === 3);
-    tvs = await tv.wait((s) => s.phase === 'playing' && s.game.view.round === 3);
-    const ev3 = tvs.game.view.events.filter((e) => e.type === 'round_started').at(-1);
+    hs = await host.wait((s) => s.game && s.game.round === 3 && s.game.awaitingNextRound === true);
+    tvs = await tv.wait((s) => s.phase === 'playing' && s.game.view.round === 3 && s.game.view.awaitingNextRound === true);
+    const ev3 = tvs.game.view.events.filter((e) => e.type === 'round_ended').at(-1);
+    assert.equal(ev3.round, 2);
+    assert.equal(ev3.nextRound, 3);
     assert.equal(ev3.cureProgress, 1);
     assert.equal(ev3.progressed, true);
     assert.deepEqual(ev3.virusDeaths.map((d) => d.number), [seedNum]);
     assert.equal(atNumber(state, seedNum).alive, false);
     assert.equal(hs.game.cureProgress, 1);
     assert.equal(hs.game.aliveCount, 7);
+    assert.equal((await host.ack('host:action', { type: 'startRound' })).ok, true);
+    hs = await host.wait((s) => s.game && s.game.round === 3 && s.game.awaitingNextRound === false && s.game.timer.endsAt > 0);
 
     // ---- Round 3: second successful mission → cure completes at R4 start → game ends ----
     assert.equal((await r2.ack('game:action', { type: 'research', targetId: holderP.id })).ok, true);
@@ -756,14 +769,19 @@ test('session setup: starting points default/override, removal, host setup, memb
     await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round === 1);
     assert.equal((await firstPeer.ack('session:leave')).ok, false, 'cannot leave during an active game');
 
-    // Pause/resume + timer auto-advance (white-box shorten remaining time)
+    // Pause/resume + timer expiry (white-box shorten remaining time): the round
+    // resolves into the between-rounds pause until the host starts the next one.
     assert.equal((await host.ack('host:action', { type: 'pause' })).ok, true);
     await host.wait((s) => s.game.timer.paused === true);
     const liveRoom = await env.srv.liveRooms.get(host.last.game.code);
     liveRoom.gameState.timer.remainingMs = 60;
     assert.equal((await host.ack('host:action', { type: 'resume' })).ok, true);
-    await host.wait((s) => s.game && s.game.round === 2, 4000);
-    assert.ok(liveRoom.gameState.timer.endsAt > Date.now() + 60_000, 'fresh clock on the new round');
+    await host.wait((s) => s.game && s.game.round === 2 && s.game.awaitingNextRound === true, 4000);
+    assert.equal(liveRoom.gameState.timer.endsAt, null, 'clock stops between rounds');
+    assert.equal((await firstPeer.ack('game:action', { type: 'test' })).ok, false, 'no actions while waiting for host');
+    assert.equal((await host.ack('host:action', { type: 'startRound' })).ok, true);
+    await host.wait((s) => s.game && s.game.round === 2 && s.game.awaitingNextRound === false);
+    assert.ok(liveRoom.gameState.timer.endsAt > Date.now() + 60_000, 'fresh clock after host presses Start round');
 
     // Session cannot be closed mid-game
     assert.equal((await host.ack('host:action', { type: 'closeSession' })).ok, false);
@@ -1182,6 +1200,26 @@ test('admin test bench: sandbox room with bots auto-plays Remove One (no phones)
     assert.equal(tvPlay.game.gameId, 'remove-one');
 
     // Test rooms use the quickest engine options: Remove One runs 1 deck cycle (6 rounds).
+    // Bots play and keep on their own, but every round result waits for the host
+    // to press "Start round" (admin testNextRound); the admin also sees a bot log.
+    for (let r = 1; r <= 6; r++) {
+      hs = await host.wait((s) => s.game && (s.game.ended === true || (s.game.awaitingNextRound === true && s.game.round === r)), 8000);
+      if (hs.game.ended) break;
+      assert.equal(hs.game.awaitingNextRound, true, `round ${r} waits for the host`);
+      assert.equal(hs.game.nextRound, r + 1);
+      if (r === 1) {
+        const ovMid = await get(env.url, '/api/admin/overview', adminCookie);
+        const mid = ovMid.json.sessions.find((s) => s.id === info.id);
+        assert.equal(mid.activeGame.awaitingNextRound, true);
+        assert.equal(mid.activeGame.nextRound, 2);
+        assert.ok(Array.isArray(mid.botLog) && mid.botLog.length > 0, 'admin sees what the bots did');
+        assert.ok(mid.botLog.some((e) => /played cards|kept card/.test(e.text)), 'bot moves are described');
+        assert.ok(mid.botLog.every((e) => typeof e.bot === 'string' && e.bot.startsWith('Bot ')));
+        assert.equal(JSON.stringify(tv.last || tvPlay).includes('botLog'), false, 'bot log is admin-only');
+      }
+      const nx = await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id });
+      assert.equal(nx.json.ok, true, nx.json.error);
+    }
     hs = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 20000);
     const res = hs.game.result;
     assert.equal(res.winner, 'champion');
@@ -1197,6 +1235,8 @@ test('admin test bench: sandbox room with bots auto-plays Remove One (no phones)
     }
     const tvEnd = await tv.wait((s) => s.phase === 'ended' && s.game?.view?.result, 6000);
     assert.equal(tvEnd.game.view.result.winner, 'champion');
+    // Starting a round on an ended game is rejected.
+    assert.equal((await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id })).status, 400);
     // Still no bots in global users; history records the game.
     ov = await get(env.url, '/api/admin/overview', adminCookie);
     assert.equal(ov.json.users.length, 0);
@@ -1255,9 +1295,33 @@ test('admin test bench: sandbox Virus Game room auto-plays with bots and cleans 
     assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
     hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
     assert.equal(hs.game.title, 'The Virus Game');
-    // Quick options: 5-minute rounds; bots draw + begin round 1 + act + force rounds by themselves.
+    // Quick options: 5-minute rounds; bots draw + begin round 1 + act, then each
+    // round waits for the host to press "Start round" (admin testNextRound).
     hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 6000);
     assert.equal(hs.game.roundMs, 5 * 60_000, 'sandbox uses the quickest Virus options');
+    let expectedAwaitRound = 2;
+    for (let guard = 0; guard < 20; guard++) {
+      hs = await host.wait(
+        (s) => s.game && (s.game.ended === true || (s.game.awaitingNextRound === true && s.game.round === expectedAwaitRound)),
+        8000,
+      );
+      if (hs.game.ended) break;
+      if (guard === 0) {
+        assert.equal(hs.game.nextRound, 2);
+        const ovMid = await get(env.url, '/api/admin/overview', adminCookie);
+        const mid = ovMid.json.sessions.find((s) => s.id === info.id);
+        assert.equal(mid.activeGame.awaitingNextRound, true);
+        assert.ok(Array.isArray(mid.botLog) && mid.botLog.length > 0, 'admin sees virus bot moves');
+        assert.ok(
+          mid.botLog.some((e) => /released the virus|shot|investigated|ran cure research|sealed a guess|self-test|antidote|bullet/.test(e.text)),
+          'virus bot moves are described',
+        );
+        assert.equal(JSON.stringify(hs).includes('botLog'), false, 'bot log is admin-only');
+      }
+      const nx = await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id });
+      assert.equal(nx.json.ok, true, nx.json.error);
+      expectedAwaitRound += 1;
+    }
     hs = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 15000);
     const res = hs.game.result;
     assert.ok(['citizens', 'terrorists'].includes(res.winner), 'virus game reached a real win condition');

@@ -204,6 +204,9 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     rounds: [],
     events: [],
     seq: 0,
+    // After a round resolves, the game waits for the host to start the next one.
+    awaitingNextRound: false,
+    awaitingRound: null,
     result: null,
   };
 
@@ -232,6 +235,8 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
 function startRound(state, round, now) {
   state.round = round;
   state.step = 'play';
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
   state.pendingPlay = {};
   state.pendingKeep = {};
   state.roundState = { round, played: null, kept: null };
@@ -398,9 +403,12 @@ function resolveKeep(state, now) {
     return;
   }
 
+  // Show the round result and wait for the host to start the next round.
   state.step = 'result';
   state.roundMs = state.durations.result;
-  state.timer = { endsAt: now + state.durations.result, remainingMs: null, paused: false };
+  state.timer = { endsAt: null, remainingMs: null, paused: false };
+  state.awaitingNextRound = true;
+  state.awaitingRound = round + 1;
 }
 
 function endGame(state, now) {
@@ -408,6 +416,8 @@ function endGame(state, now) {
   state.ended = true;
   state.endedAt = now;
   state.step = 'ended';
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
   state.timer = { endsAt: null, remainingMs: null, paused: false };
   state.roundMs = 0;
 
@@ -458,14 +468,21 @@ export function onTimer(state, now = Date.now()) {
   if (!t || t.paused || !t.endsAt || now < t.endsAt) return;
   if (state.step === 'play') resolvePlay(state, now);
   else if (state.step === 'keep') resolveKeep(state, now);
-  else if (state.step === 'result') startRound(state, state.round + 1, now);
+  // The result step has no clock: the host starts the next round with startRound.
 }
 
 export function handleHostAction(state, action, now = Date.now()) {
   const type = action?.type;
+  if (type === 'startRound') {
+    if (state.ended) return fail('The game has ended.');
+    if (state.step !== 'result' || !state.awaitingNextRound) return fail('There is no round waiting to start.');
+    startRound(state, state.round + 1, now);
+    return ok();
+  }
   if (type === 'pause' || type === 'resume') {
     if (state.ended) return fail('The game has ended.');
     if (state.round < 1 || state.step === 'idle') return fail('The game has not started yet.');
+    if (state.awaitingNextRound) return fail('Waiting for the host to start the next round.');
     const t = state.timer;
     if (type === 'pause') {
       if (t.paused) return fail('The clock is already paused.');
@@ -482,7 +499,7 @@ export function handleHostAction(state, action, now = Date.now()) {
     return ok();
   }
   if (type === 'endRound') {
-    // Force-resolve the current step (or skip the round-result pause).
+    // Force-resolve the current step (or, on the round-result screen, start the next round).
     if (state.ended) return fail('The game has ended.');
     if (state.step === 'play') {
       resolvePlay(state, now);
@@ -682,11 +699,16 @@ export function publicView(state, ctx = {}) {
         : 0;
   const schedule = roundSchedule(state);
   const cycle = Math.min(state.totalCycles, Math.floor((state.round - 1) / ROUNDS_PER_CYCLE) + 1);
+  const pendingMap = step === 'play' ? state.pendingPlay || {} : step === 'keep' ? state.pendingKeep || {} : null;
+  const lockedNames = pendingMap ? state.order.filter((id) => pendingMap[id] != null).map((id) => state.players[id].name) : [];
+  const waitingNames = pendingMap ? state.order.filter((id) => pendingMap[id] == null).map((id) => state.players[id].name) : [];
 
   return {
     phase: state.ended ? 'ended' : 'playing',
     ended: state.ended,
     round: state.round,
+    awaitingNextRound: !!state.awaitingNextRound,
+    nextRound: state.awaitingRound ?? null,
     totalRounds: state.totalRounds,
     step,
     cycle,
@@ -695,6 +717,8 @@ export function publicView(state, ctx = {}) {
     timer: state.timer,
     durations: state.durations,
     submittedCount,
+    lockedNames,
+    waitingNames,
     totalPlayers: n,
     schedule,
     roundState: publicRoundState(state),
@@ -775,11 +799,16 @@ export function playerView(state, playerId, ctx = {}) {
         ? Object.keys(state.pendingKeep || {}).length
         : 0;
   const schedule = roundSchedule(state);
+  const pendingMap = step === 'play' ? state.pendingPlay || {} : step === 'keep' ? state.pendingKeep || {} : null;
+  const lockedNames = pendingMap ? state.order.filter((id) => pendingMap[id] != null).map((id) => state.players[id].name) : [];
+  const waitingNames = pendingMap ? state.order.filter((id) => pendingMap[id] == null).map((id) => state.players[id].name) : [];
 
   return {
     phase: ended ? 'ended' : 'playing',
     ended,
     round: state.round,
+    awaitingNextRound: !!state.awaitingNextRound,
+    nextRound: state.awaitingRound ?? null,
     totalRounds: state.totalRounds,
     cycle: Math.min(state.totalCycles, Math.floor((state.round - 1) / ROUNDS_PER_CYCLE) + 1),
     totalCycles: state.totalCycles,
@@ -803,6 +832,8 @@ export function playerView(state, playerId, ctx = {}) {
       };
     }),
     submittedCount,
+    lockedNames,
+    waitingNames,
     totalPlayers: state.order.length,
     schedule,
     roundState: publicRoundState(state),

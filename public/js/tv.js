@@ -1,7 +1,9 @@
 // Platform TV shell: enter session code → session waiting room (join QR, members,
-// leaderboard, game rules slides) → mount the active game's TV module for play.
+// tonight's standings, game rules slides) → mount the active game's TV module for play.
+// Visual language: "Game Night Broadcast" (see /css/kit.css + /css/tv.css).
 import { detectBase, makeSocket, emitAck } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
+import { confetti } from '/js/shared/reveal.js';
 import { TvSound } from '/js/tv-sound.js';
 
 const root = document.getElementById('tv');
@@ -11,9 +13,9 @@ window.__dpSound = sound;
 let base = '';
 let socket = null;
 let payload = null;
-let phase = null; // 'waiting' | 'dealing' | 'playing' | 'ended'
+let phase = null; // 'waiting' | 'dealing' | 'playing' | 'ended' | 'final'
 let attachedCode = (new URLSearchParams(location.search).get('code') || localStorage.getItem('dp_tv_code') || '').toUpperCase();
-let currentScreen = ''; // 'landing' | 'waiting' | 'game'
+let currentScreen = ''; // 'landing' | 'waiting' | 'game' | 'final'
 
 let landingEl = null;
 let waitingEl = null;
@@ -36,7 +38,6 @@ let gameMountEl = null;
 let mountedMod = null;
 let mountedGameId = null;
 let modPromises = new Map();
-const cssPromises = new Map();
 
 let particles = null;
 let keyHandler = null;
@@ -65,11 +66,11 @@ function buildSkeleton() {
     <div class="tv-layer" id="tv-waiting" hidden></div>
     <div class="tv-layer tv-game-layer" id="tv-game-layer" hidden></div>
     <div class="tv-corner">
-      <button type="button" data-tv-btn="sound" title="Mute / unmute (M)">🔊</button>
-      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)">⛶</button>
-      <button type="button" data-tv-btn="leave" class="tv-close-btn" title="Change session" hidden>✕</button>
+      <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
+      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
+      <button type="button" data-tv-btn="leave" class="tv-close-btn" title="Change session" aria-label="Leave this session" hidden>✕</button>
     </div>
-    <div class="tv-sound-hint" id="tv-sound-hint">🔊 Click anywhere to enable sound</div>`;
+    <div class="tv-sound-hint" id="tv-sound-hint">🔊 Click anywhere to switch sound on</div>`;
   landingEl = root.querySelector('#tv-landing');
   waitingEl = root.querySelector('#tv-waiting');
   gameLayerEl = root.querySelector('#tv-game-layer');
@@ -115,7 +116,10 @@ function wireChrome() {
 function toggleMute() {
   const muted = sound.toggleMute();
   const btn = cornerEl?.querySelector('[data-tv-btn="sound"]');
-  if (btn) btn.textContent = muted ? '🔇' : '🔊';
+  if (btn) {
+    btn.textContent = muted ? '🔇' : '🔊';
+    btn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+  }
 }
 
 function toggleFullscreen() {
@@ -179,26 +183,30 @@ function showLanding(message = '') {
   waitingEl.hidden = true;
   gameLayerEl.hidden = true;
   root.classList.remove('in-game');
+  root.classList.add('on-landing');
   setLeaveVisible(false);
   const prefill = attachedCode || new URLSearchParams(location.search).get('code') || '';
+  const marquee = `<span>FRIENDSHIP GAMES</span><span>GAME NIGHT LIVE</span><span>ONE TV · EVERYONE'S PHONE</span><span>THE VIRUS GAME</span><span>REMOVE ONE</span>`;
   landingEl.innerHTML = `
     <div class="tv-landing">
+      <div class="tl-marquee" aria-hidden="true"><div class="tl-marquee-track">${marquee}${marquee}</div></div>
+      <div class="tl-bulbs" aria-hidden="true"></div>
       <div class="tl-inner">
         <header class="tl-head">
-          <div class="eyebrow">FRIENDSHIP GAMES</div>
-          <h1>Friendship <em>Games</em></h1>
-          <p>This is the TV screen. The host creates a session at <code>/host</code>; enter the session code below to show the join QR, rules, and live game announcements.</p>
+          <div class="tl-bug">FRIENDSHIP GAMES · THE BIG SCREEN</div>
+          <h1 class="tl-title"><span>GAME NIGHT</span><em>IS LIVE</em></h1>
+          <p class="tl-sub">This TV runs the show — the join code, the rules, the clock and every twist as it happens. Connect it to tonight’s session.</p>
         </header>
         <form id="tv-code-form" class="tv-code-card" autocomplete="off">
-          <label class="eyebrow" for="tv-code-input">Session code</label>
-          <input id="tv-code-input" maxlength="6" placeholder="ABCD" autocapitalize="characters" spellcheck="false" value="${esc(prefill)}" required>
-          <button class="btn primary big" type="submit">Connect this TV</button>
+          <label class="tl-label" for="tv-code-input">Enter tonight’s session code</label>
+          <input id="tv-code-input" name="code" maxlength="6" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(prefill)}" required>
+          <button class="btn primary big" type="submit">CONNECT THIS TV →</button>
           <p class="form-error" id="tv-code-error" ${message ? '' : 'hidden'}>${esc(message)}</p>
         </form>
         <footer class="tl-foot">
-          <span>🎙️ Host: open <code>/host</code> on your phone or laptop and create a session.</span>
-          <span>📱 Players join at the phone app with the session code or QR.</span>
-          <span>🔊 Click once anywhere to enable sound.</span>
+          <div class="tl-tip"><b>1</b><span>Host opens <code>/host</code> and creates a session</span></div>
+          <div class="tl-tip"><b>2</b><span>Players join at <code>/play</code> with the code</span></div>
+          <div class="tl-tip"><b>3</b><span>Click anywhere once to turn the sound on</span></div>
         </footer>
       </div>
     </div>`;
@@ -259,7 +267,7 @@ function showFinal(p) {
   finalKey = key;
 
   currentScreen = 'final';
-  root.classList.remove('in-game');
+  root.classList.remove('in-game', 'on-landing');
   landingEl.hidden = true;
   gameLayerEl.hidden = true;
   waitingEl.hidden = false;
@@ -267,10 +275,29 @@ function showFinal(p) {
 
   if (first) {
     sound.scene('result');
-    sound.playWin('citizens');
+    sound.playCelebrate();
   }
+
+  // Podium: 2nd — 1st — 3rd
+  const top3 = ranking.filter((r) => r.rank <= 3 && r.rank >= 1);
+  const firstRows = top3.filter((r) => r.rank === 1);
+  const second = top3.find((r) => r.rank === 2);
+  const third = top3.find((r) => r.rank === 3);
+  const podium = (r, cls, label) =>
+    r
+      ? `<div class="tv-pod ${cls}"><span class="tv-pod-name">${esc(r.name)}</span><span class="tv-pod-pts">${esc(String(r.points))} PTS</span><div class="tv-pod-block">${label}</div></div>`
+      : '';
+  const podiumHTML = firstRows.length
+    ? `<section class="tv-podium" aria-label="Top three">
+        ${second ? podium(second, 'p2', '2') : ''}
+        ${firstRows.map((r) => podium(r, 'p1', '1')).join('')}
+        ${third ? podium(third, 'p3', '3') : ''}
+      </section>`
+    : '';
+
   waitingEl.innerHTML = `
     <div class="tv-final">
+      ${confetti(48)}
       <header class="tvf-head">
         <div class="eyebrow">FRIENDSHIP GAMES · ${esc(s.name)} · SESSION ${esc(s.code)}</div>
         <h1 class="tvf-title">FINAL STANDINGS</h1>
@@ -278,8 +305,9 @@ function showFinal(p) {
       <section class="tvf-hero">
         <div class="tvf-crown" aria-hidden="true">♛</div>
         <div class="tvf-winner">${esc(winnerNames)}</div>
-        <div class="tvf-winner-sub">${winners.length === 1 ? 'wins' : 'tie for first'} with <b>${esc(String(topPts))}</b> point${Math.abs(Number(topPts)) === 1 ? '' : 's'}</div>
+        <div class="tvf-winner-sub">${winners.length === 1 ? 'takes the night' : 'tie for first'} with <b>${esc(String(topPts))}</b> point${Math.abs(Number(topPts)) === 1 ? '' : 's'}</div>
       </section>
+      ${podiumHTML}
       <section class="tvf-rows ${ranking.length > 8 ? 'dense' : ''}">
         ${ranking
           .map(
@@ -292,7 +320,7 @@ function showFinal(p) {
           )
           .join('')}
       </section>
-      <footer class="tvf-foot">Highest game-night score wins · the host can close the session now. Great game, everyone.</footer>
+      <footer class="tvf-foot">Highest game-night score wins · the host can close the session now. That’s a wrap!</footer>
     </div>`;
 }
 
@@ -311,7 +339,7 @@ function showWaiting() {
   const p = payload;
   if (!p) return;
   currentScreen = 'waiting';
-  root.classList.remove('in-game');
+  root.classList.remove('in-game', 'on-landing');
   landingEl.hidden = true;
   gameLayerEl.hidden = true;
   waitingEl.hidden = false;
@@ -331,40 +359,40 @@ function showWaiting() {
   }
   prevMembers = names;
   prevSessionId = s.code;
-  if (sound.ctx || true) sound.scene('lobby');
+  sound.scene('lobby');
 
   let status;
-  if (!gs) status = 'Waiting for the host to choose a game…';
+  if (!gs) status = 'Waiting for the host to pick a game…';
   else if (members.length < gs.minPlayers) status = `Waiting for ${gs.minPlayers - members.length} more player${gs.minPlayers - members.length === 1 ? '' : 's'} — ${gs.title} needs ${gs.minPlayers}–${gs.maxPlayers} players`;
   else if (members.length > gs.maxPlayers) status = `${members.length} players — over the ${gs.maxPlayers}-player limit. The host will trim the roster.`;
-  else status = `Ready! Waiting for the host to start ${gs.title} from the host dashboard…`;
+  else status = `Roster ready! Waiting for the host to start ${gs.title}…`;
 
   waitingEl.innerHTML = `
     <div class="tw-root">
       <header class="ltv-head tw-head">
         <div class="ltv-brand">
-          <span class="ltv-emblem">☠</span>
+          <span class="ltv-emblem" aria-hidden="true">☠</span>
           <div>
-            <div class="eyebrow">FRIENDSHIP GAMES · SESSION</div>
+            <div class="eyebrow">FRIENDSHIP GAMES · LIVE FROM ${esc(s.name)}</div>
             <h1>${esc(s.name)}</h1>
           </div>
         </div>
         <div class="ltv-count">
           <b>${members.length}</b>
-          <span>player${members.length === 1 ? '' : 's'} in session</span>
+          <span>player${members.length === 1 ? '' : 's'} in the room</span>
           <em>${gs ? esc(gs.title) : 'No game selected'}</em>
         </div>
       </header>
       <div class="ltv-grid tw-grid">
         <section class="ltv-join tw-join">
-          <div class="ltv-kicker">JOIN THE SESSION</div>
-          <div class="ltv-code">${esc(s.code)}</div>
-          <div class="ltv-qr"><img src="${esc(base)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=320" alt="QR code to join the session"></div>
+          <div class="ltv-kicker">JOIN THE GAME NIGHT</div>
+          <div class="ltv-code" aria-label="Session code ${esc(s.code)}">${esc(s.code)}</div>
+          <div class="ltv-qr"><img src="${esc(base)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=320" width="320" height="320" alt="QR code to join the session"></div>
           <div class="ltv-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</div>
           <ol class="ltv-steps">
-            <li>Open the URL on your phone (or scan the QR)</li>
-            <li>Enter your name — points are saved to your profile</li>
-            <li>Wait for the host to start a game</li>
+            <li><b>1</b><span>Open the link on your phone — or scan the QR</span></li>
+            <li><b>2</b><span>Type your name. Your points follow this phone</span></li>
+            <li><b>3</b><span>Keep your phone up — the host starts the game</span></li>
           </ol>
           <div class="ltv-players">
             ${
@@ -375,7 +403,7 @@ function showWaiting() {
                         `<span class="ltv-player"><i>${m.points}</i>${esc(m.name)}</span>`,
                     )
                     .join('')
-                : '<span class="ltv-waiting">Waiting for players to join…</span>'
+                : '<span class="ltv-waiting">Waiting for the first player to join…</span>'
             }
           </div>
           <div class="ltv-status">${esc(status)}</div>
@@ -384,7 +412,7 @@ function showWaiting() {
       </div>
       <footer class="tw-foot">
         <div class="tw-board">
-          <span class="tw-foot-label">Tonight’s standings</span>
+          <span class="tw-foot-label">TONIGHT’S STANDINGS</span>
           ${
             (p.standings || [])
               .slice(0, 5)
@@ -452,7 +480,7 @@ function updateSlideBox() {
   const box = waitingEl?.querySelector('#ltv-slide-box');
   if (!box) return;
   if (!slides.length) {
-    box.innerHTML = `<div class="slide-card"><div class="slide-top"><div class="slide-kicker">GET READY</div></div><h2 class="slide-title">Waiting for the host</h2><div class="slide-body"><div class="slide-inner"><p class="tv-lead">Join on your phone, then watch this screen. The host starts the game from the host dashboard.</p></div></div></div>`;
+    box.innerHTML = `<div class="slide-card"><div class="slide-top"><div class="slide-kicker">GET READY</div></div><h2 class="slide-title">Waiting for the host</h2><div class="slide-body"><div class="slide-inner"><p class="tv-lead">Join on your phone, then keep your eyes on this screen. The host picks the game and starts it from the host dashboard.</p></div></div></div>`;
     return;
   }
   slideIndex = ((slideIndex % slides.length) + slides.length) % slides.length;
@@ -470,7 +498,7 @@ function updateSlideBox() {
 }
 
 function slideAccent(i) {
-  const palette = ['#e5484d', '#e8b85a', '#e5484d', '#3ddc97', '#e8b85a', '#98a8ff', '#e8b85a', '#e5484d', '#d17cff', '#e8b85a'];
+  const palette = ['var(--spot)', 'var(--flame)', 'var(--mint)', 'var(--sky)', 'var(--spot)', 'var(--lime)', 'var(--spot)', 'var(--flame)', 'var(--mint)', 'var(--sky)'];
   return palette[i % palette.length];
 }
 
@@ -524,6 +552,7 @@ async function showGame(p) {
   landingEl.hidden = true;
   waitingEl.hidden = true;
   gameLayerEl.hidden = false;
+  root.classList.remove('on-landing');
   root.classList.add('in-game');
   setLeaveVisible(false);
   stopSlides();
@@ -568,7 +597,7 @@ function unmountGame() {
 }
 
 // ---------------------------------------------------------------------------
-// Background particles (landing + waiting)
+// Background particles — drifting studio dust in the broadcast palette
 // ---------------------------------------------------------------------------
 
 function initParticles(canvas) {
@@ -586,13 +615,16 @@ function initParticles(canvas) {
   };
   resize();
   window.addEventListener('resize', resize);
-  const parts = Array.from({ length: 40 }, () => ({
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const palette = ['255,201,60', '255,84,54', '44,227,184', '247,238,217'];
+  const parts = Array.from({ length: 42 }, () => ({
     x: Math.random(),
     y: Math.random(),
     r: 1 + Math.random() * 3,
-    sp: 0.002 + Math.random() * 0.007,
+    sp: 0.002 + Math.random() * 0.006,
     ph: Math.random() * Math.PI * 2,
-    red: Math.random() < 0.55,
+    c: palette[Math.floor(Math.random() * palette.length)],
+    star: Math.random() < 0.3,
   }));
   let raf = 0;
   let alive = true;
@@ -600,23 +632,21 @@ function initParticles(canvas) {
     if (!alive) return;
     g.clearRect(0, 0, w, h);
     for (const p of parts) {
-      p.y -= p.sp / 30;
-      if (p.y < -0.05) p.y = 1.05;
+      if (!reduced) {
+        p.y -= p.sp / 30;
+        if (p.y < -0.05) p.y = 1.05;
+      }
       const x = (p.x + Math.sin(t / 4000 + p.ph) * 0.025) * w;
       const y = p.y * h;
-      const a = 0.05 + 0.09 * (0.5 + 0.5 * Math.sin(t / 1500 + p.ph));
-      if (p.red) {
-        g.strokeStyle = `rgba(229,72,77,${a + 0.04})`;
-        g.lineWidth = 1.2;
-        g.beginPath();
-        g.arc(x, y, p.r * 2, 0, Math.PI * 2);
-        g.stroke();
+      const a = 0.08 + 0.14 * (0.5 + 0.5 * Math.sin(t / 1500 + p.ph));
+      g.fillStyle = `rgba(${p.c},${a})`;
+      g.beginPath();
+      if (p.star) {
+        g.arc(x, y, p.r * 0.55, 0, Math.PI * 2);
       } else {
-        g.fillStyle = `rgba(232,184,90,${a})`;
-        g.beginPath();
-        g.arc(x, y, p.r * 0.5, 0, Math.PI * 2);
-        g.fill();
+        g.fillRect(x, y, p.r * 1.2, p.r * 1.2);
       }
+      g.fill();
     }
     raf = requestAnimationFrame(draw);
   };

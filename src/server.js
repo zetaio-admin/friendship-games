@@ -14,6 +14,7 @@ import { createStoreFromEnv } from './core/store.js';
 import { Data, randomCode, randomToken, publicUser } from './core/data.js';
 import { getGame, listGameMetas } from './games.js';
 import { getBot } from './bots.js';
+import { createSimilarity } from './similarity.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -141,6 +142,10 @@ export function createAppServer(options = {}) {
   const quiet = !!options.quiet;
   const advertisedPort = options.port || process.env.PORT || 3000;
   const adminKey = process.env.ADMIN_KEY || 'dev-admin';
+  // Shared similarity service (Hidden Word clue scoring) — injectable in tests/QA.
+  const similarity = options.similarity || createSimilarity({ store, env: process.env });
+  // Extra context handed to engine hooks (existing sync engines simply ignore it).
+  const actionCtx = { similarity };
 
   const app = express();
   app.disable('x-powered-by');
@@ -187,6 +192,7 @@ export function createAppServer(options = {}) {
       gameState: room.gameState,
       settled: !!room.settled,
       players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot })),
+      botLog: (room.botLog || []).slice(-40),
     };
   }
 
@@ -200,6 +206,7 @@ export function createAppServer(options = {}) {
       gameState: snap.gameState || null,
       settled: !!snap.settled,
       players: new Map((snap.players || []).map((p) => [p.id, { id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot }])),
+      botLog: Array.isArray(snap.botLog) ? snap.botLog : [],
       timerHandle: null,
       botTimers: new Map(),
       persistChain: Promise.resolve(),
@@ -223,7 +230,7 @@ export function createAppServer(options = {}) {
     liveRooms.set(code, room);
     syncTimer(room);
     const session = await data.getSession(room.sessionId);
-    if (session) scheduleBots(room, session);
+    if (session) await scheduleBots(room, session);
     return room;
   }
 
@@ -267,7 +274,7 @@ export function createAppServer(options = {}) {
           syncTimer(live);
           return;
         }
-        getGame(live.gameId).onTimer(st2, Date.now());
+        await getGame(live.gameId).onTimer(st2, Date.now(), actionCtx);
         await afterRoomMutation(live);
       } catch (err) {
         logErr('[timer]', err);
@@ -404,7 +411,7 @@ export function createAppServer(options = {}) {
     }
     persistRoom(room);
     if (session) await broadcastSession(session);
-    if (!st?.ended && session) scheduleBots(room, session);
+    if (!st?.ended && session) await scheduleBots(room, session);
   }
 
   // -------------------------------------------------------------------------
@@ -423,7 +430,9 @@ export function createAppServer(options = {}) {
         spacing: Math.max(4, Math.min(TEST_TIMING.tickMs, 40)),
       };
     }
-    return { dealStart: 700, draw: 800, begin: 700, tick: 1100, step: 2200, spacing: 140 };
+    // Watchable default: bots think for a beat and move one at a time so a
+    // human can follow the game (rounds also wait for the host to start them).
+    return { dealStart: 900, draw: 700, begin: 900, tick: 1600, spacing: 520, step: 2000 };
   }
 
   /**
@@ -432,7 +441,7 @@ export function createAppServer(options = {}) {
    * (trial-run on a cloned state so pending/skip logic never gets stuck on a
    * stale or rolled-away candidate).
    */
-  function botCandidateActions(room, mod, bot) {
+  async function botCandidateActions(room, mod, bot) {
     const brain = getBot(room.gameId);
     if (!brain || typeof brain.actions !== 'function') return [];
     if (typeof mod.handleAction !== 'function') return [];
@@ -458,7 +467,8 @@ export function createAppServer(options = {}) {
       if (!action || typeof action !== 'object') continue;
       try {
         const probe = structuredClone(room.gameState);
-        if (mod.handleAction(probe, bot.id, action, Date.now()).ok) valid.push(action);
+        const probeRes = await mod.handleAction(probe, bot.id, action, Date.now(), actionCtx);
+        if (probeRes && probeRes.ok) valid.push(action);
       } catch {
         /* ignore malformed candidates */
       }
@@ -471,9 +481,11 @@ export function createAppServer(options = {}) {
    * phone would see (playerView) and act through the same handleAction path as
    * real players; timers are keyed per action so broadcasts cannot stack.
    */
-  function scheduleBots(room, session) {
+  async function scheduleBots(room, session) {
     if (!room || !room.botTimers || !room.gameState || room.gameState.ended) return;
     if (room.gameState.timer?.paused) return;
+    // Between rounds the game waits for the host to press "Start next round".
+    if (room.gameState.awaitingNextRound) return;
     if (!session?.sandbox) return;
     if (typeof getBot(room.gameId)?.actions !== 'function') return;
     const players = [...room.players.values()];
@@ -519,7 +531,7 @@ export function createAppServer(options = {}) {
           if (live.phase !== 'dealing') return;
           const m = getGame(live.gameId);
           if (!m || typeof m.beginRound1 !== 'function' || live.gameState.round !== 0) return;
-          m.beginRound1(live.gameState, Date.now());
+          await m.beginRound1(live.gameState, Date.now());
           live.phase = 'playing';
           await afterRoomMutation(live);
         });
@@ -531,7 +543,7 @@ export function createAppServer(options = {}) {
     let pending = 0;
     let slot = 0;
     for (const bot of bots) {
-      if (!botCandidateActions(room, mod, bot).length) continue;
+      if (!(await botCandidateActions(room, mod, bot)).length) continue;
       pending += 1;
       queue(`act:${bot.id}`, t.tick + slot * t.spacing, async (live) => {
         if (live.phase !== 'playing') return;
@@ -540,17 +552,36 @@ export function createAppServer(options = {}) {
         if (!m || !p) return;
         // The view may have changed while the timer waited; re-ask the brain and
         // apply the first candidate the engine accepts (checked synchronously).
-        const candidates = botCandidateActions(live, m, p);
+        const candidates = await botCandidateActions(live, m, p);
+        const brain = getBot(live.gameId);
         for (const action of candidates) {
-          const result = m.handleAction(live.gameState, bot.id, action, Date.now());
-          if (result.ok) {
+          let text = '';
+          try {
+            const view = m.playerView(live.gameState, bot.id, {
+              phase: live.phase,
+              drawn: !!p.drawn,
+              drawnCount: [...live.players.values()].filter((x) => x.drawn).length,
+              totalPlayers: live.players.size,
+              now: Date.now(),
+            });
+            text = brain && typeof brain.describe === 'function' ? brain.describe(action, view) : action.type;
+          } catch {
+            text = action.type || '';
+          }
+          const round = live.gameState.round ?? 0;
+          const result = await m.handleAction(live.gameState, bot.id, action, Date.now(), actionCtx);
+          if (result && result.ok) {
+            // Activity log for the admin test bench (never sent to TVs/phones).
+            if (!Array.isArray(live.botLog)) live.botLog = [];
+            live.botLog.push({ ts: Date.now(), round, bot: p.name, text: text || action.type });
+            if (live.botLog.length > 60) live.botLog = live.botLog.slice(-60);
             await afterRoomMutation(live);
             return;
           }
         }
         // Nothing to do (e.g. a teammate acted first): re-run the scheduler so
         // other bots or the forced-step timer take over.
-        if (live.phase === 'playing' && !live.gameState?.ended) scheduleBots(live, session);
+        if (live.phase === 'playing' && !live.gameState?.ended) await scheduleBots(live, session);
       });
       slot += 1;
     }
@@ -563,8 +594,8 @@ export function createAppServer(options = {}) {
         if (live.phase !== 'playing') return;
         const m = getGame(live.gameId);
         if (!m || live.gameState?.timer?.paused) return;
-        const result = m.handleHostAction(live.gameState, { type: 'endRound' }, Date.now());
-        if (result.ok) await afterRoomMutation(live);
+        const result = await m.handleHostAction(live.gameState, { type: 'endRound' }, Date.now(), actionCtx);
+        if (result && result.ok) await afterRoomMutation(live);
       });
     }
   }
@@ -645,6 +676,8 @@ export function createAppServer(options = {}) {
         title: mod.meta.title,
         phase: room.phase,
         round: st?.round ?? 0,
+        awaitingNextRound: !!st?.awaitingNextRound,
+        nextRound: st?.awaitingRound ?? null,
         timer: st?.timer ?? null,
         roundMs: st?.roundMs ?? null,
         totalPlayers: list.length,
@@ -963,7 +996,11 @@ export function createAppServer(options = {}) {
     // Test rooms always use the quickest options (e.g. 1 deck cycle, 5-minute rounds).
     if (session.sandbox) Object.assign(options, quickTestOptions(mod));
     const now = Date.now();
-    const state = mod.createGame({ players: members.map((u) => ({ id: u.id, name: u.name })), options, now });
+    // Give engines that ask for it a public description of the similarity scorer
+    // (Hidden Word shows it on the TV/phone); never persisted into session options.
+    const createOptions = { ...options };
+    if (similarity && typeof similarity.describe === 'function') createOptions.scorerInfo = similarity.describe();
+    const state = await mod.createGame({ players: members.map((u) => ({ id: u.id, name: u.name })), options: createOptions, now });
     const code = await newRoomCode();
     const room = {
       code,
@@ -974,6 +1011,7 @@ export function createAppServer(options = {}) {
       gameState: state,
       settled: false,
       players: new Map(members.map((u) => [u.id, { id: u.id, name: u.name, drawn: false, bot: !!u.bot }])),
+      botLog: [],
       timerHandle: null,
       botTimers: new Map(),
       persistChain: Promise.resolve(),
@@ -1069,16 +1107,16 @@ export function createAppServer(options = {}) {
       if (room.phase !== 'dealing') return fail('Round 1 has already begun.');
       const undrawn = [...room.players.values()].filter((p) => !p.drawn).length;
       if (undrawn > 0) return fail(`Waiting for ${undrawn} player(s) to draw their card.`);
-      getGame(room.gameId).beginRound1(room.gameState, Date.now());
+      await getGame(room.gameId).beginRound1(room.gameState, Date.now());
       room.phase = 'playing';
       return ok();
     }
 
-    if (type === 'pause' || type === 'resume' || type === 'endRound') {
+    if (type === 'pause' || type === 'resume' || type === 'endRound' || type === 'startRound') {
       const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
       if (!room) return fail('No game is running.');
       if (room.phase !== 'playing') return fail('The game is not running.');
-      const res = getGame(room.gameId).handleHostAction(room.gameState, { type }, Date.now());
+      const res = await getGame(room.gameId).handleHostAction(room.gameState, { type }, Date.now(), actionCtx);
       return res.ok ? ok() : res;
     }
 
@@ -1225,8 +1263,12 @@ export function createAppServer(options = {}) {
                 title: getGame(room.gameId)?.meta.title || room.gameId,
                 phase: room.phase,
                 round: room.gameState?.round ?? 0,
+                awaitingNextRound: !!room.gameState?.awaitingNextRound,
+                nextRound: room.gameState?.awaitingRound ?? null,
               }
             : null,
+          // Admin-only activity log for sandbox rooms (what each bot just did).
+          botLog: s.sandbox && room ? (room.botLog || []).slice(-10) : [],
           historyCount: (s.history || []).length,
           lastGame: last ? { title: last.title, winner: last.winner, winnerLabel: last.winnerLabel || null, finishedAt: last.finishedAt } : null,
         };
@@ -1641,6 +1683,36 @@ export function createAppServer(options = {}) {
         return;
       }
 
+      if (type === 'testNextRound') {
+        const session = await data.getSession(String(action.sessionId || ''));
+        if (!session) {
+          res.status(404).json({ ok: false, error: 'Session not found.' });
+          return;
+        }
+        if (!session.sandbox) {
+          res.status(400).json({ ok: false, error: 'Not a test room.' });
+          return;
+        }
+        const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
+        if (!room) {
+          res.status(400).json({ ok: false, error: 'No game is running in this test room.' });
+          return;
+        }
+        if (room.gameState?.ended) {
+          res.status(400).json({ ok: false, error: 'The game has ended — start a new one.' });
+          return;
+        }
+        const mod = getGame(room.gameId);
+        const result = await mod.handleHostAction(room.gameState, { type: 'startRound' }, Date.now(), actionCtx);
+        if (!result.ok) {
+          res.status(400).json(result);
+          return;
+        }
+        await afterRoomMutation(room);
+        res.json({ ok: true, round: room.gameState.round });
+        return;
+      }
+
       if (type === 'testHostCookie') {
         const session = await data.getSession(String(action.sessionId || ''));
         if (!session || !session.sandbox || session.status !== 'open') {
@@ -1864,7 +1936,7 @@ export function createAppServer(options = {}) {
             return;
           }
           const mod = getGame(room.gameId);
-          const result = mod.handleAction(room.gameState, r.user.id, action, Date.now());
+          const result = await mod.handleAction(room.gameState, r.user.id, action, Date.now(), actionCtx);
           if (!result.ok) {
             ack(result);
             return;

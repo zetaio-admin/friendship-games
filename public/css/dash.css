@@ -251,3 +251,8 @@ h1 { font-family: var(--display); font-weight: 600; letter-spacing: 0.01em; }
 .test-room-row { border-color: var(--line-gold); background: rgba(232, 184, 90, 0.045); }
 .test-room-row .dr-actions { align-items: center; }
 .test-room-row .dr-actions a.btn { display: inline-flex; align-items: center; }
+.test-bot-log { margin-top: 2px; padding: 7px 9px; border-radius: 9px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
+.test-bot-log .tbl-label { font-size: 9.5px; font-weight: 850; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); margin-bottom: 1px; }
+.test-bot-log .tbl-row { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.test-bot-log .tbl-row b { color: var(--txt); font-weight: 700; }
+.test-bot-log .tbl-r { display: inline-block; min-width: 22px; font-family: var(--mono); font-size: 10px; color: var(--muted); }

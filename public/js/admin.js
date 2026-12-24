@@ -14,7 +14,7 @@ let loginKey = '';
 let busy = false;
 let refreshTimer = null;
 // Remember the test-bench form so the 6s overview refresh never wipes a selection.
-let benchForm = { gameId: '', bots: null, botSpeed: 'fast' };
+let benchForm = { gameId: '', bots: null, botSpeed: 'normal' };
 
 boot();
 
@@ -236,7 +236,7 @@ function renderOverview() {
         <div class="col">
           <section class="card test-bench">
             <div class="card-head"><h2>Game test bench</h2><span class="pill gold">No extra phones</span></div>
-            <p class="hint" style="margin-top:0;margin-bottom:10px">Spin up a sandbox game night filled with auto-playing bots. Open the TV screen and press <b>Start game</b> to watch it play itself — or open the phone link on one device to take a seat yourself (pick fewer bots than the maximum to leave room).</p>
+            <p class="hint" style="margin-top:0;margin-bottom:10px">Spin up a sandbox game night filled with bots. Open the TV screen and press <b>Start game</b>: bots draw and then take their turns one at a time so you can follow along, and every round waits for you to press <b>Start round</b>. Open <b>Phone join</b> on one device to play alongside the bots (a phone seat is a real profile; bots are throwaway).</p>
             ${
               firstBench
                 ? `<form id="test-form" class="inline-form" autocomplete="off">
@@ -248,10 +248,10 @@ function renderOverview() {
                     <label class="field" style="max-width:120px">Bots
                       <select id="test-bots">${botOptions(benchSelGame.minPlayers, benchSelGame.maxPlayers, benchForm.bots ?? benchSelGame.minPlayers)}</select>
                     </label>
-                    <label class="field" style="max-width:170px">Bot speed
+                    <label class="field" style="max-width:190px">Bot speed
                       <select id="test-speed">
-                        <option value="fast" ${benchForm.botSpeed !== 'normal' ? 'selected' : ''}>Fast · quick run</option>
-                        <option value="normal" ${benchForm.botSpeed === 'normal' ? 'selected' : ''}>Normal · watchable</option>
+                        <option value="normal" ${benchForm.botSpeed !== 'fast' ? 'selected' : ''}>Watchable · slow turns</option>
+                        <option value="fast" ${benchForm.botSpeed === 'fast' ? 'selected' : ''}>Fast · quick run</option>
                       </select>
                     </label>
                     <button class="btn primary small" type="submit">Create test room</button>
@@ -264,14 +264,19 @@ function renderOverview() {
                   ? testRooms
                       .map((s) => {
                         const title = gameTitle(s.defaultGameId);
+                        const awaiting = !!(s.activeGame && s.activeGame.awaitingNextRound);
+                        const nextRound = s.activeGame?.nextRound ?? (s.activeGame ? s.activeGame.round + 1 : null);
                         const pill =
                           s.finalized
                             ? '<span class="pill gold">Final standings</span>'
                             : s.activeGame
                               ? s.activeGame.phase === 'ended'
                                 ? `<span class="pill">${esc(s.activeGame.title)} · game over${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
-                                : `<span class="pill live">${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
+                                : awaiting
+                                  ? `<span class="pill gold">Round ${nextRound} ready · waiting for you</span>`
+                                  : `<span class="pill live">${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
                               : '<span class="pill gold">Lobby · not started</span>';
+                        const log = Array.isArray(s.botLog) ? s.botLog.slice(-8).reverse() : [];
                         return `<div class="data-row test-room-row" data-test-room="${esc(s.id)}">
                           <div class="dr-top">
                             <span class="dr-title">${esc(title)}</span>
@@ -279,17 +284,19 @@ function renderOverview() {
                             ${pill}
                             <span class="dr-actions">
                               ${!s.activeGame && !s.finalized ? `<button class="btn small primary" data-test-start="${esc(s.id)}">▶ Start game</button>` : ''}
+                              ${awaiting ? `<button class="btn small primary" data-test-next="${esc(s.id)}">▶ Start round ${nextRound}</button>` : ''}
                               <button class="btn small ghost" data-test-host="${esc(s.id)}">Host dashboard ↗</button>
                               <a class="btn small ghost" href="/tv?code=${esc(s.code)}" target="_blank" rel="noopener">TV screen ↗</a>
                               <a class="btn small ghost" href="/play?session=${esc(s.code)}" target="_blank" rel="noopener">Phone join ↗</a>
                               <button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>
                             </span>
                           </div>
-                          <span class="dr-sub">${s.botSpeed === 'fast' ? 'Fast bots' : 'Normal-speed bots'} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'}${s.activeGame ? ` · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' · round ' + s.activeGame.round : ''}` : ''}${s.lastGame ? ` · ${esc(lastGameLabel(s.lastGame))}` : ''} · created ${esc(fmtWhen(s.createdAt))}</span>
+                          <span class="dr-sub">${s.botSpeed === 'fast' ? 'Fast bots' : 'Watchable bots'} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'}${s.activeGame ? ` · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' · round ' + s.activeGame.round : ''}` : ''}${s.lastGame ? ` · ${esc(lastGameLabel(s.lastGame))}` : ''} · created ${esc(fmtWhen(s.createdAt))}</span>
+                          ${log.length ? `<div class="test-bot-log"><span class="tbl-label">Bot moves</span>${log.map((e) => `<div class="tbl-row"><span class="tbl-r">R${esc(e.round)}</span><b>${esc(e.bot)}</b> ${esc(e.text)}</div>`).join('')}</div>` : ''}
                         </div>`;
                       })
                       .join('')
-                  : '<p class="empty-note">No open test rooms. Create one above; bots draw, play and keep automatically, and the game starts itself once everyone is in.</p>'
+                  : '<p class="empty-note">No open test rooms. Create one above — bots draw automatically, make one move at a time, and every round waits for you to press “Start round”.</p>'
               }
             </div>
             <p class="hint">Test rooms are sandbox sessions: bots never appear on the leaderboard, in the users list or in platform stats, and their throwaway profiles are removed when the room is closed. A phone that joins a seat is a normal player profile (kept after the room closes).</p>
@@ -452,6 +459,7 @@ function bindOverview() {
         { type: 'testSession', gameId, bots, botSpeed },
         { okMessage: 'Test room created — open the TV screen, then press “Start game”.' },
       );
+      if (res.ok) toast('Rounds wait for you: press “Start round” after each result.', 'info');
       if (res.ok && res.json?.session) {
         // Highlight the freshly created room in the bench list.
         const row = app.querySelector(`[data-test-room="${CSS.escape(res.json.session.id)}"]`);
@@ -461,7 +469,12 @@ function bindOverview() {
   }
   app.querySelectorAll('[data-test-start]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      act({ type: 'testStart', sessionId: btn.dataset.testStart }, { okMessage: 'Bots are on the move!' });
+      act({ type: 'testStart', sessionId: btn.dataset.testStart }, { okMessage: 'Bots are drawing — Round 1 starts in a moment.' });
+    });
+  });
+  app.querySelectorAll('[data-test-next]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      act({ type: 'testNextRound', sessionId: btn.dataset.testNext }, { okMessage: 'Round started!' });
     });
   });
   app.querySelectorAll('[data-test-host]').forEach((btn) => {

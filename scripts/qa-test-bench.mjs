@@ -123,13 +123,30 @@ async function main() {
     await sleep(350);
     await shot(tv, '04-tv-deal-bots');
     // Wait for the result screen, clicking through the reveal cards as they appear.
+    // Every round waits for the host: press "Start round N" on the bench row.
     const t0 = Date.now();
     let gotResult = false;
-    while (Date.now() - t0 < 30000) {
+    let sawWaiting = false;
+    let sawBotLog = false;
+    while (Date.now() - t0 < 45000) {
       const isResult = await tv.evaluate(() => !!document.querySelector('.ro-tv-result'));
       if (isResult) {
         gotResult = true;
         break;
+      }
+      const nextBtn = admin.locator('.test-room-row [data-test-next]');
+      if (await nextBtn.count()) {
+        if (!sawWaiting) {
+          sawWaiting = true;
+          const rowTxt = await admin.locator('.test-room-row').first().innerText().catch(() => '');
+          if (!/Start round 2/.test(rowTxt)) throw new Error('Bench row missing Start round button: ' + rowTxt.slice(0, 180));
+          const logTxt = await admin.locator('.test-room-row .test-bot-log').first().innerText().catch(() => '');
+          if (/Bot .*(played cards|kept card)/.test(logTxt)) sawBotLog = true;
+          await shot(admin, '04b-admin-waiting-start-round');
+        }
+        await nextBtn.first().click().catch(() => {});
+        await sleep(480);
+        continue;
       }
       const showing = await tv.evaluate(() => {
         const r = document.querySelector('.ro-tv-reveal');
@@ -139,6 +156,9 @@ async function main() {
       await sleep(120);
     }
     if (!gotResult) throw new Error('TV never reached the bot game result');
+    if (!sawWaiting) throw new Error('Bench never showed the between-rounds Start round button');
+    if (!sawBotLog) throw new Error('Bench never showed the bot moves log');
+    log('phase A: every round waited for the host; bot moves log was visible');
     await sleep(500);
     await shot(tv, '05-tv-bot-game-result');
     const tvResultText = await tv.locator('.ro-tv-result').innerText();

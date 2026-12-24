@@ -193,6 +193,29 @@ async function main() {
       }
       throw new Error('reveals did not finish');
     };
+    // Phones show a full-screen Big Reveal alert layer (data-dismiss-alert) for
+    // public events; click through queued alerts so game controls stay clickable.
+    const dismissAlerts = async (page) => {
+      let quiet = 0;
+      for (let i = 0; i < 160 && quiet < 5; i++) {
+        const had = await page.evaluate(() => {
+          const el = document.querySelector('[data-dismiss-alert]');
+          if (!el) return false;
+          el.click();
+          return true;
+        });
+        if (had) {
+          quiet = 0;
+          await sleep(110);
+        } else {
+          quiet += 1;
+          await sleep(90);
+        }
+      }
+    };
+    const dismissAllAlerts = async () => {
+      for (const p of pages) await dismissAlerts(p);
+    };
     await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
     await sleep(400);
     await shot(tv, '19-tv-reveal-round1');
@@ -200,6 +223,7 @@ async function main() {
     await tv.waitForSelector('.dash', { timeout: 9000 });
     await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '1');
     for (const p of pages) await p.waitForSelector('.hero-role h2', { timeout: 9000 });
+    await dismissAllAlerts();
     await sleep(400);
     await shot(tv, '20-tv-dashboard-r1');
     await shot(host, '21-host-playing-r1');
@@ -238,7 +262,7 @@ async function main() {
     await sleep(300);
     await shot(pages[journalist], '24-phone-investigation-result');
     const invText = await pages[journalist].locator('.result-modal.reveal-role').innerText();
-    if (!invText.includes('Ordinary Citizen')) throw new Error('Investigation result wrong: ' + invText);
+    if (!/ordinary citizen/i.test(invText)) throw new Error('Investigation result wrong: ' + invText);
     await pages[journalist].click('.result-modal [data-close-modal]');
     await pages[journalist].waitForSelector('.result-modal.reveal-role', { state: 'detached' });
 
@@ -317,14 +341,26 @@ async function main() {
 
     await host.click('#end-round-btn');
     await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
-    await sleep(2400);
-    await shot(tv, '33-tv-reveal-round2');
+    await sleep(1400);
+    await shot(tv, '33-tv-reveal-round1-results');
     await skipReveals();
-    await tv.waitForSelector('.dash');
+    // Round 1 is over: the TV waits for the host, who presses Start Round 2.
+    await tv.waitForSelector('.dash.waiting', { timeout: 8000 });
+    await host.waitForFunction(() => document.body.innerText.includes('Start Round 2'), null, { timeout: 8000 });
+    await sleep(250);
+    await shot(tv, '33b-tv-waiting-for-host');
+    await shot(host, '33c-host-between-rounds');
+    await host.click('#start-round-btn');
+    await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
+    await sleep(700);
+    await shot(tv, '33d-tv-reveal-round2');
+    await skipReveals();
+    await tv.waitForSelector('.dash:not(.waiting)', { timeout: 8000 });
     await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '2', null, { timeout: 7000 });
+    await pages[0].waitForFunction(() => document.querySelector('.round-pill')?.textContent.includes('2'));
+    await dismissAllAlerts();
     await sleep(350);
     await shot(tv, '34-tv-dashboard-r2');
-    await pages[0].waitForFunction(() => document.querySelector('.round-pill')?.textContent.includes('2'));
 
     // ---------------- Round 2: Researcher mission on the holder → progress 1 at R3 ----------------
     await pages[r2].click('[data-open-action="research"]');
@@ -335,11 +371,17 @@ async function main() {
     await pages[r2].waitForFunction(() => document.body.innerText.includes('Submitted this round'));
     await host.click('#end-round-btn');
     await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
-    await sleep(2600);
+    await sleep(2000);
     await shot(tv, '35-tv-reveal-cure-progress');
     await skipReveals();
-    await tv.waitForSelector('.dash');
+    await tv.waitForSelector('.dash.waiting', { timeout: 8000 });
+    await host.waitForFunction(() => document.body.innerText.includes('Start Round 3'), null, { timeout: 8000 });
+    await host.click('#start-round-btn');
+    await tv.waitForSelector('.tv-reveal.show', { timeout: 7000 });
+    await skipReveals();
+    await tv.waitForSelector('.dash:not(.waiting)', { timeout: 8000 });
     await tv.waitForFunction(() => document.querySelector('.dr-num')?.textContent === '3', null, { timeout: 7000 });
+    await dismissAllAlerts();
     await sleep(300);
     await shot(tv, '36-tv-dashboard-r3');
 
@@ -360,6 +402,7 @@ async function main() {
     await shot(tv, '38-tv-result');
 
     for (const p of pages) await p.waitForSelector('.result-screen', { timeout: 9000 });
+    await dismissAllAlerts();
     await sleep(500);
     const citizenText = await pages[citizen].locator('.result-screen').innerText();
     for (const needle of ['Secret Keeper bonus', 'Sealed role guesses', 'Correct — guesser +2']) {

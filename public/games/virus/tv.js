@@ -1,9 +1,13 @@
-// The Virus Game — TV screen UI. 100% public info: join lobby with rules slides,
-// the dramatic card draw, live dashboard, round-transition reveals, and the final reveal.
+// The Virus Game — TV screen UI ("Game Night Broadcast").
+// Public info only: the draw, live dashboard (one focal area: THE CIRCLE, one
+// supporting rail: live stats + last announcements), cinematic reveal cards
+// (round slam, cure status, dramatic elimination, infected count, waiting for
+// host) and the final verdict.
 import {
-  ROLE_META, ROLE_CARDS, roleName, roleTableForClient, tvSlides, tvEventLine, eventSummary,
+  ROLE_META, roleName, roleTableForClient, tvSlides, tvEventLine,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
+import { bigReveal, confetti } from '/js/shared/reveal.js';
 
 let root = null;
 let ctx = null;
@@ -18,16 +22,9 @@ let payload = null;
 let skew = 0;
 let phase = null;
 let sceneName = 'none';
-let joinUrl = '';
-let prevNames = new Set();
-let lobbyRendered = false;
-
-let slideIndex = 0;
-let slideTimer = null;
 
 let prevDrawn = new Set();
 let newlyDrawn = new Set();
-let dealStarted = false;
 
 let eventsInit = false;
 let lastEventId = 0;
@@ -60,12 +57,12 @@ function mount(el, c) {
     <div class="tv-reveal" id="tv-reveal" aria-live="polite"></div>
     <div class="tv-rules-overlay" id="tv-rules"></div>
     <div class="tv-corner">
-      <button type="button" data-tv-btn="sound" title="Mute / unmute (M)">🔊</button>
-      <button type="button" data-tv-btn="rules" title="Rules (R)">?</button>
-      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)">⛶</button>
-      <button type="button" data-tv-btn="close" title="Close room and pick another game" class="tv-close-btn">✕</button>
+      <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
+      <button type="button" data-tv-btn="rules" title="How to play (R)" aria-label="Show how to play">?</button>
+      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
+      <button type="button" data-tv-btn="close" title="Close room and pick another game" class="tv-close-btn" hidden>✕</button>
     </div>
-    <div class="tv-sound-hint" id="tv-sound-hint">🔊 Click anywhere to enable sound</div>`;
+    <div class="tv-sound-hint" id="tv-sound-hint">🔊 Click anywhere to switch sound on</div>`;
   stage = root.querySelector('#tv-stage');
   revealEl = root.querySelector('#tv-reveal');
   rulesEl = root.querySelector('#tv-rules');
@@ -112,14 +109,8 @@ function resetAll() {
   skew = 0;
   phase = null;
   sceneName = 'none';
-  joinUrl = '';
-  prevNames = new Set();
-  lobbyRendered = false;
-  slideIndex = 0;
-  slideTimer = null;
   prevDrawn = new Set();
   newlyDrawn = new Set();
-  dealStarted = false;
   eventsInit = false;
   lastEventId = 0;
   queue = [];
@@ -135,7 +126,6 @@ function unmount() {
   cancelReveal();
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = null;
-  stopSlides();
   if (stopParticles) stopParticles();
   stopParticles = null;
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
@@ -168,46 +158,9 @@ function update(p) {
   const room = p.room;
   const view = p.view;
 
-  if (room.phase === 'lobby') {
-    const names = new Set(room.players.map((x) => x.name));
-    if (phase !== 'lobby') {
-      cancelReveal();
-      queue = [];
-      queueRunning = false;
-      hideReveal();
-      showingResult = false;
-      eventsInit = false;
-      lastEventId = 0;
-      prevDrawn = new Set();
-      dealStarted = false;
-      phase = 'lobby';
-      closeRules();
-      joinUrl = computeJoinUrl(room);
-      slideIndex = 0;
-      prevNames = names;
-      lobbyRendered = false;
-      swapScene('lobby');
-      setCloseVisible(true);
-      renderLobby();
-      startSlides();
-    } else {
-      joinUrl = computeJoinUrl(room);
-      if (lobbyRendered) {
-        let joined = 0;
-        for (const n of names) if (!prevNames.has(n)) joined++;
-        for (let i = 0; i < joined; i++) sound.playJoin();
-      }
-      prevNames = names;
-      renderLobby();
-    }
-    lobbyRendered = true;
-    return;
-  }
-
   if (room.phase === 'dealing') {
     const drawnNames = new Set(room.players.filter((x) => x.drawn).map((x) => x.name));
     if (phase !== 'dealing') {
-      stopSlides();
       closeRules();
       hideReveal();
       cancelReveal();
@@ -216,12 +169,11 @@ function update(p) {
       showingResult = false;
       eventsInit = false;
       phase = 'dealing';
-      joinUrl = '';
       prevDrawn = new Set(drawnNames);
       newlyDrawn = new Set();
-      dealStarted = true;
       setCloseVisible(false);
       swapScene('deal');
+      sound.playAlert();
       renderDealing(room, newlyDrawn);
       return;
     }
@@ -237,7 +189,6 @@ function update(p) {
   const events = view?.events || [];
   if (phase !== 'playing' && phase !== 'ended') {
     const fromDeal = phase === 'dealing';
-    stopSlides();
     closeRules();
     cancelReveal();
     queue = [];
@@ -294,118 +245,8 @@ function setCloseVisible(show) {
   if (btn) btn.hidden = !show;
 }
 
-function computeJoinUrl(room) {
-  const code = room.code;
-  if (room.publicUrl) return `${room.publicUrl.replace(/\/$/, '')}/?room=${code}`;
-  const h = location.hostname;
-  if (h && h !== 'localhost' && h !== '127.0.0.1' && h !== '::1' && h !== '[::1]') {
-    return `${location.origin}/?room=${code}`;
-  }
-  if (room.joinUrls && room.joinUrls.length) return room.joinUrls[0];
-  return `${location.origin}/?room=${code}`;
-}
-
 // ---------------------------------------------------------------------------
-// Lobby
-// ---------------------------------------------------------------------------
-
-function renderLobby() {
-  if (!payload || !stage) return;
-  const room = payload.room;
-  const n = room.playerCount;
-  const list = room.players;
-  stage.innerHTML = `
-    <div class="lobby-tv">
-      <header class="ltv-head">
-        <div class="ltv-brand">
-          <span class="ltv-emblem">☠</span>
-          <div>
-            <div class="eyebrow">FRIENDSHIP GAMES</div>
-            <h1>${esc(room.gameTitle || 'The Virus Game')}</h1>
-          </div>
-        </div>
-        <div class="ltv-count"><b>${n}</b><span>players joined</span><em>${room.minPlayers}–${room.maxPlayers} supported</em></div>
-      </header>
-      <div class="ltv-grid">
-        <section class="ltv-join">
-          <div class="ltv-kicker">JOIN THE ROOM</div>
-          <div class="ltv-code" aria-label="Room code ${esc(room.code)}">${esc(room.code)}</div>
-          <div class="ltv-qr"><img src="${esc(ctx.apiBase)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=320" alt="QR code to join the room"></div>
-          <div class="ltv-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</div>
-          <ol class="ltv-steps">
-            <li>Put your phone on the same Wi-Fi</li>
-            <li>Scan the QR code — or open the URL</li>
-            <li>Enter your name. The host starts the game.</li>
-          </ol>
-          <div class="ltv-players">
-            ${
-              list.length
-                ? list
-                    .map(
-                      (p, i) =>
-                        `<span class="ltv-player ${p.isHost ? 'host' : ''}"><i>${i + 1}</i>${esc(p.name)}${p.isHost ? ' <small>host</small>' : ''}</span>`,
-                    )
-                    .join('')
-                : '<span class="ltv-waiting">Waiting for players to join…</span>'
-            }
-          </div>
-          <div class="ltv-status">${
-            n < room.minPlayers
-              ? `Waiting for ${room.minPlayers - n} more player${room.minPlayers - n === 1 ? '' : 's'} — the host can start at ${room.minPlayers}`
-              : n >= room.maxPlayers
-                ? 'Room is full! The host can start the game.'
-                : `${n} players ready — the host can start now, or wait for more (max ${room.maxPlayers})`
-          }</div>
-        </section>
-        <section class="ltv-slides" id="ltv-slide-box"></section>
-      </div>
-    </div>`;
-  updateSlideBox();
-}
-
-function startSlides() {
-  stopSlides();
-  if (phase !== 'lobby' || rulesOpen) return;
-  slideTimer = setInterval(() => {
-    if (phase !== 'lobby' || rulesOpen) return;
-    slideIndex++;
-    updateSlideBox();
-  }, 11000);
-}
-
-function stopSlides() {
-  if (slideTimer) {
-    clearInterval(slideTimer);
-    slideTimer = null;
-  }
-}
-
-function updateSlideBox() {
-  const box = stage?.querySelector('#ltv-slide-box');
-  if (!box || !payload) return;
-  const slides = tvSlides(roleTableForClient(payload.room.playerCount));
-  const len = slides.length;
-  slideIndex = ((slideIndex % len) + len) % len;
-  const s = slides[slideIndex];
-  box.innerHTML = `
-    <div class="slide-card" style="--slide-accent:${slideAccent(slideIndex)}">
-      <div class="slide-top">
-        <div class="slide-kicker">${esc(s.kicker)}</div>
-        <div class="slide-num">${slideIndex + 1} / ${len}</div>
-      </div>
-      <h2 class="slide-title">${esc(s.title)}</h2>
-      <div class="slide-body"><div class="slide-inner">${s.html}</div></div>
-      <div class="slide-dots">${slides.map((_, i) => `<span class="${i === slideIndex ? 'on' : ''}"></span>`).join('')}</div>
-    </div>`;
-}
-
-function slideAccent(i) {
-  const palette = ['#e5484d', '#e8b85a', '#e5484d', '#3ddc97', '#e8b85a', '#98a8ff', '#e8b85a', '#e5484d', '#d17cff', '#e8b85a'];
-  return palette[i % palette.length];
-}
-
-// ---------------------------------------------------------------------------
-// Dealing (the draw)
+// Dealing (the draw) — one focal grid, one progress line
 // ---------------------------------------------------------------------------
 
 function renderDealing(room, newly) {
@@ -414,34 +255,35 @@ function renderDealing(room, newly) {
   const drawn = players.filter((p) => p.drawn).length;
   const total = players.length;
   const all = total > 0 && drawn === total;
+  const waitingOn = players.filter((p) => !p.drawn).map((p) => p.name);
   stage.innerHTML = `
     <div class="deal-tv">
-      <div class="deal-tv-head">
-        <div class="eyebrow">THE VIRUS GAME</div>
-        <h1>THE DRAW</h1>
-        <p>Everyone — tap the card on your phone. Your number and secret character appear only on your own screen.</p>
-      </div>
+      <header class="deal-tv-head">
+        <div class="deal-bug"><span class="deal-stage-chip">STAGE 1 OF 3</span><span class="deal-step-chip">THE DRAW</span></div>
+        <h1 class="deal-title">DRAW YOUR <em>FATE</em></h1>
+        <p class="deal-sub">Tap the card on your phone. Your number and role stay on your own screen.</p>
+      </header>
       <div class="deal-tv-grid" style="--cols:${Math.min(6, Math.max(4, Math.ceil(total / 2)))}">
         ${players
           .map(
             (p) => `
           <div class="dt-card ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="dt-back"><span class="dt-mark">${p.drawn ? '✦' : '☠'}</span></div>
+            <div class="dt-back"><span class="dt-mark">${p.drawn ? '★' : '☠'}</span></div>
             <div class="dt-name">${esc(p.name)}</div>
-            <div class="dt-status">${p.drawn ? 'card drawn' : 'drawing…'}</div>
+            <div class="dt-status">${p.drawn ? 'DRAWN' : 'DRAWING…'}</div>
           </div>`,
           )
           .join('')}
       </div>
       <div class="deal-tv-foot ${all ? 'all' : ''}">
-        <b>${drawn}</b> of ${total} drawn
-        <span>${all ? '— all cards drawn! Waiting for the host to begin Round 1' : '— waiting for every player to tap their card'}</span>
+        <b>${drawn} / ${total}</b>
+        <span>${all ? 'ALL CARDS DEALT — WAITING FOR THE HOST TO START ROUND 1' : `STILL TO DRAW: ${esc(waitingOn.join(' · '))}`}</span>
       </div>
     </div>`;
 }
 
 // ---------------------------------------------------------------------------
-// Dashboard
+// Dashboard — focal: THE CIRCLE · rail: live stats + last announcements
 // ---------------------------------------------------------------------------
 
 function cureDots(progress) {
@@ -453,6 +295,8 @@ function dashboardHTML() {
   if (!v || v.phase === 'dealing') return '';
   const t = v.timer || {};
   const cur = v.current || {};
+  const waiting = !!v.awaitingNextRound;
+
   const roster = v.players
     .slice()
     .sort((a, b) => a.number - b.number)
@@ -461,73 +305,77 @@ function dashboardHTML() {
         return `<div class="dash-player alive">
           <span class="dp-num">${p.number}</span>
           <span class="dp-name">${esc(p.name)}</span>
-          <span class="dp-alive">alive</span>
+          <span class="dp-alive">ALIVE</span>
         </div>`;
       }
       const m = ROLE_META[p.role] || ROLE_META.citizen;
       return `<div class="dash-player dead" style="--rc:${m.color}">
         <span class="dp-num">${p.number}</span>
         <span class="dp-name">${esc(p.name)}</span>
-        <span class="dp-role">${m.icon}<b>${esc(roleName(p.role))}</b></span>
-      </div>`;
-    })
-    .join('');
-  const feed = (v.events || [])
-    .slice(-6)
-    .reverse()
-    .map((ev) => {
-      const line = tvEventLine(ev);
-      return `<div class="dash-feed-item ${line.tone}">
-        <span class="dfi-round">${ev.round ? 'R' + ev.round : '•'}</span>
-        <span class="dfi-text">${esc(line.text)}</span>
+        <span class="dp-role"><span class="dp-role-ico" aria-hidden="true">${m.icon}</span><b>${esc(roleName(p.role))}</b></span>
       </div>`;
     })
     .join('');
 
+  const allLines = (v.events || []).slice().reverse();
+  const latest = allLines.length ? tvEventLine(allLines[0]) : null;
+  const feed = allLines
+    .slice(0, 3)
+    .map((ev) => {
+      const line = tvEventLine(ev);
+      return `<div class="dash-feed-item ${line.tone}"><span class="dfi-round">${ev.round ? 'R' + ev.round : '•'}</span><span class="dfi-text">${esc(line.text)}</span></div>`;
+    })
+    .join('');
+
+  const nowLine = waiting
+    ? `ROUND ${v.nextRound ?? v.round} IS READY — WAITING FOR THE HOST`
+    : t.paused
+      ? 'CLOCK PAUSED BY THE HOST'
+      : latest
+        ? latest.text
+        : `ROUND ${v.round} · THE CLOCK IS RUNNING`;
+
   return `
-    <div class="dash ${t.paused ? 'paused' : ''}">
+    <div class="dash ${t.paused ? 'paused' : ''} ${waiting ? 'waiting' : ''}">
+      <h1 class="sr-only">The Virus Game — round ${v.round}${waiting ? ' — waiting for the host' : ''}</h1>
       <header class="dash-top">
         <div class="dash-brand">
-          <span class="db-mark">☠</span>
-          <div><div class="db-title">THE VIRUS GAME</div><div class="db-sub">Room ${esc(payload.room.code)} · ${payload.room.playerCount} players</div></div>
+          <span class="db-mark" aria-hidden="true">☠</span>
+          <div>
+            <div class="db-title">THE VIRUS GAME</div>
+            <div class="db-sub">ROOM ${esc(payload.room.code)} · ${payload.room.playerCount} PLAYERS</div>
+          </div>
         </div>
         <div class="dash-round"><span class="dr-label">ROUND</span><span class="dr-num">${v.round}</span></div>
-        <div class="dash-timer ${t.paused ? 'paused' : ''}">
+        <div class="dash-timer ${t.paused ? 'paused' : ''} ${waiting ? 'waiting' : ''}">
           <div class="dt-time" ${timerAttrs(t, v.roundMs, skew)}>--:--</div>
-          <div class="dt-label">${t.paused ? '⏸ PAUSED' : 'TIME REMAINING'}</div>
+          <div class="dt-label">${waiting ? 'WAITING' : t.paused ? 'PAUSED' : 'TIME LEFT'}</div>
         </div>
       </header>
+      <div class="dash-now ${waiting ? 'waiting' : t.paused ? 'paused' : ''}">
+        <span class="dn-kicker">NOW ON STAGE</span>
+        <b>${esc(nowLine)}</b>
+      </div>
       <div class="dash-grid">
-        <section class="dash-left">
-          <div class="dash-stats">
-            <div class="stat-tile">
-              <span class="st-label">Alive</span>
-              <b class="st-value">${cur.aliveCount ?? '—'}</b>
-            </div>
-            <div class="stat-tile red">
-              <span class="st-label">Infected <em>last announced</em></span>
-              <b class="st-value">${cur.infectedCount == null ? '—' : cur.infectedCount}</b>
-            </div>
-            <div class="stat-tile green">
-              <span class="st-label">Cure research</span>
-              <b class="st-value"><span class="cure-dots">${cureDots(cur.cureProgress || 0)}</span> ${cur.cureProgress || 0}/2</b>
-            </div>
-          </div>
-          <div class="dash-feed">
-            <div class="dash-sec-head"><h3>Announcements</h3><span>official truth from the TV</span></div>
-            <div class="dash-feed-list">${feed || '<div class="dash-empty">The game is about to begin…</div>'}</div>
-          </div>
-        </section>
-        <section class="dash-right">
-          <div class="dash-sec-head"><h3>The players</h3><span>numbers are public · roles revealed on death</span></div>
+        <section class="dash-roster-wrap">
+          <div class="dash-sec-head"><h3>THE CIRCLE</h3><span>numbers are public · roles revealed on death</span></div>
           <div class="dash-roster">${roster}</div>
         </section>
+        <aside class="dash-rail">
+          <div class="dash-stats">
+            <div class="stat-tile alive"><span class="st-label">ALIVE</span><b class="st-value">${cur.aliveCount ?? '—'}</b></div>
+            <div class="stat-tile red"><span class="st-label">INFECTED</span><b class="st-value">${cur.infectedCount == null ? '—' : cur.infectedCount}</b></div>
+            <div class="stat-tile green"><span class="st-label">CURE</span><b class="st-value"><span class="cure-dots">${cureDots(cur.cureProgress || 0)}</span>${cur.cureProgress || 0}/2</b></div>
+          </div>
+          <div class="dash-feed">
+            <div class="dash-sec-head"><h3>FROM THE TV</h3><span>latest first</span></div>
+            <div class="dash-feed-list">${feed || '<div class="dash-empty">The game is live.</div>'}</div>
+          </div>
+        </aside>
       </div>
       <footer class="dash-foot">
-        <span>No chat in the app — whisper in person.</span>
-        <span>Infected in round R dies at the start of round R + 2.</span>
-        <span>Antibody status is never announced.</span>
-        <span class="dash-keys"><kbd>R</kbd> rules · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen</span>
+        <span>Whisper in person — no chat in the app.</span>
+        <span class="dash-keys"><kbd>R</kbd> how to play · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen</span>
       </footer>
     </div>`;
 }
@@ -541,18 +389,23 @@ function renderDashboard() {
 }
 
 // ---------------------------------------------------------------------------
-// Reveal queue (round transitions & eliminations)
+// Reveal queue — one big card at a time
 // ---------------------------------------------------------------------------
 
-function showReveal(html) {
+function showReveal(html, { tone = '', fx = '' } = {}) {
   if (!revealEl) return;
-  revealEl.className = 'tv-reveal show';
-  revealEl.innerHTML = `<div class="rv-wrap">${html}<div class="rv-skip">Click / press Space to continue</div></div>`;
+  revealEl.className = 'tv-reveal';
+  if (tone) revealEl.dataset.tone = tone;
+  else delete revealEl.dataset.tone;
+  void revealEl.offsetWidth; // restart the slam/shake animation
+  revealEl.className = `tv-reveal show${fx === 'shake' ? ' is-shake' : ''}`;
+  revealEl.innerHTML = `<div class="rv-wrap">${html}<div class="rv-skip">Tap or press Space to continue</div></div>`;
 }
 
 function hideReveal() {
   if (!revealEl) return;
   revealEl.className = 'tv-reveal';
+  delete revealEl.dataset.tone;
   revealEl.innerHTML = '';
 }
 
@@ -600,111 +453,175 @@ async function processQueue() {
 async function handleEvent(ev) {
   lastTickSec = null;
   if (ev.type === 'round_started') {
-    sound.playRoundStart();
-    showReveal(roundBannerCard(ev.round));
+    sound.playStageSlam();
+    showReveal(
+      bigReveal({
+        tone: 'spot',
+        kicker: ev.round === 1 ? 'THE VIRUS GAME · LIVE' : 'THE CLOCK IS RUNNING',
+        title: `ROUND ${ev.round}`,
+        sub: ev.round === 1 ? 'Read your secret role card. Then start talking.' : 'Act in secret on your phone. Watch this TV.',
+      }),
+      { tone: 'spot' },
+    );
     if (ev.round === 1) {
       await wait(1900);
-      showReveal(roundOneCard());
-      await wait(1900);
+      showReveal(
+        bigReveal({
+          tone: 'mint',
+          kicker: 'ROUND 1 · YOUR PHONE IS PRIVATE',
+          title: 'READ YOUR CARD',
+          sub: 'Your number is public. Your role is not. Check your abilities — some are once per game.',
+        }),
+        { tone: 'mint' },
+      );
+      await wait(2100);
       return;
     }
-    await wait(1700);
-    showReveal(cureCard(ev));
-    sound.playCure(ev.progressed, ev.completed);
-    await wait(ev.completed ? 2700 : 2000);
+    await wait(1600);
+    return;
+  }
+  if (ev.type === 'round_ended') {
+    sound.playStageSlam();
+    showReveal(
+      bigReveal({
+        tone: 'sky',
+        kicker: 'ROUND COMPLETE',
+        title: `ROUND ${ev.round} OVER`,
+        sub: 'The clock has stopped. Here is what the night did.',
+      }),
+      { tone: 'sky' },
+    );
+    await wait(1500);
+    await revealCure(ev);
     if (ev.completed) return;
     if (ev.virusDeaths && ev.virusDeaths.length) {
       for (const d of ev.virusDeaths) {
-        showReveal(deathCard(d, 'virus'));
-        sound.playDeath('virus');
-        await wait(3200);
+        showReveal(deathCard(d, 'virus'), { tone: 'flame', fx: 'shake' });
+        sound.playElimination('virus');
+        await wait(3600);
       }
     } else {
-      showReveal(`<div class="rv-card rv-quiet"><div class="rv-kicker">THE VIRUS</div><div class="rv-line">No one died from the virus this round.</div></div>`);
-      await wait(1100);
+      sound.playStinger(false);
+      showReveal(
+        bigReveal({
+          tone: 'plain',
+          kicker: 'THE VIRUS',
+          title: 'NO ONE FELL',
+          sub: 'Nobody died from the virus this round.',
+        }),
+        { tone: 'plain' },
+      );
+      await wait(1300);
     }
-    showReveal(infectedCard(ev.infectedCount));
+    showReveal(infectedCard(ev.infectedCount), { tone: 'flame' });
     sound.playInfected(ev.infectedCount);
     await wait(1900);
+    if (ev.nextRound) {
+      showReveal(
+        bigReveal({
+          tone: 'spot',
+          kicker: 'STAND BY',
+          title: 'WAITING FOR HOST',
+          sub: `Round ${ev.nextRound} starts when the host says so.`,
+          foot: 'Actions do not count while the clock is stopped',
+        }),
+        { tone: 'spot' },
+      );
+      await wait(1500);
+    }
     return;
   }
   if (ev.type === 'death') {
     for (const d of ev.deaths || []) {
-      showReveal(deathCard(d, 'shot'));
-      sound.playDeath('shot');
-      await wait(3300);
+      showReveal(deathCard(d, 'shot'), { tone: 'flame', fx: 'shake' });
+      sound.playElimination('shot');
+      await wait(3600);
     }
     return;
   }
   if (ev.type === 'game_over') {
+    sound.playAlert();
     await wait(500);
   }
 }
 
-// --- reveal cards -----------------------------------------------------------
-
-function roundBannerCard(round) {
-  return `<div class="rv-card rv-round">
-    <div class="rv-small">ROUND</div>
-    <div class="rv-mega">${round}</div>
-    <div class="rv-sub">${round === 1 ? 'The game begins' : 'A new round begins'}</div>
-  </div>`;
-}
-
-function roundOneCard() {
-  return `<div class="rv-card rv-round1">
-    <div class="rv-kicker">ROUND 1 · THE GAME HAS BEGUN</div>
-    <div class="rv-line">Read your secret role card on your phone.</div>
-    <div class="rv-line dim">No chat in the app — whisper in person. First TV announcement comes when Round 2 begins.</div>
-  </div>`;
-}
-
-function cureCard(ev) {
+async function revealCure(ev) {
   const p = ev.cureProgress || 0;
-  const dots = `<span class="rv-pip ${p >= 1 ? 'on' : ''}"></span><span class="rv-pip ${p >= 2 ? 'on' : ''}"></span>`;
+  const pips = `<div class="br-pips"><span class="br-pip ${p >= 1 ? 'on' : ''}"></span><span class="br-pip ${p >= 2 ? 'on' : ''}"></span></div>`;
   if (ev.completed) {
-    return `<div class="rv-card rv-cure complete">
-      <div class="rv-kicker">CURE RESEARCH</div>
-      <div class="rv-big green">CURE DEVELOPED</div>
-      <div class="rv-sub">The Citizens win!</div>
-    </div>`;
+    showReveal(
+      bigReveal({
+        tone: 'mint',
+        kicker: 'CURE RESEARCH',
+        title: 'CURE COMPLETE',
+        extra: `<div class="rv-cure-row">${pips}<span class="rv-cure-count">2 / 2</span></div>`,
+        sub: 'The Citizens win the game.',
+      }),
+      { tone: 'mint' },
+    );
+    sound.playCure(true, true);
+    sound.playCheckpoint();
+    await wait(2700);
+    return;
   }
   if (ev.progressed) {
-    return `<div class="rv-card rv-cure good">
-      <div class="rv-kicker">CURE RESEARCH</div>
-      <div class="rv-big">PROGRESS MADE</div>
-      <div class="rv-pips">${dots}</div>
-      <div class="rv-sub">${p} of 2 successful missions</div>
-    </div>`;
+    showReveal(
+      bigReveal({
+        tone: 'mint',
+        kicker: 'CURE RESEARCH',
+        title: 'PROGRESS',
+        extra: `<div class="rv-cure-row">${pips}<span class="rv-cure-count">${p} / 2</span></div>`,
+        sub: 'One more successful mission wins the game for the Citizens.',
+      }),
+      { tone: 'mint' },
+    );
+    sound.playCure(true, false);
+    await wait(2100);
+    return;
   }
-  return `<div class="rv-card rv-cure none">
-    <div class="rv-kicker">CURE RESEARCH</div>
-    <div class="rv-big muted">NO PROGRESS</div>
-    <div class="rv-pips">${dots}</div>
-    <div class="rv-sub">${p} of 2 successful missions</div>
-  </div>`;
+  showReveal(
+    bigReveal({
+      tone: 'plain',
+      kicker: 'CURE RESEARCH',
+      title: 'NO PROGRESS',
+      extra: `<div class="rv-cure-row">${pips}<span class="rv-cure-count">${p} / 2</span></div>`,
+      sub: 'The mission missed the antibody holder.',
+    }),
+    { tone: 'plain' },
+  );
+  sound.playCure(false, false);
+  await wait(1700);
 }
 
 function deathCard(d, kind) {
   const m = ROLE_META[d.role] || ROLE_META.citizen;
-  return `<div class="rv-card rv-death" style="--rc:${m.color}">
-    <div class="rv-kicker">${kind === 'virus' ? 'DIED FROM THE VIRUS' : 'ELIMINATED'}</div>
-    <div class="rv-death-name"><span class="rv-death-num">#${d.number}</span>${esc(d.name)}</div>
-    <div class="rv-death-role"><span class="rv-role-ico">${m.icon}</span><span>${esc(roleName(d.role))}</span></div>
-    <div class="rv-sub">${kind === 'virus' ? 'The virus claimed them at the start of the round' : 'Their character is revealed to everyone'}</div>
-  </div>`;
+  const isVirus = kind === 'virus';
+  return bigReveal({
+    tone: 'flame',
+    fx: 'shake',
+    kicker: isVirus ? 'THE VIRUS CLAIMED THEM' : 'ELIMINATED',
+    tag: `ROUND ${payload?.view?.round ?? ''}`,
+    title: isVirus ? 'DEAD BY THE VIRUS' : 'ELIMINATED',
+    number: `#${d.number}`,
+    name: d.name,
+    role: { name: m.name, color: m.color, teamLabel: m.teamLabel, icon: m.icon },
+    sub: isVirus ? 'The virus reached them at the top of the round.' : 'They are out of the game — immediately.',
+    foot: 'Their character is now public · the room has been told',
+  });
 }
 
 function infectedCard(count) {
-  return `<div class="rv-card rv-infected">
-    <div class="rv-kicker">INFECTED PLAYERS</div>
-    <div class="rv-mega red">${count}</div>
-    <div class="rv-sub">Total infected right now — identities are not revealed</div>
-  </div>`;
+  return bigReveal({
+    tone: 'flame',
+    kicker: 'INFECTED RIGHT NOW',
+    tag: 'NAMES STAY SECRET',
+    title: `${count ?? 0} INFECTED`,
+    sub: 'That is the total count of carriers. The TV never names them.',
+  });
 }
 
 // ---------------------------------------------------------------------------
-// Result screen
+// Result screen — the verdict, then everyone's role card
 // ---------------------------------------------------------------------------
 
 function showResult(withSound) {
@@ -715,27 +632,27 @@ function showResult(withSound) {
   swapScene('result');
   cancelReveal();
   revealEl.className = 'tv-reveal show result';
+  delete revealEl.dataset.tone;
   revealEl.innerHTML = resultHTML(res);
   if (withSound) sound.playWin(res.winner);
 }
 
 function resultHTML(res) {
+  const winnerCitizens = res.winner === 'citizens';
   const rows = res.players
     .slice()
-    .sort((a, b) => a.number - b.number)
+    .sort((a, b) => b.points - a.points || a.number - b.number)
     .map((p) => {
       const m = ROLE_META[p.role] || ROLE_META.citizen;
-      const guessed = res.secretBonus?.correctGuessesAgainst?.[p.id] ?? 0;
       const keeper = res.secretBonus?.recipients?.includes(p.id);
       return `<div class="tvr-row ${p.alive ? '' : 'dead'} ${keeper ? 'keeper' : ''}" style="--rc:${m.color}">
         <span class="tvr-num">${p.number}</span>
-        <span class="tvr-ico">${m.icon}</span>
+        <span class="tvr-ico" aria-hidden="true">${m.icon}</span>
         <span class="tvr-who">
           <b>${esc(p.name)}</b>
-          <span>${esc(m.name)}${p.antibody ? ' · <em class="tvr-ab">antibody holder</em>' : ''}${p.alive ? '' : ` · died R${p.deathRound ?? '?'}`}</span>
+          <span>${esc(m.name)}${p.antibody ? ' · <em class="tvr-ab">antibody</em>' : ''}${p.alive ? '' : ` · died R${p.deathRound ?? '?'}`}</span>
         </span>
-        <span class="tvr-guessed" title="Correct guesses against this player">${guessed === 0 ? 'never guessed right' : `guessed right ×${guessed}`}</span>
-        <span class="tvr-pts"><b>${p.points}</b><small>pt${Math.abs(p.points) === 1 ? '' : 's'}</small>${keeper ? `<em class="tvr-keeper">+3</em>` : ''}</span>
+        <span class="tvr-pts"><b>${p.points > 0 ? '+' : ''}${p.points}</b><small>PT${Math.abs(p.points) === 1 ? '' : 'S'}</small>${keeper ? `<em class="tvr-keeper">+3</em>` : ''}</span>
       </div>`;
     })
     .join('');
@@ -747,42 +664,27 @@ function resultHTML(res) {
         : 'Everyone except the antibody holder was eliminated';
   const guesses = res.guesses || [];
   const sb = res.secretBonus;
-  const guessRows = guesses.length
-    ? guesses
-        .map((g) => {
-          const m = ROLE_META[g.role] || ROLE_META.citizen;
-          return `<div class="tvr-guess ${g.correct ? 'ok' : 'bad'}">
-            <span class="tg-mark">${g.correct ? '✓' : '✗'}</span>
-            <span class="tg-text">#${g.guesserNumber} ${esc(g.guesserName)} → #${g.targetNumber} ${esc(g.targetName)} was <b style="color:${m.color}">${esc(m.name)}</b></span>
-            <span class="tg-pts">${g.correct ? `+${g.deltaGuesser} / −1` : '−1'}</span>
-          </div>`;
-        })
-        .join('')
-    : '<p class="tvr-muted">No one sealed a role guess this game.</p>';
-  const keeperChips = (sb?.recipients || [])
+  const guessLine = guesses.length
+    ? `Sealed guesses: ${guesses.filter((g) => g.correct).length} of ${guesses.length} right`
+    : 'No sealed role guesses this game';
+  const keepers = (sb?.recipients || [])
     .map((id) => res.players.find((p) => p.id === id))
     .filter(Boolean)
-    .map((p) => `<span class="tvr-secret"><i>${p.number}</i>${esc(p.name)} <b>+${sb.points}</b></span>`)
-    .join('');
+    .map((p) => `#${p.number} ${esc(p.name)}`)
+    .join(' · ');
   return `<div class="tv-result-wrap">
-    <div class="tv-result">
+    ${winnerCitizens ? confetti(40) : ''}
+    <div class="tv-result ${res.winner}">
       <header class="tvr-head ${res.winner}">
-        <div class="eyebrow">GAME OVER · ROUND ${res.round} · ${esc(reasonText)}</div>
-        <h1>${res.winner === 'citizens' ? 'CITIZENS WIN' : 'TERRORISTS WIN'}</h1>
+        <div class="tvr-kicker">GAME OVER · ROUND ${res.round} · ${esc(reasonText)}</div>
+        <h1>${winnerCitizens ? 'CITIZENS WIN' : 'TERRORISTS WIN'}</h1>
       </header>
       <div class="tvr-grid">${rows}</div>
-      <div class="tvr-extras">
-        <div class="tvr-extra">
-          <h3>Sealed role guesses</h3>
-          ${guessRows}
-        </div>
-        <div class="tvr-extra">
-          <h3>Secret Keeper bonus <span class="tg-bonus">+${sb?.points ?? 0}</span></h3>
-          <p class="tvr-muted">Every player whose character was correctly guessed the fewest times (minimum: ${sb?.minCorrectGuesses ?? 0}) earns +${sb?.points ?? 0}.</p>
-          <div class="tvr-secrets">${keeperChips || '<span class="tvr-muted">—</span>'}</div>
-        </div>
+      <div class="tvr-notes">
+        <span>${esc(guessLine)}</span>
+        <span>Secret Keeper bonus +${sb?.points ?? 0}: ${keepers || '—'}</span>
+        <span>Host: press “Play again” or “Finish game” to return everyone to the lobby.</span>
       </div>
-      <footer class="tvr-foot">Host: press “Play again” on your phone to return everyone to the lobby.</footer>
     </div>
   </div>`;
 }
@@ -795,7 +697,6 @@ function openRules() {
   if (!payload) return;
   rulesOpen = true;
   rulesIndex = 0;
-  stopSlides();
   rulesEl.classList.add('show');
   renderRulesOverlay();
 }
@@ -807,7 +708,6 @@ function closeRules() {
     rulesEl.classList.remove('show');
     rulesEl.innerHTML = '';
   }
-  if (phase === 'lobby' && payload) startSlides();
 }
 
 function toggleRules() {
@@ -860,16 +760,6 @@ function onKey(e) {
       renderRulesOverlay();
     } else if (k === 'Escape') {
       closeRules();
-    }
-    return;
-  }
-  if (phase === 'lobby') {
-    if (k === 'ArrowRight') {
-      slideIndex++;
-      updateSlideBox();
-    } else if (k === 'ArrowLeft') {
-      slideIndex--;
-      updateSlideBox();
     }
     return;
   }
@@ -941,13 +831,16 @@ function initParticles(canvas) {
   };
   resize();
   window.addEventListener('resize', resize);
-  const parts = Array.from({ length: 46 }, () => ({
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const palette = ['255,201,60', '255,84,54', '44,227,184', '247,238,217'];
+  const parts = Array.from({ length: 44 }, () => ({
     x: Math.random(),
     y: Math.random(),
-    r: 1 + Math.random() * 3.2,
-    sp: 0.004 + Math.random() * 0.012,
+    r: 1 + Math.random() * 3,
+    sp: 0.004 + Math.random() * 0.01,
     ph: Math.random() * Math.PI * 2,
-    red: Math.random() < 0.55,
+    c: palette[Math.floor(Math.random() * palette.length)],
+    star: Math.random() < 0.3,
   }));
   let raf = 0;
   let alive = true;
@@ -958,29 +851,23 @@ function initParticles(canvas) {
     }
     g.clearRect(0, 0, w, h);
     for (const p of parts) {
-      p.y -= p.sp / 60 * 3;
-      if (p.y < -0.05) {
-        p.y = 1.05;
-        p.x = Math.random();
+      if (!reduced) {
+        p.y -= p.sp / 60 * 3;
+        if (p.y < -0.05) {
+          p.y = 1.05;
+          p.x = Math.random();
+        }
       }
       const x = (p.x + Math.sin(t / 3800 + p.ph) * 0.02) * w;
       const y = p.y * h;
-      const a = 0.05 + 0.1 * (0.5 + 0.5 * Math.sin(t / 1400 + p.ph));
-      if (p.red) {
-        g.strokeStyle = `rgba(229,72,77,${a + 0.04})`;
-        g.lineWidth = 1.2;
+      const a = 0.06 + 0.12 * (0.5 + 0.5 * Math.sin(t / 1400 + p.ph));
+      g.fillStyle = `rgba(${p.c},${a})`;
+      if (p.star) {
         g.beginPath();
-        g.arc(x, y, p.r * 1.9, 0, Math.PI * 2);
-        g.stroke();
-        g.fillStyle = `rgba(229,72,77,${a * 0.9})`;
-        g.beginPath();
-        g.arc(x, y, p.r * 0.55, 0, Math.PI * 2);
+        g.arc(x, y, p.r * 0.5, 0, Math.PI * 2);
         g.fill();
       } else {
-        g.fillStyle = `rgba(232,184,90,${a})`;
-        g.beginPath();
-        g.arc(x, y, p.r * 0.45, 0, Math.PI * 2);
-        g.fill();
+        g.fillRect(x, y, p.r * 1.1, p.r * 1.1);
       }
     }
     raf = requestAnimationFrame(draw);

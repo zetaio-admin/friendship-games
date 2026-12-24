@@ -46,4 +46,15 @@ export function actions(view, ctx = {}) {
   return out;
 }
 
-export default { actions };
+/** Human-readable description of an action, for the admin test-bench activity log. */
+export function describe(action) {
+  if (!action) return '';
+  if (action.type === 'play') {
+    const cards = Array.isArray(action.cards) ? action.cards : [];
+    return `played cards ${cards[0]} & ${cards[1]} face down`;
+  }
+  if (action.type === 'keep') return `kept card ${action.card}`;
+  return action.type || '';
+}
+
+export default { actions, describe };
