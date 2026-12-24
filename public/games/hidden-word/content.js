@@ -76,7 +76,7 @@ export const rulesSections = () => [
   },
   {
     heading: 'Guessing & the setter bank (1 → 2 → 6)',
-    html: `<p>Every non-setter locks in a guess simultaneously (default 45s). Exact words or simple plurals count; the setter never guesses their own word.</p>
+    html: `<p>Every non-setter locks in a guess simultaneously — guessing stays open for at least <b>5 minutes</b> (default 5 min; the host can make it 7 or 10). Exact words or simple plurals count; the setter never guesses their own word.</p>
       <p><b>If someone guesses right:</b> each correct guesser scores <b>+1</b>; the word ends and the setter keeps any points already banked from earlier failed stages of that word.</p>
       <p><b>If nobody guesses right:</b> the setter&rsquo;s bank for the word grows cumulatively by stage —</p>
       <ul>

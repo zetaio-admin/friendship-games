@@ -226,9 +226,9 @@ test('Hidden Word over sockets: injected scorer, new v2 flow, host-paced words, 
     assert.equal(tvAck.ok, true);
     await tv.wait((s) => s.phase === 'waiting');
 
-    // Host picks Hidden Word (clue timer 2 min; guess timer 30s).
+    // Host picks Hidden Word (clue timer 2 min; guess timer 5 min minimum).
     assert.equal(
-      (await host.ack('host:action', { type: 'setGameSetup', gameId: 'hidden-word', options: { clueSeconds: 120, guessSeconds: 30 } })).ok,
+      (await host.ack('host:action', { type: 'setGameSetup', gameId: 'hidden-word', options: { clueSeconds: 120, guessSeconds: 300 } })).ok,
       true,
     );
     await host.wait((s) => s.session.defaultGameId === 'hidden-word');

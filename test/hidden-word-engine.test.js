@@ -12,6 +12,7 @@ import engine, {
   PENALTY,
   POINTS_PAYOUT,
   PICK_MS,
+  GUESS_SECOND_CHOICES,
   createGame,
   beginRound1,
   handleAction,
@@ -170,7 +171,12 @@ test('meta and word bank are valid', () => {
   assert.equal(engine.meta.minPlayers, MIN_PLAYERS);
   assert.equal(engine.meta.maxPlayers, MAX_PLAYERS);
   assert.ok(engine.meta.optionDefs.some((o) => o.key === 'clueSeconds' && o.default === 300));
-  assert.ok(engine.meta.optionDefs.some((o) => o.key === 'guessSeconds' && o.default === 45));
+  const guessOpt = engine.meta.optionDefs.find((o) => o.key === 'guessSeconds');
+  assert.ok(guessOpt, 'guessSeconds option exists');
+  assert.equal(guessOpt.default, 300, 'guess timer defaults to 5 minutes');
+  assert.ok(guessOpt.choices.every((c) => c.value >= 300), 'every guess-timer choice is at least 5 minutes');
+  assert.equal(Math.min(...guessOpt.choices.map((c) => c.value)), 300, 'minimum guess timer is 5 minutes');
+  assert.deepEqual([...GUESS_SECOND_CHOICES], [300, 420, 600]);
   assert.equal(engine.meta.optionDefs.some((o) => o.key === 'turns' || o.key === 'threshold'), false);
   assert.equal(new Set(WORDS).size, WORDS.length);
   assert.ok(WORDS.length >= 300, `word bank should have 300+ words, got ${WORDS.length}`);
@@ -215,7 +221,7 @@ test('createGame enforces player bounds and options', () => {
   const players = makePlayers(8);
   const state = createGame({
     players,
-    options: { clueSeconds: 180, guessSeconds: 60, scorerInfo: { label: 'Fake' } },
+    options: { clueSeconds: 180, guessSeconds: 420, scorerInfo: { label: 'Fake' } },
     now: NOW,
     rng: mulberry32(7),
   });
@@ -224,16 +230,21 @@ test('createGame enforces player bounds and options', () => {
   assert.equal(state.threshold, 95);
   assert.equal(state.options.clueSeconds, 180);
   assert.equal(state.durations.clue, 180000);
-  assert.equal(state.durations.guess, 60000);
+  assert.equal(state.durations.guess, 420000);
   assert.equal(state.durations.pick, PICK_MS);
   assert.equal(state.scorer.label, 'Fake');
   assert.equal(state.setterOrder.length, 8);
   const draws = state.order.map((id) => state.players[id].draw).sort((a, b) => a - b);
   assert.deepEqual(draws, [1, 2, 3, 4, 5, 6, 7, 8]);
-  // Invalid options fall back to defaults (5-minute clue clock, 45s guessing).
+  // Invalid/legacy options fall back to defaults (5-minute clue clock; 5-minute minimum guessing).
   const fallback = createGame({ players, options: { clueSeconds: 1, guessSeconds: 2, turns: 99 }, now: NOW });
   assert.equal(fallback.durations.clue, 300000);
-  assert.equal(fallback.durations.guess, 45000);
+  assert.equal(fallback.durations.guess, 300000);
+  // Legacy sub-5-minute guess settings are no longer accepted.
+  const legacy = createGame({ players, options: { guessSeconds: 45 }, now: NOW, rng: mulberry32(7) });
+  assert.equal(legacy.durations.guess, 300000);
+  const legacy90 = createGame({ players, options: { guessSeconds: 90 }, now: NOW, rng: mulberry32(7) });
+  assert.equal(legacy90.durations.guess, 300000);
   assert.equal(fallback.totalRounds, 40);
   // 12 players → 60 given words in total.
   const big = createGame({ players: makePlayers(12), now: NOW, rng: mulberry32(9) });

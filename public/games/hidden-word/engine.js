@@ -20,7 +20,7 @@
 //     their setter run (remaining given words are forfeited), and the next
 //     player starts. No auto-reveal, no manual "open guessing" button.
 //     The moment a clue hits ≥ 95%, guessing opens immediately.
-//   • Guess phase (guessSeconds, default 45s): every non-setter submits a guess
+//   • Guess phase (guessSeconds, default 5 minutes; minimum 5 minutes): every non-setter submits a guess
 //     simultaneously; exact words / simple plurals count; each guesser may buy
 //     ONE extra answer slot for 1 point per guess phase. If anyone is right,
 //     each correct guesser scores +1 and the word ends (the setter keeps any
@@ -58,7 +58,9 @@ export const PICK_MS = 20_000;
 export const EXTRA_ANSWER_COST = 1;
 export const MAX_EXTRA_PER_TURN = 1; // per guess phase
 export const CLUE_SECOND_CHOICES = Object.freeze([120, 180, 300, 420, 600]);
-export const GUESS_SECOND_CHOICES = Object.freeze([30, 45, 60, 90]);
+// Guessing must stay open for at least 5 minutes (host can choose 5, 7 or 10).
+export const MIN_GUESS_SECONDS = 300;
+export const GUESS_SECOND_CHOICES = Object.freeze([300, 420, 600]);
 
 export const POINTS_PAYOUT = Object.freeze({
   first: 4,
@@ -100,12 +102,11 @@ export const meta = {
       key: 'guessSeconds',
       label: 'Guessing timer',
       type: 'select',
-      default: 45,
+      default: 300,
       choices: [
-        { value: 30, label: '30 seconds' },
-        { value: 45, label: '45 seconds' },
-        { value: 60, label: '60 seconds' },
-        { value: 90, label: '90 seconds' },
+        { value: 300, label: '5 minutes (minimum)' },
+        { value: 420, label: '7 minutes' },
+        { value: 600, label: '10 minutes' },
       ],
     },
   ],
@@ -241,7 +242,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
   const clueSeconds = CLUE_SECOND_CHOICES.includes(Number(options.clueSeconds)) ? Number(options.clueSeconds) : 300;
-  const guessSeconds = GUESS_SECOND_CHOICES.includes(Number(options.guessSeconds)) ? Number(options.guessSeconds) : 45;
+  const guessSeconds = GUESS_SECOND_CHOICES.includes(Number(options.guessSeconds)) ? Number(options.guessSeconds) : MIN_GUESS_SECONDS;
   const draws = shuffle(
     Array.from({ length: n }, (_, i) => i + 1),
     rng,
