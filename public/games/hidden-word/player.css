@@ -30,7 +30,7 @@
   background: var(--sky);
 }
 .hw-head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.hw-head-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hw-head-l { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
 .hw-head-r { display: flex; align-items: center; gap: 7px; flex: none; }
 
 .hw-round {
@@ -65,22 +65,25 @@
 
 .hw-icon-btn {
   touch-action: manipulation;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 11px;
   border: 2px solid var(--line-2);
-  background: var(--ink-2);
+  background: var(--ink-3);
   color: var(--paper);
   font-family: var(--font-display);
-  font-size: 17px;
+  font-weight: 400;
+  font-size: 19px;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
+  box-shadow: 0 3px 0 var(--black);
 }
-.hw-icon-btn:active { transform: translateY(2px); }
+.hw-icon-btn:active { transform: translateY(2px); box-shadow: none; }
 
 .hw-clock { text-align: right; line-height: 1; min-width: 46px; }
 .hw-clock-time {
@@ -146,7 +149,7 @@
 .hw-you-score small { font-size: 10.5px; color: var(--dim); font-weight: 600; }
 .hw-standings-btn {
   touch-action: manipulation;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 10px;
   border: 2px solid var(--line-2);
@@ -162,21 +165,25 @@
 }
 .hw-standings-btn:active { transform: translateY(2px); box-shadow: none; }
 
-/* Step flash — non-blocking stage cue */
+/* Step flash — non-blocking stage cue, a compact pill (never a fake button) */
 .hw-flash {
   position: sticky;
   top: 118px;
   z-index: 35;
   pointer-events: none;
+  width: fit-content;
+  max-width: 100%;
   text-align: center;
   font-family: var(--font-display);
-  font-size: 22px;
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.1;
   letter-spacing: 0.05em;
-  padding: 7px 10px;
-  border-radius: 12px;
-  margin-bottom: 10px;
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  margin: 0 auto 10px;
   border: 2px solid var(--on-gold);
-  box-shadow: 0 4px 0 var(--black);
+  box-shadow: 0 2px 0 var(--black);
   animation: fg-slam 0.3s var(--ease-pop) both;
   background: var(--spot);
   color: var(--on-gold);
@@ -208,8 +215,9 @@
   color: var(--paper);
   margin: 0;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.hw-sub { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0; line-height: 1.42; }
+.hw-sub { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0; line-height: 1.42; text-wrap: pretty; }
 .hw-progress-text {
   font-size: 11px;
   font-weight: 800;
@@ -334,7 +342,7 @@
 /* Clue form */
 .hw-clue-form, .hw-guess-form { display: flex; flex-direction: column; gap: 8px; }
 .hw-quick-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.hw-quick-row .btn { min-height: 42px; padding: 0 12px; font-size: 11px; border-radius: 11px; }
+.hw-quick-row .btn { min-height: 46px; padding: 0 12px; font-size: 11px; border-radius: 11px; }
 .hw-clue-remain { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 
 /* Clue list — band-coloured score chips */
@@ -389,7 +397,10 @@
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 800;
-  color: var(--dim);
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .hw-clue-empty {
@@ -502,7 +513,7 @@
   cursor: pointer;
   touch-action: manipulation;
   list-style: none;
-  min-height: 40px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -603,6 +614,7 @@
   color: var(--paper);
   text-shadow: 3px 3px 0 var(--black);
   margin: 0;
+  text-wrap: balance;
 }
 .hw-deal-h1 em { font-style: normal; color: var(--sky); }
 .hw-deal-p { color: var(--muted); font-size: 13.5px; font-weight: 600; margin: 0; max-width: 18rem; }
@@ -696,6 +708,7 @@
   margin: 4px 0;
   color: var(--on-gold);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .hw-end-banner p { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--on-gold); opacity: 0.9; }
 .hw-end-you {
@@ -764,6 +777,7 @@
   border: 0;
   padding: 0;
   cursor: pointer;
+  touch-action: manipulation;
 }
 .hw-alert-card { position: relative; z-index: 1; width: min(100%, 26rem); }
 .hw-alert-card .big-reveal { --br-base: 16px; }
@@ -795,10 +809,15 @@
 
 @media (max-width: 360px) {
   .hw-head { padding-left: 10px; padding-right: 10px; }
+  .hw-head-top { gap: 6px; }
+  .hw-head-l { gap: 6px; }
+  .hw-head-r { gap: 6px; }
+  /* The stepper below already names the current step — drop the header chip to keep 44px targets. */
+  .hw-head-l .hw-step { display: none; }
   .hw-main { padding-left: 10px; padding-right: 10px; }
-  .hw-step { max-width: 6.6rem; font-size: 9px; letter-spacing: 0.08em; }
   .hw-clock-time { font-size: 19px; }
   .hw-clue { grid-template-columns: 3.2rem minmax(0, 1fr) auto; }
+  .hw-clue-stage { font-size: 8.5px; letter-spacing: 0; }
 }
 
 /* Band tones LAST so they win over each component's default --bc. */

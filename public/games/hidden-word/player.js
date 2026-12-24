@@ -26,6 +26,7 @@ let tickTimer = null;
 let flash = null; // { text, tone }
 let flashTimer = null;
 let lastDrawnCount = 0;
+let keyHandler = null;
 
 // Big-reveal alerts driven by public game events
 let seenEvents = new Set();
@@ -49,6 +50,19 @@ function mount(el, c) {
   root.classList.add('hw-player');
   resetState();
   tickTimer = setInterval(tick, 200);
+  keyHandler = onKey;
+  window.addEventListener('keydown', keyHandler);
+}
+
+// Escape closes the standings sheet / rules overlay.
+function onKey(e) {
+  if (e.key !== 'Escape') return;
+  if (showScores) {
+    showScores = false;
+    if (root) render();
+    return;
+  }
+  document.querySelectorAll('.hw-rules').forEach((el) => el.remove());
 }
 
 function resetState() {
@@ -78,6 +92,8 @@ function resetState() {
 function unmount() {
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = null;
+  if (keyHandler) window.removeEventListener('keydown', keyHandler);
+  keyHandler = null;
   if (flashTimer) clearTimeout(flashTimer);
   flashTimer = null;
   if (alertTimer) clearTimeout(alertTimer);
@@ -422,6 +438,7 @@ function renderHead() {
   const idx = view.step === 'pick' ? 1 : view.step === 'clue' ? 2 : view.step === 'guess' ? 3 : 4;
   return `
     <header class="hw-head">
+      <h1 class="sr-only">Hidden Word — turn ${view.round} of ${view.totalRounds}</h1>
       <div class="hw-head-top">
         <div class="hw-head-l">
           <span class="hw-round">TURN ${view.round}<small> / ${view.totalRounds}</small></span>
@@ -465,7 +482,7 @@ function renderClueList(clues) {
       return `<div class="hw-clue tone-${band.key}${c.auto ? ' auto' : ''}">
         <b class="hw-clue-score">${fmtScore(c.score)}</b>
         <span class="hw-clue-word">${esc(c.word)}${c.auto ? ' <em>auto</em>' : ''}</span>
-        <i class="hw-clue-stage">S${c.stage}</i>
+        <i class="hw-clue-stage">${esc(band.label)} · S${c.stage}</i>
       </div>`;
     })
     .join('')}</div>`;
@@ -532,7 +549,7 @@ function renderClueStep() {
       }
       <form id="hw-clue-form" class="hw-clue-form" autocomplete="off">
         <label class="field"><span>Your clue (1–3 words)</span>
-          <input id="hw-clue-input" type="text" inputmode="text" maxlength="30" placeholder="e.g. sand" value="${esc(clueDraft)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <input id="hw-clue-input" name="clue" type="text" inputmode="text" maxlength="30" placeholder="e.g. sand" value="${esc(clueDraft)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
         </label>
         <button type="submit" class="btn primary big" id="hw-clue-send" ${busy ? 'disabled' : ''}>${busy ? 'SCORING…' : 'SCORE THIS CLUE'}</button>
       </form>
@@ -609,12 +626,12 @@ function renderGuessStep() {
     ${cluesBlock}
     <form id="hw-guess-form" class="hw-guess-form" autocomplete="off">
       <label class="field"><span>${twoSlots ? 'First guess' : 'Your guess'}</span>
-        <input id="hw-guess-1" type="text" inputmode="text" maxlength="30" placeholder="type the word" value="${esc(guess1)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <input id="hw-guess-1" name="guess1" type="text" inputmode="text" maxlength="30" placeholder="type the word" value="${esc(guess1)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
       </label>
       ${
         twoSlots
           ? `<label class="field"><span>Second guess <em>extra slot · −1 pt</em></span>
-              <input id="hw-guess-2" type="text" inputmode="text" maxlength="30" placeholder="your other guess" value="${esc(guess2)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
+              <input id="hw-guess-2" name="guess2" type="text" inputmode="text" maxlength="30" placeholder="your other guess" value="${esc(guess2)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
             </label>`
           : ''
       }
@@ -783,6 +800,7 @@ function renderDealing() {
     ? `You set Turn ${pos}. Keep it to yourself — everyone else will guess your word.`
     : `You're a guesser every turn this game — the envelope never reaches you.`;
   return `<div class="hw-deal drawn">
+    <h1 class="sr-only">Hidden Word — the draw</h1>
     ${bar}
     <main class="hw-deal-body">
       <div class="eyebrow">${you.willSet ? 'YOU SET' : 'YOU GUESS'}</div>

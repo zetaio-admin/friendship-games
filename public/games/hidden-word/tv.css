@@ -288,8 +288,9 @@
   letter-spacing: 0.01em;
   color: var(--paper);
   margin: 0;
+  text-wrap: balance;
 }
-.hw-panel-sub { color: var(--muted); font-size: 0.86rem; font-weight: 600; margin: 0; line-height: 1.4; }
+.hw-panel-sub { color: var(--muted); font-size: 0.86rem; font-weight: 600; margin: 0; line-height: 1.4; text-wrap: pretty; }
 
 /* --- PICK --- */
 .hw-tv-panel.step-pick { align-items: center; justify-content: center; text-align: center; gap: 0.8rem; }
@@ -362,6 +363,8 @@
   transition: stroke-dasharray 0.55s var(--ease-out), stroke 0.3s;
   filter: drop-shadow(0 0 0.4rem color-mix(in srgb, var(--bc) 45%, transparent));
 }
+/* No score yet: a round cap on a zero-length dash renders a stray dot. */
+.hw-gauge.empty .hw-gauge-fill { stroke: transparent; filter: none; }
 .hw-gauge-tick line { stroke: var(--flame); stroke-width: 4.5; stroke-linecap: round; }
 .hw-gauge-tick circle { fill: var(--flame); stroke: var(--ink); stroke-width: 2; }
 .hw-gauge-center {
@@ -459,6 +462,10 @@
   flex-direction: column;
   gap: 0.34rem;
   padding-right: 0.2rem;
+  /* Few clues: sit in the middle of the column. Many clues: fall back to
+     flex-start ("safe") so the list still scrolls from the top. */
+  justify-content: flex-start;
+  justify-content: safe center;
 }
 .hw-ladder-row {
   --bc: var(--paper-2);
@@ -509,7 +516,8 @@
 }
 .hw-ladder-meta { font-size: 0.56rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
 .hw-ladder-empty {
-  flex: 1;
+  flex: none;
+  margin: auto 0;
   min-height: 4rem;
   display: flex;
   align-items: center;
@@ -520,7 +528,7 @@
   color: var(--muted);
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 0.8rem;
+  padding: 1.4rem 1rem;
 }
 
 /* --- GUESS --- */
@@ -563,8 +571,10 @@
   min-height: 0;
   display: grid;
   grid-template-columns: 21rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 1rem;
-  align-items: stretch;
+  /* Word card hugs its content; the guesses column takes the full height and scrolls. */
+  align-items: start;
 }
 .hw-result-word {
   background: var(--paper);
@@ -600,6 +610,7 @@
 .hw-result-word.banked p { color: #3a2a06; }
 
 .hw-result-guesses {
+  align-self: stretch;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -756,6 +767,8 @@
   display: flex;
   justify-content: center;
 }
+/* Centre the result in the result overlay like the other games (scrolls if tall). */
+.tv-reveal.result .hw-tv-result-wrap { margin-top: auto; margin-bottom: auto; }
 .hw-tv-result { position: relative; width: min(100%, 70rem); display: flex; flex-direction: column; gap: 0.7rem; padding-bottom: 0.4rem; }
 .hw-tvr-head { text-align: center; position: relative; z-index: 2; }
 .hw-tvr-head h1 {

@@ -279,7 +279,7 @@ function gaugeHTML(score, threshold, tone) {
   const clamped = has ? Math.max(0, Math.min(100, Number(score))) : 0;
   const band = has ? scoreBand(score) : null;
   const toneKey = band ? band.key : 'paper';
-  return `<div class="hw-gauge tone-${tone || toneKey}" style="--pct:${clamped};--th:${Math.max(0, Math.min(100, Number(threshold) || 95))}">
+  return `<div class="hw-gauge tone-${tone || toneKey}${has ? '' : ' empty'}" style="--pct:${clamped};--th:${Math.max(0, Math.min(100, Number(threshold) || 95))}">
     <svg class="hw-gauge-svg" viewBox="0 0 200 200" aria-hidden="true">
       <circle class="hw-gauge-track" cx="100" cy="100" r="82" />
       <circle class="hw-gauge-fill" cx="100" cy="100" r="82" pathLength="100" stroke-dasharray="${clamped} 100" />
@@ -456,6 +456,7 @@ function dashboardHTML() {
 
   return `
     <div class="hw-tv-dash ${toneClass}">
+      <h1 class="sr-only">Hidden Word — turn ${v.round} of ${v.totalRounds} — ${esc(stepLabel(step))}</h1>
       <header class="hw-tv-top">
         <div class="hw-tv-brand">
           <span class="hw-tv-mark" aria-hidden="true">H</span>
