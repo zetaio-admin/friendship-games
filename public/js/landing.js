@@ -1,5 +1,7 @@
 // Marketing landing page interactions: mobile nav, header scroll state,
-// reveal-on-scroll (respects prefers-reduced-motion), hero mock countdown, footer year.
+// reveal-on-scroll (respects prefers-reduced-motion), hero mock countdown,
+// live game shelf from /api/games, footer year.
+import { detectBase, apiGet } from '/js/shared/conn.js';
 
 const header = document.getElementById('site-header');
 const toggle = document.getElementById('nav-toggle');
@@ -85,6 +87,66 @@ if (timerEl && !reducedMotion()) {
     timerEl.textContent = `${m}:${s}`;
   }, 1000);
 }
+
+// ---------------------------------------------------------------------------
+// Game shelf — hydrated from the server's game registry (/api/games) so any
+// game added to src/games.js appears here automatically. The static HTML
+// inside #game-shelf is the no-JS / offline fallback.
+// ---------------------------------------------------------------------------
+
+const ACCENT_FALLBACK = '#e8b85a';
+const escHtml = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const safeAccent = (c) => (/^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : ACCENT_FALLBACK);
+
+function shelfMoreCard() {
+  return `<article class="shelf-card shelf-more">
+    <div class="shelf-top"><span class="shelf-num">Next on the shelf</span><span class="pill pill-soon">In the lab</span></div>
+    <h3>More games on the way</h3>
+    <p class="shelf-tag">Same room, same TV, same points.</p>
+    <p class="shelf-desc">Friendship Games is a platform, not a single title. New games plug into sessions, phones, the TV stage and global points — when they’re added, they show up right here.</p>
+    <div class="shelf-foot"><span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-spark" /></svg>Built to grow</span></div>
+  </article>`;
+}
+
+function shelfCard(game, index) {
+  const isVirus = game.id === 'virus';
+  const num = String(index + 1).padStart(2, '0');
+  const metas = [];
+  if (game.playersLabel) {
+    metas.push(`<span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>${escHtml(game.playersLabel)}</span>`);
+  } else if (game.minPlayers && game.maxPlayers) {
+    metas.push(`<span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>${escHtml(game.minPlayers)}–${escHtml(game.maxPlayers)} players</span>`);
+  }
+  if (game.durationLabel) {
+    metas.push(`<span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-clock" /></svg>${escHtml(game.durationLabel)}</span>`);
+  }
+  const link = isVirus
+    ? `<a class="link-arrow" href="#virus">How it plays<svg class="ico" aria-hidden="true"><use href="#i-arrow" /></svg></a>`
+    : `<a class="link-arrow" href="/play">Join a game<svg class="ico" aria-hidden="true"><use href="#i-arrow" /></svg></a>`;
+  return `<article class="shelf-card" style="--gc: ${safeAccent(game.accent)}">
+    <div class="shelf-top"><span class="shelf-num">Game ${num}</span><span class="pill">Playable now</span></div>
+    <h3>${escHtml(game.title)}</h3>
+    ${game.tagline ? `<p class="shelf-tag">${escHtml(game.tagline)}</p>` : ''}
+    <p class="shelf-desc">${escHtml(game.description || '')}</p>
+    <div class="shelf-foot">${metas.join('')}${link}</div>
+  </article>`;
+}
+
+async function hydrateGameShelf() {
+  const shelf = document.getElementById('game-shelf');
+  if (!shelf) return;
+  try {
+    const base = await detectBase();
+    const res = await apiGet(base, '/games');
+    const games = res.ok && res.json && Array.isArray(res.json.games) ? res.json.games : null;
+    if (!games || !games.length) return; // keep the server-rendered fallback card
+    shelf.innerHTML = games.map(shelfCard).join('') + shelfMoreCard();
+  } catch {
+    /* static fallback stays in place */
+  }
+}
+hydrateGameShelf();
 
 // ---------------------------------------------------------------------------
 // Footer year

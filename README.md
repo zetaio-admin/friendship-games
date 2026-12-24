@@ -2,7 +2,7 @@
 
 A **session-based, multi-game party platform** (TV + phones). The first game is **The Virus Game**; every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles. Inspired by the Devil's Plan games.
 
-- 🏠 **Landing page** (`/`) — mobile-responsive marketing homepage for the platform: hero, how-it-works, The Virus Game showcase, roles, features, FAQ and CTAs into `/play`, `/host` and `/tv`. Self-contained (no external fonts/scripts). Old join links like `/?session=CODE` automatically redirect to `/play?session=CODE`.
+- 🏠 **Landing page** (`/`) — mobile-responsive, platform-first marketing homepage: hero, how-it-works, a **live game shelf** (hydrated from `/api/games`, so any game registered in `src/games.js` gets a card automatically), The Virus Game spotlight, roles, features, FAQ and CTAs into `/play`, `/host` and `/tv`. Self-contained (no external fonts/scripts). Old join links like `/?session=CODE` automatically redirect to `/play?session=CODE`.
 - 🎙️ **Host dashboard** (`/host`) — a session host (authorised by a one-time **creation UUID**) creates a session, configures starting points, shares the join code / QR / TV link, manages members, picks a game, starts it when satisfied, and controls the live clock (pause / resume / end round) until results are settled.
 - 🛡️ **Admin console** (`/admin`, protected by `ADMIN_KEY`) — platform-wide controls across games: generate / revoke session creation keys, default starting points, all sessions (close/delete), all global users & points (set points, delete), registered games.
 - 📱 **Players** (`/play`) — join a session on their phone with the code/QR. Each phone keeps a **global player profile** (opaque HttpOnly cookie) so **points accumulate across games and sessions** on the same phone. A brand-new player starts with the session's configured **starting points**. Between games they see the waiting room, session members, upcoming game, and the global leaderboard.
@@ -279,6 +279,8 @@ The landing page (`public/index.html` + `public/css/landing.css` + `public/js/la
 
 - Sticky header with a keyboard-accessible mobile menu (`aria-expanded`, `Escape` closes, closes on outside click/link tap).
 - Hero product mock (TV scoreboard + floating role/sealed-guess cards) laid out so cards never cover the mock's content at any width from 360 px to 1440 px+.
+- **Game shelf** (`#game-shelf`) is rendered from `GET /api/games` (`title`, `tagline`, `description`, `playersLabel`, `durationLabel`, `accent` from each game's `engine.js` meta, HTML-escaped, accent validated). The static HTML inside `#game-shelf` is the no-JS/offline fallback; the "More games on the way" card always sits last. To add a game to the landing page, just register it in `src/games.js` — no landing edits needed.
+- Platform-first copy: The Virus Game is presented as "Featured game · 01" inside its own spotlight and roles section; everything else (hero, how-it-works, features, FAQ, CTA) talks about the platform.
 - Scroll-reveal animations that are disabled under `prefers-reduced-motion` (and content stays visible without JS).
 - Native `<details>` FAQ (one open at a time), semantic landmarks/headings, visible focus rings, and 44 px+ touch targets for primary controls.
 
