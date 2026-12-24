@@ -26,9 +26,9 @@ information easy to find, not shown up front.
 - [ ] **Stage changes are loud**: TV reveal/slam + sound; phone stage bar updates,
       sound + haptic, flash/alert card. Public events (elimination, cure, round
       result, checkpoint, infected count) alert on the TV **and** every phone.
-- [ ] **Elimination drama**: flame Big Reveal with hazard stripe, flash, shake, boom
-      sting; personal overlay for the eliminated player, public alert card on every
-      other phone.
+- [ ] **Elimination drama**: flame Big Reveal with solid red top bar, frame flash,
+      shake, boom sting; personal overlay for the eliminated player, public alert card
+      on every other phone.
 - [ ] **Big Reveal is one shared component** (`bigReveal` + `.big-reveal`) used for
       every announcement in every game — no bespoke reveal cards per game.
 - [ ] Secondary info is still reachable in **≤1 tap** (fold summary, tab, sheet,
@@ -38,11 +38,12 @@ information easy to find, not shown up front.
 ## Accessibility
 
 - [ ] Every button, link, input, summary and `[role=button]` shows the global
-      `:focus-visible` outline (`3px solid var(--spot)`, offset 3px) — inputs get gold
-      border + ring.
+      `:focus-visible` outline (`2.5px solid var(--spot)`, offset 3px) — inputs get an
+      accent border + ring.
 - [ ] Text contrast ≥4.5:1 body, ≥3:1 large (≥24px or ≥18.66px bold) — check
       `--muted` on `--ink-2`, `--dim` labels, `--danger-text` / `--warn-text` on ink,
-      `--on-gold` on `--spot` / `--flame` / `--mint` / `--sky`, `#5b5240` on paper.
+      `--on-gold` on `--spot` / `--flame` / `--mint` / `--sky`, `#5d6678` on light
+      stock. Dead/eliminated TV medallions are intentionally very faint.
 - [ ] UI borders/icons carrying meaning are ≥3:1; score bands never rely on colour
       alone (number/% always shown).
 - [ ] Keyboard order matches visual order; sheets/folds/rules overlays close on
@@ -61,7 +62,8 @@ information easy to find, not shown up front.
 
 ## Layout and responsiveness
 
-- [ ] Landing (legacy): 1440×900, 768×1024, 390×844, 320×568 — unchanged, no breakage.
+- [ ] Landing `/`: 1440×900, 768×1024, 390×844, 320×568 — Midnight Studio palette
+      (`landing.css`); shelf hooks `#game-shelf`, `.shelf-card h3` intact.
 - [ ] Phone: 390×844 and 320×568 with 12 players and a 20-char name — rows ellipsize,
       stage stepper fits (3–5 steps), no horizontal scroll, no overlap with fixed
       bottom nav or safe areas; hero + ≤3 supporting blocks visible above the fold.
@@ -70,7 +72,9 @@ information easy to find, not shown up front.
       focal panel and rail aligned; no truncated names on roster tiles.
 - [ ] Host: 1320×940, 920×900, 520×800 — `.layout` collapses at 920px; primary game
       controls visible without scrolling at 1320×940.
-- [ ] Admin: 1320×940, 720×900 — `.stat-row` 4→2, `.admin-grid` 2→1; no row overflow.
+- [ ] Admin: 1320×940, 720×900 — KPI `.stat-row` 4→2; sessions list wraps its
+      numbers; session drawer + log modal open/close with Escape and focus return; no
+      horizontal overflow on any tab.
 - [ ] Text never clips inside fixed-height controls; long strings wrap or ellipsize.
 
 ## States
@@ -93,10 +97,14 @@ information easy to find, not shown up front.
       `.ro-` prefixes and never restyles shared kit classes.
 - [ ] Existing component classes reused (`.card`, `.btn`, `.sheet`, `.big-reveal`,
       `.steps`, `.tv-reveal`, `.fold`).
-- [ ] Radii, borders, hard shadows, fonts and motion come from `tokens.md` ranges.
+- [ ] Radii, hairline borders, soft elevation, fonts (display weight 800) and
+      motion come from `tokens.md` ranges; no gold/yellow, hazard stripes, halftone,
+      marquees, bulb rows, rotated cards, hard-offset shadows or text-shadows.
 - [ ] Colour roles: spot = action/value, flame = danger/elimination, mint =
       cure/success, sky = info/pairs, paper = neutral; one primary action per screen.
-- [ ] Legacy surfaces (landing/host/admin) untouched unless explicitly in scope.
+- [ ] Legacy surfaces (`landing.css`, `dash.css`) use the same Midnight Studio
+      palette/type as the game surfaces; host dashboard stays decluttered (action log
+      behind the topbar button; no roster/standings cards on the phone waiting room).
 
 ## Motion and performance
 
@@ -129,9 +137,9 @@ information easy to find, not shown up front.
 
 ## Evidence
 
-- [ ] `npm test` (58/58) passes.
-- [ ] `npm run qa`, `npm run qa:remove-one`, `npm run qa:bench` pass with no
-      console/page errors.
+- [ ] `npm test` (105+) passes.
+- [ ] `npm run qa`, `npm run qa:remove-one`, `npm run qa:hidden-word`, `npm run qa:bench`,
+      `npm run qa:log` pass with no console/page errors.
 - [ ] `npm run qa:redesign` produces `qa/redesign/*.png`; the changed screens were
       viewed at TV 1920 + 1366 and phone 390 + 320 and compared against the rule
       above (block count / focal area).

@@ -1,6 +1,6 @@
 // Platform TV shell: enter session code → session waiting room (join QR, members,
 // tonight's standings, game rules slides) → mount the active game's TV module for play.
-// Visual language: "Game Night Broadcast" (see /css/kit.css + /css/tv.css).
+// Visual language: "Midnight Studio" (see /css/kit.css + /css/tv.css).
 import { detectBase, makeSocket, emitAck } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
 import { confetti } from '/js/shared/reveal.js';
@@ -186,16 +186,13 @@ function showLanding(message = '') {
   root.classList.add('on-landing');
   setLeaveVisible(false);
   const prefill = attachedCode || new URLSearchParams(location.search).get('code') || '';
-  const marquee = `<span>FRIENDSHIP GAMES</span><span>GAME NIGHT LIVE</span><span>ONE TV · EVERYONE'S PHONE</span><span>THE VIRUS GAME</span><span>REMOVE ONE</span>`;
   landingEl.innerHTML = `
     <div class="tv-landing">
-      <div class="tl-marquee" aria-hidden="true"><div class="tl-marquee-track">${marquee}${marquee}</div></div>
-      <div class="tl-bulbs" aria-hidden="true"></div>
       <div class="tl-inner">
         <header class="tl-head">
           <div class="tl-bug">FRIENDSHIP GAMES · THE BIG SCREEN</div>
           <h1 class="tl-title"><span>GAME NIGHT</span><em>IS LIVE</em></h1>
-          <p class="tl-sub">This TV runs the show — the join code, the rules, the clock and every twist as it happens. Connect it to tonight’s session.</p>
+          <p class="tl-sub">This TV runs the room — the join code, the rules, the clock and every reveal. Connect it to tonight’s session.</p>
         </header>
         <form id="tv-code-form" class="tv-code-card" autocomplete="off">
           <label class="tl-label" for="tv-code-input">Enter tonight’s session code</label>
@@ -498,7 +495,7 @@ function updateSlideBox() {
 }
 
 function slideAccent(i) {
-  const palette = ['var(--spot)', 'var(--flame)', 'var(--mint)', 'var(--sky)', 'var(--spot)', 'var(--lime)', 'var(--spot)', 'var(--flame)', 'var(--mint)', 'var(--sky)'];
+  const palette = ['var(--spot)', 'var(--sky)'];
   return palette[i % palette.length];
 }
 
@@ -616,7 +613,7 @@ function initParticles(canvas) {
   resize();
   window.addEventListener('resize', resize);
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const palette = ['255,201,60', '255,84,54', '44,227,184', '247,238,217'];
+  const palette = ['154,140,255', '243,245,249', '96,165,250', '120,130,155'];
   const parts = Array.from({ length: 42 }, () => ({
     x: Math.random(),
     y: Math.random(),

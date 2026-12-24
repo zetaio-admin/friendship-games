@@ -6,9 +6,10 @@ steps — the rendered pixels are the source of truth.
 ## 0. Ground the brief
 
 - Which surfaces are in scope? (`/`, `/play`, `/tv`, `/host`, `/admin`, game screens.)
-- Is this a restyle inside the current identity (Game Night Broadcast: studio black,
-  cream card stock, signal colours, Impact display) or a new art direction? If new,
-  write one sentence for the concept and 2–3 reference cues first.
+- Is this a restyle inside the current identity (Midnight Studio: slate canvas,
+  off-white type, indigo accent + muted semantics, heavy grotesk display) or a new
+  art direction? If new, write one sentence for the concept and 2–3 reference cues
+  first.
 - What must not change? Routes, DOM ids/hooks used by JS (`#app`, `#tv`, `#dash-app`,
   `#toast-root`, `#code-input`, `data-*` hooks, QA selectors and case-sensitive
   rendered text), engine/socket contracts, copy tests assert on.
@@ -28,11 +29,14 @@ steps — the rendered pixels are the source of truth.
 - Commit to one concept before writing CSS: palette from `tokens.md`, type roles,
   layout idea (ASCII wireframe is fine), one signature element per surface (e.g.
   Big Reveal elimination card, TV NOW ON STAGE ribbon, phone stage stepper).
-- Reject template/AI tells: soft gradient cards, serif luxury clichés, purple
-  gradients, uniform rounded-card grids with no hierarchy, decorative numbered
-  eyebrows, scattered entrance animations.
-- Colour must be functional: spot = action/value, flame = danger/elimination,
-  mint = cure/success, sky = info/pairs, paper = neutral. Don't invent accents.
+- Reject template/AI tells: gold/yellow accents, poster/Impact caps, halftone
+  dots, hazard stripes, scrolling marquees, bulb rows, hard-offset sticker shadows,
+  rotated cards, rainbow colour blocks, casino/betting energy, soft gradient cards,
+  serif luxury clichés, uniform rounded-card grids with no hierarchy, scattered
+  entrance animations.
+- Colour must be functional: spot (indigo) = action/value/timer, flame = danger/
+  elimination, mint = cure/success, sky = info/pairs, paper = neutral. One accent;
+  don't invent new accents.
 
 ## 3. Tokens first
 
@@ -40,8 +44,8 @@ steps — the rendered pixels are the source of truth.
   aliases in `kit.css` map old names (`--gold`→`--spot` etc.) for games; don't add
   new aliases.
 - No hardcoded hex outside `:root` except `--rc` role colours coming from
-  `ROLE_META`/engine data and documented ink colours (`#1a1206`, `#17130b`,
-  `#5b5240` for muted-on-paper).
+  `ROLE_META`/engine data and documented text-on-light colours (`#0b0d16` on
+  accent fills, `#0f1219` on light stock, `#5d6678` muted-on-light).
 
 ## 4. Apply the density rule before anything else
 
@@ -65,6 +69,7 @@ steps — the rendered pixels are the source of truth.
   `[data-sound-toggle]` icon. TV: `TvSound` `scene()` + one-shot cues.
 - Remove One style: routine step changes use a non-blocking flash + sound/haptic;
   Virus style: public events queue blocking Big Reveal alerts (auto-dismiss + tap).
+  Phone waiting/join/final stay personal-status only — shared info goes on the TV.
 
 ## 6. Screenshot → critique → fix loop
 

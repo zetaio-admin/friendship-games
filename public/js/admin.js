@@ -5,6 +5,7 @@ import { esc } from '/js/shared/util.js';
 
 const app = document.getElementById('dash-app');
 const toastRoot = document.getElementById('toast-root');
+toastRoot.setAttribute('aria-live', 'polite');
 
 let base = '';
 let view = 'loading'; // loading | login | overview
@@ -17,8 +18,27 @@ let refreshTimer = null;
 let benchForm = { gameId: '', bots: null, botSpeed: 'normal' };
 // Open admin action-log viewer: null | { sessionId, loading, error, data, gameCode }.
 let logState = null;
+// Admin sections (tabs). Default is numbers + sessions; the hash deep-links a tab.
+const ADMIN_TABS = [
+  { id: 'sessions', label: 'Sessions' },
+  { id: 'test-bench', label: 'Test bench' },
+  { id: 'keys', label: 'Keys' },
+  { id: 'users', label: 'Users & points' },
+  { id: 'settings', label: 'Settings' },
+  { id: 'games', label: 'Games' },
+];
+const hashTab = () => location.hash.replace(/^#/, '');
+let adminTab = ADMIN_TABS.some((t) => t.id === hashTab()) ? hashTab() : 'sessions';
+// Session drill-down drawer: null | sessionId.
+let detailSessionId = null;
 
 boot();
+window.addEventListener('hashchange', () => {
+  const id = hashTab();
+  if (view !== 'overview' || !ADMIN_TABS.some((t) => t.id === id) || id === adminTab) return;
+  adminTab = id;
+  renderKeepScroll();
+});
 
 async function boot() {
   base = await detectBase();
@@ -71,11 +91,12 @@ function fmtClock(ts) {
 
 function actionLogRow(e) {
   const kind = String(e.kind || 'action').replace(/[^a-z0-9_-]/gi, '') || 'action';
+  const role = String(e.actorRole || '').replace(/[^a-z0-9_-]/gi, '');
   const isHost = e.source === 'host';
   const who = isHost
     ? '<b>Host</b>'
     : `<b>${esc(e.actorName || 'Player')}</b>${e.actorNumber != null ? `<span class="al-num">#${esc(e.actorNumber)}</span>` : ''}${
-        e.actorRoleLabel ? `<span class="al-role">${esc(e.actorRoleLabel)}</span>` : ''
+        e.actorRoleLabel ? `<span class="al-role${role ? ' r-' + role : ''}">${esc(e.actorRoleLabel)}</span>` : ''
       }${e.bot ? '<span class="al-bot">bot</span>' : ''}`;
   return `<div class="al-row ${kind}${isHost ? ' host' : ''}">
     <span class="al-meta"><span class="al-round">R${esc(e.round ?? 0)}</span><span class="al-time">${esc(fmtClock(e.ts))}</span></span>
@@ -176,13 +197,43 @@ async function refreshNow() {
   }
 }
 
-// Keep the action-log scroll position across the 6s overview refresh.
+// Keep scroll position + keyboard focus across the 6s overview refresh and
+// tab / drawer switches (render() replaces the whole tree).
 function renderKeepScroll() {
-  const prev = app.querySelector('.log-panel .action-log');
-  const top = prev ? prev.scrollTop : 0;
+  const prevLog = app.querySelector('.log-panel .action-log');
+  const top = prevLog ? prevLog.scrollTop : 0;
+  const active = document.activeElement;
+  let sel = null;
+  let scopeSel = null;
+  if (active && app.contains(active)) {
+    if (active.matches('[data-close-log]')) sel = '[data-close-log]';
+    else if (active.matches('[data-log-game]')) sel = `[data-log-game="${CSS.escape(active.dataset.logGame)}"]`;
+    else if (active.matches('#log-entries')) sel = '#log-entries';
+    else if (active.matches('[data-toggle-hostlog]')) sel = `[data-toggle-hostlog="${CSS.escape(active.dataset.toggleHostlog)}"]`;
+    else if (active.matches('[data-open-log]')) sel = `[data-open-log="${CSS.escape(active.dataset.openLog)}"]`;
+    else if (active.matches('[data-admin-tab]')) sel = `[data-admin-tab="${CSS.escape(active.dataset.adminTab)}"]`;
+    else if (active.matches('[data-open-session]')) sel = `[data-open-session="${CSS.escape(active.dataset.openSession)}"]`;
+    else if (active.matches('[data-close-detail]')) sel = '[data-close-detail]';
+    if (sel) {
+      if (active.closest('.log-modal')) scopeSel = '.log-modal';
+      else if (active.closest('.session-detail')) scopeSel = '.session-detail';
+      else if (active.closest('.admin-tabs')) scopeSel = '.admin-tabs';
+      else if (active.closest('.admin-panel')) scopeSel = `.admin-panel[data-admin-panel="${active.closest('.admin-panel').dataset.adminPanel}"]`;
+    }
+  }
   render();
-  const next = app.querySelector('.log-panel .action-log');
-  if (next && top) next.scrollTop = top;
+  const nextLog = app.querySelector('.log-panel .action-log');
+  if (nextLog && top) nextLog.scrollTop = top;
+  if (sel) {
+    const scope = scopeSel ? app.querySelector(scopeSel) : app;
+    scope?.querySelector(sel)?.focus({ preventScroll: true });
+  } else if (logState) {
+    const modal = app.querySelector('.log-modal');
+    if (modal && !modal.contains(document.activeElement)) modal.querySelector('[data-close-log]')?.focus({ preventScroll: true });
+  } else if (detailSessionId) {
+    const drawer = app.querySelector('.session-detail');
+    if (drawer && !drawer.contains(document.activeElement)) drawer.querySelector('[data-close-detail]')?.focus({ preventScroll: true });
+  }
 }
 
 async function fetchLog(sessionId, { quiet = false } = {}) {
@@ -201,17 +252,69 @@ async function fetchLog(sessionId, { quiet = false } = {}) {
 async function openLog(sessionId) {
   logState = { sessionId, loading: true, error: '', data: null, gameCode: null };
   render();
+  app.querySelector('[data-close-log]')?.focus({ preventScroll: true });
   await fetchLog(sessionId);
   renderKeepScroll();
 }
 
 function closeLog() {
+  const sid = logState?.sessionId;
   logState = null;
   render();
+  if (!sid) return;
+  const scope = app.querySelector('.session-detail') || app;
+  scope.querySelector(`[data-open-log="${CSS.escape(sid)}"]`)?.focus({ preventScroll: true });
 }
 
+function openSessionDetail(id) {
+  detailSessionId = id;
+  render();
+  app.querySelector('[data-close-detail]')?.focus({ preventScroll: true });
+}
+
+function closeSessionDetail() {
+  const id = detailSessionId;
+  detailSessionId = null;
+  render();
+  if (id) app.querySelector(`[data-open-session="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+}
+
+function setAdminTab(id) {
+  if (!ADMIN_TABS.some((t) => t.id === id) || adminTab === id) return;
+  adminTab = id;
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+  renderKeepScroll();
+}
+
+// Escape closes the top dialog (log viewer first, then session details);
+// Tab stays inside whichever dialog is open.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && logState) closeLog();
+  const dialog = logState ? app.querySelector('.log-modal') : detailSessionId ? app.querySelector('.session-detail') : null;
+  if (!dialog) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (logState) closeLog();
+    else closeSessionDetail();
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const items = [...dialog.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(
+    (el) => el.getClientRects().length > 0,
+  );
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const current = document.activeElement;
+  if (!dialog.contains(current)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  } else if (e.shiftKey && current === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && current === last) {
+    e.preventDefault();
+    first.focus();
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -268,17 +371,90 @@ function renderLogin() {
   });
 }
 
+function sessionStatusPill(s) {
+  if (s.status !== 'open') return '<span class="pill">Closed</span>';
+  if (s.finalized) return '<span class="pill gold">Final standings</span>';
+  if (s.activeGame) {
+    const ag = s.activeGame;
+    return ag.phase === 'ended'
+      ? `<span class="pill">Game over · ${esc(ag.title)}${ag.round ? ` R${ag.round}` : ''}</span>`
+      : `<span class="pill live">Playing · ${esc(ag.title)}${ag.round ? ` R${ag.round}` : ''}</span>`;
+  }
+  return '<span class="pill">Waiting for game</span>';
+}
+
+function sessionRow(s) {
+  const ag = s.activeGame;
+  return `<button type="button" class="session-row" data-open-session="${esc(s.id)}" aria-haspopup="dialog" aria-label="Open session ${esc(s.name)}">
+    <span class="srow-main">
+      <span class="srow-name">${esc(s.name)}</span>
+      <span class="srow-tags"><span class="pill blue">${esc(s.code)}</span>${s.sandbox ? '<span class="pill">Test room</span>' : ''}${sessionStatusPill(s)}</span>
+    </span>
+    <span class="srow-nums">
+      <span class="srow-num"><b>${s.memberCount}</b><small>player${s.memberCount === 1 ? '' : 's'}</small></span>
+      <span class="srow-num"><b>${s.historyCount}</b><small>game${s.historyCount === 1 ? '' : 's'}</small></span>
+      <span class="srow-num srow-game"><b>${ag ? `${esc(ag.title)}${ag.round ? ` · R${ag.round}` : ''}` : '—'}</b><small>current game</small></span>
+    </span>
+    <span class="srow-chev" aria-hidden="true">›</span>
+  </button>`;
+}
+
+function renderSessionDetail(s) {
+  if (!s) return '';
+  const ag = s.activeGame;
+  const hostLogOn = !!s.hostLog && s.status === 'open';
+  return `
+    <div class="session-detail-backdrop" data-close-detail-backdrop="1">
+      <aside class="session-detail" role="dialog" aria-modal="true" aria-labelledby="sd-title">
+        <header class="sd-head">
+          <div class="sd-head-txt">
+            <div class="eyebrow">SESSION · ${esc(s.code)}</div>
+            <h2 id="sd-title">${esc(s.name)}</h2>
+            <div class="sd-tags"><span class="pill blue">${esc(s.code)}</span>${s.sandbox ? '<span class="pill">Test room</span>' : ''}${sessionStatusPill(s)}</div>
+          </div>
+          <button type="button" class="icon-btn" data-close-detail aria-label="Close session details">✕</button>
+        </header>
+        <div class="sd-body">
+          <div class="sd-stats">
+            <div class="sd-stat"><span>Players</span><b>${s.memberCount}</b></div>
+            <div class="sd-stat"><span>Games played</span><b>${s.historyCount}</b></div>
+            <div class="sd-stat"><span>Starting points</span><b>${s.startingPoints}</b></div>
+            <div class="sd-stat"><span>Log entries</span><b>${s.logCount || 0}</b></div>
+          </div>
+          <dl class="sd-meta">
+            <div><dt>Host</dt><dd>${esc(s.hostName)}</dd></div>
+            <div><dt>Current game</dt><dd>${ag ? `${esc(ag.title)} · ${esc(ag.phase)}${ag.round ? ` · round ${ag.round}` : ''}${ag.awaitingNextRound ? ` · waiting for round ${ag.nextRound ?? ag.round + 1}` : ''}` : 'No game running'}</dd></div>
+            <div><dt>Last game</dt><dd>${s.lastGame ? `${esc(s.lastGame.title)} · ${esc(lastGameLabel(s.lastGame).replace(/^last game: /, ''))}` : '—'}</dd></div>
+            <div><dt>Created</dt><dd>${esc(fmtWhen(s.createdAt))}</dd></div>
+          </dl>
+          <div class="sd-actions">
+            <button type="button" class="btn small primary" data-open-log="${esc(s.id)}">Activity log</button>
+            ${s.status === 'open' ? `<button type="button" class="btn small ${hostLogOn ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${hostLogOn ? 'true' : 'false'}" title="Show the action log on the host dashboard">${hostLogOn ? '✓ Host sees log' : 'Share log with host'}</button>` : ''}
+            ${s.status === 'open' ? `<button type="button" class="btn small ghost" data-close-session="${esc(s.id)}">Close session</button>` : ''}
+            <button type="button" class="btn small ghost sd-delete" data-delete-session="${esc(s.id)}">Delete</button>
+          </div>
+          <p class="hint sd-note">${hostLogOn ? 'The host can open this session’s action log from their dashboard.' : 'Admin always sees the action log. Share it to let the host open it too.'}${s.sandbox ? ' Test room: bot profiles are removed when the session closes.' : ''}</p>
+        </div>
+      </aside>
+    </div>`;
+}
+
 function renderOverview() {
   const d = data;
   const sessions = d.sessions || [];
   const sessionById = Object.fromEntries(sessions.map((s) => [s.id, s]));
+  if (detailSessionId && !sessionById[detailSessionId]) detailSessionId = null;
   const benchGames = (d.games || []).filter((g) => g.bots);
   const firstBench = benchGames[0] || null;
   const benchSelGame = benchGames.find((g) => g.id === benchForm.gameId) || firstBench;
   const testRooms = sessions.filter((s) => s.status === 'open' && s.sandbox);
   const gameTitle = (id) => (d.games || []).find((g) => g.id === id)?.title || id;
+  const unusedKeys = d.keys.filter((k) => !k.usedAt && !k.revokedAt).length;
+  const tabCount = (id) => (id === 'sessions' ? String(sessions.length) : id === 'keys' ? String(unusedKeys || d.keys.length) : '');
+  const panel = (id, inner) =>
+    `<section class="admin-panel" id="apanel-${id}" data-admin-panel="${id}" role="tabpanel" aria-labelledby="atab-${id}" ${adminTab === id ? '' : 'hidden'}>${inner}</section>`;
   app.innerHTML = `
-    <div class="dash-wrap">
+    <div class="dash-wrap admin-wrap">
       <header class="d-top">
         <div class="d-brand">
           <span class="d-mark">⚙</span>
@@ -292,195 +468,198 @@ function renderOverview() {
       </header>
 
       <div class="stat-row">
+        <div class="stat-box"><span>Open sessions</span><b>${d.stats.openSessions}</b><em>${sessions.length} total</em></div>
         <div class="stat-box"><span>Global users</span><b>${d.stats.users}</b></div>
-        <div class="stat-box"><span>Open sessions</span><b>${d.stats.openSessions}</b></div>
         <div class="stat-box"><span>Games played</span><b>${d.stats.totalGamesPlayed}</b></div>
-        <div class="stat-box"><span>Total points in circulation</span><b>${d.stats.totalPoints}</b></div>
+        <div class="stat-box"><span>Points in circulation</span><b>${d.stats.totalPoints}</b></div>
       </div>
 
-      <div class="admin-grid">
-        <div class="col">
-          <section class="card test-bench">
-            <div class="card-head"><h2>Game test bench</h2><span class="pill gold">No extra phones</span></div>
-            <p class="hint" style="margin-top:0;margin-bottom:10px">Spin up a sandbox game night filled with bots. Open the TV screen and press <b>Start game</b>: bots draw and then take their turns one at a time so you can follow along, and every round waits for you to press <b>Start round</b>. Open <b>Phone join</b> on one device to play alongside the bots (a phone seat is a real profile; bots are throwaway).</p>
+      <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+        ${ADMIN_TABS.map(
+          (t) => `<button type="button" role="tab" class="admin-tab" id="atab-${t.id}" data-admin-tab="${t.id}" aria-selected="${adminTab === t.id ? 'true' : 'false'}" aria-controls="apanel-${t.id}" tabindex="${adminTab === t.id ? '0' : '-1'}">${t.label}${
+            tabCount(t.id) ? `<span class="at-count">${esc(tabCount(t.id))}</span>` : ''
+          }</button>`,
+        ).join('')}
+      </div>
+
+      ${panel(
+        'sessions',
+        `<section class="card admin-card sessions-card">
+          <div class="card-head"><h2>Sessions</h2><span class="muted small">Tap a session for details and the action log</span></div>
+          <div class="session-list">
             ${
-              firstBench
-                ? `<form id="test-form" class="inline-form" autocomplete="off">
-                    <label class="field" style="min-width:150px">Game
-                      <select id="test-game">
-                        ${benchGames.map((g) => `<option value="${esc(g.id)}" data-min="${g.minPlayers}" data-max="${g.maxPlayers}" ${benchSelGame && g.id === benchSelGame.id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}
-                      </select>
-                    </label>
-                    <label class="field" style="max-width:120px">Bots
-                      <select id="test-bots">${botOptions(benchSelGame.minPlayers, benchSelGame.maxPlayers, benchForm.bots ?? benchSelGame.minPlayers)}</select>
-                    </label>
-                    <label class="field" style="max-width:190px">Bot speed
-                      <select id="test-speed">
-                        <option value="normal" ${benchForm.botSpeed !== 'fast' ? 'selected' : ''}>Watchable · slow turns</option>
-                        <option value="fast" ${benchForm.botSpeed === 'fast' ? 'selected' : ''}>Fast · quick run</option>
-                      </select>
-                    </label>
-                    <button class="btn primary small" type="submit">Create test room</button>
-                  </form>`
-                : '<p class="empty-note">No games on this server support bot testing yet.</p>'
+              sessions.length
+                ? sessions.map((s) => sessionRow(s)).join('')
+                : `<p class="empty-note">No sessions yet. Generate a creation key in the <button type="button" class="linklike" data-goto-tab="keys">Keys</button> tab and give it to a host.</p>`
             }
-            <div class="test-rooms">
-              ${
-                testRooms.length
-                  ? testRooms
-                      .map((s) => {
-                        const title = gameTitle(s.defaultGameId);
-                        const awaiting = !!(s.activeGame && s.activeGame.awaitingNextRound);
-                        const nextRound = s.activeGame?.nextRound ?? (s.activeGame ? s.activeGame.round + 1 : null);
-                        const pill =
-                          s.finalized
-                            ? '<span class="pill gold">Final standings</span>'
-                            : s.activeGame
-                              ? s.activeGame.phase === 'ended'
-                                ? `<span class="pill">${esc(s.activeGame.title)} · game over${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
-                                : awaiting
-                                  ? `<span class="pill gold">Round ${nextRound} ready · waiting for you</span>`
-                                  : `<span class="pill live">${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
-                              : '<span class="pill gold">Lobby · not started</span>';
-                        const log = Array.isArray(s.botLog) ? s.botLog.slice(-8).reverse() : [];
-                        return `<div class="data-row test-room-row" data-test-room="${esc(s.id)}">
-                          <div class="dr-top">
-                            <span class="dr-title">${esc(title)}</span>
-                            <span class="pill blue">${esc(s.code)}</span>
-                            ${pill}
-                            <span class="dr-actions">
-                              ${!s.activeGame && !s.finalized ? `<button class="btn small primary" data-test-start="${esc(s.id)}">▶ Start game</button>` : ''}
-                              ${awaiting ? `<button class="btn small primary" data-test-next="${esc(s.id)}">▶ Start round ${nextRound}</button>` : ''}
-                              <button class="btn small ghost" data-test-host="${esc(s.id)}">Host dashboard ↗</button>
-                              <a class="btn small ghost" href="/tv?code=${esc(s.code)}" target="_blank" rel="noopener">TV screen ↗</a>
-                              <a class="btn small ghost" href="/play?session=${esc(s.code)}" target="_blank" rel="noopener">Phone join ↗</a>
-                              <button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>
-                            </span>
-                          </div>
-                          <span class="dr-sub">${s.botSpeed === 'fast' ? 'Fast bots' : 'Watchable bots'} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'}${s.activeGame ? ` · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' · round ' + s.activeGame.round : ''}` : ''}${s.lastGame ? ` · ${esc(lastGameLabel(s.lastGame))}` : ''} · created ${esc(fmtWhen(s.createdAt))}</span>
-                          ${log.length ? `<div class="test-bot-log"><span class="tbl-label">Bot moves</span>${log.map((e) => `<div class="tbl-row"><span class="tbl-r">R${esc(e.round)}</span><b>${esc(e.bot)}</b> ${esc(e.text)}</div>`).join('')}</div>` : ''}
-                        </div>`;
-                      })
-                      .join('')
-                  : '<p class="empty-note">No open test rooms. Create one above — bots draw automatically, make one move at a time, and every round waits for you to press “Start round”.</p>'
-              }
-            </div>
-            <p class="hint">Test rooms are sandbox sessions: bots never appear on the leaderboard, in the users list or in platform stats, and their throwaway profiles are removed when the room is closed. A phone that joins a seat is a normal player profile (kept after the room closes). <b>Want to play alongside the bots?</b> Pick fewer bots than the game’s maximum when creating the room, then tap <b>Phone join ↗</b> on the test room row — your phone takes the free seat and the bots play the others.</p>
-          </section>
+          </div>
+        </section>`,
+      )}
 
-          <section class="card">
-            <div class="card-head"><h2>Session creation keys</h2><span class="muted small">UUIDs that authorise creating a session</span></div>
-            <form id="keys-form" class="inline-form" style="margin-bottom:10px">
-              <label class="field">Label (optional)<input id="key-label" maxlength="60" placeholder="e.g. Friday night"></label>
-              <label class="field" style="max-width:90px">How many<input id="key-count" type="number" min="1" max="20" value="1"></label>
-              <button class="btn primary small" type="submit">Generate</button>
-            </form>
-            <p class="hint" style="margin:0 0 10px">Send a key to a host — they create a session at <code>/host?key=UUID</code>. Each key works once and can be revoked before use.</p>
-            <div class="key-list">
-              ${
-                d.keys.length
-                  ? d.keys
-                      .map((k) => {
-                        const usedSession = k.usedBySessionId ? sessionById[k.usedBySessionId] : null;
-                        const status = k.revokedAt
-                          ? '<span class="pill red">Revoked</span>'
-                          : k.usedAt
-                            ? `<span class="pill live">Used${usedSession ? ` · ${esc(usedSession.name)}` : ''}</span>`
-                            : '<span class="pill gold">Unused</span>';
-                        return `<div class="key-row ${k.revokedAt ? 'revoked' : k.usedAt ? 'used' : ''}">
-                          <span class="key-id">${esc(k.id)}</span>
-                          ${status}
-                          ${!k.usedAt && !k.revokedAt ? `<button class="btn small ghost" data-copy="${esc(k.id)}">Copy</button><button class="btn small ghost" data-revoke-key="${esc(k.id)}">Revoke</button>` : ''}
-                          <span class="key-meta">${esc(k.label || 'No label')} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
-                        </div>`;
-                      })
-                      .join('')
-                  : '<p class="empty-note">No keys yet. Generate one and give it to your first host.</p>'
-              }
-            </div>
-          </section>
+      ${panel(
+        'test-bench',
+        `<section class="card test-bench">
+          <div class="card-head"><h2>Game test bench</h2><span class="pill gold">No extra phones</span></div>
+          <p class="hint" style="margin-top:0;margin-bottom:10px">Bot-filled sandbox room. Press <b>Start game</b> on a room: bots draw and take their turns one at a time, and every round waits for you to press <b>Start round</b>. Open <b>Phone join</b> on one device to play alongside them — pick fewer bots than the game’s maximum when creating the room.</p>
+          ${
+            firstBench
+              ? `<form id="test-form" class="inline-form" autocomplete="off">
+                  <label class="field" style="min-width:150px">Game
+                    <select id="test-game">
+                      ${benchGames.map((g) => `<option value="${esc(g.id)}" data-min="${g.minPlayers}" data-max="${g.maxPlayers}" ${benchSelGame && g.id === benchSelGame.id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}
+                    </select>
+                  </label>
+                  <label class="field" style="max-width:120px">Bots
+                    <select id="test-bots">${botOptions(benchSelGame.minPlayers, benchSelGame.maxPlayers, benchForm.bots ?? benchSelGame.minPlayers)}</select>
+                  </label>
+                  <label class="field" style="max-width:190px">Bot speed
+                    <select id="test-speed">
+                      <option value="normal" ${benchForm.botSpeed !== 'fast' ? 'selected' : ''}>Watchable · slow turns</option>
+                      <option value="fast" ${benchForm.botSpeed === 'fast' ? 'selected' : ''}>Fast · quick run</option>
+                    </select>
+                  </label>
+                  <button class="btn primary small" type="submit">Create test room</button>
+                </form>`
+              : '<p class="empty-note">No games on this server support bot testing yet.</p>'
+          }
+          <div class="test-rooms">
+            ${
+              testRooms.length
+                ? testRooms
+                    .map((s) => {
+                      const title = gameTitle(s.defaultGameId);
+                      const awaiting = !!(s.activeGame && s.activeGame.awaitingNextRound);
+                      const nextRound = s.activeGame?.nextRound ?? (s.activeGame ? s.activeGame.round + 1 : null);
+                      const pill =
+                        s.finalized
+                          ? '<span class="pill gold">Final standings</span>'
+                          : s.activeGame
+                            ? s.activeGame.phase === 'ended'
+                              ? `<span class="pill">${esc(s.activeGame.title)} · game over${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
+                              : awaiting
+                                ? `<span class="pill gold">Round ${nextRound} ready · waiting for you</span>`
+                                : `<span class="pill live">${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`
+                            : '<span class="pill gold">Lobby · not started</span>';
+                      const log = Array.isArray(s.botLog) ? s.botLog.slice(-8).reverse() : [];
+                      return `<div class="data-row test-room-row" data-test-room="${esc(s.id)}">
+                        <div class="dr-top">
+                          <span class="dr-title">${esc(title)}</span>
+                          <span class="pill blue">${esc(s.code)}</span>
+                          ${pill}
+                          <span class="dr-actions">
+                            ${!s.activeGame && !s.finalized ? `<button class="btn small primary" data-test-start="${esc(s.id)}">▶ Start game</button>` : ''}
+                            ${awaiting ? `<button class="btn small primary" data-test-next="${esc(s.id)}">▶ Start round ${nextRound}</button>` : ''}
+                            <button class="btn small ghost" data-test-host="${esc(s.id)}">Host dashboard ↗</button>
+                            <a class="btn small ghost" href="/tv?code=${esc(s.code)}" target="_blank" rel="noopener">TV screen ↗</a>
+                            <a class="btn small ghost" href="/play?session=${esc(s.code)}" target="_blank" rel="noopener">Phone join ↗</a>
+                            <button class="btn small ghost" data-open-log="${esc(s.id)}">Activity log</button>
+                            <button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>
+                          </span>
+                        </div>
+                        <span class="dr-sub">${s.botSpeed === 'fast' ? 'Fast bots' : 'Watchable bots'} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'}${s.activeGame ? ` · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' · round ' + s.activeGame.round : ''}` : ''}${s.lastGame ? ` · ${esc(lastGameLabel(s.lastGame))}` : ''} · created ${esc(fmtWhen(s.createdAt))}</span>
+                        ${log.length ? `<div class="test-bot-log"><span class="tbl-label">Bot moves</span>${log.map((e) => `<div class="tbl-row"><span class="tbl-r">R${esc(e.round)}</span><b>${esc(e.bot)}</b> ${esc(e.text)}</div>`).join('')}</div>` : ''}
+                      </div>`;
+                    })
+                    .join('')
+                : '<p class="empty-note">No open test rooms. Create one above — bots draw automatically, make one move at a time, and every round waits for you to press “Start round”.</p>'
+            }
+          </div>
+          <p class="hint">Bots are throwaway profiles: they never appear in the users list, stats or leaderboards, and are removed when the room closes. A phone that joins a seat is a normal player profile.</p>
+        </section>`,
+      )}
 
-          <section class="card">
-            <div class="card-head"><h2>Platform settings</h2></div>
-            <form id="settings-form" class="inline-form">
-              <label class="field">Default starting points (new players when a session doesn't override)
-                <input id="default-points" type="number" min="0" step="1" value="${d.settings.defaultStartingPoints}">
-              </label>
-              <button class="btn primary small" type="submit">Save</button>
-            </form>
-            <p class="hint">Hosts can override starting points per session when creating it. Existing players keep their balance.</p>
-          </section>
+      ${panel(
+        'keys',
+        `<section class="card admin-card">
+          <div class="card-head"><h2>Session creation keys</h2><span class="muted small">UUIDs that authorise creating a session</span></div>
+          <form id="keys-form" class="inline-form" style="margin-bottom:10px">
+            <label class="field">Label (optional)<input id="key-label" maxlength="60" placeholder="e.g. Friday night"></label>
+            <label class="field" style="max-width:90px">How many<input id="key-count" type="number" min="1" max="20" value="1"></label>
+            <button class="btn primary small" type="submit">Generate</button>
+          </form>
+          <p class="hint" style="margin:0 0 10px">Send a key to a host — they create a session at <code>/host?key=UUID</code>. Each key works once and can be revoked before use.</p>
+          <div class="key-list">
+            ${
+              d.keys.length
+                ? d.keys
+                    .map((k) => {
+                      const usedSession = k.usedBySessionId ? sessionById[k.usedBySessionId] : null;
+                      const status = k.revokedAt
+                        ? '<span class="pill red">Revoked</span>'
+                        : k.usedAt
+                          ? `<span class="pill live">Used${usedSession ? ` · ${esc(usedSession.name)}` : ''}</span>`
+                          : '<span class="pill gold">Unused</span>';
+                      return `<div class="key-row ${k.revokedAt ? 'revoked' : k.usedAt ? 'used' : ''}">
+                        <span class="key-id">${esc(k.id)}</span>
+                        ${status}
+                        ${!k.usedAt && !k.revokedAt ? `<button class="btn small ghost" data-copy="${esc(k.id)}">Copy</button><button class="btn small ghost" data-revoke-key="${esc(k.id)}">Revoke</button>` : ''}
+                        <span class="key-meta">${esc(k.label || 'No label')} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
+                      </div>`;
+                    })
+                    .join('')
+                : '<p class="empty-note">No keys yet. Generate one and give it to your first host.</p>'
+            }
+          </div>
+        </section>`,
+      )}
 
-          <section class="card">
-            <div class="card-head"><h2>Games</h2><span class="muted small">available on this server</span></div>
-            <div class="games-list">
-              ${d.games
-                .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}–${g.maxPlayers} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`)
-                .join('')}
-            </div>
-            <p class="hint">Every game shares this server, the session system, and the global player points.</p>
-          </section>
-        </div>
+      ${panel(
+        'users',
+        `<section class="card admin-card">
+          <div class="card-head"><h2>Global users &amp; points</h2><span class="muted small">${d.users.length} player${d.users.length === 1 ? '' : 's'}</span></div>
+          <div class="row-list">
+            ${
+              d.users.length
+                ? d.users
+                    .map(
+                      (u) => `<div class="data-row">
+                        <div class="dr-top">
+                          <span class="dr-title">${esc(u.name)}</span>
+                          <span class="pill gold">${u.points} pts</span>
+                          <span class="dr-actions">
+                            <input class="dr-pts-input" type="number" step="1" value="${u.points}" data-points-for="${esc(u.id)}" aria-label="Points for ${esc(u.name)}">
+                            <button class="btn small ghost" data-set-points="${esc(u.id)}">Set</button>
+                            <button class="btn small ghost" data-delete-user="${esc(u.id)}">Delete</button>
+                          </span>
+                        </div>
+                        <span class="dr-sub">${u.gamesPlayed} game${u.gamesPlayed === 1 ? '' : 's'} played · ${u.wins || 0} team win${(u.wins || 0) === 1 ? '' : 's'} · joined ${esc(fmtWhen(u.createdAt))}</span>
+                      </div>`,
+                    )
+                    .join('')
+                : '<p class="empty-note">No players have joined a session yet.</p>'
+            }
+          </div>
+        </section>`,
+      )}
 
-        <div class="col">
-          <section class="card">
-            <div class="card-head"><h2>Sessions</h2><span class="muted small">${sessions.length} total</span></div>
-            <div class="row-list">
-              ${
-                sessions.length
-                  ? sessions
-                      .map((s) => {
-                        const pill = s.status !== 'open' ? '<span class="pill">Closed</span>' : s.activeGame ? (s.activeGame.phase === 'ended' ? `<span class="pill">Game over · ${esc(s.activeGame.title)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>` : `<span class="pill live">Playing · ${esc(s.activeGame.title)} · ${esc(s.activeGame.phase)}${s.activeGame.round ? ' R' + s.activeGame.round : ''}</span>`) : '<span class="pill gold">Open · waiting</span>';
-                        return `<div class="data-row">
-                          <div class="dr-top">
-                            <span class="dr-title">${esc(s.name)}</span>
-                            <span class="pill blue">${esc(s.code)}</span>
-                            ${s.sandbox ? '<span class="pill">Test room</span>' : ''}
-                            ${pill}
-                            <span class="dr-actions">
-                              <button class="btn small ghost" data-open-log="${esc(s.id)}">Activity log</button>
-                              ${s.status === 'open' ? `<button class="btn small ${s.hostLog ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${s.hostLog ? 'true' : 'false'}" title="Let the host see this session's action log on their dashboard">${s.hostLog ? '✓ Host sees log' : 'Share log with host'}</button>` : ''}
-                              ${s.status === 'open' ? `<button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>` : ''}
-                              <button class="btn small ghost" data-delete-session="${esc(s.id)}">Delete</button>
-                            </span>
-                          </div>
-                          <span class="dr-sub">Host: ${esc(s.hostName)} · ${s.memberCount} member${s.memberCount === 1 ? '' : 's'} · starting ${s.startingPoints} pts · created ${esc(fmtWhen(s.createdAt))}${s.lastGame ? ` · ${esc(lastGameLabel(s.lastGame))}` : ''}</span>
-                        </div>`;
-                      })
-                      .join('')
-                  : '<p class="empty-note">No sessions yet.</p>'
-              }
-            </div>
-          </section>
+      ${panel(
+        'settings',
+        `<section class="card admin-card">
+          <div class="card-head"><h2>Platform settings</h2></div>
+          <form id="settings-form" class="inline-form">
+            <label class="field">Default starting points (new players when a session doesn't override)
+              <input id="default-points" type="number" min="0" step="1" value="${d.settings.defaultStartingPoints}">
+            </label>
+            <button class="btn primary small" type="submit">Save</button>
+          </form>
+          <p class="hint">Hosts can override starting points per session when creating it. Existing players keep their balance.</p>
+        </section>`,
+      )}
 
-          <section class="card">
-            <div class="card-head"><h2>Global users &amp; points</h2><span class="muted small">${d.users.length} player${d.users.length === 1 ? '' : 's'}</span></div>
-            <div class="row-list">
-              ${
-                d.users.length
-                  ? d.users
-                      .map(
-                        (u) => `<div class="data-row">
-                          <div class="dr-top">
-                            <span class="dr-title">${esc(u.name)}</span>
-                            <span class="pill gold">${u.points} pts</span>
-                            <span class="dr-actions">
-                              <input class="dr-pts-input" type="number" step="1" value="${u.points}" data-points-for="${esc(u.id)}" aria-label="Points for ${esc(u.name)}">
-                              <button class="btn small ghost" data-set-points="${esc(u.id)}">Set</button>
-                              <button class="btn small ghost" data-delete-user="${esc(u.id)}">Delete</button>
-                            </span>
-                          </div>
-                          <span class="dr-sub">${u.gamesPlayed} game${u.gamesPlayed === 1 ? '' : 's'} played · ${u.wins || 0} team win${(u.wins || 0) === 1 ? '' : 's'} · joined ${esc(fmtWhen(u.createdAt))}</span>
-                        </div>`,
-                      )
-                      .join('')
-                  : '<p class="empty-note">No players have joined a session yet.</p>'
-              }
-            </div>
-          </section>
-        </div>
-      </div>
+      ${panel(
+        'games',
+        `<section class="card admin-card">
+          <div class="card-head"><h2>Games</h2><span class="muted small">available on this server</span></div>
+          <div class="games-list">
+            ${d.games
+              .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}–${g.maxPlayers} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`)
+              .join('')}
+          </div>
+          <p class="hint">Every game shares this server, the session system, and the global player points.</p>
+        </section>`,
+      )}
     </div>
+    ${detailSessionId ? renderSessionDetail(sessionById[detailSessionId]) : ''}
     ${renderLogModal()}`;
 
   bindOverview();
@@ -499,21 +678,21 @@ function renderLogModal() {
   const hostLogOn = !!s.hostLog && s.status === 'open';
   const tabs =
     games.length > 1
-      ? `<div class="log-games" role="tablist" aria-label="Games in this session">${games
+      ? `<div class="log-games" role="group" aria-label="Games in this session">${games
           .map((g) => {
             const count = (g.entries || []).length;
             const when = g.live ? 'live' : g.endedAt ? fmtWhen(g.endedAt) : '';
             const label = `${g.title}${when ? ' · ' + when : ''} (${count})`;
-            return `<button type="button" class="btn small ${g.code === activeCode ? 'on' : 'ghost'}" data-log-game="${esc(g.code)}" role="tab" aria-selected="${g.code === activeCode ? 'true' : 'false'}">${esc(label)}</button>`;
+            return `<button type="button" class="btn small ${g.code === activeCode ? 'on' : 'ghost'}" data-log-game="${esc(g.code)}" aria-pressed="${g.code === activeCode ? 'true' : 'false'}">${esc(label)}</button>`;
           })
           .join('')}</div>`
       : '';
   let body;
-  if (logState.loading && !d) body = '<p class="log-empty">Loading action log…</p>';
-  else if (logState.error) body = `<p class="log-empty">${esc(logState.error)}</p>`;
+  if (logState.loading && !d) body = '<p class="log-empty" role="status">Loading action log…</p>';
+  else if (logState.error) body = `<p class="log-empty" role="alert">${esc(logState.error)}</p>`;
   else if (!games.length) body = '<p class="log-empty">No game has been played in this session yet. Start a game and player moves will show up here as they happen.</p>';
   else
-    body = `${tabs}<div class="action-log" id="log-entries">${
+    body = `${tabs}<div class="action-log" id="log-entries" tabindex="0" role="region" aria-label="Action log entries, newest first">${
       entries.length
         ? entries.map((e) => actionLogRow(e)).join('')
         : '<p class="log-empty">No actions recorded yet for this game. Player moves — kills, investigations, clues, plays — appear here as they happen.</p>'
@@ -525,14 +704,14 @@ function renderLogModal() {
           <div>
             <div class="eyebrow">ACTION LOG · SESSION ${esc(s.code)}</div>
             <h2 id="log-modal-title">${esc(s.name)}</h2>
-            <span class="dr-sub">Host: ${esc(s.hostName)}${s.sandbox ? ' · Test room' : ''}${s.status !== 'open' ? ' · Closed' : ''}${chosen ? ` · ${esc(chosen.title)}${chosen.live ? ' (live)' : ''}` : ''}${entries.length ? ` · ${entries.length} move${entries.length === 1 ? '' : 's'}` : ''}</span>
+            <span class="dr-sub">Host: ${esc(s.hostName)}${s.sandbox ? ' · Test room' : ''}${s.status !== 'open' ? ' · Closed' : ''}${chosen ? ` · ${esc(chosen.title)}${chosen.live ? ' (live)' : ''}` : ''}${entries.length ? ` · ${entries.length} move${entries.length === 1 ? '' : 's'} · newest first` : ''}</span>
           </div>
           <button type="button" class="btn small ghost" data-close-log aria-label="Close action log">✕ Close</button>
         </div>
         <div class="log-toolbar">
           ${
             s.status === 'open'
-              ? `<button type="button" class="btn small ${hostLogOn ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${hostLogOn ? 'true' : 'false'}">${hostLogOn ? '✓ Host can see this log' : 'Share this log with host'}</button>
+              ? `<button type="button" class="btn small ${hostLogOn ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${hostLogOn ? 'true' : 'false'}" title="Show this action log on the host dashboard">${hostLogOn ? '✓ Host can see this log' : 'Share this log with host'}</button>
                  <span class="pill ${hostLogOn ? 'live' : ''}">${hostLogOn ? 'Visible on host dashboard' : 'Admin only'}</span>`
               : '<span class="pill">Session closed · admin only</span>'
           }
@@ -553,6 +732,43 @@ function bindOverview() {
     render();
   });
 
+  // ---- Tabs (roving tabindex, arrow keys) + session drill-down ----
+  const tablist = app.querySelector('.admin-tabs');
+  if (tablist) {
+    tablist.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => setAdminTab(btn.dataset.adminTab));
+      btn.addEventListener('keydown', (e) => {
+        const ids = ADMIN_TABS.map((t) => t.id);
+        let i = ids.indexOf(adminTab);
+        if (e.key === 'ArrowRight') i = (i + 1) % ids.length;
+        else if (e.key === 'ArrowLeft') i = (i - 1 + ids.length) % ids.length;
+        else if (e.key === 'Home') i = 0;
+        else if (e.key === 'End') i = ids.length - 1;
+        else return;
+        e.preventDefault();
+        const next = ids[i];
+        adminTab = next;
+        if (location.hash.slice(1) !== next) history.replaceState(null, '', '#' + next);
+        render();
+        app.querySelector(`[data-admin-tab="${next}"]`)?.focus();
+      });
+    });
+  }
+  app.querySelectorAll('[data-goto-tab]').forEach((btn) => btn.addEventListener('click', () => {
+    adminTab = btn.dataset.gotoTab;
+    history.replaceState(null, '', '#' + adminTab);
+    renderKeepScroll();
+  }));
+  app.querySelectorAll('[data-open-session]').forEach((btn) => {
+    btn.addEventListener('click', () => openSessionDetail(btn.dataset.openSession));
+  });
+  app.querySelector('[data-close-detail]')?.addEventListener('click', closeSessionDetail);
+  const detailBackdrop = app.querySelector('.session-detail-backdrop');
+  if (detailBackdrop) {
+    detailBackdrop.addEventListener('click', (e) => {
+      if (e.target === detailBackdrop) closeSessionDetail();
+    });
+  }
   app.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', () => copy(btn.dataset.copy)));
 
   // ---- Game test bench ----

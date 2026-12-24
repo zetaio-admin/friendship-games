@@ -94,10 +94,17 @@ if (timerEl && !reducedMotion()) {
 // inside #game-shelf is the no-JS / offline fallback.
 // ---------------------------------------------------------------------------
 
-const ACCENT_FALLBACK = '#e8b85a';
+const ACCENT_FALLBACK = '#9a8cff';
+// Engine metadata still carries the old broadcast accents; map them to the
+// Midnight Studio palette so the shelf stays on-theme.
+const ACCENT_MAP = { '#e5484d': '#f0645f', '#e8b85a': '#9a8cff', '#6a94ff': '#60a5fa', '#ff5436': '#f0645f' };
 const escHtml = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const safeAccent = (c) => (/^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : ACCENT_FALLBACK);
+const safeAccent = (c) => {
+  const v = String(c || '').toLowerCase();
+  if (ACCENT_MAP[v]) return ACCENT_MAP[v];
+  return /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : ACCENT_FALLBACK;
+};
 
 function shelfMoreCard() {
   return `<article class="shelf-card shelf-more">

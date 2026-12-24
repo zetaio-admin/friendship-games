@@ -10,8 +10,8 @@ shared kit lives in `public/css/kit.css` + `public/js/shared/reveal.js` — game
 Every interactive component ships with: default, hover, active (press), `:focus-visible`,
 disabled, loading/busy, error; containers also need empty and long-text handling.
 
-- `:focus-visible` is global: `3px solid var(--spot)`, offset 3px (inputs use
-  gold border + ring).
+- `:focus-visible` is global: `2.5px solid var(--spot)`, offset 3px (inputs use an
+  accent border + 3px ring).
 - Transitions ≤250ms, disabled under `prefers-reduced-motion`.
 - Tap targets ≥44px on touch (46–54px preferred).
 - Single-line text: `min-width: 0` + ellipsis; multi-line: `overflow-wrap: anywhere`.
@@ -30,7 +30,7 @@ bigReveal({
   tone: 'flame' | 'spot' | 'mint' | 'sky' | 'lime' | 'paper' | 'plain',
   kicker: 'ELIMINATED', tag: 'ROUND 2',            // header row (kicker = tone dot + label)
   title: 'DEAD BY THE VIRUS',                      // huge display headline
-  number: '#4', name: 'Zoe',                       // subject row (tilted number sticker + display name)
+  number: '#4', name: 'Zoe',                       // subject row (tone number chip + display name)
   role: { name, color, teamLabel, icon },          // paper role sticker (SVG icon + team + role name)
   extra: '<div class="br-pips">…</div>',           // trusted HTML block (pips, chips, grids, gauges)
   sub: 'One supporting sentence.', foot: 'Small footer line',
@@ -40,9 +40,9 @@ bigReveal({
 
 - Base size: set `--br-base` on the card. Phone overlays use `16px`; TV `.rv-wrap`
   uses `1.3rem` (rem-scaled).
-- Tone drives border, top bar, kicker, title colour and halo. `flame` gets hazard
-  stripes on top and a red framed backdrop when inside a `.tv-reveal`; `plain` is
-  quiet.
+- Tone drives border, top bar, kicker, title colour and top wash. `flame` gets a
+  solid red top bar + soft red frame flash when inside a `.tv-reveal`; `plain` is
+  quiet. No stripes, no rotated stickers, soft shadow only.
 - Do **not** put `text-transform: uppercase` on role names (`br-role-txt b`) or any
   text QA reads case-sensitively.
 - Containers: phone `.v-alert-layer` / `.elim-overlay` / `.result-modal`; TV
@@ -67,26 +67,26 @@ bigReveal({
 
 | Class | Surface | Notes |
 |---|---|---|
-| `.btn` | phone, TV | base: 2px border, hard shadow, uppercase 800, min-height 48px phone / 2.9rem TV |
-| `.btn.primary` | all | `--spot` fill, `--on-gold` ink |
-| `.btn.danger` | phone, TV | `--flame` fill, `--on-gold` ink |
-| `.btn.gold` | phone, TV | ink-3 with spot outline/text |
+| `.btn` | phone, TV | base: 1px border, no shadow, uppercase 800, min-height 48px phone / 2.9rem TV |
+| `.btn.primary` | all | `--spot` indigo fill, `--on-gold` ink; hover `#a99dff` |
+| `.btn.danger` | phone, TV | `--flame` fill, `--on-gold` ink; border transparent |
+| `.btn.gold` | phone, TV | ink-3 with indigo outline/text (`--line-spot`) |
 | `.btn.ghost` / `.btn.subtle` | phone, TV | transparent / muted |
 | `.btn.big` | phone, TV | 56px phone; TV 3.2rem |
-| `.snd-btn` | phone anywhere | 38–42px square, `data-sound-toggle` — phone.js's delegated handler toggles sound and syncs all buttons |
-| `.icon-btn` / `.ro-icon-btn` / `.tv-corner button` | phone / TV | 40–42px square; TV 2.5rem |
+| `.snd-btn` | phone anywhere | 44px square, `data-sound-toggle` — phone.js's delegated handler toggles sound and syncs all buttons |
+| `.icon-btn` / `.tv-corner button` | phone / TV | 44px square; TV 2.5rem |
 
-One primary action per screen. Press state translates down and drops the shadow.
+One primary action per screen. Press state translates down 1–2px; no hard-offset shadow.
 
 ## Cards, chips, rows
 
-- `.card` — `--ink-2`, 2px `--line`, radius 18px, hard shadow, 16px padding. Titles
-  `.card h2` 1.45rem display, `h3` 1.3rem display — authored case.
+- `.card` — `--ink-2`, 1px `--line`, radius 16px, flat, 16px padding. Titles
+  `.card h2` 1.3rem display 800, `h3` 1.15rem — authored case.
 - `.card-head` (space-between row, margin-bottom 10px), `.section-head`.
 - `.pill` (999px, uppercase 11.5px) variants `.gold`, `.live`/`.ok`, `.red`; `.badge`
   variants `.gold`, `.secret`.
-- `.eyebrow` — 11px 800 tracking .18em uppercase spot.
-- `.fold` (`<details>`) — 2px `--line` border, 14px radius, summary 12.5px 800 with
+- `.eyebrow` — 10.5–11px 800 tracking .16em uppercase indigo (`--spot`).
+- `.fold` (`<details>`) — 1px `--line` border, 14px radius, summary 12.5px 800 with
   `+`/`−` indicator; used for announcements, rules, general tips, full rules.
 - `.sheet` / `.sheet-backdrop` — bottom sheet phone (max 86dvh, 22px top radius,
   `.sheet-grab`, `.sheet-head`, `.sheet-sub`, `.target-list` > `.target-row` 54px
@@ -107,7 +107,7 @@ One primary action per screen. Press state translates down and drops the shadow.
   skips the current card (QA relies on it). `.tv-reveal.show.result` shows the final
   verdict (`.tv-result` / `.ro-tv-result`) with confetti and no skip.
 - **Phone alerts** (Virus): `.v-alert-layer[data-dismiss-alert]` fixed overlay
-  (z-index 150, `rgba(8,7,12,.93)`), one Big Reveal at a time, auto-dismiss 1.2–3.6s
+  (z-index 150, `rgba(5,7,11,.93)`), one Big Reveal at a time, auto-dismiss 1.2–3.6s
   (death 3.6s, cure 1.7–2.8s), tap to dismiss, sound + haptic, paused while a sheet
   is open, driven by new IDs in `view.events`. Personal elimination uses
   `.elim-overlay` (z-index 160) with `[data-close-elim]`.
@@ -121,3 +121,31 @@ One primary action per screen. Press state translates down and drops the shadow.
 - One instruction line per stage; rules/role detail lives in `My card` / rules sheet.
 - Errors: what happened + next step.
 - No placeholder lorem, no raw codes alone.
+
+## Logs, public info, roles sheet (Virus / action log)
+
+- **TV public log rail** (`.dash-publog`): right rail under the stat tiles — heading
+  `PUBLIC LOG` + `Full log [L]` button (`[data-tv-publog-open]`), scrollable
+  `.publog-list` of `.pl-group` (round header `.pl-round` + `.pl-infected`) with
+  `.pl-entry` rows (`.pl-tag` Research/Death/Result + `.pl-text`). Latest round first.
+  Full-log overlay `.tv-publog-overlay.show` (`#tv-publog`, `.publog-panel`,
+  `.publog-close`, 2-col `.publog-full-grid`, focusable `.publog-full-body`); closes
+  on Esc / L / ✕ / backdrop.
+- **Phone logs**: alive players get `.log-subtabs` (Private log / Public log,
+  `[data-log-tab]`, 44px, `.active` indigo); eliminated spectators get a `Public log`
+  bottom-nav tab only. Public entries reuse `.publog-card` + `.pl-*`; private items
+  `.log-item` carry `<time class="log-time">HH:MM</time>` and round pills.
+- **Characters sheet**: `mod.showCharacters({ roleTable, playersCount })` optional
+  game API; Virus renders `#characters-overlay` (`.rules-overlay.chars-overlay`,
+  `.chars-panel`, `.chars-list` of `<details class="char-card r-<role>">` with
+  `.char-head/.char-ico/.char-team/.char-name/.char-count` and `.char-body`). Opened
+  from the waiting room's `#characters-btn` (hidden when a game has no roles); Escape
+  and the close button dismiss it.
+- **Action log** (admin + host): `.log-modal` / `.log-panel` / `.log-panel-head` /
+  `.log-toolbar` / `.action-log` / `.al-row` (kind colour bar, `.al-meta` round+time,
+  `.al-who`, `.al-num`, `.al-role.r-<role>` role-tinted chip, `.al-bot`, `.al-text`).
+  Host gets a topbar `Action log <count>` button (`[data-open-host-log]`) opening
+  `.host-log-modal` while shared; admin opens it from the session drawer or bench.
+- **Admin shell**: `.admin-tabs` (`[data-admin-tab]`, `[data-admin-panel]`),
+  `.session-row[data-open-session]`, `.session-detail` drawer (`.sd-stats`,
+  `.sd-meta`, `.sd-actions`).

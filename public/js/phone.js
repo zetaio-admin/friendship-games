@@ -1,10 +1,9 @@
 // Phone shell: landing (join session) → session waiting room / spectator →
 // game module (dealing / playing / ended) → session final ranking.
-// Identity is the global dp_user cookie. Visual language: "Game Night Broadcast"
+// Identity is the global dp_user cookie. Visual language: "Midnight Studio"
 // (/css/kit.css + /css/app.css). Sound: /js/phone-sound.js (unlocked on first tap).
 import { detectBase, makeSocket, apiPost, emitAck } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
-import { confetti } from '/js/shared/reveal.js';
 import { PhoneSound } from '/js/phone-sound.js';
 
 const app = document.getElementById('app');
@@ -159,32 +158,22 @@ function onPlayerState(p) {
 function renderLanding() {
   screenKey = 'landing';
   document.body.dataset.screen = 'landing';
-  const marquee = '<span>FRIENDSHIP GAMES</span><span>ONE TV · EVERYONE’S PHONE</span><span>GAME NIGHT LIVE</span><span>NO DOWNLOADS</span>';
   app.innerHTML = `
     <main class="landing">
-      <div class="landing-marquee" aria-hidden="true"><div class="landing-marquee-track">${marquee}${marquee}</div></div>
       <header class="landing-brand">
-        <div class="landing-bug">FRIENDSHIP GAMES · PLAY</div>
-        <h1 class="display">GAME<br><em>NIGHT</em></h1>
-        <p class="tagline">One TV. Everyone’s phone. One scoreboard.</p>
+        <div class="landing-bug">FRIENDSHIP GAMES</div>
+        <h1>Join the room</h1>
       </header>
-      <form id="join-form" class="card join-card" autocomplete="off">
-        <h2>JOIN THE ROOM</h2>
-        <p class="muted">Type the code on the TV — or point your camera at its QR code and follow the link.</p>
+      <form id="join-form" class="join-card" autocomplete="off">
         <label class="field">Session code
           <input id="code-input" name="code" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="6" placeholder="CODE" value="${esc(landCode)}" required>
         </label>
         <label class="field">Your name
           <input id="name-input" name="name" maxlength="24" placeholder="e.g. Maya" value="${esc(landName)}" required>
         </label>
-        <p id="join-error" class="form-error" ${landError ? '' : 'hidden'}>${esc(landError)}</p>
-        <button class="btn primary big" id="join-btn" type="submit" ${landBusy ? 'disabled' : ''}>${landBusy ? 'JOINING…' : 'JOIN THE GAME →'}</button>
-        <p class="hint">This page is your private player console. Your name keeps your all-time points on this phone.</p>
+        <p id="join-error" class="form-error" role="alert" ${landError ? '' : 'hidden'}>${esc(landError)}</p>
+        <button class="btn primary big" id="join-btn" type="submit" ${landBusy ? 'disabled' : ''}>${landBusy ? 'Joining…' : 'Join'}</button>
       </form>
-      <footer class="landing-foot">
-        <span>📺 On the TV? Open <code>/tv</code> on the laptop plugged into it and enter the session code.</span>
-        <span>🎙️ Hosting? Open <code>/host</code> and create a session with your creation key.</span>
-      </footer>
     </main>`;
   const form = document.getElementById('join-form');
   const codeInput = document.getElementById('code-input');
@@ -209,19 +198,19 @@ function renderLanding() {
       errEl.hidden = false;
       sound.playLose();
     };
-    if (!code) return showErr('Enter the session code — it is on the TV. If there is none, wait for the host to create a session.');
-    if (!name) return showErr('Type your name so the room knows who you are.');
+    if (!code) return showErr('Enter the session code from the TV.');
+    if (!name) return showErr('Enter your name.');
     landBusy = true;
     landError = '';
     const btn = document.getElementById('join-btn');
     btn.disabled = true;
-    btn.textContent = 'JOINING…';
+    btn.textContent = 'Joining…';
     const res = await apiPost(base, '/join', { code, name });
     landBusy = false;
     if (!res.ok) {
       showErr(res.error || 'Could not join. Check the code and try again.');
       btn.disabled = false;
-      btn.textContent = 'JOIN THE GAME →';
+      btn.textContent = 'Join';
       return;
     }
     sound.playLock();
@@ -239,92 +228,48 @@ function renderWaiting() {
   const s = p.session;
   const you = p.you;
   const gs = p.gameSetup;
-  const members = s.members || [];
-  const n = members.length;
-  let statusLine;
-  if (!gs) statusLine = 'Waiting for the host to pick the next game.';
-  else if (n < gs.minPlayers) statusLine = `Waiting for ${gs.minPlayers - n} more player${gs.minPlayers - n === 1 ? '' : 's'} — the host can start at ${gs.minPlayers}.`;
-  else if (n > gs.maxPlayers) statusLine = `${n} players — over the ${gs.maxPlayers}-player limit for ${gs.title}. The host may trim the roster.`;
-  else statusLine = `Roster is ready! The host can start ${gs.title} at any moment.`;
-  const sortedBoard = p.standings || [];
-
+  const n = s.memberCount ?? (s.members || []).length;
   app.innerHTML = `
-    <div class="lobby-screen waiting-room">
+    <div class="lobby-screen waiting-room" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}" data-game="${esc(gs?.gameId || '')}">
       <header class="topbar">
         <div class="brand-mini">FRIENDSHIP GAMES</div>
-        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">SESSION <b>${esc(s.code)}</b></div></div>
+        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
-      <main class="lobby-main">
-        <div class="lobby-hero">
-          <div class="eyebrow">${esc(s.name)} · STAND BY</div>
-          <h1>YOU’RE IN, ${esc(you.name)}!</h1>
-          <p class="muted">Keep this page open. The moment the host starts a game, it takes over your phone.</p>
+      <main class="lobby-main waiting-main">
+        <div class="waiting-hero">
+          <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>Waiting for the host</span>
+          <h1>You’re in, ${esc(you.name)}</h1>
+          <p class="waiting-sub">${gs ? `Next up: ${esc(gs.title)}. The game starts on the host’s signal.` : 'The host will start the next game soon.'}</p>
         </div>
-
-        <section class="card points-card">
-          <div class="pc-main">
-            <span class="pc-label">YOUR POINTS TONIGHT</span>
-            <b class="pc-value">${you.points}</b>
-          </div>
-          <div class="pc-side">
-            <span><b>${you.gamesPlayed}</b> game${you.gamesPlayed === 1 ? '' : 's'} played</span>
-            <span><b>${you.wins || 0}</b> win${(you.wins || 0) === 1 ? '' : 's'}</span>
-          </div>
-        </section>
-
-        <section class="card upcoming-card">
-          <div class="card-head"><h2>Up next</h2><span class="pill">${n} player${n === 1 ? '' : 's'} in the room</span></div>
-          ${
-            gs
-              ? `<div class="upcoming-game"><div><b>${esc(gs.title)}</b><span class="muted">${esc(gs.tagline || '')}</span></div><span class="pill gold">${gs.minPlayers}–${gs.maxPlayers} players</span></div>`
-              : ''
-          }
-          <div class="waiting-line"><span class="pulse-dot"></span><span>${esc(statusLine)}</span></div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h2>Players in this session</h2><span class="muted small">game-night points</span></div>
-          <div class="waiting-members">
-            ${members
-              .map(
-                (m) => `<div class="wm-row ${m.isYou ? 'you' : ''}">
-                  <span class="wm-name">${esc(m.name)}${m.isYou ? ' <em>you</em>' : ''}</span>
-                  <span class="wm-pts">${m.points} pts</span>
-                </div>`,
-              )
-              .join('')}
-          </div>
-        </section>
-
-        ${
-          sortedBoard.length
-            ? `<section class="card">
-                <div class="card-head"><h2>Tonight’s standings</h2><span class="muted small">highest score wins the night</span></div>
-                <div class="waiting-members">${sortedBoard
-                  .map(
-                    (u2) => `<div class="wm-row ${u2.id === you.id ? 'you' : ''} ${u2.rank === 1 ? 'champ' : ''}"><span class="wm-rank">${u2.rank}</span><span class="wm-name">${esc(u2.name)}${u2.id === you.id ? ' <em>you</em>' : ''}</span><span class="wm-pts">${u2.points} pts</span></div>`,
-                  )
-                  .join('')}</div>
-              </section>`
-            : ''
-        }
-
-        <div class="lobby-actions">
-          <button class="btn ghost" id="rules-btn">RULES &amp; HOW TO PLAY</button>
-          <button class="btn ghost subtle" id="leave-btn">LEAVE</button>
+        <div class="waiting-actions">
+          <button class="btn primary big" id="rules-btn" type="button" ${gs ? '' : 'hidden'}>How to play</button>
+          <button class="btn big" id="characters-btn" type="button" hidden>Roles &amp; characters</button>
         </div>
-        <p class="footnote">Refreshing is safe — your seat and points come back from this phone’s cookie.</p>
+        <button class="btn ghost subtle waiting-leave" id="leave-btn" type="button">Leave session</button>
       </main>
     </div>`;
   syncSoundButtons();
 
-  document.getElementById('rules-btn').addEventListener('click', async () => {
-    if (!gs) return;
-    const mod = await ensureGame(gs.gameId);
-    if (mod && typeof mod.showRules === 'function') {
-      mod.showRules({ roleTable: mod.roleTableForClient ? mod.roleTableForClient(Math.max(8, n)) : null, playersCount: n });
-    }
-  });
+  const rulesBtn = document.getElementById('rules-btn');
+  const charsBtn = document.getElementById('characters-btn');
+  if (gs) {
+    // The upcoming game decides what it can open: every game has rules; games
+    // with secret roles (The Virus Game) also expose a "Roles & characters" sheet.
+    ensureGame(gs.gameId)
+      .then((mod) => {
+        if (mod && typeof mod.showCharacters === 'function') charsBtn.hidden = false;
+      })
+      .catch(() => {});
+    const opts = () => ({ roleTable: null, playersCount: n });
+    rulesBtn.addEventListener('click', async () => {
+      const mod = await ensureGame(gs.gameId);
+      if (mod && typeof mod.showRules === 'function') mod.showRules(opts());
+    });
+    charsBtn.addEventListener('click', async () => {
+      const mod = await ensureGame(gs.gameId);
+      if (mod && typeof mod.showCharacters === 'function') mod.showCharacters(opts());
+    });
+  }
   document.getElementById('leave-btn').addEventListener('click', async () => {
     const res = await emitAck(socket, 'session:leave');
     if (!res.ok) {
@@ -342,62 +287,24 @@ function renderFinal() {
   const s = p.session;
   const you = p.you || {};
   const ranking = p.finalRanking || [];
-  const winners = ranking.filter((r) => r.rank === 1);
-  const winnerNames = winners.map((w) => w.name).join(' & ') || '—';
-  const topPts = winners[0]?.points ?? 0;
   const myPlace = p.finalPlace || ranking.find((r) => r.id === you.id) || null;
   const key = `${s.code}:${p.finalizedAt || 0}`;
   if (key !== finalSoundKey) {
     finalSoundKey = key;
     sound.playWin();
   }
+  const pts = myPlace?.points ?? you.points ?? 0;
   app.innerHTML = `
-    <div class="lobby-screen waiting-room final-screen">
+    <div class="lobby-screen waiting-room final-screen" data-you="${esc(you.name || '')}" data-points="${esc(String(pts))}">
       <header class="topbar">
         <div class="brand-mini">FRIENDSHIP GAMES</div>
-        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">SESSION <b>${esc(s.code)}</b></div></div>
+        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
-      <main class="lobby-main">
-        <div class="lobby-hero final-hero-m">
-          <div class="eyebrow">GAME NIGHT OVER</div>
-          <h1>${esc(winnerNames)} ${winners.length === 1 ? 'wins!' : 'tie for first!'}</h1>
-          <p class="muted">${esc(String(topPts))} point${Math.abs(Number(topPts)) === 1 ? '' : 's'} · ${esc(s.name)}</p>
-        </div>
-        <section class="final-banner">
-          ${confetti(28)}
-          <div class="fb-crown" aria-hidden="true">♛</div>
-          <h1>${esc(winnerNames)} ${winners.length === 1 ? 'wins!' : 'tie for first!'}</h1>
-          <p>TOP SCORE <b>${esc(String(topPts))}</b> PT${Math.abs(Number(topPts)) === 1 ? '' : 'S'} · ${esc(s.name)}</p>
-        </section>
-        ${
-          myPlace
-            ? `<section class="card points-card final-you">
-                <div class="pc-main">
-                  <span class="pc-label">YOUR FINISH</span>
-                  <b class="pc-value">#${myPlace.rank}</b>
-                </div>
-                <div class="pc-side">
-                  <span><b>${myPlace.points}</b> point${Math.abs(myPlace.points) === 1 ? '' : 's'} tonight</span>
-                  <span><b>${you.globalPoints ?? 0}</b> all-time</span>
-                </div>
-              </section>`
-            : ''
-        }
-        <section class="card">
-          <div class="card-head"><h2>Final ranking</h2><span class="pill gold">${ranking.length} player${ranking.length === 1 ? '' : 's'}</span></div>
-          <div class="waiting-members">
-            ${ranking
-              .map(
-                (r) => `<div class="wm-row ${r.id === you.id ? 'you' : ''} ${r.rank === 1 ? 'champ' : ''}">
-                  <span class="wm-rank">${r.rank}</span>
-                  <span class="wm-name">${esc(r.name)}${r.id === you.id ? ' <em>you</em>' : ''}</span>
-                  <span class="wm-pts">${r.points} pts</span>
-                </div>`,
-              )
-              .join('')}
-          </div>
-        </section>
-        <p class="footnote">The host will close the session soon. Thanks for playing!</p>
+      <main class="lobby-main final-main">
+        <div class="eyebrow">Game night over</div>
+        <h1>${myPlace ? `You finished <span class="final-place">#${esc(String(myPlace.rank))}</span>` : 'That’s a wrap'}</h1>
+        <p class="final-points"><b>${esc(String(pts))} point${Math.abs(Number(pts)) === 1 ? '' : 's'} tonight</b>${you.globalPoints != null ? ` · ${esc(String(you.globalPoints))} all-time` : ''}</p>
+        <p class="final-note">Final ranking and full standings are on the TV.</p>
       </main>
     </div>`;
   syncSoundButtons();
@@ -409,31 +316,18 @@ function renderSpectator() {
   const s = p.session;
   const you = p.you;
   const g = p.game;
+  const n = s.memberCount ?? (s.members || []).length;
   app.innerHTML = `
-    <div class="lobby-screen waiting-room">
+    <div class="lobby-screen waiting-room spectator-screen" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}">
       <header class="topbar">
         <div class="brand-mini">FRIENDSHIP GAMES</div>
-        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">SESSION <b>${esc(s.code)}</b></div></div>
+        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
-      <main class="lobby-main">
-        <div class="lobby-hero">
-          <div class="eyebrow">${esc(s.name)} · IN PROGRESS</div>
-          <h1>A GAME IS ON</h1>
-          <p class="muted">${esc(g?.title || 'A game')} is being played right now${g?.round ? ` · round ${g.round}` : ''}. You joined after the start — you’re first in line for the next one.</p>
-        </div>
-        <section class="card points-card">
-          <div class="pc-main"><span class="pc-label">YOUR POINTS TONIGHT</span><b class="pc-value">${you.points}</b></div>
-          <div class="pc-side"><span><b>${you.gamesPlayed}</b> game${you.gamesPlayed === 1 ? '' : 's'} played</span></div>
-        </section>
-        <section class="card">
-          <div class="card-head"><h2>Players in this session</h2></div>
-          <div class="waiting-members">
-            ${(s.members || []).map((m) => `<div class="wm-row ${m.isYou ? 'you' : ''}"><span class="wm-name">${esc(m.name)}${m.isYou ? ' <em>you</em>' : ''}</span><span class="wm-pts">${m.points} pts</span></div>`).join('')}
-          </div>
-        </section>
-        <div class="lobby-actions">
-          <button class="btn ghost subtle" id="leave-btn">LEAVE SESSION</button>
-        </div>
+      <main class="lobby-main spectator-main">
+        <div class="eyebrow">${esc(g?.title || 'A game')} · in progress</div>
+        <h1>You’re in line for the next game</h1>
+        <p>${esc(g?.title || 'A game')} is being played now. The host will bring you in when it ends.</p>
+        <button class="btn ghost subtle waiting-leave" id="leave-btn" type="button">Leave session</button>
       </main>
     </div>`;
   syncSoundButtons();
