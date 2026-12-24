@@ -4,7 +4,7 @@
 // (round slam, cure status, dramatic elimination, infected count, waiting for
 // host) and the final verdict.
 import {
-  ROLE_META, roleName, roleTableForClient, tvSlides, tvEventLine,
+  ROLE_META, HUMAN_ICON, roleName, roleTableForClient, tvSlides, tvEventLine,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
@@ -297,22 +297,32 @@ function dashboardHTML() {
   const cur = v.current || {};
   const waiting = !!v.awaitingNextRound;
 
-  const roster = v.players
-    .slice()
-    .sort((a, b) => a.number - b.number)
-    .map((p) => {
+  // THE CIRCLE — players sit on a true ring, player #1 at the top, clockwise.
+  const ring = v.players.slice().sort((a, b) => a.number - b.number);
+  const count = ring.length || 1;
+  const RING_RADIUS = 34.5; // % of the square stage, measured to medallion centres
+  const crowded = count >= 10; // 10–12 seats: slightly smaller medallions + labels
+  const roster = ring
+    .map((p, i) => {
+      const angle = ((-90 + (360 / count) * i) * Math.PI) / 180;
+      const x = (50 + Math.cos(angle) * RING_RADIUS).toFixed(2);
+      const y = (50 + Math.sin(angle) * RING_RADIUS).toFixed(2);
+      const pos = `--x:${x}%;--y:${y}%`;
+      // Upper arc: flip labels above the medallion so they never tuck under the hub.
+      const up = Math.sin(angle) < -0.15;
       if (p.alive) {
-        return `<div class="dash-player alive">
-          <span class="dp-num">${p.number}</span>
-          <span class="dp-name">${esc(p.name)}</span>
-          <span class="dp-alive">ALIVE</span>
+        return `<div class="circle-node alive${up ? ' up' : ''}" style="${pos}" role="listitem" aria-label="Number ${p.number}, ${esc(p.name)}, alive">
+          <span class="cn-medal" aria-hidden="true"><span class="cn-ico">${HUMAN_ICON}</span></span>
+          <span class="cn-num" aria-hidden="true">${p.number}</span>
+          <span class="cn-name" aria-hidden="true">${esc(p.name)}</span>
         </div>`;
       }
       const m = ROLE_META[p.role] || ROLE_META.citizen;
-      return `<div class="dash-player dead" style="--rc:${m.color}">
-        <span class="dp-num">${p.number}</span>
-        <span class="dp-name">${esc(p.name)}</span>
-        <span class="dp-role"><span class="dp-role-ico" aria-hidden="true">${m.icon}</span><b>${esc(roleName(p.role))}</b></span>
+      return `<div class="circle-node dead${up ? ' up' : ''}" style="${pos};--rc:${m.color}" role="listitem" aria-label="Number ${p.number}, ${esc(p.name)}, eliminated, was ${esc(roleName(p.role))}">
+        <span class="cn-medal" aria-hidden="true"><span class="cn-ico">${m.icon}</span><span class="cn-out">✕</span></span>
+        <span class="cn-num" aria-hidden="true">${p.number}</span>
+        <span class="cn-name" aria-hidden="true">${esc(p.name)}</span>
+        <span class="cn-role" aria-hidden="true">${esc(roleName(p.role))}</span>
       </div>`;
     })
     .join('');
@@ -359,7 +369,18 @@ function dashboardHTML() {
       <div class="dash-grid">
         <section class="dash-roster-wrap">
           <div class="dash-sec-head"><h3>THE CIRCLE</h3><span>numbers are public · roles revealed on death</span></div>
-          <div class="dash-roster">${roster}</div>
+          <div class="dash-roster">
+            <div class="circle-stage ${waiting ? 'waiting' : t.paused ? 'paused' : ''}${crowded ? ' crowded' : ''}" role="list" aria-label="Player circle">
+              <span class="circle-ring ring-orbit" aria-hidden="true"></span>
+              <span class="circle-ring ring-inner" aria-hidden="true"></span>
+              ${roster}
+              <div class="circle-core" aria-hidden="true">
+                <span class="cc-kicker">ROUND</span>
+                <span class="cc-num">${v.round}</span>
+                <span class="cc-state">${waiting ? 'WAITING' : t.paused ? 'PAUSED' : 'IN PLAY'}</span>
+              </div>
+            </div>
+          </div>
         </section>
         <aside class="dash-rail">
           <div class="dash-stats">

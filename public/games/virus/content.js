@@ -4,6 +4,11 @@ import { esc } from '/js/shared/util.js';
 
 export const ROLE_ORDER = ['terrorist', 'citizen', 'researcher', 'journalist', 'officer', 'fanatic'];
 
+// Cameo emblem for a living contestant — a classical profile bust with a
+// swept hairline, brow and draped shoulders, drawn in ink on the cream medallion.
+export const HUMAN_ICON =
+  '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"> <path d="M31 8C22.5 8 16.8 13.8 16.8 21.5 16.8 25.6 18 29.4 20.4 32.6L21.6 39.8C21.6 42.8 20.4 45.2 18.2 46.8 12.6 49.8 9.4 54.8 8.8 61H55.2C54.6 54.2 50.4 49.2 43.4 47.2 40.6 46.2 38.8 44.4 38.6 42V39C40.8 38.6 42.2 37.2 42.6 35.4L40.5 34.5C41.5 33.9 41.7 33 40.9 32.4L42.8 31.7C42.4 30.8 41.5 30.4 40.3 30.6L40.9 29.6C43.8 29.4 45.6 28.4 45.3 27.2 44.8 25.6 43.2 23.6 42.8 21.4 43.4 19.6 44.2 17.4 44.2 15.2 44.2 10.8 39.4 8 31 8Z" fill="currentColor" fill-opacity=".14"/> <path d="M42.8 13.4C37.6 11.4 30.8 11.8 25.6 15 21.4 17.6 19.2 21.6 19 26" stroke-width="2.2"/> <path d="M40.8 10.8C35 9.4 28.4 10.6 23.6 14.4" stroke-width="2.2"/> <path d="M38.4 21.9C39.4 21.3 40.5 21.2 41.5 21.6" stroke-width="2"/> <path d="M39.4 24.4C40.1 24 40.9 23.9 41.6 24.2" stroke-width="1.9"/> <path d="M18.6 52.2C24.6 53.6 30.6 56.6 34.4 61" stroke-width="2"/> <path d="M26 49.2C30.6 50.8 34.4 53.6 36.8 57.8" stroke-width="2"/> </svg>';
+
 export const ROLE_META = {
   terrorist: {
     name: 'Terrorist',
@@ -11,7 +16,7 @@ export const ROLE_META = {
     team: 'terrorist',
     teamLabel: 'Terrorist team',
     color: '#ff5436',
-    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="16" fill="currentColor" fill-opacity=".15"/><path d="M32 16V7M32 48v9M16 32H7M48 32h9M20 20l-6-6M44 44l6 6M44 20l6-6M20 44l-6 6"/><circle cx="26" cy="29" r="3" fill="currentColor" stroke="none"/><circle cx="38" cy="30" r="2.5" fill="currentColor" stroke="none"/><circle cx="31" cy="39" r="3.5" fill="currentColor" stroke="none"/></svg>',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"> <circle cx="32" cy="32" r="13.5" fill="currentColor" fill-opacity=".14"/> <circle cx="32" cy="32" r="7.6" stroke-width="2"/> <circle cx="27.2" cy="29.4" r="2.5" fill="currentColor" stroke="none"/> <circle cx="36.4" cy="28.6" r="2" fill="currentColor" stroke="none"/> <circle cx="32.4" cy="36.8" r="2.8" fill="currentColor" stroke="none"/> <path d="M32 18.5V10M32 45.5V54M18.5 32H10M45.5 32H54"/> <circle cx="32" cy="7.2" r="2.8" fill="currentColor" stroke="none"/> <circle cx="32" cy="56.8" r="2.8" fill="currentColor" stroke="none"/> <circle cx="7.2" cy="32" r="2.8" fill="currentColor" stroke="none"/> <circle cx="56.8" cy="32" r="2.8" fill="currentColor" stroke="none"/> <path d="M41.5 41.5L48 48M22.5 22.5L16 16M41.5 22.5L48 16M22.5 41.5L16 48"/> <circle cx="50.4" cy="50.4" r="2.5" fill="currentColor" stroke="none"/> <circle cx="13.6" cy="13.6" r="2.5" fill="currentColor" stroke="none"/> <circle cx="50.4" cy="13.6" r="2.5" fill="currentColor" stroke="none"/> <circle cx="13.6" cy="50.4" r="2.5" fill="currentColor" stroke="none"/> <circle cx="32" cy="22.2" r="1.1" fill="currentColor" stroke="none"/> <circle cx="24.6" cy="36.2" r="1.1" fill="currentColor" stroke="none"/> <circle cx="38.8" cy="35.4" r="1.1" fill="currentColor" stroke="none"/> </svg>',
   },
   citizen: {
     name: 'Ordinary Citizen',
@@ -19,7 +24,7 @@ export const ROLE_META = {
     team: 'citizen',
     teamLabel: 'Citizen team',
     color: '#f7eed9',
-    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="22" r="10"/><path d="M12 54c2-11 10-17 20-17s18 6 20 17"/></svg>',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"> <path d="M32 18.5 35.1 26.8 43.9 27.1 37.1 32.6 39.5 41.1 32 36.2 24.5 41.1 26.9 32.6 20.1 27.1 28.9 26.8Z" fill="currentColor" fill-opacity=".28"/> <g fill="currentColor" fill-opacity=".2" stroke-width="2.2"><path d="M39.1 53.9 Q44.9 56.4 49.1 50.6 Q42.3 48.4 39.1 53.9Z M49.1 47.4 Q55.4 46.7 56.1 39.6 Q49.1 41.1 49.1 47.4Z M54.5 36.8 Q59.6 33.0 56.7 26.5 Q51.4 31.3 54.5 36.8Z M53.9 24.9 Q56.4 19.1 50.6 14.9 Q48.4 21.7 53.9 24.9Z M43.0 48.9 Q48.1 49.8 50.0 44.4 Q44.3 43.9 43.0 48.9Z M50.0 41.2 Q54.8 39.4 53.8 33.7 Q48.6 36.2 50.0 41.2Z M52.2 30.9 Q55.5 27.0 51.7 22.6 Q48.5 27.4 52.2 30.9Z"/></g> <g fill="currentColor" fill-opacity=".2" stroke-width="2.2" transform="matrix(-1 0 0 1 64 0)"><path d="M39.1 53.9 Q44.9 56.4 49.1 50.6 Q42.3 48.4 39.1 53.9Z M49.1 47.4 Q55.4 46.7 56.1 39.6 Q49.1 41.1 49.1 47.4Z M54.5 36.8 Q59.6 33.0 56.7 26.5 Q51.4 31.3 54.5 36.8Z M53.9 24.9 Q56.4 19.1 50.6 14.9 Q48.4 21.7 53.9 24.9Z M43.0 48.9 Q48.1 49.8 50.0 44.4 Q44.3 43.9 43.0 48.9Z M50.0 41.2 Q54.8 39.4 53.8 33.7 Q48.6 36.2 50.0 41.2Z M52.2 30.9 Q55.5 27.0 51.7 22.6 Q48.5 27.4 52.2 30.9Z"/></g> <path d="M27 56.5C29.8 54.8 34.2 54.8 37 56.5L39.5 54.5 38.6 58 36.6 59.6 32 57.8 27.4 59.6 25.4 58 24.5 54.5Z" fill="currentColor" fill-opacity=".28" stroke-width="2"/> </svg>',
   },
   researcher: {
     name: 'Researcher',
@@ -27,7 +32,7 @@ export const ROLE_META = {
     team: 'citizen',
     teamLabel: 'Citizen team',
     color: '#2ce3b8',
-    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M25 9h14M28 9v16L13 48a5 5 0 0 0 4.5 7h29a5 5 0 0 0 4.5-7L36 25V9"/><path d="M19 41h26"/><circle cx="29" cy="47" r="2" fill="currentColor" stroke="none"/><circle cx="37" cy="44" r="1.5" fill="currentColor" stroke="none"/></svg>',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M25 8h14M28 8v15L13 47a5.5 5.5 0 0 0 4.8 8h28.4A5.5 5.5 0 0 0 51 47L36 23V8" fill="currentColor" fill-opacity=".08"/><path d="M20 40h24"/><path d="M17.5 46c4-2.5 8-2.5 12 0s8 2.5 12 0 5.5-2.3 7-1.5" stroke-width="2.2"/><circle cx="27" cy="50" r="2.2" fill="currentColor" stroke="none"/><circle cx="36" cy="46.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="40.5" cy="51.5" r="1.4" fill="currentColor" stroke="none"/><path d="M32 3v2.5M14 12.5l1.8 1.8M50 12.5l-1.8 1.8" stroke-width="1.8"/></svg>',
   },
   journalist: {
     name: 'Journalist',
@@ -35,7 +40,7 @@ export const ROLE_META = {
     team: 'citizen',
     teamLabel: 'Citizen team',
     color: '#ffc93c',
-    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M52 10L26 36l-6 10 10-6 26-26-4-4z"/><path d="M31 23l6 6"/><path d="M10 54c6-2 10-2 14-6"/></svg>',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 34c6-9 15-15 26-15s20 6 26 15c-6 9-15 15-26 15S12 43 6 34z" fill="currentColor" fill-opacity=".08"/><circle cx="32" cy="34" r="9.5" fill="currentColor" fill-opacity=".16"/><circle cx="32" cy="34" r="9.5"/><circle cx="32" cy="34" r="4.2" fill="currentColor" stroke="none"/><path d="M32 3v6M13 9l3.5 5M4 24l6 2M60 24l-6 2M51 9l-3.5 5" stroke-width="2.2"/><path d="M17 52l-3 5M47 52l3 5M32 54v5" stroke-width="2"/></svg>',
   },
   officer: {
     name: 'Officer',
@@ -43,7 +48,7 @@ export const ROLE_META = {
     team: 'neutral',
     teamLabel: 'Neutral',
     color: '#6a94ff',
-    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M32 7l20 7v16c0 13-8 22-20 27C20 52 12 43 12 30V14l20-7z"/><circle cx="32" cy="29" r="7" fill="currentColor" fill-opacity=".2"/><path d="M32 25v8M28 29h8"/></svg>',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"> <path d="M29 19.5H53.5C55.8 19.5 57 21 57 23.2V26H29Z" fill="currentColor" fill-opacity=".14"/> <path d="M50.5 16.6V19.5" stroke-width="2.2"/> <path d="M32.4 29.3H48.5" stroke-width="1.9"/> <path d="M20.4 21.4C20.6 18.4 22.8 16.4 25.4 16.4 27.2 16.4 28.4 17.6 28.4 19.2 28.4 20.8 27.2 21.8 25.8 21.6" stroke-width="2.3"/> <path d="M19.2 23.2H28.8V32.8H23Z" fill="currentColor" fill-opacity=".12"/> <path d="M23 32.8L18.8 45C17.6 48.6 19.4 51.8 22.8 52.6 26.2 53.2 29.2 51.4 30.6 48.2L35.4 36.2H36.8"/> <path d="M33.6 33.8C36.4 37.2 35.6 41.4 31.2 41.8"/> <path d="M32.6 34.2C31.6 35.6 31.8 37.2 33.2 38" stroke-width="2.2"/> <path d="M59.6 18.4l2.5-2.3M60 22.7h3.2M58.8 26.3l2.5 2.4" stroke-width="2.2"/> </svg>',
   },
   fanatic: {
     name: 'Fanatic',
@@ -51,7 +56,7 @@ export const ROLE_META = {
     team: 'neutral',
     teamLabel: 'Neutral',
     color: '#b8f14a',
-    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M33 6c2 11 15 17 15 32a16 16 0 0 1-32 0c0-8 4-12 7-17 1 5 3 7 6 9 0-9 1-17 4-24z"/><path d="M32 54c-5 0-9-4-9-9 0-4 2-7 5-10 1 3 2 5 4 6 0-3 1-6 2-8 3 4 7 7 7 12 0 5-4 9-9 9z" fill="currentColor" fill-opacity=".28"/></svg>',
+    icon: '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M34 6c2 10 15 16 15 30a17 17 0 0 1-34 0c0-7 4-12 7-16 1 5 3 7 6 9 0-9 1-16 6-23z" fill="currentColor" fill-opacity=".12"/><path d="M32 54c-6 0-10.5-4.2-10.5-10 0-4.5 2.5-7.5 5.5-10.5 1 3.2 2 4.8 4 6.2 0-3.5 1-7 2.5-9.7 3.8 4.2 9 8 9 14 0 5.8-4.5 10-10.5 10z" fill="currentColor" fill-opacity=".28"/><path d="M14 19l3 3M50 19l-3 3M32 3v3" stroke-width="2"/></svg>',
   },
 };
 

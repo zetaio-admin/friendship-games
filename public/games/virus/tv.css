@@ -241,100 +241,256 @@
   gap: 0.9rem;
 }
 
-/* Focal area: contestant medallions */
+/* Focal area: THE CIRCLE — players on a ring around the round hub */
 .dash-roster-wrap { min-height: 0; display: flex; flex-direction: column; min-width: 0; }
 .dash-roster {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 0.6rem;
-  align-content: center;
-}
-.dash-player {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.65rem;
-  border-radius: 0.9rem;
-  background: var(--ink-2);
-  border: 2px solid var(--line);
-  box-shadow: 0 0.24rem 0 var(--black);
   min-width: 0;
-  max-height: 8rem;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.circle-stage {
+  position: relative;
+  width: min(100%, 35rem);
+  aspect-ratio: 1;
+  max-height: 100%;
+}
+@supports (width: 1cqw) {
+  .circle-stage {
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    max-height: none;
+    aspect-ratio: auto;
+  }
+}
+.circle-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.ring-orbit {
+  width: 69%;
+  height: 69%;
+  left: 15.5%;
+  top: 15.5%;
+  border: 0.14rem dashed var(--line-2);
+}
+.ring-inner {
+  width: 49%;
+  height: 49%;
+  left: 25.5%;
+  top: 25.5%;
+  border: 0.1rem solid var(--line);
+}
+
+/* Each player sits on the ring: medallion centred on --x/--y */
+.circle-node {
+  --medal: 4.5rem;
+  --medal-r: 2.25rem;
+  --name-gap: 0.32rem;
+  --role-gap: 1.52rem;
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--medal);
+  height: var(--medal);
+  /* margins (not transform) keep the medallion centred while fg-rise animates */
+  margin: calc(var(--medal-r) * -1) 0 0 calc(var(--medal-r) * -1);
   animation: fg-rise 0.3s var(--ease-out) both;
 }
-.dp-num {
-  flex: none;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 0.7rem;
-  background: var(--spot);
+/* 10–12 players: tighten the seats so neighbours never touch on a 1366 screen */
+.circle-stage.crowded .circle-node {
+  --medal: 3.6rem;
+  --medal-r: 1.8rem;
+  --name-gap: 0.24rem;
+  --role-gap: 1.18rem;
+}
+.cn-medal {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 0.2rem solid var(--ink);
+  box-shadow: 0 0.24rem 0 var(--black);
+}
+.cn-ico { width: 68%; height: 68%; display: block; }
+.cn-ico svg { width: 100%; height: 100%; display: block; }
+
+/* Alive — a cream cameo bust in a gold ring */
+.circle-node.alive .cn-medal {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--spot);
+  box-shadow: 0 0.24rem 0 var(--black), inset 0 0 0 0.12rem var(--paper-3);
+}
+
+/* Eliminated — the cameo is disabled and their role emblem takes its place */
+.circle-node.dead .cn-medal {
+  background: color-mix(in srgb, var(--rc, var(--flame)) 14%, var(--ink-2));
+  color: var(--rc, var(--flame));
+  border-color: var(--rc, var(--flame));
+  box-shadow: 0 0.24rem 0 var(--black), inset 0 0 0 0.12rem color-mix(in srgb, var(--rc, var(--flame)) 42%, transparent);
+}
+.cn-out {
+  position: absolute;
+  right: -0.3rem;
+  bottom: -0.25rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--flame);
   color: var(--on-gold);
-  border: 2px solid var(--on-gold);
+  border: 0.12rem solid var(--ink);
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0.08rem 0.08rem 0 var(--black);
+}
+
+.cn-num {
+  position: absolute;
+  top: -0.45rem;
+  left: -0.3rem;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  padding: 0 0.22rem;
+  border-radius: var(--r-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--font-display);
-  font-size: 1.95rem;
+  font-weight: 400;
+  font-size: 1.05rem;
   line-height: 1;
-  transform: rotate(-3deg);
-  box-shadow: 0.14rem 0.14rem 0 var(--black);
+  background: var(--spot);
+  color: var(--on-gold);
+  border: 0.12rem solid var(--ink);
+  box-shadow: 0.08rem 0.08rem 0 var(--black);
 }
-.dp-name {
+.circle-node.dead .cn-num { background: var(--rc, var(--flame)); }
+/* Upper arc: number pin sits bottom-left so the flipped name never collides with it */
+.circle-node.up .cn-num { top: auto; bottom: -0.45rem; left: -0.3rem; }
+.circle-stage.crowded .cn-num {
+  top: -0.32rem;
+  left: -0.22rem;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  font-size: 0.84rem;
+}
+.circle-stage.crowded .circle-node.up .cn-num { top: auto; bottom: -0.32rem; }
+.circle-stage.crowded .cn-out {
+  right: -0.22rem;
+  bottom: -0.18rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  font-size: 0.58rem;
+}
+
+.cn-name {
+  position: absolute;
+  top: calc(100% + var(--name-gap));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 8rem;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: 1.6rem;
-  letter-spacing: 0.02em;
+  font-size: 1.05rem;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
+  text-align: center;
   color: var(--paper);
-  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
+  text-shadow: 0 0.08rem 0 var(--black);
 }
-.dp-alive {
-  flex: none;
-  font-size: 0.55rem;
+/* Labels flip above the medallion on the upper arc — never hidden under the hub */
+.circle-node.up .cn-name { top: auto; bottom: calc(100% + var(--name-gap)); }
+.circle-node.dead .cn-name { color: var(--muted); }
+.circle-stage.crowded .cn-name { max-width: 5.8rem; font-size: 0.9rem; }
+
+.cn-role {
+  position: absolute;
+  top: calc(100% + var(--role-gap));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.08rem 0.42rem;
+  border-radius: var(--r-pill);
+  font-size: 0.6rem;
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--rc, var(--flame));
+  background: color-mix(in srgb, var(--rc, var(--flame)) 15%, var(--ink));
+  border: 0.09rem solid color-mix(in srgb, var(--rc, var(--flame)) 55%, transparent);
+}
+.circle-node.up .cn-role { top: auto; bottom: calc(100% + var(--role-gap)); }
+.circle-stage.crowded .cn-role {
+  padding: 0.05rem 0.34rem;
+  font-size: 0.52rem;
+  letter-spacing: 0.06em;
+}
+
+/* Round hub at the centre of the circle */
+.circle-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 11rem;
+  height: 11rem;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--ink-2);
+  border: 0.22rem solid var(--spot);
+  box-shadow: 0 0.35rem 0 var(--black), inset 0 0 0 0.28rem var(--ink-2), inset 0 0 0 0.38rem var(--line-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.05rem;
+  text-align: center;
+}
+.cc-kicker {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  padding-left: 0.24em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cc-num {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 4.8rem;
+  line-height: 0.86;
+  color: var(--spot);
+  text-shadow: 0.06em 0.06em 0 var(--black);
+}
+.cc-state {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--mint);
-  border: 1.5px solid var(--line-mint);
+  border: 0.1rem solid var(--line-mint);
   background: rgba(44, 227, 184, 0.1);
   border-radius: var(--r-pill);
-  padding: 0.16rem 0.42rem;
+  padding: 0.1rem 0.46rem;
+  margin-top: 0.18rem;
 }
-.dash-player.dead {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 0.55rem;
-  row-gap: 0.1rem;
-  background: color-mix(in srgb, var(--rc, var(--flame)) 14%, var(--ink-2));
-  border-color: var(--rc, var(--flame));
-}
-.dash-player.dead .dp-num { grid-row: 1 / span 2; background: var(--rc, var(--flame)); border-color: var(--on-gold); }
-.dash-player.dead .dp-name { grid-column: 2; font-size: 1.3rem; align-self: end; }
-.dash-player.dead .dp-role { grid-column: 2; align-self: start; }
-.dp-role { display: inline-flex; align-items: center; gap: 0.3rem; min-width: 0; }
-.dp-role-ico { width: 1.15rem; height: 1.15rem; color: var(--rc, var(--flame)); flex: none; }
-.dp-role-ico svg { width: 100%; height: 100%; display: block; }
-.dp-role b {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 0.92rem;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--rc, var(--flame));
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.circle-stage.paused .circle-core { border-color: var(--flame); }
+.circle-stage.paused .cc-num { color: var(--flame); }
+.circle-stage.paused .cc-state { color: var(--danger-text); border-color: var(--line-flame); background: rgba(255, 84, 54, 0.12); }
+.circle-stage.waiting .cc-state { color: var(--spot); border-color: var(--line-spot); background: rgba(255, 201, 60, 0.12); }
 
 /* Supporting rail */
 .dash-rail { min-height: 0; display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; }
@@ -527,6 +683,5 @@
 }
 
 @media (max-width: 1100px) {
-  .dash-roster { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dash-grid { grid-template-columns: minmax(0, 1fr) 16rem; }
 }
