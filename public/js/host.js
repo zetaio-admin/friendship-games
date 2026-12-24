@@ -703,7 +703,13 @@ function renderGamePanel(p, g) {
       ? 'The cure was developed.'
       : res?.reason === 'terrorists_dead'
         ? 'Both Terrorists were eliminated.'
-        : 'Everyone except the antibody holder was eliminated.';
+        : res?.reason === 'citizens_dead'
+          ? 'All citizens were eliminated.'
+          : res?.reason === 'round_limit'
+            ? res?.winner === 'citizens'
+              ? 'Round 7 ended with no Terrorist alive.'
+              : 'Round 7 ended with a Terrorist still alive.'
+            : 'Everyone except the antibody holder was eliminated.';
   return `
     <section class="card">
       <div class="live-head">

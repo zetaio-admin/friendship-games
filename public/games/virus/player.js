@@ -1227,7 +1227,13 @@ function renderResult() {
       ? 'The cure was developed.'
       : res.reason === 'terrorists_dead'
         ? 'Both Terrorists were eliminated.'
-        : 'Everyone except the antibody holder was eliminated.';
+        : res.reason === 'citizens_dead'
+          ? 'All citizens were eliminated.'
+          : res.reason === 'round_limit'
+            ? res.winner === 'citizens'
+              ? 'Round 7 ended with no Terrorist alive.'
+              : 'Round 7 ended with a Terrorist still alive.'
+            : 'Everyone except the antibody holder was eliminated.';
   let verdict;
   const myTeam = youRow.team === 'citizen' ? 'citizens' : youRow.team === 'terrorist' ? 'terrorists' : 'neutral';
   if (myTeam === 'neutral') verdict = `You played as a neutral and earned <b>${yourPts} point${yourPts === 1 ? '' : 's'}</b>.`;

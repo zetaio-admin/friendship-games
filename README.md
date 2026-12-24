@@ -54,10 +54,12 @@ Every player has a **public number** (1–N). The antibody holder is chosen secr
 
 ### Teams & winning
 
-- **Citizens** win when **both Terrorists are dead** OR the **cure is developed**.
-- **Terrorists** win when **at least one Terrorist is alive** AND **every player except the antibody holder is dead**.
+- **Citizens win immediately** when **all Terrorists are dead** OR the **cure is developed**.
+- **Terrorists win immediately** when **all citizens are dead** — every Ordinary Citizen (including the antibody holder), every Researcher and the Journalist. Living neutrals (Officer, Fanatic) do not keep the game alive.
+- **8-player round limit:** an 8-player game ends at the **end of round 7** — if any Terrorist is still alive, the Terrorists win; otherwise the Citizens win. (9–12 player games do not have this cap.)
 - **Officer** and **Fanatic** are neutrals chasing points; they don't win/lose with a team.
 - If the **antibody holder dies before the cure is complete, the cure becomes impossible** — Citizens can only win by killing both Terrorists.
+- **TV hints:** every secret phone action (virus, bullet, antidote, research, investigate, shoot, self-test) shows a faint **“Secret action performed”** side note on the TV with no names or details. A sealed role guess is **not** shown as a secret action: the TV states **“Someone guessed #N Name’s role”** — naming the guessed player only, never the guesser and never the guessed role.
 
 ### Actions (phone, during any round)
 
@@ -89,7 +91,7 @@ Every player has a **public number** (1–N). The antibody holder is chosen secr
 | **Sealed Role Guess** (everyone) | Once per game guess a living player's character (not yourself or partner). Sealed until game end. **Correct:** guesser **+2**, target **−1**. **Wrong:** guesser **−1**. |
 | **Secret Keeper bonus** (everyone) | Every player correctly guessed the **fewest** times (0 if nobody got it right) receives **+3** (ties share). |
 
-Sealed guesses are the built-in incentive not to reveal identities, and they only resolve at the end so they don't act as a second investigation. Points can go negative. Game-night totals = the session's starting points + every game delta played in that session (the highest total wins when the host ends the session); the all-time profile total on that phone accumulates every delta across sessions.
+Sealed guesses are the built-in incentive not to reveal identities. The TV only announces that a player's role was guessed (never the guesser or the guessed role); guesses resolve and score at the end, so they don't act as a second investigation. Points can go negative. Game-night totals = the session's starting points + every game delta played in that session (the highest total wins when the host ends the session); the all-time profile total on that phone accumulates every delta across sessions.
 
 **Edge decisions:** abilities via phone buttons; rounds default 30 min (host picks 5–30); dead Terrorist's personal bullet/antidote are lost while the shared Virus stays with the survivor; dead Researchers' surviving partner keeps going; antidote on a healthy player is consumed silently; guesses can't target yourself/your partner/dead players and ignore antibodies ("Ordinary Citizen" is correct for the holder).
 
@@ -309,7 +311,7 @@ Each game is **one folder** `public/games/<game-id>/`:
 
 ## Security & privacy
 
-- **No player URLs** — identity is an opaque random token in an HttpOnly cookie; secrets are redacted server-side per audience (TV/host dashboard receive only public-quality views; each phone gets only its own role/notices; guesses stay sealed until the final result).
+- **No player URLs** — identity is an opaque random token in an HttpOnly cookie; secrets are redacted server-side per audience (TV/host dashboard receive only public-quality views; each phone gets only its own role/notices; for sealed guesses only the guessed player's name is public via the TV hint — the guesser and guessed role stay sealed until the final result).
 - **Session creation is gated** by single-use UUID keys generated in the admin console. A key can be revoked before use; a host can hold only one open session; closed session codes stop resolving.
 - **Admin console** requires `ADMIN_KEY`; login creates an HttpOnly admin session. **Always set `ADMIN_KEY` in production** — locally it defaults to `dev-admin` with a startup warning.
 - **Host dashboard shows no secrets** (no living roles, no infection info) so a host who also joins as a player on their phone can't cheat from the dashboard.
@@ -389,7 +391,7 @@ Each game is **one folder** `public/games/<game-id>/`:
 ## Tests & QA
 
 ```bash
-npm test        # 110 node:test cases: Virus / Remove One / Hidden Word engines & bots, action-log hooks, antidote/self-test rules, similarity scorer, store, platform + game sockets
+npm test        # 114 node:test cases: Virus / Remove One / Hidden Word engines & bots, action-log hooks, antidote/self-test/win-condition rules, similarity scorer, store, platform + game sockets
 npm run qa      # headless-Chrome E2E: admin → key → host session → TV → 8 phones → full Virus game → points → admin
 npm run qa:remove-one  # headless-Chrome E2E: Remove One + session scoring + End-session final ranking
 npm run qa:hidden-word # headless-Chrome E2E: Hidden Word (scripted scorer) + session scoring + End-session final ranking

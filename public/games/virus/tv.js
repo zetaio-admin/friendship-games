@@ -16,6 +16,8 @@ let stage = null;
 let revealEl = null;
 let rulesEl = null;
 let publogEl = null;
+let hintsEl = null;
+const hintTimers = new Set();
 let hintEl = null;
 let cornerEl = null;
 
@@ -59,6 +61,7 @@ function mount(el, c) {
     <div class="tv-reveal" id="tv-reveal" aria-live="polite"></div>
     <div class="tv-rules-overlay" id="tv-rules"></div>
     <div class="tv-publog-overlay" id="tv-publog"></div>
+    <div class="tv-hints" id="tv-hints" aria-live="polite"></div>
     <div class="tv-corner">
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
       <button type="button" data-tv-btn="rules" title="How to play (R)" aria-label="Show how to play">?</button>
@@ -70,6 +73,7 @@ function mount(el, c) {
   revealEl = root.querySelector('#tv-reveal');
   rulesEl = root.querySelector('#tv-rules');
   publogEl = root.querySelector('#tv-publog');
+  hintsEl = root.querySelector('#tv-hints');
   hintEl = root.querySelector('#tv-sound-hint');
   cornerEl = root.querySelector('.tv-corner');
 
@@ -137,6 +141,7 @@ function resetAll() {
   rulesOpen = false;
   rulesIndex = 0;
   publogOpen = false;
+  clearHints();
   lastTickSec = null;
 }
 
@@ -157,8 +162,10 @@ function unmount() {
   root = null;
   stage = null;
   revealEl = null;
+  clearHints();
   rulesEl = null;
   publogEl = null;
+  hintsEl = null;
   hintEl = null;
   cornerEl = null;
   ctx = null;
@@ -182,6 +189,7 @@ function update(p) {
     if (phase !== 'dealing') {
       closeRules();
       closePublicLog();
+      clearHints();
       hideReveal();
       cancelReveal();
       queue = [];
@@ -244,6 +252,10 @@ function update(p) {
   const fresh = events.filter((e) => e.id > lastEventId);
   if (fresh.length) {
     lastEventId = Math.max(...fresh.map((e) => e.id));
+    for (const e of fresh) {
+      if (e.type === 'secret_action') pushTvHint('Secret action performed', 'secret');
+      else if (e.type === 'role_guess') pushTvHint(`Someone guessed #${e.targetNumber} ${e.targetName}'s role`, 'guess');
+    }
     queue.push(...fresh);
   }
   if (!queueRunning && !showingResult) renderDashboard();
@@ -348,9 +360,11 @@ function dashboardHTML() {
     })
     .join('');
 
-  const allLines = (v.events || []).slice().reverse();
+  // Hints (secret action / role guess) are transient side toasts, not stage lines.
+  const announceLines = (v.events || []).filter((e) => e.type !== 'secret_action' && e.type !== 'role_guess');
+  const allLines = announceLines.slice().reverse();
   const latest = allLines.length ? tvEventLine(allLines[0]) : null;
-  const publicLog = publicLogGroupsHTML(v.events || []);
+  const publicLog = publicLogGroupsHTML(announceLines);
 
   const nowLine = waiting
     ? `ROUND ${v.nextRound ?? v.round} IS READY — WAITING FOR THE HOST`
@@ -428,6 +442,40 @@ function renderDashboard() {
   stage.innerHTML = dashboardHTML();
   if (publogOpen) renderPublicLogOverlay();
   tickCountdowns(stage, skew);
+}
+
+// ---------------------------------------------------------------------------
+// Faint side hints — public notices for secret actions and sealed role guesses
+// ---------------------------------------------------------------------------
+
+function clearHints() {
+  for (const t of hintTimers) clearTimeout(t);
+  hintTimers.clear();
+  if (hintsEl) hintsEl.innerHTML = '';
+}
+
+function pushTvHint(text, kind = 'secret') {
+  if (!hintsEl || !text) return;
+  const el = document.createElement('div');
+  el.className = `tv-hint ${kind}`;
+  el.dataset.hint = kind;
+  const dot = document.createElement('span');
+  dot.className = 'tv-hint-dot';
+  dot.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.textContent = text;
+  el.append(dot, label);
+  hintsEl.appendChild(el);
+  while (hintsEl.children.length > 4) hintsEl.firstElementChild.remove();
+  requestAnimationFrame(() => el.classList.add('show'));
+  const ttl = kind === 'guess' ? 5200 : 4200;
+  const timer = setTimeout(() => {
+    hintTimers.delete(timer);
+    el.classList.add('out');
+    const rm = setTimeout(() => el.remove(), 420);
+    hintTimers.add(rm);
+  }, ttl);
+  hintTimers.add(timer);
 }
 
 // ---------------------------------------------------------------------------
@@ -744,6 +792,7 @@ function showResult(withSound) {
   const res = payload.view?.result;
   if (!res) return;
   closePublicLog();
+  clearHints();
   showingResult = true;
   swapScene('result');
   cancelReveal();
@@ -777,7 +826,13 @@ function resultHTML(res) {
       ? 'The cure was developed'
       : res.reason === 'terrorists_dead'
         ? 'Both Terrorists were eliminated'
-        : 'Everyone except the antibody holder was eliminated';
+        : res.reason === 'citizens_dead'
+          ? 'All citizens were eliminated'
+          : res.reason === 'round_limit'
+            ? winnerCitizens
+              ? 'Round 7 ended with no Terrorist alive'
+              : 'Round 7 ended with a Terrorist still alive'
+            : 'Everyone except the antibody holder was eliminated';
   const guesses = res.guesses || [];
   const sb = res.secretBonus;
   const guessLine = guesses.length

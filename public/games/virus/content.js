@@ -92,7 +92,7 @@ const TIPS_FOR_ALL = [
   'The timer is real. Rounds end automatically when the clock hits zero. The host can also end a round early, so don\'t save your move for the last second.',
   'Your phone is private. Shield your screen, don\'t read results aloud, and never hand your phone to someone else.',
   'You are allowed to lie, bluff, and spread false information. You are also allowed to say nothing at all.',
-  'Every player can seal ONE role guess per game on another living player (never yourself or your partner — it stays hidden until the end). Correct guess: guesser +2, guessed player −1. Wrong guess: guesser −1. At game end, every player whose character was correctly guessed the fewest times (often zero) receives the Secret Keeper bonus: +3 points. Telling someone your character — or letting them work it out — is expensive.',
+  'Every player can seal ONE role guess per game on another living player (never yourself or your partner). The TV announces only that someone guessed that player\'s role — never the guesser and never the guessed role; guesses are revealed and scored at the end. Correct guess: guesser +2, guessed player −1. Wrong guess: guesser −1. At game end, every player whose character was correctly guessed the fewest times (often zero) receives the Secret Keeper bonus: +3 points. Telling someone your character — or letting them work it out — is expensive.',
 ];
 
 export const GENERAL_TIPS = [...TIPS_FOR_ALL];
@@ -103,7 +103,7 @@ export const SECRECY_GUIDE = {
     'There is no rule forcing you to tell the truth about your character. Your identity is information, and information is the real currency of this game. The points system backs this up: sealed role guesses reward players whose characters stay unreadable and punish players who hand out their identities. Here is how to think about sharing it.',
   whyHide: [
     'Revealing a powerful role makes you a target. Each Terrorist has a bullet, and they can kill you at any moment once they believe you are dangerous.',
-    'The Terrorist team only needs at least one of them alive and everyone except the antibody holder dead. They will happily spend a bullet on a revealed Officer, Journalist, or Researcher.',
+    'The Terrorist team wins as soon as every citizen is dead — every Ordinary Citizen (including the antibody holder), every Researcher and the Journalist. They will happily spend a bullet on a revealed Officer, Journalist, or Researcher. In an 8-player game, if round 7 ends with any Terrorist alive, they win.',
     'A revealed Researcher becomes a target before the cure is finished. A revealed Officer gets shot before they can shoot. A revealed Journalist stops learning anything useful because everyone starts hiding from them.',
     'Claims are cheap: anyone can claim your role. If a Terrorist claims to be the Journalist too, your truthful claim may not even be believed.',
     'Your role is not proof of anything until you die or make verifiable things happen. Silence keeps you flexible.',
@@ -132,7 +132,7 @@ export const ROLE_CARDS = {
   terrorist: {
     tagline: 'Patient zero is in your hands.',
     summary:
-      'You and one secret partner are the Terrorists. You planted a virus in the house, and it is spreading through the circle of numbers. Most players have no idea who you are. To win, you must outlast everyone except the single player who secretly carries antibodies — and you do not know who that is.',
+      'You and one secret partner are the Terrorists. You planted a virus in the house, and it is spreading through the circle of numbers. Most players have no idea who you are. To win, every citizen must be dead — Ordinary Citizens (including the single secret antibody holder, who you do not know), Researchers and the Journalist. Neutrals do not keep the game alive. In an 8-player game, if round 7 ends with any Terrorist alive, you win.',
     know: [
       'You know your partner\'s name and number (shown above your action buttons). They know you. Nobody else knows either of you.',
       'You both draw from one shared Virus (once per game). Each of you also has your own Bullet (once per game) and your own Antidote (once per game).',
@@ -163,7 +163,7 @@ export const ROLE_CARDS = {
         advice: 'You can save your partner, save yourself, or "save" someone publicly to buy their trust.',
       },
     ],
-    win: 'At least one Terrorist is alive AND every player other than the antibody holder is dead. You do not need to find the antibody holder — if the antibody holder dies, simply make sure every non-Terrorist is dead.',
+    win: 'All citizens are dead: every Ordinary Citizen (including the antibody holder), every Researcher and the Journalist. Living neutrals (Officer, Fanatic) do not stop the win. In an 8-player game, when round 7 ends, any living Terrorist wins immediately.',
     points: [
       { label: 'Terrorist team wins', value: '4 points each (even a dead Terrorist still gets them)' },
       { label: 'Citizens win', value: '0 points' },
@@ -213,7 +213,7 @@ export const ROLE_CARDS = {
         advice: 'Testing early gives you a snapshot; testing after a spread announcement tells you more. A positive result is valuable information — and possibly a death sentence if you shout it too loudly.',
       },
     ],
-    win: 'Citizens win when BOTH Terrorists are dead OR the cure is developed. If the antibody holder dies before the cure is finished, the cure becomes impossible — then the only way to win is to eliminate both Terrorists.',
+    win: 'Citizens win when BOTH Terrorists are dead OR the cure is developed. If the antibody holder dies before the cure is finished, the cure becomes impossible — then the only way to win is to eliminate both Terrorists. In an 8-player game the game also ends at the end of round 7: if any Terrorist is still alive they win; if no Terrorist is alive, Citizens win.',
     points: [
       { label: 'Citizens win', value: '1 point' },
       { label: 'You survive until the end', value: '+1 point (ordinary citizens only)' },
@@ -265,7 +265,7 @@ export const ROLE_CARDS = {
         advice: 'Since the result is only announced next round, a success on the TV tells you the exact player you picked is the antibody holder! From then on, protect them: the Terrorists will try to work out who you picked and shoot them (the virus cannot kill the antibody holder, but bullets can).',
       },
     ],
-    win: 'Citizens win when the cure is developed (two successful missions) OR both Terrorists are dead. If the antibody holder dies before the cure is complete, the cure is impossible and you can only win by killing both Terrorists.',
+    win: 'Citizens win when the cure is developed (two successful missions) OR both Terrorists are dead. If the antibody holder dies before the cure is complete, the cure is impossible and you can only win by killing both Terrorists. In an 8-player game the game also ends at the end of round 7: living Terrorists win; otherwise Citizens win.',
     points: [
       { label: 'Citizens win', value: '1 point' },
       { label: 'The cure is developed', value: '+1 point each' },
@@ -315,7 +315,7 @@ export const ROLE_CARDS = {
         advice: 'Keep a private list of what you learn each round. The value of your findings is highest when the Information is fresh and when you can get it to the Officer without getting yourself shot.',
       },
     ],
-    win: 'Citizens win when both Terrorists are dead OR the cure is developed.',
+    win: 'Citizens win when both Terrorists are dead OR the cure is developed. In an 8-player game the game also ends at the end of round 7: living Terrorists win; otherwise Citizens win.',
     points: [
       { label: 'Citizens win', value: '1 point' },
       { label: 'You survive until the end', value: '+1 point' },
@@ -408,7 +408,7 @@ export const ROLE_CARDS = {
     know: [
       'You are neutral. You have no team and no actions.',
       'Every death counts for you — nobody has to be "on your side". If the Officer shoots you, it still counts.',
-      'The Terrorists need every non-Terrorist except the antibody holder dead to win, so with a little help they may be willing to kill you early.',
+      'The Terrorists win once every citizen is dead, so with a little help they may be willing to kill you early — and as a neutral, your death scores you points without ending the game by itself.',
     ],
     abilities: [
       {
@@ -502,7 +502,13 @@ export function eventSummary(ev) {
         ? 'The cure was developed.'
         : ev.reason === 'terrorists_dead'
           ? 'Both Terrorists were eliminated.'
-          : 'Every player except the antibody holder was eliminated.';
+          : ev.reason === 'citizens_dead'
+            ? 'All citizens were eliminated.'
+            : ev.reason === 'round_limit'
+              ? ev.winner === 'citizens'
+                ? 'Round 7 ended with no Terrorist alive.'
+                : 'Round 7 ended with a Terrorist still alive.'
+              : 'Every player except the antibody holder was eliminated.';
     return { tone: 'gameover', title, lines: [why] };
   }
   return { tone: 'info', title: ev.type || 'Update', lines: [] };
@@ -698,7 +704,7 @@ export function rulesSections(roleTable) {
         <p>The game gives everyone a private reason to keep their character to themselves. <strong>Every player gets one sealed role guess per game.</strong></p>
         <ul>
           <li><strong>How to guess:</strong> on your phone, tap "Seal a Role Guess", choose a living player (not yourself, and not your partner if you are a Terrorist or Researcher), choose the character you believe they hold, and confirm. It cannot be changed or cancelled.</li>
-          <li><strong>It stays sealed:</strong> nobody is told, not even the player you guessed. Guesses are revealed and scored only at the end of the game, alongside the final points.</li>
+          <li><strong>It stays sealed:</strong> the TV only announces that <em>someone guessed that player's role</em> — never who guessed, and never which role they guessed. The guesser and the guessed role are revealed and scored only at the end of the game, alongside the final points.</li>
           <li><strong>Guess the character, not antibodies:</strong> the possible answers are the characters in this game — Terrorist, Ordinary Citizen, Researcher, Journalist, Officer${hasFanatic ? ', Fanatic' : ''}. Guessing "Ordinary Citizen" for the secret antibody holder counts as correct.</li>
           <li><strong>Correct guess:</strong> you gain <strong>+2 points</strong>, and the guessed player loses <strong>1 point</strong>.</li>
           <li><strong>Wrong guess:</strong> you lose <strong>1 point</strong>; the guessed player is unaffected.</li>
@@ -718,6 +724,7 @@ export function rulesSections(roleTable) {
           <li><strong>Virus deaths</strong> are announced at the start of the new round, together with the cure status and the total number of infected players.</li>
           <li><strong>Antibody status is never announced</strong> — even when the antibody holder dies, they are shown only as an "Ordinary Citizen". It is revealed only at the end of the game.</li>
           <li>From round 2 onward, the TV always announces: <strong>cure status</strong>, <strong>who died from the virus</strong>, and <strong>how many players are infected</strong> (a count, not names).</li>
+          <li><strong>Secret actions:</strong> every secret phone action shows a faint <em>Secret action performed</em> note at the side of the TV — no names and no details. A sealed role guess is different: the TV states <em>Someone guessed #N Name's role</em> (the guessed player, never the guesser and never the guessed role).</li>
           <li>Eliminated players are out: their phone locks to a spectator view. They cannot act or speak any more.</li>
         </ul>`,
     },
@@ -744,9 +751,10 @@ export function rulesSections(roleTable) {
       title: '9 · Winning the game',
       html: `
         <ul>
-          <li><strong>Citizens win</strong> if <strong>both Terrorists are dead</strong> OR the <strong>cure is developed</strong>.</li>
-          <li><strong>Terrorists win</strong> if at least one Terrorist is alive AND <strong>every other player except the antibody holder is dead</strong>.</li>
-          <li>If the antibody holder dies before the cure, the cure can no longer be developed — the Citizens must kill both Terrorists.</li>
+          <li><strong>Citizens win immediately</strong> when <strong>all Terrorists are dead</strong> OR the <strong>cure is developed</strong>.</li>
+          <li><strong>Terrorists win immediately</strong> when <strong>all citizens are dead</strong> — every Ordinary Citizen (including the antibody holder), every Researcher and the Journalist. Living neutrals (Officer, Fanatic) do not keep the game alive.</li>
+          <li><strong>8-player round limit:</strong> if the game reaches the <strong>end of round 7</strong> in an 8-player game, it ends there — if any Terrorist is still alive, the Terrorists win; otherwise the Citizens win. (Games with 9–12 players do not have this round cap.)</li>
+          <li>If the antibody holder dies before the cure, the cure can no longer be developed — the Citizens can then only win by eliminating both Terrorists.</li>
           <li>The game ends the moment a win condition is met.</li>
         </ul>
         <p>Neutrals (Officer, Fanatic) do not belong to either side — they score points by their own rules no matter who wins.</p>`,
@@ -807,7 +815,7 @@ export function tvSlides(roleTable) {
       html: `
         <p class="tv-lead">A virus is spreading through the circle of numbers. Two hidden Terrorists planted it. The Citizens must stop them — and two Neutrals are playing for points of their own.</p>
         <div class="tv-two-col">
-          <div class="tv-pill red"><strong>Terrorists ×2</strong><span>Spread the virus. Outlast everyone except the antibody holder.</span></div>
+          <div class="tv-pill red"><strong>Terrorists ×2</strong><span>Spread the virus. Win when all citizens — ordinary (including the antibody holder) and special — are dead.</span></div>
           <div class="tv-pill blue"><strong>Citizens ×${citizenTeam}</strong><span>Find the Terrorists or develop the cure.</span></div>
         </div>
         <p class="tv-note">Everyone has a public number and a secret character. Your phone shows your role, abilities, and private results. The TV shows the truth — and only the truth.</p>`,
@@ -880,6 +888,7 @@ export function tvSlides(roleTable) {
           <li><strong>Bullet and Officer kills</strong> are announced immediately with <strong>name, number, and character</strong>.</li>
           <li>At the start of every round from round 2 the TV announces: <strong>cure status</strong> · <strong>virus deaths</strong> · <strong>number of infected players</strong> (a count, never names).</li>
           <li><strong>Antibody status is never announced</strong> — not even when the holder dies. It is revealed only at the end of the game.</li>
+          <li><strong>Secret phone actions</strong> show a faint <em>Secret action performed</em> note at the side of the TV. A sealed role guess shows <em>Someone guessed #N Name's role</em> — the guessed player only, never the guesser or the guessed role.</li>
           <li>Eliminated players cannot act, speak, or chat. Their phone locks to a spectator view.</li>
         </ul>`,
     },
@@ -902,7 +911,7 @@ export function tvSlides(roleTable) {
       title: 'Sealed guesses & Secret Keeper bonus',
       html: `
         <div class="tv-two-col">
-          <div class="tv-pill blue"><strong>One sealed guess each</strong><span>Guess a living player's character (not yourself or your partner). Hidden until the game ends. Correct → you +2, them −1. Wrong → you −1.</span></div>
+          <div class="tv-pill blue"><strong>One sealed guess each</strong><span>Guess a living player's character (not yourself or your partner). The TV only says "Someone guessed #N Name's role" (never who guessed or the guessed role); everything is revealed at the end. Correct → you +2, them −1. Wrong → you −1.</span></div>
           <div class="tv-pill gold"><strong>Secret Keeper bonus +3</strong><span>At the end, whoever's character was correctly guessed the fewest times (zero if nobody got it right) wins +3. Ties all win.</span></div>
         </div>
         <ul class="tv-rules tight">
@@ -917,8 +926,8 @@ export function tvSlides(roleTable) {
       title: 'How to win',
       html: `
         <div class="tv-two-col">
-          <div class="tv-win"><strong>Citizens win</strong><span>Both Terrorists are dead — or the cure is developed.</span></div>
-          <div class="tv-win dark"><strong>Terrorists win</strong><span>At least one Terrorist lives, and everyone except the antibody holder is dead.</span></div>
+          <div class="tv-win"><strong>Citizens win</strong><span>All Terrorists are dead — or the cure is developed. (8 players: if round 7 ends with no Terrorist alive, Citizens win.)</span></div>
+          <div class="tv-win dark"><strong>Terrorists win</strong><span>All citizens are dead — ordinary (including the antibody holder), Researchers and the Journalist. (8 players: any Terrorist alive at the end of round 7 wins.)</span></div>
         </div>
         <ul class="tv-rules tight">
           <li><strong>Keep your identity secret by default.</strong> Revealed power roles become targets — and anyone can fake a role.</li>

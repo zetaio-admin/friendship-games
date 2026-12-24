@@ -108,6 +108,16 @@ async function main() {
 
     // ---------------- Start the game: bots draw + play, round 1 waits for the host ----------------
     await admin.click('.test-room-row [data-test-start]');
+    // TV faint side hint for secret actions (and role-guess hints when bots seal guesses).
+    await tv.waitForSelector('#tv-hints .tv-hint', { timeout: 15000 });
+    const hintTexts = await tv.locator('#tv-hints .tv-hint').allInnerTexts();
+    assert.ok(
+      hintTexts.some((t) => /secret action performed|someone guessed #\d+ .+'s role/i.test(t)),
+      'TV shows a faint side hint: ' + hintTexts.join(' | '),
+    );
+    assert.equal(await tv.locator('#tv-hints .tv-hint.secret, #tv-hints .tv-hint.guess').count() > 0, true);
+    await sleep(250);
+    await shot(tv, '01-tv-side-hint');
     await host.waitForSelector('#start-round-btn', { timeout: 20000 });
     log('round 1 resolved; waiting for host on host dashboard');
     // Sharing is off by default: host has no action-log button yet.

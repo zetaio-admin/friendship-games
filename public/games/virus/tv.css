@@ -712,6 +712,48 @@
 .publog-foot { flex: none; padding-top: 0.55rem; font-size: 0.7rem; color: var(--dim); font-weight: 600; }
 .publog-foot kbd { font-family: var(--font-mono); color: var(--paper); background: var(--ink-3); border: 1px solid var(--line); border-radius: 0.3rem; padding: 0.05rem 0.32rem; }
 
+/* Faint side hints — "Secret action performed" / "Someone guessed #N Name's role" */
+.tv-hints {
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  max-width: min(17rem, 25vw);
+  pointer-events: none;
+}
+.tv-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.34rem 0.6rem;
+  border-radius: 0.55rem;
+  background: rgba(18, 21, 29, 0.8);
+  border: 1px solid var(--line);
+  border-left: 0.2rem solid var(--dim);
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translateX(-8px);
+  transition: opacity 0.35s var(--ease-out), transform 0.35s var(--ease-out);
+  backdrop-filter: blur(3px);
+  max-width: 100%;
+}
+.tv-hint.show { opacity: 0.45; transform: none; }
+.tv-hint.out { opacity: 0; }
+.tv-hint.guess { border-left-color: var(--spot); color: #cfc9ff; }
+.tv-hint.guess.show { opacity: 0.6; }
+.tv-hint.secret { border-left-color: var(--dim); }
+.tv-hint-dot { flex: none; width: 0.34rem; height: 0.34rem; border-radius: 50%; background: currentColor; opacity: 0.8; }
+
 .dash-foot {
   flex: none;
   display: flex;

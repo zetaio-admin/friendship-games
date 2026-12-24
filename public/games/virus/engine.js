@@ -29,6 +29,9 @@ export const ROLE_NAMES = Object.freeze({
 
 export const MIN_PLAYERS = 8;
 export const MAX_PLAYERS = 12;
+// Eight-player games end at the end of this round: any living Terrorist wins,
+// otherwise the Citizens win.
+export const EIGHT_PLAYER_ROUND_CAP = 7;
 
 // Sealed role guess scoring (one guess per player per game, resolved at the end):
 //   correct → guesser +2, guessed player −1;  wrong → guesser −1.
@@ -109,6 +112,31 @@ function pushEvent(state, ev, ts = Date.now()) {
   const e = { id: ++state.seq, ts, ...ev };
   state.events.push(e);
   return e;
+}
+
+// Public TV hint emitted after a successful player action. Secret actions are
+// announced only generically (no actor, no target, no ability). A sealed role
+// guess is NOT announced as a secret action: the TV states which player's role
+// was guessed (never the guesser, never the guessed role).
+function emitActionHint(state, playerId, action, now) {
+  if (!action) return;
+  if (action.type === 'guess') {
+    const target = state.players[action.targetId];
+    if (!target) return;
+    pushEvent(
+      state,
+      {
+        type: 'role_guess',
+        round: state.round,
+        targetId: target.id,
+        targetNumber: target.number,
+        targetName: target.name,
+      },
+      now,
+    );
+    return;
+  }
+  pushEvent(state, { type: 'secret_action', round: state.round }, now);
 }
 
 function addNotice(state, to, notice, ts = Date.now()) {
@@ -282,15 +310,18 @@ function endGame(state, { winner, reason, round }, now) {
 function checkWin(state, round, now) {
   if (state.ended) return true;
   const all = ordered(state);
+  // 1. All Terrorists dead → Citizens win immediately.
   const aliveTerrorists = all.filter((p) => p.role === 'terrorist' && p.alive);
   if (aliveTerrorists.length === 0) {
     endGame(state, { winner: 'citizens', reason: 'terrorists_dead', round }, now);
     return true;
   }
-  // Everything that is not a living Terrorist or the antibody holder must be gone.
-  const blockers = all.filter((p) => p.alive && p.role !== 'terrorist' && !p.antibody);
-  if (blockers.length === 0) {
-    endGame(state, { winner: 'terrorists', reason: 'terrorists_win', round }, now);
+  // 2. All citizens dead — every Ordinary Citizen (including the antibody
+  // holder) and every special citizen (Researcher, Journalist) → Terrorists
+  // win immediately. Neutral roles (Officer, Fanatic) do not keep the game alive.
+  const aliveCitizens = all.filter((p) => p.team === 'citizen' && p.alive);
+  if (aliveCitizens.length === 0) {
+    endGame(state, { winner: 'terrorists', reason: 'citizens_dead', round }, now);
     return true;
   }
   return false;
@@ -428,7 +459,20 @@ export function resolveRound(state, now = Date.now()) {
   );
 
   // 6. Win check (virus deaths can end the game).
-  checkWin(state, newRound, now);
+  if (checkWin(state, newRound, now)) return;
+
+  // 7. Eight-player games end at the end of round 7: any living Terrorist wins,
+  // otherwise the Citizens win.
+  if (N === 8 && prevRound >= EIGHT_PLAYER_ROUND_CAP) {
+    const terroristAlive = ordered(state).some((p) => p.role === 'terrorist' && p.alive);
+    endGame(
+      state,
+      terroristAlive
+        ? { winner: 'terrorists', reason: 'round_limit', round: prevRound }
+        : { winner: 'citizens', reason: 'round_limit', round: prevRound },
+      now,
+    );
+  }
 }
 
 /**
@@ -519,26 +563,37 @@ export function handleAction(state, playerId, action, now = Date.now()) {
   if (!actor) return fail('Unknown player.');
   if (!actor.alive) return fail('You have been eliminated. You can no longer take actions.');
 
+  let res;
   switch (action.type) {
     case 'use_virus':
-      return actUseVirus(state, actor, action, now);
+      res = actUseVirus(state, actor, action, now);
+      break;
     case 'use_bullet':
-      return actUseBullet(state, actor, action, now);
+      res = actUseBullet(state, actor, action, now);
+      break;
     case 'use_antidote':
-      return actUseAntidote(state, actor, action, now);
+      res = actUseAntidote(state, actor, action, now);
+      break;
     case 'shoot':
-      return actShoot(state, actor, action, now);
+      res = actShoot(state, actor, action, now);
+      break;
     case 'investigate':
-      return actInvestigate(state, actor, action, now);
+      res = actInvestigate(state, actor, action, now);
+      break;
     case 'research':
-      return actResearch(state, actor, action, now);
+      res = actResearch(state, actor, action, now);
+      break;
     case 'test':
-      return actTest(state, actor, action, now);
+      res = actTest(state, actor, action, now);
+      break;
     case 'guess':
-      return actGuess(state, actor, action, now);
+      res = actGuess(state, actor, action, now);
+      break;
     default:
       return fail('Unknown action.');
   }
+  if (res && res.ok) emitActionHint(state, playerId, action, now);
+  return res;
 }
 
 function notifyTerrorists(state, actor, notice, extra = {}, now) {

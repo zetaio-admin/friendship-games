@@ -354,34 +354,103 @@ test('if the antibody holder dies before the cure, the cure is impossible and on
   assert.equal(s.result.points[terrorists[0].id], 3);
 });
 
-test('Terrorists win when every living player is a Terrorist or the antibody holder', () => {
+test('Terrorists win immediately when all citizens are dead (ordinary + special), even if neutrals live', () => {
   const s = setup(10);
   const terrorists = byRole(s, 'terrorist');
   const officer = actorOfRole(s, 'officer');
-  const h = holder(s);
-
-  // Keep the antibody holder alive; kill every other non-terrorist.
-  const blockers = all(s).filter((p) => p.alive && p.role !== 'terrorist' && !p.antibody);
-  const nonOfficer = blockers.filter((b) => b.id !== officer.id);
-  let tick = 2000;
-  // One Terrorist bullet for a non-officer blocker.
-  assert.equal(act(s, terrorists[0], 'use_bullet', { targetId: nonOfficer[0].id }, tick).ok, true);
-  // The Officer shoots the rest of the non-officer blockers, one per round.
-  for (const target of nonOfficer.slice(1)) {
+  const fanatic = actorOfRole(s, 'fanatic');
+  const targets = all(s).filter((p) => p.team === 'citizen').map((p) => p.id);
+  // Two Terrorist bullets in round 1 kill two citizens.
+  assert.equal(act(s, terrorists[0], 'use_bullet', { targetId: targets.shift() }, 2000).ok, true);
+  assert.equal(act(s, terrorists[1], 'use_bullet', { targetId: targets.shift() }, 2010).ok, true);
+  assert.equal(s.ended, false, 'citizens are still alive');
+  // The Officer (neutral) shoots one remaining citizen per round until none are left.
+  let tick = 2100;
+  while (!s.ended && targets.length) {
+    assert.equal(act(s, officer, 'shoot', { targetId: targets.shift() }, (tick += 10)).ok, true);
     if (s.ended) break;
-    if (officer.officerLastShotRound === s.round) advanceRound(s, (tick += 1000));
-    assert.equal(act(s, officer, 'shoot', { targetId: target.id }, (tick += 10)).ok, true, 'officer shoots ' + target.role);
+    advanceRound(s, (tick += 1000));
   }
-  assert.equal(s.ended, false);
-  // The Officer is the last blocker remaining — the second Terrorist bullet finishes the job.
-  assert.equal(act(s, terrorists[1], 'use_bullet', { targetId: officer.id }, (tick += 100)).ok, true);
   assert.equal(s.ended, true);
   assert.equal(s.result.winner, 'terrorists');
-  assert.equal(s.result.reason, 'terrorists_win');
-  assert.equal(h.alive, true, 'antibody holder is spared');
+  assert.equal(s.result.reason, 'citizens_dead');
+  assert.equal(officer.alive, true, 'a living neutral does not keep the game alive');
+  assert.equal(fanatic.alive, true, 'a living neutral does not keep the game alive');
+  assert.ok(byRole(s, 'terrorist').some((t) => t.alive));
   // Terrorists: 4 win + 3 Secret Keeper each (nobody guessed) = 7.
   for (const t of terrorists) assert.equal(s.result.points[t.id], 7);
-  assert.equal(s.result.points[h.id], 3, 'holder: 0 + Secret Keeper 3');
+});
+
+test('Terrorists do not win while the antibody holder (a citizen) is still alive', () => {
+  const s = setup(10);
+  const h = holder(s);
+  // Everyone except the antibody holder and the Terrorists is dead (old rule would have ended it).
+  for (const p of all(s)) {
+    if (p.id !== h.id && p.role !== 'terrorist') p.alive = false;
+  }
+  advanceRound(s, 2000);
+  assert.equal(s.ended, false, 'the antibody holder is an ordinary citizen and keeps the game alive');
+  // Killing the holder means ALL citizens are dead → Terrorists win immediately.
+  const t = actorOfRole(s, 'terrorist');
+  assert.equal(handleAction(s, t.id, { type: 'use_bullet', targetId: h.id }, 2500).ok, true);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.winner, 'terrorists');
+  assert.equal(s.result.reason, 'citizens_dead');
+  assert.equal(s.result.round, s.round);
+});
+
+test('8-player game ends at the end of round 7: any living Terrorist wins; 9+ player games do not have this cap', () => {
+  const s = setup(8);
+  for (let r = 1; r <= 6; r++) {
+    advanceRound(s, 1000 + r * 100);
+    assert.equal(s.ended, false, 'round ' + r + ' does not end the game');
+  }
+  assert.equal(s.round, 7);
+  advanceRound(s, 2000); // end of round 7
+  assert.equal(s.ended, true);
+  assert.equal(s.result.winner, 'terrorists');
+  assert.equal(s.result.reason, 'round_limit');
+  assert.equal(s.result.round, 7);
+
+  const s10 = setup(10);
+  for (let r = 1; r <= 7; r++) advanceRound(s10, 1000 + r * 100);
+  assert.equal(s10.ended, false, '9+ player games are not capped at round 7');
+  assert.equal(s10.round, 8);
+});
+
+test('secret actions emit a generic public hint; role guesses name only the guessed player', () => {
+  const s = setup(10);
+  const [t1] = byRole(s, 'terrorist');
+  const c = all(s).find((p) => p.role === 'citizen');
+  const target = all(s).find((p) => p.id !== c.id && p.team === 'citizen');
+  assert.equal(act(s, t1, 'use_virus', { targetId: c.id }).ok, true);
+  let ev = s.events.at(-1);
+  assert.equal(ev.type, 'secret_action');
+  assert.equal(ev.round, s.round);
+  assert.equal('actorId' in ev || 'targetId' in ev || 'byId' in ev, false);
+  assert.equal(JSON.stringify(ev).includes(t1.id), false);
+  assert.equal(JSON.stringify(ev).includes(c.id), false);
+
+  assert.equal(act(s, c, 'guess', { targetId: target.id, role: 'researcher' }).ok, true);
+  ev = s.events.at(-1);
+  assert.equal(ev.type, 'role_guess', 'a role guess is not labelled as a secret action');
+  assert.equal(ev.targetId, target.id);
+  assert.equal(ev.targetName, target.name);
+  assert.equal(ev.targetNumber, target.number);
+  assert.equal('guesserId' in ev || 'guesserName' in ev || 'role' in ev, false);
+  assert.equal(JSON.stringify(ev).includes(c.id), false);
+  assert.equal(JSON.stringify(ev).includes('researcher'), false);
+
+  // Failed actions emit no hint.
+  const before = s.events.length;
+  assert.equal(act(s, t1, 'use_virus', { targetId: c.id }).ok, false);
+  assert.equal(s.events.length, before);
+
+  // Other secret actions also emit the generic hint.
+  const j = actorOfRole(s, 'journalist');
+  const aliveT = byRole(s, 'terrorist').find((p) => p.alive);
+  assert.equal(act(s, j, 'investigate', { targetId: aliveT.id }).ok, true);
+  assert.equal(s.events.at(-1).type, 'secret_action');
 });
 
 test('citizens win immediately when the last Terrorist dies; dead Terrorist still earns 4 if team wins', () => {
@@ -762,7 +831,14 @@ test('sealed role guesses: one per game, validation, privacy, and end-of-game sc
   assert.equal(JSON.stringify(tv1).includes('guess_submitted'), false);
   assert.equal(JSON.stringify(tv1).includes('"guesses"'), false);
   const pub = publicView(s, { phase: 'playing' });
-  assert.equal(JSON.stringify(pub).includes('guess'), false);
+  assert.equal(JSON.stringify(pub).includes('guess_submitted'), false);
+  assert.equal(JSON.stringify(pub).includes('"guesses"'), false);
+  assert.equal(JSON.stringify(pub).includes('guesser'), false);
+  // Public TV hints name only the guessed player (never the guesser or the role).
+  const pubHints = pub.events.filter((e) => e.type === 'role_guess');
+  assert.equal(pubHints.length, 3, 'one role_guess hint per sealed guess');
+  assert.ok(pubHints.some((e) => e.targetId === t1.id && e.targetName === t1.name && e.targetNumber === t1.number));
+  assert.ok(pubHints.every((e) => !('role' in e) && !('guesserId' in e) && !('guesserName' in e)));
 
   // A dead target cannot be guessed; a dead player cannot guess.
   assert.equal(act(s, officer, 'shoot', { targetId: c2.id }, 1500).ok, true);
