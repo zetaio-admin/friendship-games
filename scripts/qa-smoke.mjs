@@ -40,6 +40,15 @@ async function waitFor(fn, timeout = 9000, label = 'condition') {
   }
 }
 
+// Waiting-room points: new decluttered phone exposes data-points on .waiting-room;
+// fall back to the legacy .pc-value card on older builds.
+async function waitingPoints(page) {
+  return page.locator('.waiting-room').evaluate((el) => {
+    const v = el.dataset && el.dataset.points != null ? el.dataset.points : el.querySelector('.pc-value')?.textContent;
+    return String(v ?? '').trim();
+  });
+}
+
 function attach(page, label) {
   page.on('pageerror', (err) => errors.push(`[pageerror ${label}] ${err.message}`));
   page.on('console', (msg) => {
@@ -76,9 +85,14 @@ async function main() {
     await sleep(250);
     await shot(admin, '02-admin-overview-empty');
 
+    // Admin is numbers-first with tabs: settings and keys live in their own panels.
+    await admin.click('[data-admin-tab="settings"]');
+    await admin.waitForSelector('#default-points', { state: 'visible' });
     await admin.fill('#default-points', '25');
     await admin.click('#settings-form button[type=submit]');
     await sleep(500);
+    await admin.click('[data-admin-tab="keys"]');
+    await admin.waitForSelector('#keys-form', { state: 'visible' });
     await admin.fill('#key-label', 'QA game night');
     await admin.click('#keys-form button[type=submit]');
     await admin.waitForSelector('.key-row .key-id');
@@ -290,6 +304,13 @@ async function main() {
     await pages[citizen].waitForFunction(() => document.body.innerText.includes('Sealed:'));
     await pages[citizen].click('[data-tab="log"]');
     await pages[citizen].waitForSelector('.log-item');
+    const logTime = await pages[citizen].locator('.log-item .log-time').first().textContent().catch(() => '');
+    if (!/\d{1,2}:\d{2}/.test(logTime || '')) throw new Error('Private log item missing timestamp: ' + logTime);
+    // Living players can switch the Log tab to the same public info log as the TV.
+    await pages[citizen].click('[data-log-tab="public"]');
+    await pages[citizen].waitForSelector('.publog-card', { timeout: 5000 });
+    await pages[citizen].click('[data-log-tab="private"]');
+    await pages[citizen].waitForSelector('.log-item');
     await sleep(200);
     await shot(pages[citizen], '28-phone-log');
     await pages[citizen].click('[data-tab="play"]');
@@ -327,6 +348,16 @@ async function main() {
     await shot(pages[journalist], '31-phone-eliminated');
     await pages[journalist].click('[data-close-elim]');
     await sleep(150);
+    // Eliminated viewers ("spectating") get a Public log tab showing the same TV log.
+    const pubTab = pages[journalist].locator('[data-tab="log"]');
+    await pubTab.waitFor({ timeout: 5000 });
+    const pubLabel = (await pubTab.innerText()).trim();
+    if (!/public log/i.test(pubLabel)) throw new Error('Eliminated viewer tab missing Public log: ' + pubLabel);
+    await pubTab.click();
+    await pages[journalist].waitForSelector('.publog-card .pl-entry', { timeout: 5000 });
+    const deadLogText = await pages[journalist].locator('.publog-card').innerText();
+    if (!/eliminated/i.test(deadLogText)) throw new Error('Public log missing elimination: ' + deadLogText.slice(0, 160));
+    await shot(pages[journalist], '31c-phone-dead-public-log');
     await skipReveals();
     await tv.waitForSelector('.dash');
 
@@ -429,9 +460,9 @@ async function main() {
     await tv.waitForSelector('.tw-root', { timeout: 9000 });
     for (const p of pages) await p.waitForSelector('.waiting-room', { timeout: 9000 });
     await sleep(500);
-    const citizenPts = await pages[citizen].locator('.pc-value').textContent();
-    log('citizen global points after game:', citizenPts.trim(), '(expected', userPoints[NAMES[citizen]] + ')');
-    if (Number(citizenPts.trim()) !== userPoints[NAMES[citizen]]) throw new Error('Waiting room did not show updated global points');
+    const citizenPts = await waitingPoints(pages[citizen]);
+    log('citizen global points after game:', citizenPts, '(expected', userPoints[NAMES[citizen]] + ')');
+    if (Number(citizenPts) !== userPoints[NAMES[citizen]]) throw new Error('Waiting room did not show updated global points');
     await shot(pages[citizen], '41-phone-waiting-after-game');
     await shot(host, '42-host-waiting-after-game');
     await shot(tv, '43-tv-waiting-after-game');
@@ -439,6 +470,8 @@ async function main() {
     // ---------------- Admin: updated users & points, adjust points, delete session ----------------
     await admin.click('#refresh-btn');
     await sleep(600);
+    await admin.click('[data-admin-tab="users"]');
+    await admin.waitForSelector('[data-admin-panel="users"] .data-row', { state: 'visible' });
     const adminText = await admin.locator('#dash-app').innerText();
     for (const n of NAMES) if (!adminText.includes(n)) throw new Error('Admin overview missing user ' + n);
     const firstUserId = NAMES[citizen];
@@ -447,14 +480,26 @@ async function main() {
     await citizenUserRow.locator('.dr-pts-input').fill('777');
     await citizenUserRow.locator('[data-set-points]').click();
     await sleep(700);
-    await pages[citizen].waitForFunction(() => document.querySelector('.pc-value')?.textContent.trim() === '777', null, { timeout: 7000 });
+    await pages[citizen].waitForFunction(
+      () => {
+        const w = document.querySelector('.waiting-room');
+        const v = w?.dataset?.points ?? w?.querySelector('.pc-value')?.textContent;
+        return String(v ?? '').trim() === '777';
+      },
+      null,
+      { timeout: 7000 },
+    );
     await admin.click('#refresh-btn');
     await sleep(600);
     await shot(admin, '44-admin-overview-users');
     await shot(admin, '45-admin-overview-full', { fullPage: true });
 
-    // Admin deletes the session → host, TV and players are all sent back
-    await admin.locator(`[data-delete-session]`).first().click();
+    // Admin deletes the session from its detail drawer → host, TV and players are all sent back
+    await admin.click('[data-admin-tab="sessions"]');
+    await admin.waitForSelector('.session-row', { state: 'visible' });
+    await admin.locator('.session-row').first().click();
+    await admin.waitForSelector('.session-detail', { state: 'visible' });
+    await admin.locator('.session-detail [data-delete-session]').first().click();
     await host.waitForSelector('#f-key', { timeout: 9000 });
     await tv.waitForSelector('#tv-code-input', { timeout: 9000 });
     for (const p of pages) await p.waitForSelector('#name-input', { timeout: 9000 });

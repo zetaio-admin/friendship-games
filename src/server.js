@@ -241,7 +241,7 @@ export function createAppServer(options = {}) {
     if (room.actionLog.length > ACTION_LOG_MAX) room.actionLog = room.actionLog.slice(-ACTION_LOG_MAX);
   }
 
-  function recordPlayerAction(room, actorId, action, ts, mod) {
+  function recordPlayerAction(room, actorId, action, ts, mod, result = null) {
     if (!room || !action) return;
     const gameMod = mod || getGame(room.gameId);
     const st = room.gameState;
@@ -251,7 +251,7 @@ export function createAppServer(options = {}) {
     try {
       desc =
         typeof gameMod?.describePlayerAction === 'function'
-          ? gameMod.describePlayerAction(st, actorId, action)
+          ? gameMod.describePlayerAction(st, actorId, action, result)
           : null;
     } catch {
       desc = null;
@@ -658,7 +658,7 @@ export function createAppServer(options = {}) {
             live.botLog.push({ ts: Date.now(), round, bot: p.name, text: text || action.type });
             if (live.botLog.length > 60) live.botLog = live.botLog.slice(-60);
             // Unified privileged action log (admin always; host if shared).
-            recordPlayerAction(live, bot.id, action, actionNow, m);
+            recordPlayerAction(live, bot.id, action, actionNow, m, result);
             await afterRoomMutation(live);
             return;
           }
@@ -2144,7 +2144,7 @@ export function createAppServer(options = {}) {
             ack(result);
             return;
           }
-          recordPlayerAction(room, r.user.id, action, actionNow, mod);
+          recordPlayerAction(room, r.user.id, action, actionNow, mod, result);
           await afterRoomMutation(room);
           ack(ok());
         } catch (err) {

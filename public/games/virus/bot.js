@@ -42,14 +42,17 @@ export function actions(view, ctx = {}) {
 
   // ---- Role abilities ----
   if (you.role === 'terrorist') {
+    // Only use the antidote once a private self-test has confirmed infection —
+    // using it while healthy would silently waste it and look like a bug in tests.
+    const positiveTest = notices
+      .filter((n) => n.type === 'test_result' && n.positive)
+      .sort((a, b) => (b.round || 0) - (a.round || 0))[0];
+    if (you.antidoteAvailable && positiveTest) {
+      out.push({ type: 'use_antidote', targetId: you.id });
+    }
     if (you.virusUsed === false) {
       const targets = nonPartners.length ? nonPartners : others;
       if (targets.length) out.push({ type: 'use_virus', targetId: rand(rng, targets).id });
-    }
-    if (you.antidoteAvailable && round >= 2 && roll(0.12)) {
-      const self = alive.find((p) => p.id === you.id);
-      const pool = [self, ...alive.filter((p) => partnerIds.has(p.id))].filter(Boolean);
-      if (pool.length) out.push({ type: 'use_antidote', targetId: rand(rng, pool).id });
     }
     if (you.bulletAvailable && round >= 2 && roll(0.22) && nonPartners.length) {
       out.push({ type: 'use_bullet', targetId: rand(rng, nonPartners).id });
@@ -76,7 +79,9 @@ export function actions(view, ctx = {}) {
   }
 
   // ---- Everyone: one quick test, one sealed role guess per game ----
-  if (you.testAvailable && roll(0.25)) out.push({ type: 'test' });
+  // Terrorists with an antidote left test a bit more eagerly so they can cure themselves.
+  const testChance = you.role === 'terrorist' && you.antidoteAvailable ? 0.5 : 0.25;
+  if (you.testAvailable && roll(testChance)) out.push({ type: 'test' });
 
   if (you.guessAvailable && guessableRoles.length) {
     const guessTargets = you.role === 'terrorist' || you.role === 'researcher' ? nonPartners : others;

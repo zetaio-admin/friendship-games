@@ -79,6 +79,8 @@ async function main() {
     await admin.waitForSelector('#admin-key');
     await admin.fill('#admin-key', 'qa-admin-key');
     await admin.click('#admin-login button[type=submit]');
+    await admin.waitForSelector('.stat-row', { timeout: 9000 });
+    await admin.click('[data-admin-tab="test-bench"]');
     await admin.waitForSelector('#test-form', { timeout: 9000 });
     await sleep(300);
     await shot(admin, '01-admin-test-bench-empty');
@@ -106,8 +108,11 @@ async function main() {
     // Bots never show up in the global users list / stats.
     const adminText = await admin.locator('#dash-app').innerText();
     if (!adminText.includes('Game test bench')) throw new Error('Test bench card missing');
+    await admin.click('[data-admin-tab="users"]');
     const usersCardText = await admin.locator('section.card', { hasText: 'Global users & points' }).innerText();
     if (/Bot [A-Z]/.test(usersCardText)) throw new Error('Bot names leaked into the admin users list');
+    await admin.click('[data-admin-tab="test-bench"]');
+    await admin.waitForSelector('#test-form', { state: 'visible' });
 
     // TV attaches by code, then the admin presses Start game from the bench.
     const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -171,9 +176,12 @@ async function main() {
     await sleep(600);
     const benchText = await admin.locator('#dash-app').innerText();
     if (!/Remove One \(.*wins\)/.test(benchText)) throw new Error('Admin bench last-game label missing/wrong: ' + benchText.slice(0, 400));
+    await admin.click('[data-admin-tab="users"]');
     const usersCard = await admin.locator('section.card', { hasText: 'Global users & points' }).innerText();
     if (/Bot [A-Z]/.test(usersCard)) throw new Error('Bots visible in admin users card');
     if (!usersCard.includes('No players have joined')) throw new Error('Expected the users card to stay empty');
+    await admin.click('[data-admin-tab="test-bench"]');
+    await admin.waitForSelector('#test-form', { state: 'visible' });
     await shot(admin, '06-admin-after-bot-game', { fullPage: true });
 
     // Close the test room → bots' throwaway profiles are removed.
@@ -210,9 +218,18 @@ async function main() {
     await phone.waitForSelector('.waiting-room', { timeout: 9000 });
     await sleep(400);
     await shot(phone, '07-phone-waiting-with-bots');
-    const phoneWait = await phone.locator('.waiting-room').innerText();
-    if (!phoneWait.includes('Tester')) throw new Error('Phone waiting room missing the human seat');
-    if (!phoneWait.includes('Bot Ava')) throw new Error('Phone waiting room missing bot players');
+    const phoneWait = await phone.locator('.waiting-room').evaluate((el) => ({
+      text: el.innerText,
+      you: el.dataset.you || '',
+      players: el.dataset.players || '',
+      game: el.dataset.game || '',
+    }));
+    if (!phoneWait.you.includes('Tester') && !phoneWait.text.includes('Tester')) throw new Error('Phone waiting room missing the human seat');
+    if (phoneWait.players) {
+      if (Number(phoneWait.players) !== 9) throw new Error('Phone waiting room expected 9 players (8 bots + Tester), got ' + phoneWait.players);
+    } else if (!phoneWait.text.includes('Bot Ava')) {
+      throw new Error('Phone waiting room missing bot players');
+    }
 
     // Start from the bench; bots draw on their own, Tester taps to draw, Round 1 auto-begins.
     await admin.click('.test-room-row [data-test-start]');

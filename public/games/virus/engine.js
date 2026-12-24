@@ -98,7 +98,7 @@ function shuffle(arr, rng = Math.random) {
   return a;
 }
 
-const ok = () => ({ ok: true });
+const ok = (extra) => ({ ok: true, ...(extra || {}) });
 const fail = (error) => ({ ok: false, error });
 
 function ordered(state) {
@@ -618,15 +618,23 @@ function actUseAntidote(state, actor, action, now) {
   if (!target || !target.alive) return fail('Choose a player who is still alive.');
 
   actor.antidoteUsed = true;
-  if (target.infected) {
-    const infectionRound = target.infectedRound;
+  const wasInfected = !!target.infected;
+  const infectionRound = wasInfected ? target.infectedRound : null;
+  const stopped = [];
+  if (wasInfected) {
     target.infected = false;
     target.infectedRound = null;
     const v = state.virus;
     // Only an antidote given during the round the player was infected halts the spread.
     if (infectionRound === state.round && v.seeded) {
-      if (target.number === v.frontCW && !v.stoppedCW) v.stoppedCW = true;
-      if (target.number === v.frontCCW && !v.stoppedCCW) v.stoppedCCW = true;
+      if (target.number === v.frontCW && !v.stoppedCW) {
+        v.stoppedCW = true;
+        stopped.push('CW');
+      }
+      if (target.number === v.frontCCW && !v.stoppedCCW) {
+        v.stoppedCCW = true;
+        stopped.push('CCW');
+      }
     }
   }
   notifyTerrorists(
@@ -642,7 +650,8 @@ function actUseAntidote(state, actor, action, now) {
     {},
     now,
   );
-  return ok();
+  // `antidote` is privileged outcome metadata for the action log (never sent to phones/TV).
+  return ok({ antidote: { wasInfected, stopped, infectionRound } });
 }
 
 function actShoot(state, actor, action, now) {
@@ -1100,7 +1109,7 @@ export function playerView(state, playerId, ctx = {}) {
 // Human-readable description of a successful player action for the privileged
 // action log (admin always; host when the admin shares the log). Called after
 // handleAction, so the state already reflects the outcome.
-export function describePlayerAction(state, playerId, action) {
+export function describePlayerAction(state, playerId, action, result = null) {
   const actor = state?.players?.[playerId];
   if (!actor || !action) return null;
   const roleLabel = ROLE_NAMES[actor.role] || actor.role;
@@ -1116,8 +1125,17 @@ export function describePlayerAction(state, playerId, action) {
         actorRoleLabel: roleLabel,
         text: `used a bullet on ${who(target)}${target && target.alive === false ? ` — eliminated (${targetRole})` : ''}`,
       };
-    case 'use_antidote':
-      return { kind: 'antidote', actorRoleLabel: roleLabel, text: `gave an antidote to ${who(target)}` };
+    case 'use_antidote': {
+      const info = result?.antidote;
+      let tail = '';
+      if (info) {
+        if (!info.wasInfected) tail = ' — no effect (not infected)';
+        else if (info.stopped?.length >= 2) tail = ' — cured; virus stopped in both directions';
+        else if (info.stopped?.length === 1) tail = ' — cured; virus stopped in that direction';
+        else tail = ' — cured (infected earlier; wave already passed)';
+      }
+      return { kind: 'antidote', actorRoleLabel: roleLabel, text: `gave an antidote to ${who(target)}${tail}` };
+    }
     case 'shoot':
       return {
         kind: 'kill',

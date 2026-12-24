@@ -4,6 +4,7 @@ import {
   createGame, beginRound1, advanceRound, onTimer, handleAction, handleHostAction,
   describePlayerAction, publicView, playerView, computeResult, roleTableFor, ROLE_NAMES,
 } from '../public/games/virus/engine.js';
+import virusBot from '../public/games/virus/bot.js';
 
 function makePlayers(n) {
   return Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'Player ' + i }));
@@ -912,4 +913,102 @@ test('describePlayerAction produces privileged action-log lines (kills, investig
   assert.equal(d.kind, 'guess');
   assert.equal(d.text, `sealed a role guess: #${other.number} ${other.name} is Ordinary Citizen`);
   assert.equal(describePlayerAction(s, 'nope', { type: 'test' }), null);
+});
+
+test('antidote outcome: self-antidote in the infection round cures and stops the wave in that direction', () => {
+  const s = setup(10);
+  const N = 10;
+  const t = byRole(s, 'terrorist')[0];
+  const prevNum = t.number === 1 ? N : t.number - 1; // CW spread from prevNum infects t.number
+  const seedTarget = atNumber(s, prevNum);
+  assert.notEqual(seedTarget.id, t.id);
+  const seeder = byRole(s, 'terrorist').find((p) => p.id !== seedTarget.id) || t;
+  const vr = handleAction(s, seeder.id, { type: 'use_virus', targetId: seedTarget.id }, 1100);
+  assert.equal(vr.ok, true, vr.error);
+  advanceRound(s, 2000); // round 2: wave reaches the terrorist
+  assert.equal(t.infected, true, 'terrorist got infected by the wave');
+  assert.equal(t.infectedRound, s.round);
+  const ad = handleAction(s, t.id, { type: 'use_antidote', targetId: t.id }, 2100);
+  assert.equal(ad.ok, true, ad.error);
+  assert.equal(ad.antidote.wasInfected, true);
+  assert.equal(ad.antidote.stopped.length, 1, 'stopped the wave in exactly the infected direction');
+  assert.equal(t.infected, false);
+  const d = describePlayerAction(s, t.id, { type: 'use_antidote', targetId: t.id }, ad);
+  assert.equal(d.kind, 'antidote');
+  assert.equal(d.actorRoleLabel, 'Terrorist');
+  assert.match(d.text, /cured; virus stopped in that direction/);
+  const stoppedDir = ad.antidote.stopped[0];
+  const nextBeyond = stoppedDir === 'CW' ? (t.number % N) + 1 : (((t.number - 2 + N) % N) + 1);
+  const beyond = atNumber(s, nextBeyond);
+  advanceRound(s, 3000);
+  assert.equal(beyond.infected, false, 'virus must not spread in the antidote-stopped direction');
+  advanceRound(s, 4000);
+  assert.equal(t.alive, true, 'cured terrorist does not die from the virus');
+});
+
+test('antidote on a healthy player is wasted and the privileged log says so', () => {
+  const s = setup(10);
+  const [t1] = byRole(s, 'terrorist');
+  const target = all(s).find((p) => p.alive && p.id !== t1.id && !p.infected);
+  const res = handleAction(s, t1.id, { type: 'use_antidote', targetId: target.id }, 1500);
+  assert.equal(res.ok, true, res.error);
+  assert.equal(res.antidote.wasInfected, false);
+  assert.deepEqual(res.antidote.stopped, []);
+  const d = describePlayerAction(s, t1.id, { type: 'use_antidote', targetId: target.id }, res);
+  assert.match(d.text, /gave an antidote to .* — no effect \(not infected\)/);
+  assert.equal(handleAction(s, t1.id, { type: 'use_antidote', targetId: target.id }, 1600).ok, false, 'antidote is spent');
+});
+
+test('antidote given after the infection round cures but does not stop the wave (privileged log)', () => {
+  const s = setup(10);
+  seedByNumber(s, 10);
+  advanceRound(s, 2000); // round 2: #9 and #1 infected
+  advanceRound(s, 3000); // round 3: wave moves on
+  const t = actorOfRole(s, 'terrorist');
+  const target = atNumber(s, 9);
+  if (target.id !== t.id) {
+    const res = handleAction(s, t.id, { type: 'use_antidote', targetId: target.id }, 3100);
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.antidote.wasInfected, true);
+    assert.deepEqual(res.antidote.stopped, []);
+    const d = describePlayerAction(s, t.id, { type: 'use_antidote', targetId: target.id }, res);
+    assert.match(d.text, /cured \(infected earlier; wave already passed\)/);
+    advanceRound(s, 4000);
+    assert.equal(target.alive, true, 'cured target survives');
+    assert.equal(atNumber(s, 7).infected, true, 'wave continues past the cured target');
+  }
+});
+
+test('self-test is once per game and stays spent across rounds', () => {
+  const s = setup(10);
+  const p = all(s)[0];
+  assert.equal(handleAction(s, p.id, { type: 'test' }, 1200).ok, true);
+  assert.equal(handleAction(s, p.id, { type: 'test' }, 1200).ok, false);
+  advanceRound(s, 2000);
+  assert.equal(handleAction(s, p.id, { type: 'test' }, 2100).ok, false);
+  assert.equal(playerView(s, p.id, { phase: 'playing', now: 2100 }).you.testAvailable, false);
+});
+
+test('bot: terrorist antidote is only proposed after a positive self-test (never wasted while healthy)', () => {
+  const s = setup(10);
+  const t = byRole(s, 'terrorist')[0];
+  let view = playerView(s, t.id, { phase: 'playing', now: 1100 });
+  let cand = virusBot.actions(view, { round: s.round, rng: () => 0.99 });
+  assert.equal(cand.some((a) => a.type === 'use_antidote'), false, 'healthy terrorist does not waste the antidote');
+
+  // Seed a neighbour so the wave infects the terrorist in round 2, then test positive.
+  const N = 10;
+  const prevNum = t.number === 1 ? N : t.number - 1;
+  const seedTarget = atNumber(s, prevNum);
+  const seeder = byRole(s, 'terrorist').find((p) => p.id !== seedTarget.id) || t;
+  assert.equal(handleAction(s, seeder.id, { type: 'use_virus', targetId: seedTarget.id }, 1200).ok, true);
+  advanceRound(s, 2000);
+  assert.equal(t.infected, true);
+  assert.equal(handleAction(s, t.id, { type: 'test' }, 2100).ok, true);
+  view = playerView(s, t.id, { phase: 'playing', now: 2200 });
+  assert.equal(view.notices.some((n) => n.type === 'test_result' && n.positive), true);
+  cand = virusBot.actions(view, { round: s.round, rng: () => 0.99 });
+  const a0 = Array.isArray(cand) ? cand[0] : cand;
+  assert.equal(a0.type, 'use_antidote');
+  assert.equal(a0.targetId, t.id);
 });

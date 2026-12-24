@@ -41,6 +41,13 @@ async function waitFor(fn, timeout = 9000, label = 'condition') {
   }
 }
 
+async function waitingPoints(page) {
+  return page.locator('.waiting-room').evaluate((el) => {
+    const v = el.dataset && el.dataset.points != null ? el.dataset.points : el.querySelector('.pc-value')?.textContent;
+    return String(v ?? '').trim();
+  });
+}
+
 function attach(page, label) {
   page.on('pageerror', (err) => errors.push(`[pageerror ${label}] ${err.message}`));
   page.on('console', (msg) => {
@@ -86,6 +93,8 @@ async function main() {
     await admin.fill('#admin-key', 'qa-admin-key');
     await admin.click('#admin-login button[type=submit]');
     await admin.waitForSelector('.stat-row');
+    await admin.click('[data-admin-tab="keys"]');
+    await admin.waitForSelector('#keys-form', { state: 'visible' });
     await admin.fill('#key-label', 'Remove One QA');
     await admin.click('#keys-form button[type=submit]');
     await admin.waitForSelector('.key-row .key-id');
@@ -139,7 +148,7 @@ async function main() {
     await waitFor(async () => (await host.locator('.member-row').count()) === 8, 8000, 'host 8 members');
     await waitFor(async () => (await tv.locator('.ltv-player').count()) === 8, 8000, 'tv 8 members');
     // Everyone started the night at 20 points.
-    const pcValue = (await pages[0].locator('.pc-value').textContent()).trim();
+    const pcValue = await waitingPoints(pages[0]);
     if (pcValue !== '20') throw new Error('Expected starting phone points 20, got ' + pcValue);
     const tvWaitText = await tv.locator('.tw-root').innerText();
     if (!/tonight’s standings/i.test(tvWaitText)) throw new Error('TV waiting room missing tonight’s standings');
@@ -313,7 +322,7 @@ async function main() {
     await tv.waitForSelector('.tw-root', { timeout: 9000 });
     for (const p of pages) await p.waitForSelector('.waiting-room', { timeout: 9000 });
     await sleep(500);
-    const anaPts = (await pages[0].locator('.pc-value').textContent()).trim();
+    const anaPts = await waitingPoints(pages[0]);
     if (Number(anaPts) !== expectedAna) throw new Error(`Waiting room showed ${anaPts}, expected ${expectedAna}`);
     const hostText = await host.locator('.dash-wrap').innerText();
     if (!hostText.includes('Tonight’s standings')) throw new Error('Host dashboard missing tonight’s standings');

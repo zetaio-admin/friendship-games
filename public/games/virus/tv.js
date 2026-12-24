@@ -1,10 +1,10 @@
-// The Virus Game — TV screen UI ("Game Night Broadcast").
+// The Virus Game — TV screen UI ("Midnight Studio").
 // Public info only: the draw, live dashboard (one focal area: THE CIRCLE, one
 // supporting rail: live stats + last announcements), cinematic reveal cards
 // (round slam, cure status, dramatic elimination, infected count, waiting for
 // host) and the final verdict.
 import {
-  ROLE_META, HUMAN_ICON, roleName, roleTableForClient, tvSlides, tvEventLine,
+  ROLE_META, HUMAN_ICON, roleName, roleTableForClient, tvSlides, tvEventLine, publicInfoLog,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
@@ -15,6 +15,7 @@ let sound = null;
 let stage = null;
 let revealEl = null;
 let rulesEl = null;
+let publogEl = null;
 let hintEl = null;
 let cornerEl = null;
 
@@ -35,6 +36,7 @@ let waitResolve = null;
 
 let rulesOpen = false;
 let rulesIndex = 0;
+let publogOpen = false;
 
 let lastTickSec = null;
 let tickTimer = null;
@@ -56,6 +58,7 @@ function mount(el, c) {
     <div class="tv-stage" id="tv-stage"></div>
     <div class="tv-reveal" id="tv-reveal" aria-live="polite"></div>
     <div class="tv-rules-overlay" id="tv-rules"></div>
+    <div class="tv-publog-overlay" id="tv-publog"></div>
     <div class="tv-corner">
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
       <button type="button" data-tv-btn="rules" title="How to play (R)" aria-label="Show how to play">?</button>
@@ -66,6 +69,7 @@ function mount(el, c) {
   stage = root.querySelector('#tv-stage');
   revealEl = root.querySelector('#tv-reveal');
   rulesEl = root.querySelector('#tv-rules');
+  publogEl = root.querySelector('#tv-publog');
   hintEl = root.querySelector('#tv-sound-hint');
   cornerEl = root.querySelector('.tv-corner');
 
@@ -91,6 +95,19 @@ function mount(el, c) {
   revealEl.addEventListener('click', () => {
     if (waitResolve) waitResolve();
   });
+
+  stage.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-tv-publog-open]')) {
+      if (sound.ctx) sound.playClick();
+      openPublicLog();
+    }
+  });
+
+  if (publogEl) {
+    publogEl.addEventListener('click', (e) => {
+      if (e.target === publogEl || (e.target.closest && e.target.closest('[data-close-publog]'))) closePublicLog();
+    });
+  }
 
   unlockHandler = () => {
     sound.unlock();
@@ -119,6 +136,7 @@ function resetAll() {
   waitResolve = null;
   rulesOpen = false;
   rulesIndex = 0;
+  publogOpen = false;
   lastTickSec = null;
 }
 
@@ -140,6 +158,7 @@ function unmount() {
   stage = null;
   revealEl = null;
   rulesEl = null;
+  publogEl = null;
   hintEl = null;
   cornerEl = null;
   ctx = null;
@@ -162,6 +181,7 @@ function update(p) {
     const drawnNames = new Set(room.players.filter((x) => x.drawn).map((x) => x.name));
     if (phase !== 'dealing') {
       closeRules();
+      closePublicLog();
       hideReveal();
       cancelReveal();
       queue = [];
@@ -190,6 +210,7 @@ function update(p) {
   if (phase !== 'playing' && phase !== 'ended') {
     const fromDeal = phase === 'dealing';
     closeRules();
+    closePublicLog();
     cancelReveal();
     queue = [];
     queueRunning = false;
@@ -329,13 +350,7 @@ function dashboardHTML() {
 
   const allLines = (v.events || []).slice().reverse();
   const latest = allLines.length ? tvEventLine(allLines[0]) : null;
-  const feed = allLines
-    .slice(0, 3)
-    .map((ev) => {
-      const line = tvEventLine(ev);
-      return `<div class="dash-feed-item ${line.tone}"><span class="dfi-round">${ev.round ? 'R' + ev.round : '•'}</span><span class="dfi-text">${esc(line.text)}</span></div>`;
-    })
-    .join('');
+  const publicLog = publicLogGroupsHTML(v.events || []);
 
   const nowLine = waiting
     ? `ROUND ${v.nextRound ?? v.round} IS READY — WAITING FOR THE HOST`
@@ -388,15 +403,20 @@ function dashboardHTML() {
             <div class="stat-tile red"><span class="st-label">INFECTED</span><b class="st-value">${cur.infectedCount == null ? '—' : cur.infectedCount}</b></div>
             <div class="stat-tile green"><span class="st-label">CURE</span><b class="st-value"><span class="cure-dots">${cureDots(cur.cureProgress || 0)}</span>${cur.cureProgress || 0}/2</b></div>
           </div>
-          <div class="dash-feed">
-            <div class="dash-sec-head"><h3>FROM THE TV</h3><span>latest first</span></div>
-            <div class="dash-feed-list">${feed || '<div class="dash-empty">The game is live.</div>'}</div>
+          <div class="dash-publog">
+            <div class="publog-head">
+              <h3>PUBLIC LOG</h3>
+              <button type="button" class="publog-tab" data-tv-publog-open aria-label="Open the full public info log">
+                <span>Full log</span><span class="publog-tab-key">L</span>
+              </button>
+            </div>
+            <div class="publog-list">${publicLog || '<div class="dash-empty">No public events yet — deaths and research results appear here after each round.</div>'}</div>
           </div>
         </aside>
       </div>
       <footer class="dash-foot">
         <span>Whisper in person — no chat in the app.</span>
-        <span class="dash-keys"><kbd>R</kbd> how to play · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen</span>
+        <span class="dash-keys"><kbd>R</kbd> how to play · <kbd>L</kbd> public log · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen</span>
       </footer>
     </div>`;
 }
@@ -406,7 +426,81 @@ function renderDashboard() {
   const v = payload.view;
   if (!v || v.phase === 'dealing') return;
   stage.innerHTML = dashboardHTML();
+  if (publogOpen) renderPublicLogOverlay();
   tickCountdowns(stage, skew);
+}
+
+// ---------------------------------------------------------------------------
+// Public info log — shared by the TV rail, the TV full-log overlay (click the
+// Full log tab / press L) and the phone Log tab. Deaths + research by round,
+// latest round first.
+// ---------------------------------------------------------------------------
+
+const PUBLIC_LOG_TAGS = { research: 'Research', death: 'Death', result: 'Result' };
+
+function publicLogGroupsHTML(events) {
+  const groups = publicInfoLog(events);
+  if (!groups.length) return '';
+  return groups
+    .map((g) => {
+      const head = g.final ? 'Final' : `Round ${g.round}`;
+      const infected = typeof g.infectedCount === 'number' ? `<span class="pl-infected">${g.infectedCount} infected</span>` : '';
+      const entries = g.entries
+        .map(
+          (e) => `<div class="pl-entry ${esc(e.tone || 'neutral')}">
+            <span class="pl-tag">${esc(PUBLIC_LOG_TAGS[e.kind] || 'Info')}</span>
+            <span class="pl-text">${esc(e.text)}</span>
+          </div>`,
+        )
+        .join('');
+      return `<div class="pl-group">
+        <div class="pl-group-head"><span class="pl-round">${esc(head)}</span>${infected}</div>
+        ${entries}
+      </div>`;
+    })
+    .join('');
+}
+
+function renderPublicLogOverlay() {
+  if (!publogEl || !payload?.view) return;
+  const groupsHtml = publicLogGroupsHTML(payload.view.events || []);
+  publogEl.innerHTML = `<div class="publog-panel">
+    <div class="publog-top">
+      <div>
+        <div class="slide-kicker">THE VIRUS GAME · PUBLIC INFO</div>
+        <h2 class="publog-full-title">Public log</h2>
+        <p class="publog-full-sub">Deaths and cure-research results, grouped by round · latest round first</p>
+      </div>
+      <button type="button" class="publog-close" data-close-publog aria-label="Close public log">✕ Close</button>
+    </div>
+    <div class="publog-full-body" tabindex="0" role="region" aria-label="Public log entries, latest round first">${
+      groupsHtml
+        ? `<div class="publog-full-grid">${groupsHtml}</div>`
+        : '<div class="dash-empty">No public events yet — deaths and research results appear here after each round.</div>'
+    }</div>
+    <div class="publog-foot"><span>Same public info log as every phone · <kbd>L</kbd> toggle · <kbd>Esc</kbd> close</span></div>
+  </div>`;
+}
+
+function openPublicLog() {
+  if (!publogEl || !payload?.view) return;
+  publogOpen = true;
+  renderPublicLogOverlay();
+  publogEl.classList.add('show');
+}
+
+function closePublicLog() {
+  if (!publogOpen) return;
+  publogOpen = false;
+  if (publogEl) {
+    publogEl.classList.remove('show');
+    publogEl.innerHTML = '';
+  }
+}
+
+function togglePublicLog() {
+  if (publogOpen) closePublicLog();
+  else openPublicLog();
 }
 
 // ---------------------------------------------------------------------------
@@ -649,6 +743,7 @@ function showResult(withSound) {
   if (!revealEl || !payload) return;
   const res = payload.view?.result;
   if (!res) return;
+  closePublicLog();
   showingResult = true;
   swapScene('result');
   cancelReveal();
@@ -770,6 +865,17 @@ function onKey(e) {
     toggleRules();
     return;
   }
+  if (k === 'l' || k === 'L') {
+    if (!rulesOpen) togglePublicLog();
+    return;
+  }
+  if (publogOpen) {
+    if (k === 'Escape') {
+      e.preventDefault();
+      closePublicLog();
+    }
+    return;
+  }
   if (rulesOpen) {
     if (k === 'ArrowRight' || k === ' ') {
       e.preventDefault();
@@ -853,7 +959,7 @@ function initParticles(canvas) {
   resize();
   window.addEventListener('resize', resize);
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const palette = ['255,201,60', '255,84,54', '44,227,184', '247,238,217'];
+  const palette = ['154,140,255', '243,245,249', '96,165,250', '120,130,155'];
   const parts = Array.from({ length: 44 }, () => ({
     x: Math.random(),
     y: Math.random(),

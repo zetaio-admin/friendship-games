@@ -6,6 +6,7 @@ import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 
 const app = document.getElementById('dash-app');
 const toastRoot = document.getElementById('toast-root');
+toastRoot.setAttribute('aria-live', 'polite');
 
 const ROLE_NAMES = {
   terrorist: 'Terrorist',
@@ -22,6 +23,7 @@ let state = null;
 let screen = 'loading'; // loading | create | dashboard
 let clockSkew = 0;
 let busy = false;
+let hostLogOpen = false; // action-log modal (only when the admin shares the log)
 
 const params = new URLSearchParams(location.search);
 let form = {
@@ -87,6 +89,7 @@ function wireSocket() {
     state = p;
     clockSkew = p.serverNow - Date.now();
     screen = 'dashboard';
+    if (!state?.game || !Array.isArray(state.game.actionLog)) hostLogOpen = false;
     render();
   });
   socket.on('host:no_session', () => {
@@ -262,6 +265,9 @@ function renderDashboard() {
   const tvUrl = tvUrlFor(p);
   const statusPill = g ? (g.ended ? '<span class="pill red">Game over</span>' : '<span class="pill live">Game in progress</span>') : '<span class="pill gold">Waiting room</span>';
 
+  if (!g || !Array.isArray(g.actionLog)) hostLogOpen = false;
+  const prevLog = app.querySelector('.host-log-modal .action-log');
+  const prevLogTop = prevLog ? prevLog.scrollTop : 0;
   document.title = `${s.name} — Host`;
   app.innerHTML = `
     <div class="dash-wrap">
@@ -277,25 +283,27 @@ function renderDashboard() {
           ${statusPill}
           ${s.sandbox ? '<span class="pill blue">Test room · bots</span>' : ''}
           <span class="pill">Host: ${esc(s.hostName)}</span>
+          ${g && Array.isArray(g.actionLog) ? `<button class="btn ghost small" data-open-host-log aria-haspopup="dialog">Action log <span class="pill live">${g.actionLog.length}</span></button>` : ''}
           <button class="btn ghost small" id="end-session-btn" ${g && !g.ended ? 'disabled title="Finish the active game first"' : ''}>End session</button>
         </div>
       </header>
       <div class="layout">
         <div class="col">
-          ${
-            g && Array.isArray(g.actionLog)
-              ? `${renderGamePanel(p, g)}${renderActionLogCard(g)}${renderJoinCard(s, joinUrl, tvUrl)}${renderHistoryCard(s)}`
-              : `${renderJoinCard(s, joinUrl, tvUrl)}${g ? renderGamePanel(p, g) : renderSetupCard(p, s, games, selectedGameId, selectedMeta)}${renderHistoryCard(s)}`
-          }
+          ${renderJoinCard(s, joinUrl, tvUrl)}
+          ${g ? renderGamePanel(p, g) : renderSetupCard(p, s, games, selectedGameId, selectedMeta)}
+          ${renderHistoryCard(s)}
         </div>
         <div class="col">
           ${renderMembersCard(s, selectedMeta, !!g)}
           ${renderStandingsCard(p, memberIds)}
         </div>
       </div>
-    </div>`;
+    </div>
+    ${hostLogOpen && g && Array.isArray(g.actionLog) ? renderHostLogModal(g) : ''}`;
 
   bindDashboard(p, joinUrl, tvUrl);
+  const nextLog = app.querySelector('.host-log-modal .action-log');
+  if (nextLog && prevLogTop) nextLog.scrollTop = prevLogTop;
 }
 
 // ---------------------------------------------------------------------------
@@ -484,11 +492,12 @@ function logTime(ts) {
 
 function actionLogRow(e) {
   const kind = String(e.kind || 'action').replace(/[^a-z0-9_-]/gi, '') || 'action';
+  const role = String(e.actorRole || '').replace(/[^a-z0-9_-]/gi, '');
   const isHost = e.source === 'host';
   const who = isHost
     ? '<b>Host</b>'
     : `<b>${esc(e.actorName || 'Player')}</b>${e.actorNumber != null ? `<span class="al-num">#${esc(e.actorNumber)}</span>` : ''}${
-        e.actorRoleLabel ? `<span class="al-role">${esc(e.actorRoleLabel)}</span>` : ''
+        e.actorRoleLabel ? `<span class="al-role${role ? ' r-' + role : ''}">${esc(e.actorRoleLabel)}</span>` : ''
       }${e.bot ? '<span class="al-bot">bot</span>' : ''}`;
   return `<div class="al-row ${kind}${isHost ? ' host' : ''}">
     <span class="al-meta"><span class="al-round">R${esc(e.round ?? 0)}</span><span class="al-time">${esc(logTime(e.ts))}</span></span>
@@ -496,23 +505,32 @@ function actionLogRow(e) {
   </div>`;
 }
 
-// Shown only when the admin has switched action-log sharing on for this session.
-function renderActionLogCard(g) {
-  if (!Array.isArray(g?.actionLog)) return '';
-  const entries = g.actionLog.slice(-60).reverse();
-  return `
-    <section class="card action-log-card" data-host-action-log>
-      <div class="card-head">
-        <h2>Action log</h2>
-        <span class="pill live">Shared by admin</span>
+// Host action log lives behind a click (topbar "Action log" button) so the
+// dashboard homepage stays decluttered. Only available while the admin shares it.
+function renderHostLogModal(g) {
+  if (!g || !Array.isArray(g.actionLog)) return '';
+  const entries = g.actionLog.slice(-120).reverse();
+  return `<div class="log-modal host-log-modal" role="dialog" aria-modal="true" aria-labelledby="host-log-title">
+    <div class="log-panel">
+      <div class="log-panel-head">
+        <div>
+          <div class="eyebrow">ACTION LOG · ${esc(g.title || '')}${g.round ? ` · ROUND ${esc(g.round)}` : ''}</div>
+          <h2 id="host-log-title">Action log</h2>
+          <span class="dr-sub">Shared with the host by the admin · updates live · newest first</span>
+        </div>
+        <button type="button" class="btn small ghost" data-close-host-log aria-label="Close action log">✕ Close</button>
       </div>
-      <p class="hint" style="margin:0 0 8px">The full track of what players did — kills, investigations, tests, research, clues — round by round, newest first.</p>
+      <div class="log-toolbar">
+        <span class="pill live">Shared by admin</span>
+        <span class="hint">The full track of what players did — kills, investigations, tests, research, clues — round by round.</span>
+      </div>
       <div class="action-log">${
         entries.length
           ? entries.map((e) => actionLogRow(e)).join('')
-          : '<p class="empty-note" style="margin:0">No player actions yet. Every move appears here as it happens.</p>'
+          : '<p class="log-empty" style="margin:0">No player actions yet. Every move appears here as it happens.</p>'
       }</div>
-    </section>`;
+    </div>
+  </div>`;
 }
 
 function feedLines(events) {
@@ -832,6 +850,27 @@ function renderStandingsCard(p, memberIds) {
 function bindDashboard(p, joinUrl, tvUrl) {
   const s = p.session;
 
+  const openHostLog = app.querySelector('[data-open-host-log]');
+  if (openHostLog) {
+    openHostLog.addEventListener('click', () => {
+      hostLogOpen = true;
+      render();
+    });
+  }
+  app.querySelector('[data-close-host-log]')?.addEventListener('click', () => {
+    hostLogOpen = false;
+    render();
+  });
+  const hostLogModal = app.querySelector('.host-log-modal');
+  if (hostLogModal) {
+    hostLogModal.addEventListener('click', (e) => {
+      if (e.target === hostLogModal) {
+        hostLogOpen = false;
+        render();
+      }
+    });
+  }
+
   app.querySelectorAll('[data-copy]').forEach((btn) => {
     btn.addEventListener('click', () => copy(btn.dataset.copy));
   });
@@ -933,3 +972,10 @@ function bindDashboard(p, joinUrl, tvUrl) {
     });
   }
 }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && hostLogOpen) {
+    hostLogOpen = false;
+    render();
+  }
+});

@@ -120,16 +120,10 @@ async function main() {
       { timeout: 12000, polling: 60 },
     );
 
-  // Wait until a phone alert with the given title is on screen.
-  const waitPhoneAlertTitle = (page, needle) =>
-    page.waitForFunction(
-      (n) => {
-        const el = document.querySelector('.v-alert-layer .br-title');
-        return !!el && el.textContent.toLowerCase().includes(n.toLowerCase());
-      },
-      needle,
-      { timeout: 12000, polling: 50 },
-    );
+  // Public-event alerts are sound-only on phones now: assert no blocking alert overlay appears.
+  const assertNoPhoneAlert = async (page, where) => {
+    if ((await page.locator('.v-alert-layer').count()) > 0) throw new Error('Phone showed a blocking public alert overlay: ' + where);
+  };
 
   // Host force-resolves one whole Remove One round: play → keep → result, then
   // optionally starts the next round.
@@ -154,9 +148,11 @@ async function main() {
     await admin.fill('#admin-key', 'qa-admin-key');
     await admin.click('#admin-login button[type=submit]');
     await admin.waitForSelector('.stat-row');
+    await admin.click('[data-admin-tab="settings"]');
     await admin.fill('#default-points', '25');
     await admin.click('#settings-form button[type=submit]');
     await sleep(450);
+    await admin.click('[data-admin-tab="keys"]');
     await admin.fill('#key-label', 'Redesign night');
     await admin.click('#keys-form button[type=submit]');
     await admin.waitForSelector('.key-row .key-id');
@@ -221,6 +217,30 @@ async function main() {
     await shot(pages[0], '01-phone-waiting-390');
     await shot(pages[6], '01-phone-waiting-320');
 
+    // Waiting-screen doors: How to play + Roles & characters (one tap from the calm waiting screen)
+    await pages[0].waitForSelector('#characters-btn:not([hidden])', { timeout: 8000 });
+    await pages[0].click('#characters-btn');
+    await pages[0].waitForSelector('#characters-overlay');
+    await sleep(300);
+    await shot(pages[0], '01b-phone-characters-390');
+    await pages[0].click('#characters-overlay .char-card >> nth=0');
+    await sleep(300);
+    await shot(pages[0], '01c-phone-characters-open-390');
+    await pages[0].keyboard.press('Escape');
+    await sleep(200);
+    await pages[0].click('#rules-btn');
+    await pages[0].waitForSelector('.rules-overlay');
+    await sleep(350);
+    await shot(pages[0], '01d-phone-rules-390');
+    await pages[0].keyboard.press('Escape');
+    await sleep(200);
+    await pages[6].click('#characters-btn');
+    await pages[6].waitForSelector('#characters-overlay');
+    await sleep(300);
+    await shot(pages[6], '01e-phone-characters-320');
+    await pages[6].keyboard.press('Escape');
+    await sleep(300);
+
     // =========================================================================
     // THE VIRUS GAME
     // =========================================================================
@@ -280,7 +300,7 @@ async function main() {
     const room = [...srv.liveRooms.values()].find((r) => r.sessionId);
     const st = room.gameState;
     const holderP = Object.values(st.players).find((p) => p.antibody);
-    const seedP = Object.values(st.players).find((p) => p.role === 'citizen' && !p.antibody);
+    let seedP = Object.values(st.players).find((p) => p.role === 'citizen' && !p.antibody);
     const holderIdx = NAMES.indexOf(holderP.name);
 
     const idxAll = (role) => roles.map((r, i) => (r === role ? i : -1)).filter((i) => i >= 0);
@@ -303,6 +323,11 @@ async function main() {
     const p320 = victimPool.find((c) => c.length)[0];
     const victimIs320 = p320 >= 6;
     // Actors still alive after the elimination (never the victim).
+    // The virus seed target must still be alive after the elimination and not the antibody holder.
+    seedP =
+      Object.values(st.players).find((p) => p.alive && p.role === 'citizen' && !p.antibody && p.name !== NAMES[p320]) ||
+      Object.values(st.players).find((p) => p.alive && !p.antibody && p.name !== NAMES[p320]) ||
+      seedP;
     const t1 = terrorists.find((i) => i !== p320);
     const researcher = researchers.find((i) => i !== p320);
     const alertPhone = citizens.find((i) => i !== p320) ?? [0, 1, 2, 3, 4, 5].find((i) => ![p320, officer, t1, researcher].includes(i));
@@ -329,9 +354,9 @@ async function main() {
     await pages[p320].waitForSelector('.elim-overlay', { timeout: 7000 });
     await sleep(300);
     await shot(pages[p320], victimIs320 ? '05-virus-phone-eliminated-320' : '05-virus-phone-eliminated-390');
-    await pages[alertPhone].waitForSelector('.v-alert-layer', { timeout: 7000 });
-    await sleep(200);
-    await shot(pages[alertPhone], '05-virus-phone-alert-death-390');
+    await sleep(650);
+    await assertNoPhoneAlert(pages[alertPhone], 'death reveal');
+    await shot(pages[alertPhone], '05-virus-phone-no-blocking-alert-390');
 
     // Dismiss everything, then pause / resume the clock for the paused state.
     await dismissAll();
@@ -367,10 +392,10 @@ async function main() {
 
     await host.click('#end-round-btn');
     // Reveal sequence: ROUND 1 OVER → CURE PROGRESS → NO ONE FELL → N INFECTED → WAITING FOR HOST
-    // The phone cure alert fires at round end (before the TV's cure card) — capture it first.
-    await waitPhoneAlertTitle(pages[alertPhone], 'PROGRESS');
-    await sleep(120);
-    await shot(pages[alertPhone], '07-virus-phone-alert-cure-390');
+    // Phones only play the loud cue — no blocking visual alert layer — so players stay unblocked.
+    await sleep(650);
+    await assertNoPhoneAlert(pages[alertPhone], 'cure progress reveal');
+    await shot(pages[alertPhone], '07-virus-phone-no-alert-390');
     await waitRevealTitle(tv, 'PROGRESS');
     await sleep(200);
     await shot(tv, '07-virus-tv-reveal-cure-progress-1920');

@@ -80,6 +80,8 @@ async function main() {
     await admin.waitForSelector('#admin-key');
     await admin.fill('#admin-key', 'qa-admin-key');
     await admin.click('#admin-login button[type=submit]');
+    await admin.waitForSelector('.stat-row', { timeout: 9000 });
+    await admin.click('[data-admin-tab="test-bench"]');
     await admin.waitForSelector('#test-form', { timeout: 9000 });
     await admin.selectOption('#test-game', 'virus');
     await admin.selectOption('#test-bots', '8');
@@ -108,8 +110,8 @@ async function main() {
     await admin.click('.test-room-row [data-test-start]');
     await host.waitForSelector('#start-round-btn', { timeout: 20000 });
     log('round 1 resolved; waiting for host on host dashboard');
-    // Sharing is off by default: host has no action-log card yet.
-    assert.equal(await host.locator('[data-host-action-log]').count(), 0, 'host must not see the log before admin shares it');
+    // Sharing is off by default: host has no action-log button yet.
+    assert.equal(await host.locator('[data-open-host-log]').count(), 0, 'host must not see the log before admin shares it');
 
     // ---------------- Admin always sees the action log ----------------
     await admin.click(`[data-open-log="${sessionId}"]`);
@@ -128,17 +130,25 @@ async function main() {
     // ---------------- Admin shares the log with the host ----------------
     await admin.click('.log-modal [data-toggle-hostlog]');
     await waitFor(async () => /Host can see this log/i.test(await admin.locator('.log-modal').innerText()), 8000, 'modal shared state');
-    await host.waitForSelector('[data-host-action-log] .al-row', { timeout: 8000 });
-    const hostLogText = await host.locator('[data-host-action-log]').innerText();
+    // Host homepage stays decluttered: only a clickable Action log button appears.
+    await host.waitForSelector('[data-open-host-log]', { timeout: 8000 });
+    assert.equal(await host.locator('.action-log-card').count(), 0, 'host does not inline the log on the homepage');
+    const hostBtnText = await host.locator('[data-open-host-log]').innerText();
+    assert.match(hostBtnText, /action log/i, 'host topbar has the Action log button');
+    await host.click('[data-open-host-log]');
+    await host.waitForSelector('.host-log-modal .al-row', { timeout: 8000 });
+    const hostLogText = await host.locator('.host-log-modal').innerText();
     assert.ok(ACTION_RE.test(hostLogText), 'host log describes player actions: ' + hostLogText.slice(0, 240));
     assert.ok(ROLE_RE.test(hostLogText), 'host log includes role labels');
-    assert.ok(/Shared by admin/i.test(hostLogText), 'host card is labelled as admin-shared');
-    await host.locator('[data-host-action-log]').scrollIntoViewIfNeeded();
+    assert.ok(/Shared by admin/i.test(hostLogText), 'host log is labelled as admin-shared');
     await sleep(250);
     await shot(host, '02-host-action-log-card');
-    log('host log entries:', await host.locator('[data-host-action-log] .al-row').count());
+    log('host log entries:', await host.locator('.host-log-modal .al-row').count());
+    // Closing the modal returns to the decluttered dashboard.
+    await host.click('[data-close-host-log]');
+    await waitFor(async () => (await host.locator('.host-log-modal').count()) === 0, 5000, 'host log modal closed');
     // TV never shows the log.
-    assert.equal((await tv.locator('[data-host-action-log]').count()), 0);
+    assert.equal((await tv.locator('.host-log-modal').count()), 0);
 
     // ---------------- TV circle: true radial layout, centered on the round hub ----------------
     for (let i = 0; i < 120; i++) {
@@ -186,6 +196,38 @@ async function main() {
     assert.ok(geo.spread < 3, 'every medallion sits on the same ring radius: ' + geo.radii.join(','));
     assert.ok(geo.scrollW <= geo.innerW, 'no horizontal overflow on TV');
     await shot(tv, '03-tv-circle-1920');
+
+    // ---------------- TV PUBLIC LOG rail: research + deaths by round, newest first ----------------
+    await tv.waitForSelector('.dash .dash-publog .pl-entry', { timeout: 6000 });
+    const railText = await tv.locator('.dash .dash-publog').innerText();
+    assert.match(railText, /PUBLIC LOG/i);
+    assert.match(railText, /Round 1/i);
+    assert.match(railText, /Cure research/i, 'public log shows research result');
+    assert.match(railText, /RESEARCH/i);
+    const railGroups = await tv.locator('.dash .dash-publog .pl-group').count();
+    const railEntries = await tv.locator('.dash .dash-publog .pl-entry').count();
+    assert.ok(railGroups >= 1 && railEntries >= 1);
+    // The clickable Full log tab opens the full public log overlay with the same groups.
+    await tv.click('[data-tv-publog-open]');
+    await tv.waitForSelector('.tv-publog-overlay.show .pl-group', { timeout: 5000 });
+    const overlayText = await tv.locator('.tv-publog-overlay').innerText();
+    assert.match(overlayText, /Public log/i);
+    assert.match(overlayText, /Cure research/i);
+    const overlayEntries = await tv.locator('.tv-publog-overlay .pl-entry').count();
+    assert.equal(overlayEntries, railEntries, 'full-log overlay shows the same public log as the rail');
+    await sleep(250);
+    await shot(tv, '03b-tv-public-log-full');
+    await tv.keyboard.press('Escape');
+    await waitFor(async () => !(await tv.locator('.tv-publog-overlay').evaluate((el) => el.classList.contains('show'))), 5000, 'public log overlay closed');
+    // Eliminated medallions are disabled + very faint so the living stand out.
+    const deadCount = await tv.locator('.circle-node.dead').count();
+    if (deadCount > 0) {
+      const deadMedalOp = await tv.locator('.circle-node.dead .cn-medal').first().evaluate((el) => Number(getComputedStyle(el).opacity));
+      const aliveMedalOp = await tv.locator('.circle-node.alive .cn-medal').first().evaluate((el) => Number(getComputedStyle(el).opacity));
+      log('dead/alive medallion opacity', deadMedalOp, aliveMedalOp);
+      assert.ok(deadMedalOp <= 0.6, 'dead medallion is very faint (opacity ' + deadMedalOp + ')');
+      assert.ok(aliveMedalOp > deadMedalOp, 'alive medallion is brighter than dead');
+    }
     await tv.setViewportSize({ width: 1366, height: 768 });
     await sleep(450);
     const geoSmall = await tv.evaluate(() => {
@@ -206,10 +248,10 @@ async function main() {
     await shot(tv, '04-tv-circle-1366');
     await tv.setViewportSize({ width: 1920, height: 1080 });
 
-    // ---------------- Admin hides the log again: host card disappears ----------------
+    // ---------------- Admin hides the log again: host button disappears ----------------
     await admin.click('.log-modal [data-toggle-hostlog]');
     await waitFor(async () => /Admin only/i.test(await admin.locator('.log-modal .log-toolbar').innerText()), 8000, 'modal admin-only state');
-    await waitFor(async () => (await host.locator('[data-host-action-log]').count()) === 0, 8000, 'host card hidden');
+    await waitFor(async () => (await host.locator('[data-open-host-log]').count()) === 0, 8000, 'host log button hidden');
     assert.equal(await admin.locator('.log-modal .al-row').count() > 0, true, 'admin still sees the log after hiding it from host');
     await admin.click('.log-modal [data-close-log]');
     await waitFor(async () => (await admin.locator('.log-modal').count()) === 0, 5000, 'modal closed');

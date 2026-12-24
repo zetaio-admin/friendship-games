@@ -1,10 +1,11 @@
-// The Virus Game — phone UI ("Game Night Broadcast").
+// The Virus Game — phone UI ("Midnight Studio").
 // Stage-first: a persistent stage bar (ROUND · stage · stepper · clock), one
 // hero task per tab, progressive disclosure for rules/details, big reveal
-// alerts on every phone (round, cure, elimination, infected) with sound+haptic.
+// loud sound+haptic cues on every phone (round, cure, elimination, infected) —
+// public events are sound-only on phones so they never block a player mid-action.
 import {
   ROLE_META, ROLE_ORDER, ROLE_CARDS, GENERAL_TIPS, SECRECY_GUIDE, renderRulesHTML, roleTableForClient,
-  eventSummary, noticeSummary, roleName,
+  eventSummary, noticeSummary, roleName, publicInfoLog,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, stageSteps } from '/js/shared/reveal.js';
@@ -16,6 +17,7 @@ let view = null;
 let skew = 0;
 
 let tab = 'play';
+let logMode = 'private'; // living players: 'private' | 'public' inside the Log tab
 let modal = null;
 let noticeQueue = [];
 let seenNotices = new Set();
@@ -196,6 +198,7 @@ function resetState() {
   payload = null;
   view = null;
   tab = 'play';
+  logMode = 'private';
   modal = null;
   noticeQueue = [];
   seenNotices = new Set();
@@ -244,6 +247,15 @@ function vibe(pattern) {
   try {
     if (ctx?.haptic) ctx.haptic(pattern);
   } catch {}
+}
+
+function logTime(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
 }
 
 function soundBtnHTML() {
@@ -417,16 +429,16 @@ function fireAlert(a) {
 }
 
 function pumpAlerts() {
-  if (alertTimer) {
-    clearTimeout(alertTimer);
+  // Public-event alerts are LOUD but sound/haptic only on phones: no blocking
+  // visual overlay, because a player may be busy choosing a target or confirming.
+  if (alertTimer || !alertQueue.length || !view || view.phase !== 'playing') return;
+  const a = alertQueue.shift();
+  if (!a) return;
+  fireAlert(a);
+  alertTimer = setTimeout(() => {
     alertTimer = null;
-  }
-  if (alertActive || modal || elimOverlay) return;
-  if (!alertQueue.length || !view || view.phase !== 'playing') return;
-  currentAlert = alertQueue.shift();
-  alertActive = true;
-  fireAlert(currentAlert);
-  alertTimer = setTimeout(() => dismissAlert(), alertDuration(currentAlert));
+    pumpAlerts();
+  }, a.kind === 'death' ? 520 : 360);
 }
 
 function dismissAlert() {
@@ -537,11 +549,13 @@ function render() {
     if (!a.some((x) => x.key === key && x.ready)) modal = null;
   }
   if (dead) {
-    if (tab === 'play' || tab === 'log') tab = 'table';
+    if (tab === 'play') tab = 'table';
     if (modal) modal = null;
     noticeQueue = [];
   }
-  const allowed = dead ? ['table', 'card'] : ['play', 'table', 'log', 'card'];
+  // Eliminated players (viewers) can still open the Log tab to read the same
+  // public info log as the TV.
+  const allowed = dead ? ['table', 'log', 'card'] : ['play', 'table', 'log', 'card'];
   if (!allowed.includes(tab)) tab = dead ? 'table' : 'play';
 
   root.innerHTML = `
@@ -552,7 +566,6 @@ function render() {
       <main class="v-main">${renderTab()}</main>
       ${renderNav(dead)}
       ${renderModal()}
-      ${alertActive && currentAlert ? renderAlert() : ''}
       ${elimOverlay && dead ? renderElimOverlay() : ''}
     </div>`;
   bindPlaying();
@@ -585,13 +598,14 @@ function renderHeader() {
 }
 
 function renderNav(dead) {
-  const tabs = dead ? ['table', 'card'] : ['play', 'table', 'log', 'card'];
+  const tabs = dead ? ['table', 'log', 'card'] : ['play', 'table', 'log', 'card'];
   return `<nav class="v-nav" aria-label="Sections">${tabs
-    .map(
-      (key) => `<button class="v-nav-btn ${tab === key ? 'active' : ''}" data-tab="${key}" ${tab === key ? 'aria-current="page"' : ''}>
-        <span class="v-nav-ico">${NAV[key].icon}</span><span>${NAV[key].label}</span>
-      </button>`,
-    )
+    .map((key) => {
+      const label = dead && key === 'log' ? 'Public log' : NAV[key].label;
+      return `<button class="v-nav-btn ${tab === key ? 'active' : ''}" data-tab="${key}" ${tab === key ? 'aria-current="page"' : ''}>
+        <span class="v-nav-ico">${NAV[key].icon}</span><span>${label}</span>
+      </button>`;
+    })
     .join('')}</nav>`;
 }
 
@@ -865,21 +879,69 @@ function renderTableTab() {
 // Log tab
 // ---------------------------------------------------------------------------
 
+const PUBLIC_LOG_TAGS = { research: 'Research', death: 'Death', result: 'Result' };
+
+function renderPublicInfoLog() {
+  const groups = publicInfoLog(view.events || []);
+  const html = groups.length
+    ? groups
+        .map((g) => {
+          const head = g.final ? 'Final' : `Round ${g.round}`;
+          const infected = typeof g.infectedCount === 'number' ? `<span class="pl-infected">${g.infectedCount} infected</span>` : '';
+          const entries = g.entries
+            .map(
+              (e) => `<div class="pl-entry ${esc(e.tone || 'neutral')}">
+                <span class="pl-tag">${esc(PUBLIC_LOG_TAGS[e.kind] || 'Info')}</span>
+                <span class="pl-text">${esc(e.text)}</span>
+              </div>`,
+            )
+            .join('');
+          return `<div class="pl-group">
+            <div class="pl-group-head"><span class="pl-round">${esc(head)}</span>${infected}</div>
+            ${entries}
+          </div>`;
+        })
+        .join('')
+    : '<p class="muted">No public events yet. Deaths and research results appear here after each round, newest round first.</p>';
+  return `<div class="card log-card publog-card">${html}</div>`;
+}
+
 function renderLogTab() {
+  const dead = !view.you?.alive;
+  if (dead) {
+    return `
+      <div class="section-head log-head"><h3>PUBLIC LOG</h3><span class="muted small">same as the TV</span></div>
+      ${renderPublicInfoLog()}`;
+  }
+  const mode = logMode === 'public' ? 'public' : 'private';
+  if (mode === 'public') {
+    return `
+      <div class="log-subtabs" role="tablist" aria-label="Log view">
+        <button type="button" class="log-subtab" data-log-tab="private" role="tab" aria-selected="false">Private log</button>
+        <button type="button" class="log-subtab active" data-log-tab="public" role="tab" aria-selected="true">Public log</button>
+      </div>
+      <div class="section-head log-head"><h3>PUBLIC LOG</h3><span class="muted small">same as the TV</span></div>
+      ${renderPublicInfoLog()}`;
+  }
   const notices = [...(view.notices || [])].reverse();
   const items = notices
     .map((n) => {
       const s = noticeSummary(n);
+      const when = logTime(n.ts);
       return `<div class="log-item ${s.tone || 'info'}">
         <div class="log-ico" aria-hidden="true">${NOTICE_ICONS[s.icon] || '•'}</div>
         <div class="log-body">
-          <div class="log-title">${esc(s.title)}${n.round ? `<span class="log-round">Round ${n.round}</span>` : ''}</div>
+          <div class="log-title">${esc(s.title)}${n.round ? `<span class="log-round">Round ${n.round}</span>` : ''}${when ? `<time class="log-time" datetime="${esc(new Date(n.ts).toISOString())}">${esc(when)}</time>` : ''}</div>
           <p>${esc(s.text)}</p>
         </div>
       </div>`;
     })
     .join('');
   return `
+    <div class="log-subtabs" role="tablist" aria-label="Log view">
+      <button type="button" class="log-subtab active" data-log-tab="private" role="tab" aria-selected="true">Private log</button>
+      <button type="button" class="log-subtab" data-log-tab="public" role="tab" aria-selected="false">Public log</button>
+    </div>
     <div class="section-head"><h3>YOUR PRIVATE LOG</h3><span class="muted small">only you can see this</span></div>
     <div class="card log-card">${items || '<p class="muted">Nothing yet. Test results, investigations and secret actions land here.</p>'}</div>`;
 }
@@ -1283,6 +1345,15 @@ function bindPlaying() {
     });
   });
 
+  root.querySelectorAll('[data-log-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      logMode = btn.dataset.logTab === 'public' ? 'public' : 'private';
+      sfx('playTap');
+      render();
+    });
+  });
+
   root.querySelectorAll('[data-open-action]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (busy) return;
@@ -1395,14 +1466,89 @@ function showRules(opts = {}) {
     <div class="rules-panel" role="dialog" aria-modal="true" aria-label="Rules">
       <header class="rules-head">
         <div><div class="eyebrow">THE VIRUS GAME</div><h2>RULES &amp; HOW TO PLAY</h2></div>
-        <button class="icon-btn" data-close-rules="1" aria-label="Close rules">✕</button>
+        <button class="icon-btn" data-close-rules="1" type="button" aria-label="Close rules">✕</button>
       </header>
       <div class="rules-scroll">${renderRulesHTML(roleTable)}</div>
     </div>`;
+  const onKey = (e) => {
+    if (e.key === 'Escape' || !overlay.isConnected) {
+      document.removeEventListener('keydown', onKey);
+      if (e.key === 'Escape') overlay.remove();
+    }
+  };
+  document.addEventListener('keydown', onKey);
   document.body.appendChild(overlay);
   overlay.addEventListener('click', (e) => {
-    if (e.target === overlay || e.target.closest('[data-close-rules]')) overlay.remove();
+    if (e.target === overlay || e.target.closest('[data-close-rules]')) {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+    }
   });
+}
+
+// "Roles & characters" sheet — the real character cards (tagline, what you
+// know, abilities, win condition, points) for the upcoming game in the lobby.
+function showCharacters(opts = {}) {
+  closeOverlays();
+  const roleTable = opts.roleTable || roleTableForClient(opts.playersCount || 10);
+  const n = Math.max(8, Math.min(12, Number(opts.playersCount) || 10));
+  const overlay = document.createElement('div');
+  overlay.className = 'rules-overlay chars-overlay';
+  overlay.id = 'characters-overlay';
+  const cards = ROLE_ORDER.map((r) => {
+    const meta = ROLE_META[r];
+    const card = ROLE_CARDS[r];
+    if (!meta || !card) return '';
+    const count = roleTable[r] || 0;
+    const abilities = (card.abilities || [])
+      .map(
+        (a) =>
+          `<div class="char-ability"><b>${esc(a.name)}</b>${a.limit ? `<em>${esc(a.limit)}</em>` : ''}${a.how ? `<p>${esc(a.how)}</p>` : ''}${a.detail ? `<p>${esc(a.detail)}</p>` : ''}</div>`,
+      )
+      .join('');
+    const points = (card.points || []).map((pt) => `<div><b>${esc(pt.label)}</b><span>${esc(pt.value)}</span></div>`).join('');
+    return `<details class="char-card r-${r}" style="--rc:${esc(meta.color)}">
+      <summary class="char-head">
+        <span class="char-ico" aria-hidden="true">${meta.icon}</span>
+        <span class="char-who"><span class="char-team">${esc(meta.teamLabel)}</span><span class="char-name">${esc(meta.name)}</span></span>
+        <span class="char-count${count ? '' : ' out'}">${count ? `×${count}` : 'Not in play'}</span>
+      </summary>
+      <div class="char-body">
+        <p class="char-tag">${esc(card.tagline || '')}</p>
+        <p>${esc(card.summary || '')}</p>
+        ${card.know?.length ? `<h4>What you know</h4><ul>${card.know.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}
+        ${abilities ? `<h4>Abilities</h4>${abilities}` : ''}
+        ${card.win ? `<h4>Win condition</h4><p>${esc(card.win)}</p>` : ''}
+        ${points ? `<h4>Points</h4><div class="char-pts">${points}</div>` : ''}
+      </div>
+    </details>`;
+  }).join('');
+  overlay.innerHTML = `
+    <div class="rules-panel chars-panel" role="dialog" aria-modal="true" aria-labelledby="chars-title">
+      <header class="rules-head">
+        <div><div class="eyebrow">THE VIRUS GAME</div><h2 id="chars-title">ROLES &amp; CHARACTERS</h2></div>
+        <button class="icon-btn" data-close-chars="1" type="button" aria-label="Close roles and characters">✕</button>
+      </header>
+      <div class="rules-scroll chars-scroll">
+        <p class="chars-intro">Every player is dealt one secret character. Counts are for a ${n}-player game · tap a card for the full role.</p>
+        <div class="chars-list">${cards}</div>
+      </div>
+    </div>`;
+  const onKey = (e) => {
+    if (e.key === 'Escape' || !overlay.isConnected) {
+      document.removeEventListener('keydown', onKey);
+      if (e.key === 'Escape') overlay.remove();
+    }
+  };
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target.closest('[data-close-chars]')) {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+    }
+  });
+  overlay.querySelector('[data-close-chars]')?.focus({ preventScroll: true });
 }
 
 export default {
@@ -1411,5 +1557,6 @@ export default {
   unmount,
   closeOverlays,
   showRules,
+  showCharacters,
   roleTableForClient,
 };
