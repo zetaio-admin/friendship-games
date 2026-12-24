@@ -165,32 +165,6 @@
 }
 .hw-standings-btn:active { transform: translateY(2px); box-shadow: none; }
 
-/* Step flash — non-blocking stage cue, a compact pill (never a fake button) */
-.hw-flash {
-  position: sticky;
-  top: 118px;
-  z-index: 35;
-  pointer-events: none;
-  width: fit-content;
-  max-width: 100%;
-  text-align: center;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 16px;
-  line-height: 1.1;
-  letter-spacing: 0.05em;
-  padding: 5px 14px;
-  border-radius: var(--r-pill);
-  margin: 0 auto 10px;
-  border: 1px solid transparent;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
-  animation: fg-slam 0.3s var(--ease-pop) both;
-  background: var(--spot);
-  color: var(--on-gold);
-}
-.hw-flash.sky { background: var(--sky); color: var(--on-gold); }
-.hw-flash.mint { background: var(--mint); color: var(--on-gold); }
-
 /* ==========================================================================
    PANELS — one hero task per step
    ========================================================================== */
@@ -748,57 +722,6 @@
 .hw-end-row .delta { font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .hw-end-row .delta.pos { color: var(--mint); }
 .hw-end-row .delta.neg { color: var(--flame); }
-
-/* ==========================================================================
-   ALERTS (every phone) — the Big Reveal card
-   ========================================================================== */
-
-.hw-alert-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 150;
-  background: rgba(5, 7, 11, 0.93);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 18px;
-  cursor: pointer;
-  animation: hw-fade-in 0.2s ease both;
-}
-.hw-alert-tap {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.hw-alert-card { position: relative; z-index: 1; width: min(100%, 26rem); }
-.hw-alert-card .big-reveal { --br-base: 16px; }
-.hw-alert-card .br-title { font-size: 2.25em; }
-.hw-alert-hint {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  font-family: var(--font-ui);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  color: var(--dim);
-  text-transform: uppercase;
-  touch-action: manipulation;
-}
 
 /* Rules overlay body */
 .hw-rules-scroll { padding-top: 10px; }

@@ -100,13 +100,11 @@ async function main() {
   let tv = null;
   let pages = [];
 
+  // Hidden Word big-reveal alerts are TV-only: the phone must never show a
+  // blocking .hw-alert-layer overlay. Keep the helper so every step asserts it.
   async function dismissAlerts(page) {
-    for (let i = 0; i < 10; i++) {
-      const has = await page.evaluate(() => !!document.querySelector('.hw-alert-layer'));
-      if (!has) return;
-      await page.locator('.hw-alert-hint').click({ force: true }).catch(() => {});
-      await sleep(140);
-    }
+    const has = await page.evaluate(() => !!document.querySelector('.hw-alert-layer'));
+    if (has) throw new Error('Hidden Word phone showed a blocking alert overlay (alerts must stay on the TV)');
   }
 
   async function dismissAllAlerts(list) {

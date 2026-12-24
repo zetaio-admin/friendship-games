@@ -178,7 +178,7 @@ Engine details:
 
 ## How Hidden Word works
 
-Adapted from *The Devil's Plan: Dead Again* S3 Day 5 (Ep 11) for **8–12 players** with rotating setters. Full rules are in the app (TV rules carousel / phone rules overlay, `public/games/hidden-word/content.js`). Short version:
+Adapted from *The Devil's Plan: Dead Again* S3 Day 5 (Ep 11) for **8–12 players** with rotating setters. The word pool is a curated list of **500 everyday, common nouns** (no rare, archaic or trick words). Full rules are in the app (TV rules carousel / phone rules overlay, `public/games/hidden-word/content.js`). Short version:
 
 - **Setter runs:** the dealing phase draws a private setter order (1–N). Each setter gets **5 given words** (an envelope of 5 common nouns) and works through **all 5**, one word-round at a time, choosing the order from their remaining given words (20 s pick; timeout picks one at random). Everyone else only sees that the setter is choosing. When a setter finishes their 5 words (or fails out — see below), the next player in draw order becomes setter with a fresh envelope of 5. The game ends after every player's setter run.
 - **Clues — keep going until 95%:** for each word the setter gives **one-word clues** (1–3 plain words; no repeats across the word's stages; can't contain the hidden word). Every clue is scored **0–100%** by the AI similarity service. The setter **must keep giving clues until a clue reaches 95%** — there is no stop button, no auto-revealed word, and the threshold is fixed at 95%.
@@ -190,6 +190,7 @@ Adapted from *The Devil's Plan: Dead Again* S3 Day 5 (Ep 11) for **8–12 player
   - stage 3 fails → previous ×3 = **6 points** (setter has 6).
   After stage 1 or 2 fails the **same hidden word continues** into the next stage: a fresh clue stage (new 20-clue budget + fresh 5-minute clock) on which the setter must reach 95% again to reopen guessing. After stage 3 fails the setter has 6 for that word and moves on to their next given word.
 - **Final score & game-night points:** rank by total hidden-word score; ties break by more correct guesses → fewer extras bought → lower pre-game draw. Final rank pays **1st +4, 2nd +2, 3rd +1, second-last −1, last −2**, minus **1 per extra answer** bought.
+- **TV-only reveals:** word starts, stage advances and word reveals are big-reveal alerts on the **TV only**; phones stay calm with sound/haptic cues and inline state changes (no blocking alert overlays), so a player mid-clue or mid-guess is never interrupted.
 - **Options:** clue timer per stage (default 5 minutes; 2/3/5/7/10 min) and guessing timer (default **5 minutes**, minimum **5 minutes**; 5/7/10 min). The word-result screen waits for the host to press **Start next word** (same for the next setter after a run ends). The host can pause/resume, force the current step (`endRound` — forcing a clue stage counts as a failed clue stage), or start the next word (`startRound`). The last setter's final word ends the game as soon as it resolves (guessed, 3 stages failed, or clue-stage failure).
 
 ### How the AI word score is calculated

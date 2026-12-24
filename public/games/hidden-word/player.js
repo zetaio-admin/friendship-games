@@ -2,11 +2,11 @@
 // Stage-first: persistent stage bar (TURN · step · 5-step stepper · clock),
 // one dominant task per step (pick word / give clue / guess / reveal),
 // progressive disclosure (clue history, standings, rules) and sound+haptic
-// cues on every stage change. Big-reveal alert cards are driven by the public
-// game events (same source as the TV) and are skippable / auto-dismissed.
+// cues on every stage change. Big reveals stay on the TV alone — the phone
+// never blocks with alert overlays, so players can stay focused on their task.
 import { renderRulesHTML, scoreBand, fmtScore } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
-import { stageSteps, bigReveal } from '/js/shared/reveal.js';
+import { stageSteps } from '/js/shared/reveal.js';
 
 let root = null;
 let ctx = null;
@@ -23,18 +23,8 @@ let showScores = false;
 let lastStepKey = '';
 let lastClueCount = 0;
 let tickTimer = null;
-let flash = null; // { text, tone }
-let flashTimer = null;
 let lastDrawnCount = 0;
 let keyHandler = null;
-
-// Big-reveal alerts driven by public game events
-let seenEvents = new Set();
-let eventsInit = false;
-let alertQueue = [];
-let alertActive = false;
-let currentAlert = null;
-let alertTimer = null;
 
 const STAGES = ['Draw', 'Pick', 'Clue', 'Guess', 'Result'];
 // Short chip labels so the stage bar fits a 320px phone without truncation.
@@ -76,17 +66,7 @@ function resetState() {
   showScores = false;
   lastStepKey = '';
   lastClueCount = 0;
-  flash = null;
-  if (flashTimer) clearTimeout(flashTimer);
-  flashTimer = null;
   lastDrawnCount = 0;
-  seenEvents = new Set();
-  eventsInit = false;
-  alertQueue = [];
-  alertActive = false;
-  currentAlert = null;
-  if (alertTimer) clearTimeout(alertTimer);
-  alertTimer = null;
 }
 
 function unmount() {
@@ -94,15 +74,6 @@ function unmount() {
   tickTimer = null;
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
   keyHandler = null;
-  if (flashTimer) clearTimeout(flashTimer);
-  flashTimer = null;
-  if (alertTimer) clearTimeout(alertTimer);
-  alertTimer = null;
-  seenEvents = new Set();
-  eventsInit = false;
-  alertQueue = [];
-  alertActive = false;
-  currentAlert = null;
   closeOverlays();
   root = null;
   ctx = null;
@@ -137,16 +108,6 @@ function soundBtnHTML() {
   return `<button type="button" class="snd-btn" data-sound-toggle aria-pressed="${muted ? 'true' : 'false'}" aria-label="${muted ? 'Unmute sound' : 'Mute sound'}">${muted ? '🔇' : '🔊'}</button>`;
 }
 
-function setFlash(text, tone = 'spot') {
-  flash = { text, tone };
-  if (flashTimer) clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => {
-    flash = null;
-    flashTimer = null;
-    if (root && view && view.phase === 'playing') render();
-  }, 2000);
-}
-
 // ---------------------------------------------------------------------------
 // Update loop
 // ---------------------------------------------------------------------------
@@ -167,21 +128,7 @@ function update(p, skewMs) {
     return;
   }
 
-  if (!eventsInit) {
-    // First view of this game: everything already in the log is history, not news.
-    seenEvents = new Set((view.events || []).map((e) => e.id));
-    eventsInit = true;
-  }
-  processEvents();
-
   if (view.phase === 'ended') {
-    alertQueue = [];
-    alertActive = false;
-    currentAlert = null;
-    if (alertTimer) {
-      clearTimeout(alertTimer);
-      alertTimer = null;
-    }
     showScores = false;
   }
 
@@ -211,11 +158,10 @@ function update(p, skewMs) {
   }
   lastClueCount = clueCount;
 
-  pumpAlerts();
   render();
 }
 
-// Sound + haptic + short stage flash whenever a new step begins.
+// Sound + haptic cues whenever a new step begins (big reveals stay on the TV).
 function onStepChange(prev, next) {
   if (!prev) return;
   const step = next.split(':')[1] || next;
@@ -223,26 +169,14 @@ function onStepChange(prev, next) {
   if (step === 'pick') {
     sfx('playRound');
     vibe([30, 40, 30]);
-    setFlash(`WORD ${view.round} · ${String(view.setter?.name || '').toUpperCase()} SETS`, 'spot');
   } else if (step === 'clue') {
-    if (you?.isSetter) {
-      sfx('playSelect');
-      setFlash(view.stage > 1 ? `STAGE ${view.stage} · GIVE A CLUE` : 'YOUR HIDDEN WORD IS SET', 'sky');
-    } else {
-      sfx('playAlert');
-      setFlash(view.stage > 1 ? `STAGE ${view.stage} · CLUES OPEN` : 'CLUES ARE COMING', 'sky');
-    }
+    if (you?.isSetter) sfx('playSelect');
+    else sfx('playAlert');
     vibe([20, 30]);
   } else if (step === 'guess') {
     sfx('playAlert');
     vibe([30, 50, 30]);
-    setFlash(you?.isSetter ? 'GUESSING IS OPEN' : 'GUESS THE WORD', 'spot');
   } else if (step === 'result') {
-    flash = null;
-    if (flashTimer) {
-      clearTimeout(flashTimer);
-      flashTimer = null;
-    }
     const tr = view.turnResult;
     if (you?.isSetter) {
       if (tr?.reason === 'clue_fail') sfx('playLose');
@@ -262,150 +196,6 @@ function onStepChange(prev, next) {
   } else if (step === 'dealing') {
     sfx('playAlert');
   }
-}
-
-// ---------------------------------------------------------------------------
-// Event → big-reveal alerts (TV and phones react to the same public events)
-// ---------------------------------------------------------------------------
-
-function processEvents() {
-  if (!eventsInit || !view || view.phase !== 'playing') return;
-  const events = view.events || [];
-  const fresh = events.filter((e) => !seenEvents.has(e.id));
-  if (!fresh.length) return;
-  for (const e of fresh) seenEvents.add(e.id);
-  for (const ev of fresh) enqueueEventAlert(ev);
-}
-
-function enqueueEventAlert(ev) {
-  if (ev.type === 'turn_started') {
-    alertQueue.push({ kind: 'turn', ev });
-  } else if (ev.type === 'stage_advanced') {
-    alertQueue.push({ kind: 'stage', ev });
-  } else if (ev.type === 'turn_resolved') {
-    alertQueue.push({ kind: 'reveal', ev });
-  }
-}
-
-function alertDuration(a) {
-  if (!a) return 0;
-  if (a.kind === 'reveal') return 3400;
-  if (a.kind === 'stage') return 2600;
-  if (a.kind === 'turn') return 2000;
-  return 1600;
-}
-
-function fireAlert(a) {
-  if (!a) return;
-  if (a.kind === 'turn') {
-    sfx('playRound');
-    vibe([30, 40, 30]);
-  } else if (a.kind === 'stage') {
-    sfx('playCheckpoint');
-    vibe([30, 40, 30]);
-  } else if (a.kind === 'reveal') {
-    const mine = view?.you;
-    if (a.ev.setterId === mine?.id) sfx(a.ev.correctIds?.length ? 'playLose' : 'playCheckpoint');
-    else sfx(a.ev.correctIds?.includes(mine?.id) ? 'playReveal' : 'playLose');
-    vibe([40, 50, 40]);
-  } else {
-    sfx('playAlert');
-  }
-}
-
-function pumpAlerts() {
-  if (alertTimer) {
-    clearTimeout(alertTimer);
-    alertTimer = null;
-  }
-  if (alertActive || showScores) return;
-  if (!root) return;
-  if (!alertQueue.length) return;
-  if (!view || view.phase !== 'playing') return;
-  currentAlert = alertQueue.shift();
-  alertActive = true;
-  fireAlert(currentAlert);
-  alertTimer = setTimeout(() => dismissAlert(), alertDuration(currentAlert));
-}
-
-function dismissAlert() {
-  if (!alertActive) return;
-  if (alertTimer) {
-    clearTimeout(alertTimer);
-    alertTimer = null;
-  }
-  alertActive = false;
-  currentAlert = null;
-  if (!root || !view) return;
-  if (view.phase === 'playing') {
-    pumpAlerts();
-    render();
-  }
-}
-
-function alertHTML(a) {
-  if (!a) return '';
-  if (a.kind === 'turn') {
-    const ev = a.ev;
-    return bigReveal({
-      tone: 'spot',
-      kicker: ev.round === 1 ? 'HIDDEN WORD · LIVE' : `WORD ${ev.round} OF ${ev.totalRounds}`,
-      title: `WORD ${ev.round}`,
-      name: ev.setterName,
-      sub: `sets given word ${ev.wordIndex} of ${ev.wordsPerSetter || 5}${ev.round === 1 ? '' : ` · setter ${ev.setterPosition} of ${ev.setterCount}`}.`,
-      foot: ev.round === 1 ? 'Five given words each · keep clueing until 95%' : '',
-    });
-  }
-  if (a.kind === 'stage') {
-    const ev = a.ev;
-    return bigReveal({
-      tone: 'spot',
-      kicker: `STAGE ${ev.prevStage} FAILED · NO CORRECT GUESS`,
-      title: `STAGE ${ev.stage}`,
-      name: ev.setterName,
-      sub: `now has ${ev.setterPoints} point${ev.setterPoints === 1 ? '' : 's'} for this word (+${ev.added}). Next failed stage → ${ev.stageWorth} points.`,
-      foot: 'Same hidden word · fresh 20 clues and clock',
-    });
-  }
-  if (a.kind === 'reveal') {
-    const ev = a.ev;
-    const mine = view?.you;
-    const correctNames = (ev.guesses || []).filter((g) => g.correct).map((g) => g.name);
-    const someoneRight = correctNames.length > 0;
-    const myCorrect = (ev.correctIds || []).includes(mine?.id);
-    const iAmSetter = ev.setterId === mine?.id;
-    if (ev.reason === 'clue_fail') {
-      const cause =
-        ev.clueFailReason === 'timeout'
-          ? 'The clue clock ran out'
-          : ev.clueFailReason === 'host'
-            ? 'The host ended the clue stage'
-            : '20 clues without reaching 95%';
-      return bigReveal({
-        tone: 'flame',
-        kicker: `WORD ${ev.round} · CLUE STAGE FAILED`,
-        tag: `−${ev.penalty} PTS`,
-        title: String(ev.hiddenWord || '').toUpperCase(),
-        name: ev.setterName,
-        sub: `${cause} — the setter loses ${ev.penalty} points and their run ends.`,
-        foot: iAmSetter ? 'Next player becomes setter.' : 'Next player becomes setter.',
-      });
-    }
-    let foot = '';
-    if (iAmSetter) foot = someoneRight ? `Your word was cracked${ev.setterPoints ? ` — you keep ${ev.setterPoints} point${ev.setterPoints === 1 ? '' : 's'}` : ''}.` : `You banked ${ev.setterPoints} points for this word.`;
-    else foot = myCorrect ? 'You guessed right · +1 point' : 'Not this time.';
-    return bigReveal({
-      tone: someoneRight ? 'mint' : 'spot',
-      kicker: `WORD ${ev.round} · WORD REVEAL`,
-      tag: `STAGE ${ev.stage}`,
-      title: String(ev.hiddenWord || '').toUpperCase(),
-      sub: someoneRight
-        ? `${correctNames.join(', ')} guessed it (+1 each)${ev.setterPoints ? ` · ${ev.setterName} keeps ${ev.setterPoints}` : ''}.`
-        : `Nobody guessed it — ${ev.setterName} banked ${ev.setterPoints} points across 3 stages.`,
-      foot,
-    });
-  }
-  return '';
 }
 
 // ---------------------------------------------------------------------------
@@ -764,11 +554,9 @@ function renderPlaying() {
       ${stageNotice && view.you?.isSetter ? `<div class="hw-banner stage"><b>STAGE ${stageNotice.stage}</b><span>${esc(stageNotice.setterName)} now has ${stageNotice.setterPoints} pt${stageNotice.setterPoints === 1 ? '' : 's'} · next failed stage → ${stageNotice.stageWorth}.</span></div>` : ''}
       <main class="hw-main">
         ${renderStrip()}
-        ${flash ? `<div class="hw-flash ${esc(flash.tone)}" aria-hidden="true">${esc(flash.text)}</div>` : ''}
         ${body}
       </main>
       ${renderSheet()}
-      ${alertActive && currentAlert && !showScores ? renderAlert() : ''}
     </div>`;
 }
 
@@ -798,14 +586,6 @@ function renderSheet() {
         <span>${view.wordsPerSetter ?? 5} given words per setter</span>
       </div>
     </div>
-  </div>`;
-}
-
-function renderAlert() {
-  return `<div class="hw-alert-layer" role="alertdialog" aria-live="assertive" aria-label="Game update">
-    <button type="button" class="hw-alert-tap" data-dismiss-alert="1" aria-label="Dismiss update" tabindex="-1"></button>
-    <div class="hw-alert-card">${alertHTML(currentAlert)}</div>
-    <button type="button" class="hw-alert-hint" data-dismiss-alert="1">TAP TO CONTINUE</button>
   </div>`;
 }
 
@@ -1085,11 +865,6 @@ function bindPlaying() {
       if (root) render();
     });
   }
-
-  // Alerts — tap anywhere to skip
-  root.querySelectorAll('[data-dismiss-alert]').forEach((el) => {
-    el.addEventListener('click', () => dismissAlert());
-  });
 }
 
 // ---------------------------------------------------------------------------

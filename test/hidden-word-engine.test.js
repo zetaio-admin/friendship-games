@@ -180,7 +180,12 @@ test('meta and word bank are valid', () => {
   assert.equal(engine.meta.optionDefs.some((o) => o.key === 'turns' || o.key === 'threshold'), false);
   assert.equal(new Set(WORDS).size, WORDS.length);
   assert.ok(WORDS.length >= 300, `word bank should have 300+ words, got ${WORDS.length}`);
+  assert.equal(WORDS.length, 503, 'curated everyday word pool');
   for (const w of WORDS) assert.match(w, /^[a-z]+$/, `bad word ${w}`);
+  // Rare / trick / archaic words were pruned from the everyday pool.
+  for (const rare of ['newt', 'gecko', 'salamander', 'pomegranate', 'papaya', 'zucchini', 'pistachio', 'hazelnut', 'brooch', 'atlas', 'sleet', 'prairie', 'marsh', 'glacier', 'centipede']) {
+    assert.equal(WORDS.includes(rare), false, `rare or trick word should not be in the pool: ${rare}`);
+  }
 });
 
 test('scoring helpers and constants', () => {
