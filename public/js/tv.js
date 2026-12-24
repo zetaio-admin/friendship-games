@@ -242,13 +242,13 @@ function onTvState(p) {
 
 function computeJoinUrl(session, joinUrls, publicUrl) {
   const code = session.code;
-  if (publicUrl) return `${publicUrl.replace(/\/$/, '')}/?session=${code}`;
+  if (publicUrl) return `${publicUrl.replace(/\/$/, '')}/play?session=${code}`;
   const h = location.hostname;
   if (h && h !== 'localhost' && h !== '127.0.0.1' && h !== '::1' && h !== '[::1]') {
-    return `${location.origin}/?session=${code}`;
+    return `${location.origin}/play?session=${code}`;
   }
   if (joinUrls && joinUrls.length) return joinUrls[0];
-  return `${location.origin}/?session=${code}`;
+  return `${location.origin}/play?session=${code}`;
 }
 
 function showWaiting() {

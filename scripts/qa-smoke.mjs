@@ -130,7 +130,7 @@ async function main() {
       });
       const page = await ctx.newPage();
       attach(page, NAMES[i]);
-      await page.goto(`${URL}/?session=${code}`);
+      await page.goto(`${URL}/play?session=${code}`);
       await page.waitForSelector('#name-input');
       if (i === 0) await shot(page, '08-phone-landing');
       await page.fill('#name-input', NAMES[i]);

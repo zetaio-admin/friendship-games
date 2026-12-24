@@ -17,11 +17,12 @@ httpServer.listen(port, '0.0.0.0', () => {
   const lines = [
     '',
     "  FRIENDSHIP GAMES",
+    `  Landing page:                     http://localhost:${port}/`,
     `  Host dashboard (create session):  http://localhost:${port}/host`,
     `  TV screen (laptop → TV):          http://localhost:${port}/tv`,
-    `  Player phone:                     http://localhost:${port}/`,
+    `  Player phone (join):              http://localhost:${port}/play`,
     `  Admin console (keys/points):      http://localhost:${port}/admin   key: ${adminKey}`,
-    ...lan.map((ip) => `  On your Wi-Fi:                    http://${ip}:${port}/`),
+    ...lan.map((ip) => `  On your Wi-Fi:                    http://${ip}:${port}/  (players: /play)`),
     `  Database: ${db}`,
     '',
   ];

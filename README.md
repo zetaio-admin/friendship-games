@@ -2,9 +2,10 @@
 
 A **session-based, multi-game party platform** (TV + phones). The first game is **The Virus Game**; every game is a drop-in module that runs on the same server, the same Vercel deployment, and the same persistent player profiles. Inspired by the Devil's Plan games.
 
+- 🏠 **Landing page** (`/`) — mobile-responsive marketing homepage for the platform: hero, how-it-works, The Virus Game showcase, roles, features, FAQ and CTAs into `/play`, `/host` and `/tv`. Self-contained (no external fonts/scripts). Old join links like `/?session=CODE` automatically redirect to `/play?session=CODE`.
 - 🎙️ **Host dashboard** (`/host`) — a session host (authorised by a one-time **creation UUID**) creates a session, configures starting points, shares the join code / QR / TV link, manages members, picks a game, starts it when satisfied, and controls the live clock (pause / resume / end round) until results are settled.
 - 🛡️ **Admin console** (`/admin`, protected by `ADMIN_KEY`) — platform-wide controls across games: generate / revoke session creation keys, default starting points, all sessions (close/delete), all global users & points (set points, delete), registered games.
-- 📱 **Players** — join a session on their phone with the code/QR. Each phone keeps a **global player profile** (opaque HttpOnly cookie) so **points accumulate across games and sessions** on the same phone. A brand-new player starts with the session's configured **starting points**. Between games they see the waiting room, session members, upcoming game, and the global leaderboard.
+- 📱 **Players** (`/play`) — join a session on their phone with the code/QR. Each phone keeps a **global player profile** (opaque HttpOnly cookie) so **points accumulate across games and sessions** on the same phone. A brand-new player starts with the session's configured **starting points**. Between games they see the waiting room, session members, upcoming game, and the global leaderboard.
 - 📺 **TV screen** (`/tv`) — enter the session code; shows the join QR, member list, global leaderboard and a rules carousel while waiting, then hands the screen to the active game's TV module (lobby-free: draw, live dashboard, cinematic reveals, sounds, final reveal).
 - 🎮 **Pluggable games** — each game is one self-contained folder `public/games/<id>/` (engine + phone UI + TV UI + CSS + copy). Register one import in `src/games.js`; it appears in the host dashboard picker and works in every session.
 - 🗃️ **In-memory live games + backend database** — live game rooms are fast process memory, written through to a KV database after every mutation (and rehydrated from it on demand). Users, sessions, keys, settings, history and room snapshots live in the database. Zero-config in-memory by default; **one env var pair enables Upstash Redis** (free tier) — see “Database / free backend service” below.
@@ -18,13 +19,13 @@ A **session-based, multi-game party platform** (TV + phones). The first game is 
 
 ```bash
 npm install
-npm start            # → http://localhost:3000
+npm start            # → http://localhost:3000  (landing page)
 ```
 
 1. **Admin** — open **http://localhost:3000/admin** and log in with the admin key (local dev default: `dev-admin`; set `ADMIN_KEY` in production). Generate a **session creation key** (UUID) and copy it.
 2. **Host** — open **http://localhost:3000/host** (on your phone or laptop), paste the creation key, enter your name, a session name, and the **starting points** for new players (blank = platform default). You get a **session code**, a **QR code** for phones, and a **TV link**.
 3. **TV** — on the laptop connected/mirrored to the TV open **http://localhost:3000/tv** and enter the session code (or open the TV link from the dashboard, which pre-fills it). Click once anywhere to allow sound; `F` toggles fullscreen.
-4. **Players** — 8–12 players scan the QR / open the URL on their phones, enter a name, and wait in the session waiting room. New players' global balance starts at the configured starting points.
+4. **Players** — 8–12 players scan the QR / open the URL on their phones (**`/play?session=CODE`**), enter a name, and wait in the session waiting room. New players' global balance starts at the configured starting points. The marketing homepage lives at **`/`**; players who open `/` can tap **Join a session** to get to `/play`.
 5. **Start a game** — the host dashboard shows the live member count vs. the game's limits. Pick the game and options (e.g. round length), then **Start**. Phones show **The Draw**; the host taps **Begin Round 1** once all cards are drawn. During play the host can pause/resume the clock or end the round early. When the game ends, points are immediately added to each player's global profile; the host taps **Return everyone to the waiting room** for the next game.
 
 Requirements: Node 20+. No database, no accounts, no external services needed for local play.
@@ -94,7 +95,7 @@ Sealed guesses are the built-in incentive not to reveal identities, and they onl
 ## Architecture
 
 ```
-┌────────── Host dashboard (/host) ──────────┐     ┌────── Player phone (/) ──────┐
+┌────────── Host dashboard (/host) ──────────┐     ┌──── Player phone (/play) ────┐
 │ create session (creation UUID) · members   │     │ join by session code · wait  │
 │ game setup · start · clock · finish        │     │ play active game module      │
 └──────────────────┬─────────────────────────┘     └──────────────┬───────────────┘
@@ -214,12 +215,13 @@ Each game is **one folder** `public/games/<game-id>/`:
 │       ├── data.js           # Data layer: users, sessions, keys, settings, admin sessions, room snapshots
 │       └── store.js          # KV JSON store: MemoryStore, UpstashStore (REST), createStoreFromEnv()
 ├── public/
-│   ├── index.html            # player phone shell (PWA)          → js/phone.js
+│   ├── index.html            # marketing landing page (/)       → js/landing.js, css/landing.css
+│   ├── play.html             # player phone shell (PWA, /play)   → js/phone.js
 │   ├── tv.html               # TV shell (waiting room + game)    → js/tv.js
 │   ├── host.html             # host dashboard                    → js/host.js
 │   ├── admin.html            # platform admin console            → js/admin.js
-│   ├── css/{app,tv,dash}.css # platform phone / TV / host+admin styles
-│   ├── js/{phone,tv,host,admin,tv-sound}.js, js/shared/{util,conn}.js
+│   ├── css/{landing,app,tv,dash}.css  # landing / phone / TV / host+admin styles
+│   ├── js/{landing,phone,tv,host,admin,tv-sound}.js, js/shared/{util,conn}.js
 │   ├── manifest.webmanifest, sw.js, icons/, vendor/socket.io.min.js
 │   └── games/virus/          # ONE FOLDER PER GAME
 │       ├── engine.js, content.js, player.js, player.css, tv.js, tv.css
@@ -270,6 +272,17 @@ npm run icons   # regenerate PWA icons
 - **Store** (`test/store.test.js`): MemoryStore & UpstashStore KV/getMany/list isolation, Upstash REST command shapes, env selection, full Data-layer flows on both stores.
 - **Platform** (`test/platform-socket.test.js`): admin login/keys/settings/users/sessions, key-gated host creation, member join/limits/removal/leave, TV attach, host actions, full Virus game over sockets with redaction checks, point settlement (with independent point math), history, finish→waiting, second game, admin force-delete, cross-session global users & points, hydration from a shared store by a second server instance, timer auto-advance, admin permission failures.
 - **QA** (`scripts/qa-smoke.mjs`): real browser UI flow across admin, host, TV and 8 phone contexts; saves screenshots to `qa/`.
+
+### Landing page design notes
+
+The landing page (`public/index.html` + `public/css/landing.css` + `public/js/landing.js`) is plain HTML/CSS/JS with **zero external requests** (inline SVG icon sprite, system/Bodoni serif stack, no web fonts or images). It keeps the platform's dark cinematic palette (gold `#e8b85a`, crimson `#ff5a5f`, near-black `#07070b`), is built mobile-first with fluid type, and includes:
+
+- Sticky header with a keyboard-accessible mobile menu (`aria-expanded`, `Escape` closes, closes on outside click/link tap).
+- Hero product mock (TV scoreboard + floating role/sealed-guess cards) laid out so cards never cover the mock's content at any width from 360 px to 1440 px+.
+- Scroll-reveal animations that are disabled under `prefers-reduced-motion` (and content stays visible without JS).
+- Native `<details>` FAQ (one open at a time), semantic landmarks/headings, visible focus rings, and 44 px+ touch targets for primary controls.
+
+Design guidance was generated with the `ui-ux-pro-max` skill (`--design-system`: "Feature-Rich Showcase" landing pattern, dark-mode contrast checks, 375/768/1024/1440 breakpoints, reduced-motion rules).
 
 ---
 

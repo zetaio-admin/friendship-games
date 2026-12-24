@@ -2,7 +2,12 @@
   "name": "Friendship Games — The Virus Game",
   "short_name": "Virus Game",
   "description": "The Virus Game: social deduction with your phone and a TV.",
-  "start_url": "/",
+  "start_url": "/play",
+  "shortcuts": [
+    { "name": "Join a session", "url": "/play" },
+    { "name": "Host dashboard", "url": "/host" },
+    { "name": "TV screen", "url": "/tv" }
+  ],
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

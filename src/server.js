@@ -780,9 +780,9 @@ export function createAppServer(options = {}) {
   function joinUrlsFor(code) {
     const urls = [];
     if (process.env.PUBLIC_URL) {
-      urls.push(`${process.env.PUBLIC_URL.replace(/\/$/, '')}/?session=${code}`);
+      urls.push(`${process.env.PUBLIC_URL.replace(/\/$/, '')}/play?session=${code}`);
     } else {
-      for (const ip of lanAddresses()) urls.push(`http://${ip}:${advertisedPort}/?session=${code}`);
+      for (const ip of lanAddresses()) urls.push(`http://${ip}:${advertisedPort}/play?session=${code}`);
     }
     return urls;
   }
@@ -1187,7 +1187,7 @@ export function createAppServer(options = {}) {
   // -------------------------------------------------------------------------
 
   if (serveStatic) {
-    for (const page of ['tv', 'host', 'admin']) {
+    for (const page of ['play', 'tv', 'host', 'admin']) {
       app.get(`/${page}`, (req, res) => res.sendFile(path.join(PUBLIC_DIR, `${page}.html`)));
     }
     app.use(

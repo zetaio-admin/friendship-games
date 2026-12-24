@@ -233,13 +233,13 @@ function renderCreate() {
 
 function joinUrlFor(payload) {
   const s = payload.session;
-  if (payload.publicUrl) return `${payload.publicUrl.replace(/\/$/, '')}/?session=${s.code}`;
+  if (payload.publicUrl) return `${payload.publicUrl.replace(/\/$/, '')}/play?session=${s.code}`;
   const h = location.hostname;
   if (h && h !== 'localhost' && h !== '127.0.0.1' && h !== '::1' && h !== '[::1]') {
-    return `${location.origin}/?session=${s.code}`;
+    return `${location.origin}/play?session=${s.code}`;
   }
   if (payload.joinUrls && payload.joinUrls.length) return payload.joinUrls[0];
-  return `${location.origin}/?session=${s.code}`;
+  return `${location.origin}/play?session=${s.code}`;
 }
 function tvUrlFor(payload) {
   return `${location.origin}/tv?code=${payload.session.code}`;
