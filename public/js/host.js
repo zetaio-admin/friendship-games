@@ -1,7 +1,7 @@
 // Host dashboard: create a session with a creation key, share the join code/QR/TV
 // link, watch members join, configure & start games, run the live clock, and see
 // points settle into players' global accounts after each game.
-import { detectBase, makeSocket, apiPost, emitAck } from '/js/shared/conn.js';
+import { detectBase, makeSocket, apiGet, apiPost, emitAck } from '/js/shared/conn.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 
 const app = document.getElementById('dash-app');
@@ -24,6 +24,7 @@ let screen = 'loading'; // loading | create | dashboard
 let clockSkew = 0;
 let busy = false;
 let hostLogOpen = false; // action-log modal (only when the admin shares the log)
+let lastStateSig = '';
 
 const params = new URLSearchParams(location.search);
 let form = {
@@ -87,9 +88,10 @@ async function boot() {
 function wireSocket() {
   socket.on('host:state', (p) => {
     state = p;
+    lastStateSig = stateSig(p);
     clockSkew = p.serverNow - Date.now();
     screen = 'dashboard';
-    if (!state?.game || !Array.isArray(state.game.actionLog)) hostLogOpen = false;
+    if (!state?.session?.hostLog) hostLogOpen = false;
     render();
   });
   socket.on('host:no_session', () => {
@@ -117,6 +119,47 @@ function wireSocket() {
 function tick() {
   if (screen === 'dashboard' && state?.game) tickCountdowns(document, clockSkew);
 }
+
+// The host state normally arrives over the socket; this REST resync catches up on
+// changes made via admin HTTP calls (e.g. sharing/unsharing the activity log) if
+// a broadcast was missed. Skipped while the host is typing in a field.
+let pollBusy = false;
+function stateSig(p) {
+  try {
+    return JSON.stringify({ ...p, serverNow: 0 });
+  } catch {
+    return '';
+  }
+}
+async function resyncHostState() {
+  if (pollBusy || busy || screen !== 'dashboard' || !state) return;
+  if (document.visibilityState === 'hidden') return;
+  const active = document.activeElement;
+  if (active && /INPUT|TEXTAREA|SELECT/.test(active.tagName)) return;
+  pollBusy = true;
+  try {
+    const res = await apiGet(base, '/host/state');
+    if (res.ok && res.json && res.json.session && screen === 'dashboard') {
+      const sig = stateSig(res.json);
+      if (sig !== lastStateSig) {
+        lastStateSig = sig;
+        state = res.json;
+        clockSkew = state.serverNow - Date.now();
+        if (!state.session.hostLog) hostLogOpen = false;
+        render();
+      }
+    }
+  } catch {
+    /* transient — next tick retries */
+  } finally {
+    pollBusy = false;
+  }
+}
+setInterval(resyncHostState, 4000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') resyncHostState();
+});
+window.addEventListener('focus', () => resyncHostState());
 
 function reconnectSocket() {
   socket.disconnect();
@@ -265,7 +308,7 @@ function renderDashboard() {
   const tvUrl = tvUrlFor(p);
   const statusPill = g ? (g.ended ? '<span class="pill red">Game over</span>' : '<span class="pill live">Game in progress</span>') : '<span class="pill gold">Waiting room</span>';
 
-  if (!g || !Array.isArray(g.actionLog)) hostLogOpen = false;
+  if (!s.hostLog) hostLogOpen = false;
   const prevLog = app.querySelector('.host-log-modal .action-log');
   const prevLogTop = prevLog ? prevLog.scrollTop : 0;
   document.title = `${s.name} — Host`;
@@ -283,7 +326,13 @@ function renderDashboard() {
           ${statusPill}
           ${s.sandbox ? '<span class="pill blue">Test room · bots</span>' : ''}
           <span class="pill">Host: ${esc(s.hostName)}</span>
-          ${g && Array.isArray(g.actionLog) ? `<button class="btn ghost small" data-open-host-log aria-haspopup="dialog">Action log <span class="pill live">${g.actionLog.length}</span></button>` : ''}
+          ${
+            s.hostLog
+              ? `<button class="btn small ghost" data-open-host-log aria-haspopup="dialog">Activity log${
+                  g && Array.isArray(g.actionLog) ? ` <span class="pill live">${g.actionLog.length}</span>` : ''
+                }</button>`
+              : ''
+          }
           <button class="btn ghost small" id="end-session-btn" ${g && !g.ended ? 'disabled title="Finish the active game first"' : ''}>End session</button>
         </div>
       </header>
@@ -299,7 +348,7 @@ function renderDashboard() {
         </div>
       </div>
     </div>
-    ${hostLogOpen && g && Array.isArray(g.actionLog) ? renderHostLogModal(g) : ''}`;
+    ${hostLogOpen && s.hostLog ? renderHostLogModal(g) : ''}`;
 
   bindDashboard(p, joinUrl, tvUrl);
   const nextLog = app.querySelector('.host-log-modal .action-log');
@@ -508,17 +557,17 @@ function actionLogRow(e) {
 // Host action log lives behind a click (topbar "Action log" button) so the
 // dashboard homepage stays decluttered. Only available while the admin shares it.
 function renderHostLogModal(g) {
-  if (!g || !Array.isArray(g.actionLog)) return '';
-  const entries = g.actionLog.slice(-120).reverse();
+  const hasLog = !!(g && Array.isArray(g.actionLog));
+  const entries = hasLog ? g.actionLog.slice(-120).reverse() : [];
   return `<div class="log-modal host-log-modal" role="dialog" aria-modal="true" aria-labelledby="host-log-title">
     <div class="log-panel">
       <div class="log-panel-head">
         <div>
-          <div class="eyebrow">ACTION LOG · ${esc(g.title || '')}${g.round ? ` · ROUND ${esc(g.round)}` : ''}</div>
-          <h2 id="host-log-title">Action log</h2>
+          <div class="eyebrow">ACTIVITY LOG${g ? ` · ${esc(g.title || '')}${g.round ? ` · ROUND ${esc(g.round)}` : ''}` : ''}</div>
+          <h2 id="host-log-title">Activity log</h2>
           <span class="dr-sub">Shared with the host by the admin · updates live · newest first</span>
         </div>
-        <button type="button" class="btn small ghost" data-close-host-log aria-label="Close action log">✕ Close</button>
+        <button type="button" class="btn small ghost" data-close-host-log aria-label="Close activity log">✕ Close</button>
       </div>
       <div class="log-toolbar">
         <span class="pill live">Shared by admin</span>
@@ -527,7 +576,9 @@ function renderHostLogModal(g) {
       <div class="action-log">${
         entries.length
           ? entries.map((e) => actionLogRow(e)).join('')
-          : '<p class="log-empty" style="margin:0">No player actions yet. Every move appears here as it happens.</p>'
+          : g
+            ? '<p class="log-empty" style="margin:0">No player actions yet. Every move appears here as it happens.</p>'
+            : '<p class="log-empty" style="margin:0">The activity log starts as soon as the next game begins.</p>'
       }</div>
     </div>
   </div>`;

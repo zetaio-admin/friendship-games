@@ -1587,6 +1587,24 @@ export function createAppServer(options = {}) {
     }),
   );
 
+  // ---- Host state resync (REST fallback for the host dashboard) ------------------
+  // The host dashboard normally gets state over its WebSocket; polling this
+  // endpoint lets it catch up on changes made via admin HTTP calls (such as
+  // sharing/unsharing the activity log) even if a push was missed.
+  api.get(
+    '/host/state',
+    wrap(async (req, res) => {
+      const cookies = parseCookies(req.headers.cookie);
+      const session = await data.getSessionByHostToken(cookies.dp_host);
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'No open host session.' });
+        return;
+      }
+      const ctx = await loadCtx(session);
+      res.json({ ok: true, ...hostPayloadFrom(ctx) });
+    }),
+  );
+
   // ---- Host creates a session using a special creation UUID --------------------
   api.post(
     '/host/create',

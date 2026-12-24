@@ -1392,6 +1392,13 @@ test('action log: admin always sees it for any game, host only when shared, snap
     );
     assert.ok(live.entries.some((e) => typeof e.actorRoleLabel === 'string' && e.actorRoleLabel.length > 0), 'privileged log includes actor roles');
 
+    // Host REST resync endpoint (used by the dashboard polling fallback): same redaction rules as host:state.
+    assert.equal((await get(env.url, '/api/host/state')).status, 401);
+    const restOff = await get(env.url, '/api/host/state', created.cookie);
+    assert.equal(restOff.status, 200);
+    assert.equal(restOff.json.session.hostLog, false);
+    assert.equal(JSON.stringify(restOff.json).includes('actionLog'), false);
+
     // Admin switches sharing ON → host gets the log on the next state; TV still not.
     const on = await adminAction(env, adminCookie, { type: 'setHostLog', sessionId: info.id, enabled: true });
     assert.equal(on.json.ok, true);
@@ -1403,6 +1410,9 @@ test('action log: admin always sees it for any game, host only when shared, snap
     assert.equal(JSON.stringify(tv.last).includes('actionLog'), false, 'TV never receives the action log');
     const ov = await get(env.url, '/api/admin/overview', adminCookie);
     assert.equal(ov.json.sessions.find((s) => s.id === info.id).hostLog, true);
+    const restOn = await get(env.url, '/api/host/state', created.cookie);
+    assert.equal(restOn.json.session.hostLog, true);
+    assert.ok(Array.isArray(restOn.json.game?.actionLog) && restOn.json.game.actionLog.length === live.entries.length);
 
     // Host pacing actions are logged too; each round waits for the host.
     assert.equal((await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id })).json.ok, true);

@@ -133,8 +133,10 @@ async function main() {
     // Host homepage stays decluttered: only a clickable Action log button appears.
     await host.waitForSelector('[data-open-host-log]', { timeout: 8000 });
     assert.equal(await host.locator('.action-log-card').count(), 0, 'host does not inline the log on the homepage');
+    await sleep(250);
+    await shot(host, '02a-host-action-log-button');
     const hostBtnText = await host.locator('[data-open-host-log]').innerText();
-    assert.match(hostBtnText, /action log/i, 'host topbar has the Action log button');
+    assert.match(hostBtnText, /activity log/i, 'host topbar has the Activity log button');
     await host.click('[data-open-host-log]');
     await host.waitForSelector('.host-log-modal .al-row', { timeout: 8000 });
     const hostLogText = await host.locator('.host-log-modal').innerText();
