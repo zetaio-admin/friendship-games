@@ -19,9 +19,15 @@ async function probeHealth(base) {
 
 export async function detectBase() {
   if (cachedBase !== null) return cachedBase;
-  if (await probeHealth('')) cachedBase = '';
-  else if (await probeHealth('/api/server')) cachedBase = '/api/server';
-  else cachedBase = '';
+  // HTTPS deployments (Vercel) use the /api/server function prefix; local HTTP uses the root.
+  const order = location.protocol === 'https:' ? ['/api/server', ''] : ['', '/api/server'];
+  cachedBase = '';
+  for (const candidate of order) {
+    if (await probeHealth(candidate)) {
+      cachedBase = candidate;
+      break;
+    }
+  }
   return cachedBase;
 }
 
