@@ -394,6 +394,7 @@ export function createAppServer(options = {}) {
       code: room.code,
       gameId: room.gameId,
       sessionId: room.sessionId,
+      sandbox: !!room.sandbox,
       phase: room.phase,
       options: { ...room.options },
       gameState: room.gameState,
@@ -411,6 +412,7 @@ export function createAppServer(options = {}) {
       code: snap.code,
       gameId: snap.gameId,
       sessionId: snap.sessionId,
+      sandbox: !!snap.sandbox,
       phase: snap.phase,
       options: { ...(snap.options || {}) },
       gameState: snap.gameState || null,
@@ -553,6 +555,9 @@ export function createAppServer(options = {}) {
     clearRoomTimer(room);
     const st = room.gameState;
     if (!st || room.phase !== 'playing' || st.ended) return;
+    // Test-bench rooms with a human seat never auto-resolve on the clock:
+    // bots wait their turns, and the human (or host force) drives every step.
+    if (room.sandbox && [...room.players.values()].some((p) => !p.bot)) return;
     const t = st.timer;
     if (!t || t.paused || !t.endsAt) return;
     const delay = Math.max(0, t.endsAt - Date.now());
@@ -1347,6 +1352,7 @@ export function createAppServer(options = {}) {
       code,
       gameId,
       sessionId: session.id,
+      sandbox: !!session.sandbox,
       // Real sessions open on the pre-game briefing on the TV + phones; the
       // host starts the card draw with { type: 'startDealing' }. Sandbox
       // (admin test bench) rooms keep the immediate card draw.

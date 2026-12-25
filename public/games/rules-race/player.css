@@ -67,6 +67,8 @@
 }
 .rr-step-turn, .rr-step-office { color: var(--spot); }
 .rr-step-prep { color: var(--lime); }
+.rr-step-change { color: var(--lime); }
+.rr-step-wait { color: var(--mint); }
 .rr-icon-btn {
   width: 44px;
   height: 44px;
@@ -225,11 +227,17 @@
 }
 .rr-confirm-dock .rr-confirm-btn { box-shadow: 0 8px 20px rgba(5, 7, 11, 0.5); }
 .rr-prep { padding-bottom: 0; }
+.rr-change { padding-bottom: 0; }
+.rr-change-dock .rr-change-actions { display: flex; flex-direction: column; gap: 7px; }
+.rr-keep-btn { min-height: 48px; font-size: 14px; font-weight: 800; border-radius: 13px; }
+.rr-hero.rr-round-wait { border-color: var(--line-mint); }
+.rr-hero.rr-round-wait .rr-hero-kicker { color: var(--mint); }
 /* Rules Race has no bottom nav — keep the shell's floating Reconnect button
    near the bottom edge instead of the in-game nav clearance. */
 body:has(.rr-player) .phone-reconnect { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 /* While the prep confirm dock is on screen, lift it just above the dock. */
-body:has(.rr-step-prep) .phone-reconnect { bottom: calc(94px + env(safe-area-inset-bottom, 0px)); }
+body:has(.rr-step-prep) .phone-reconnect,
+body:has(.rr-step-change) .phone-reconnect { bottom: calc(94px + env(safe-area-inset-bottom, 0px)); }
 
 .rr-cat {
   display: inline-flex;
@@ -753,6 +761,8 @@ body:has(.rr-step-prep) .phone-reconnect { bottom: calc(94px + env(safe-area-ins
   border-left: 3px solid var(--line-strong);
   background: var(--ink-2);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  align-items: center;
+  min-height: var(--rr-alert-min, 0px);
 }
 .rr-alert-overlay.is-calm .rr-alert-card.tone-group { border-left-color: var(--lime); }
 .rr-alert-overlay.is-calm .rr-alert-card.tone-mint { border-left-color: var(--mint); }
@@ -836,6 +846,12 @@ body:has(.rr-step-prep) .phone-reconnect { bottom: calc(94px + env(safe-area-ins
   .rr-body { padding-left: 9px; padding-right: 9px; gap: 8px; }
   .rr-hero { padding: 13px 11px; }
   .rr-hero.rr-prep { padding-bottom: 0; }
+  .rr-hero.rr-change { padding-bottom: 0; }
+.rr-change { padding-bottom: 0; }
+.rr-change-dock .rr-change-actions { display: flex; flex-direction: column; gap: 7px; }
+.rr-keep-btn { min-height: 48px; font-size: 14px; font-weight: 800; border-radius: 13px; }
+.rr-hero.rr-round-wait { border-color: var(--line-mint); }
+.rr-hero.rr-round-wait .rr-hero-kicker { color: var(--mint); }
   .rr-confirm-dock { margin-left: -11px; margin-right: -11px; padding-left: 11px; padding-right: 11px; }
   .rr-hero-title { font-size: 22px; }
   .rr-my-text { font-size: 16px; }
@@ -859,3 +875,140 @@ body:has(.rr-step-prep) .phone-reconnect { bottom: calc(94px + env(safe-area-ins
 .rr-tok-mint { --tc: var(--mint); }
 .rr-tok-lime { --tc: var(--lime); }
 .rr-tok-flame { --tc: var(--flame); }
+
+/* --------------------------------------------------------------------------
+   Rule builder (compose trigger + effect blocks)
+   -------------------------------------------------------------------------- */
+.rr-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  border: 1px solid var(--line-2);
+  background: var(--ink-2);
+  margin: 2px 0 4px;
+}
+.rr-mode-tab {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.rr-mode-tab.is-active {
+  background: var(--ink-3);
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1.5px var(--line-spot), 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.rr-builder { display: flex; flex-direction: column; gap: 9px; margin: 3px 0 2px; }
+.rr-build-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 10px 11px;
+  border-radius: 14px;
+  border: 1.5px solid var(--line-2);
+  background: var(--ink-3);
+}
+.rr-build-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--lime);
+}
+.rr-build-k span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  border: 1px solid var(--line-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--paper);
+}
+.rr-build-row { display: flex; flex-direction: column; gap: 5px; }
+.rr-build-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+.rr-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.rr-bchip {
+  min-height: 44px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1.5px solid var(--line-2);
+  background: var(--ink-2);
+  color: var(--paper-2);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.rr-bchip:active { transform: translateY(1px); }
+.rr-bchip.is-on {
+  border-color: var(--spot);
+  background: color-mix(in srgb, var(--spot) 20%, var(--ink-2));
+  color: var(--paper);
+  box-shadow: 0 0 0 2px rgba(154, 140, 255, 0.25);
+}
+.rr-bchip-face { min-width: 44px; padding-left: 8px; padding-right: 8px; font-family: var(--font-mono); font-size: 14px; }
+.rr-bstatic {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1.5px solid var(--line-2);
+  background: var(--ink-2);
+  color: var(--paper-2);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.rr-build-effects .rr-bchip { flex: 1 1 auto; }
+.rr-build-preview {
+  border-radius: 14px;
+  border: 1.5px solid var(--line-spot);
+  background: linear-gradient(160deg, rgba(154, 140, 255, 0.16), var(--ink-3) 72%);
+  padding: 10px 11px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rr-build-preview.is-invalid { border-color: var(--line-flame); background: var(--ink-3); }
+.rr-build-preview-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rr-build-preview-k { font-size: 9.5px; font-weight: 800; letter-spacing: 0.11em; color: var(--spot); }
+.rr-build-sentence {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.28;
+  color: var(--paper);
+  overflow-wrap: anywhere;
+}
+.rr-build-preview-foot { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 10.5px; font-weight: 600; color: var(--muted); line-height: 1.35; }
+.rr-build-error { margin: 0; font-size: 12px; font-weight: 700; color: var(--flame); line-height: 1.35; }
+.rr-office-builder { display: flex; flex-direction: column; gap: 9px; margin-top: 3px; padding-top: 9px; border-top: 1px solid var(--line); }
+.rr-build-actions { display: flex; flex-direction: column; gap: 7px; }
+.rr-build-toggle.is-open { border-color: var(--spot); background: color-mix(in srgb, var(--spot) 12%, var(--ink-3)); }
+.rr-choice-ico-build { color: var(--lime); }
+
+
+/* Rules Race scoped polish (visual QA pass) */
+/* The floating reconnect pill only appears while connecting/offline; when the
+   phone is connected it hovered over cards and result rows in every state. */
+body:has(.rr-player) .phone-reconnect:not(.is-offline):not(.is-connecting) { display: none; }
+@media (max-width: 360px) {
+  .rr-player .rr-step { font-size: 8.5px; letter-spacing: 0.02em; }
+  .rr-player .rr-round { font-size: 9px; padding: 4px 6px; }
+  .rr-player .rr-head-l { gap: 4px; }
+  .rr-build-sentence { font-size: 15px; }
+  .rr-builder { gap: 7px; }
+  .rr-build-block { padding: 9px 9px 10px; }
+}

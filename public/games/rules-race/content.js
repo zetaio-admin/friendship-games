@@ -118,6 +118,20 @@ export function eventTicker(ev) {
       return { tag: 'NEW GROUP RULE', tone: 'group', text: `${ev.byName} set the group rule: “${ev.ruleText}”` };
     case 'player_finished':
       return { tag: 'FINISH', tone: 'mint', text: `${ev.playerName} finished in place ${ev.place}!` };
+    case 'round_completed':
+      return {
+        tag: 'ROUND COMPLETE',
+        tone: 'round',
+        text: `Round ${ev.round} complete — waiting for the host to start Round ${ev.nextRound}.`,
+      };
+    case 'rule_change_opened':
+      return {
+        tag: 'RULE CHANGE',
+        tone: 'group',
+        text: `Round ${ev.afterRound} complete — rule-change window open (${ev.seconds}s): swap or keep your secret rule.`,
+      };
+    case 'rule_change_closed':
+      return { tag: 'RULE CHANGE', tone: 'round', text: `Rule changes locked after Round ${ev.afterRound} — waiting for the host.` };
     case 'game_over':
       return { tag: 'GAME OVER', tone: 'mint', text: `${ev.winnerName} wins Rules Race!` };
     default:
@@ -133,16 +147,28 @@ export function rulesSections() {
   return [
     {
       heading: 'The idea',
-      html: `<p>Everyone races a token along a tile track from <b>Start</b> to <b>Finish</b>. Before the race, each player secretly picks one <b>personal rule</b> from four cards. During the race, anyone who lands on an <b>office tile</b> can set a public <b>group rule</b> that applies to the whole table.</p>
-        <p>When you reach the finish tile you are done and earn your placing. Finish order decides the game-night points.</p>`,
+      html: `<p>Everyone races a token along a tile track from <b>Start</b> to <b>Finish</b>. Before the race, each player secretly sets one <b>personal rule</b> — pick one of four cards or <b>build your own</b> from trigger + effect blocks. During the race, anyone who lands on an <b>office tile</b> can set a public <b>group rule</b> that applies to the whole table.</p>
+        <p>When you reach the finish tile you are done and earn your placing. Finish order decides the game-night points.</p>
+        <p><b>Rounds:</b> every active player rolls once per round. When everyone has rolled, the race pauses and the <b>host starts the next round</b>.</p>`,
     },
     {
       heading: 'Prep: your secret personal rule',
-      html: `<p>After the draw, every phone shows <b>4 personal rule cards</b>. Pick <b>1</b> secretly — it stays pinned to your phone for the whole race. Nobody else sees its text; the table only hears “<i>Name</i>'s personal rule fired” when it triggers.</p>
+      html: `<p>After the draw, every phone shows <b>4 personal rule cards</b> and a <b>“Build your own”</b> tab. Set <b>1</b> rule secretly — it stays pinned to your phone until you change it in a rule-change window. Nobody else sees its text; the table only hears “<i>Name</i>'s personal rule fired” when it triggers.</p>
         <ul>
-          <li><b>Turn order</b> = number of letters in the chosen rule (spaces and symbols ignored). <b>Shorter rules act first.</b></li>
+          <li><b>Build your own rule</b> from blocks: choose <b>who</b> it watches (I / anyone), the <b>event</b> (roll 1, 2 or 3 — pick several faces if you like — or prison, escape, office), then the <b>effect</b> (move +1/+2, gain 1/2 escape tickets; on prison you can also treat the roll as a 1 or 2 instead). Your phone previews the exact wording and letter count.</li>
+          <li><b>Turn order</b> = number of letters in the chosen or built rule (spaces, digits and symbols ignored). <b>Shorter rules act first.</b> Turn order is fixed for the race — changing your rule later does not reorder turns.</li>
           <li>If two rules have the same letter count, the private <b>seat draw</b> (your racer number from the draw at the start) breaks the tie — lower number goes first.</li>
           <li>If the draft timer runs out, your first card is picked automatically.</li>
+        </ul>`,
+    },
+    {
+      heading: 'Rule change windows — every 3 rounds',
+      html: `<p>After every <b>3 complete rounds</b> (each active player has rolled once per round), a <b>rule-change window</b> opens instead of the next round starting straight away.</p>
+        <ul>
+          <li>Every racing player gets <b>4 fresh personal rule cards</b> (never their current rule) on their phone — and may also <b>build a brand-new rule</b> from blocks.</li>
+          <li>Secretly <b>swap</b> to one of the new cards, swap to a rule you built, or <b>keep</b> your current rule. The table only hears that the window happened — never who changed or what they picked.</li>
+          <li>If you have already finished, you sit this window out. Your turn order stays exactly the same.</li>
+          <li>The window has the draft timer; if it runs out (or the host forces it), anyone undecided <b>keeps their current rule</b>. The host then starts the next round.</li>
         </ul>`,
     },
     {
@@ -153,6 +179,7 @@ export function rulesSections() {
           <li><b>PRISON</b> — your token goes to the prison cell. Your place on the track is saved.</li>
           <li><b>ESCAPE PRISON</b> — if you are in prison, you are released and <b>roll again immediately</b>. If you are not in prison, nothing happens.</li>
           <li>Reaching or passing the <b>Finish</b> tile finishes you. Finished players are skipped and their personal rules stop firing.</li>
+          <li><b>Round gate:</b> a round ends after every active player has rolled once — then the host starts the next round (or a rule-change window opens first after Rounds 3, 6, 9…).</li>
         </ul>`,
     },
     {
@@ -175,11 +202,11 @@ export function rulesSections() {
     },
     {
       heading: 'Offices & the group rule',
-      html: `<p>Four tiles on the track are <b>offices</b>. If the <b>die movement itself</b> ends on an office (not rule movement), choose one benefit:</p>
+      html: `<p>Three tiles on the track are <b>offices</b>. If the <b>die movement itself</b> ends on an office (not rule movement), choose one benefit:</p>
         <ul>
           <li><b>Escape ticket</b> — gain 1 ticket.</li>
           <li><b>Roll again</b> — take one bonus roll immediately. The bonus roll never opens another office.</li>
-          <li><b>Change the group rule</b> — replace the current group rule with one of two offered cards (the current rule is never offered back). The new group rule applies to everyone from the next roll.</li>
+          <li><b>Change the group rule</b> — replace the current group rule with one of two offered cards (the current rule is never offered back) or <b>build your own group rule</b> from blocks: when anyone rolls 1, 2 or 3, rolls prison, escapes prison or lands on an office → they move +1/+2, gain 1/2 tickets, everyone else gains 1 ticket, or (on prison) treat it as a 1/2 instead. The new group rule applies to everyone from the next roll.</li>
         </ul>
         <p>The <b>current group rule</b> is public and shown on the TV and every phone. There is no group rule until someone sets one.</p>`,
     },
@@ -198,8 +225,8 @@ export function rulesSections() {
     },
     {
       heading: 'Timers & host',
-      html: `<p>Turn timer: if you do not roll in time, the die rolls for you. Office choice timer: if you do not choose, you take an <b>escape ticket</b>. Draft timer: unpicked hands auto-pick their first card.</p>
-        <p>The host can pause/resume the clock, force the current step to resolve, or restart the game.</p>`,
+      html: `<p>Turn timer: if you do not roll in time, the die rolls for you. Office choice timer: if you do not choose, you take an <b>escape ticket</b>. Draft timer: unpicked hands auto-pick their first card. Rule-change timer: undecided players keep their current rule.</p>
+        <p>Between rounds the race waits for the host to press <b>Start Round N</b>. The host can also pause/resume the clock, force the current step to resolve (including a rule-change window), or restart the game.</p>`,
     },
   ];
 }
@@ -219,7 +246,7 @@ export function tvSlides() {
     {
       kicker: 'RULES RACE · THE SECRET',
       title: 'Write the rules. Then race.',
-      html: `<p class="rr-slide-lead">Every player secretly picks one <b>personal rule</b> from four cards. Then everyone races along the tile track — and the table shares one public <b>group rule</b>.</p>
+      html: `<p class="rr-slide-lead">Every player secretly sets one <b>personal rule</b> — pick a card or build your own from blocks. Then everyone races along the tile track — and the table shares one public <b>group rule</b>.</p>
         <div class="rr-slide-two">
           <div class="rr-slide-pill"><b>Personal rule</b><span>Secret on your phone. Shorter rule = earlier turn.</span></div>
           <div class="rr-slide-pill"><b>Group rule</b><span>Public on the TV. Set by landing on an office.</span></div>
@@ -228,11 +255,12 @@ export function tvSlides() {
     },
     {
       kicker: 'THE BOARD',
-      title: 'Start → offices → prison → Finish',
+      title: 'A rectangular track around the prison',
       html: `<ul class="rr-slide-list">
-          <li><b>Track tiles</b> run from Start to Finish. Tokens move forward by the die.</li>
-          <li><b>4 office tiles</b> are marked with a briefcase. Land on one <b>by die roll</b> to choose a benefit.</li>
-          <li><b>Prison cell</b> sits off the track. Rolled PRISON? Your token goes there until you escape.</li>
+          <li><b>Track tiles</b> frame the board clockwise from Start to Finish. Tokens move forward by the die.</li>
+          <li><b>3 office tiles</b> are marked with a briefcase. Land on one <b>by die roll</b> to choose a benefit.</li>
+          <li><b>Prison cell</b> sits in the spare frame cell beside Finish and Start. Rolled PRISON? Your token goes there until you escape.</li>
+          <li><b>Centre stage</b> shows the big rolled die face and who rolled it.</li>
           <li><b>Finish tile:</b> reaching it finishes you. Finish order decides the ranking.</li>
         </ul>`,
     },
@@ -241,9 +269,19 @@ export function tvSlides() {
       title: 'Shorter rule, earlier turn',
       html: `<p class="rr-slide-lead">Your personal rule card shows its <b>letter count</b>. The fewest letters acts first; ties go to the lower private seat draw from the start.</p>
         <ul class="rr-slide-list">
-          <li>Pick 1 of your 4 cards during the draft — you have a short timer.</li>
+          <li>Pick 1 of your 4 cards — or build your own rule from blocks — during the draft. Turn order is fixed for the whole race.</li>
           <li>Your chosen rule stays visible on your phone, secret from everyone else.</li>
           <li>When it triggers, the TV shows “<i>Name</i>'s personal rule fired” without revealing the rule.</li>
+        </ul>`,
+    },
+    {
+      kicker: 'ROUNDS & RULE CHANGES',
+      title: 'Every 3 rounds you may swap your rule',
+      html: `<p class="rr-slide-lead">Every active player rolls once per round, then the race pauses for the host to start the next round. After <b>Rounds 3, 6 and 9…</b>, a <b>rule-change window</b> opens first.</p>
+        <ul class="rr-slide-list">
+          <li>Each racing phone gets <b>4 fresh personal rule cards</b> — secretly swap to a card, build and swap to a new rule, or keep your current rule.</li>
+          <li>Nobody learns who changed or what they picked. Finished players sit out; turn order never changes.</li>
+          <li>Window timer runs out (or host forces) → undecided players keep their current rule, then the host starts the next round.</li>
         </ul>`,
     },
     {
@@ -263,7 +301,7 @@ export function tvSlides() {
         <div class="rr-slide-three">
           <div class="rr-slide-pill"><b>Ticket</b><span>+1 escape ticket</span></div>
           <div class="rr-slide-pill"><b>Bonus roll</b><span>Roll again — never opens another office</span></div>
-          <div class="rr-slide-pill"><b>Group rule</b><span>Replace the current public rule</span></div>
+          <div class="rr-slide-pill"><b>Group rule</b><span>Pick an offered rule or build your own</span></div>
         </div>
         <p class="rr-slide-note">Rule movement onto an office gives no benefit. The current group rule is always shown on screen.</p>`,
     },

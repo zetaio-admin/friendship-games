@@ -5,6 +5,7 @@
 import {
   renderRulesHTML, categoryMeta, faceLabel, faceShort, dieFaceHTML, eventTicker, RACER_ICON, ICONS, tvSlides,
 } from './content.js';
+import { buildPersonalRule, buildGroupRule } from './rules.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps } from '/js/shared/reveal.js';
 
@@ -16,6 +17,8 @@ let skew = 0;
 
 let busy = false;
 let selectedRuleId = null;
+let buildState = defaultBuildState();
+let officeBuild = defaultGroupBuildState();
 let lastStepKey = '';
 let lastDrawnCount = 0;
 let tickTimer = null;
@@ -51,6 +54,8 @@ function resetState() {
   view = null;
   busy = false;
   selectedRuleId = null;
+  buildState = defaultBuildState();
+  officeBuild = defaultGroupBuildState();
   lastStepKey = '';
   lastDrawnCount = 0;
   lastEventId = 0;
@@ -159,14 +164,23 @@ function update(p, skewMs) {
     return;
   }
 
-  // playing (prep / turn / office)
-  const stepKey = view.step === 'prep' ? 'prep' : `${view.round}:${view.step}`;
+  // playing (prep / change / turn / office / wait)
+  const stepKey =
+    view.step === 'prep'
+      ? 'prep'
+      : view.step === 'change'
+        ? `change:${view.changeAfterRound ?? view.raceRound}`
+        : view.step === 'wait'
+          ? `wait:${view.awaitingRound ?? ''}`
+          : `${view.round}:${view.step}`;
   if (stepKey !== lastStepKey) {
     const prev = lastStepKey;
     lastStepKey = stepKey;
     busy = false;
     selectedRuleId = null;
-    if (view.step === 'prep') {
+    buildState = defaultBuildState();
+    officeBuild = defaultGroupBuildState();
+    if (view.step === 'prep' || view.step === 'change') {
       sfx('playRound');
       vibe([25, 35, 25]);
     } else if (view.step === 'turn' && view.you?.isYourTurn) {
@@ -175,7 +189,10 @@ function update(p, skewMs) {
     } else if (view.step === 'office' && view.you?.canChooseOffice) {
       sfx('playSelect');
       vibe(20);
-    } else if (prev && prev !== 'prep') {
+    } else if (view.step === 'wait') {
+      sfx('playCheckpoint');
+      vibe(15);
+    } else if (prev && prev !== 'prep' && prev !== 'change') {
       // calm turn-handover cue
       if (view.step === 'turn') sfx('playTap');
     }
@@ -247,11 +264,22 @@ function update(p, skewMs) {
           tone: 'calm',
         });
       }
+    } else if (ev.type === 'rule_change_opened' && !view.you?.finished) {
+      queueAlert(
+        {
+          kicker: 'RULE CHANGE WINDOW',
+          title: `Round ${ev.afterRound} complete — swap your rule?`,
+          text: 'Pick one of 4 fresh cards, or keep your current rule.',
+          sub: 'Only you see your choice. Turn order stays the same.',
+          tone: 'group',
+        },
+        2600,
+      );
     }
   }
 
-  // Keep the draft selection valid.
-  if (view.step === 'prep' && selectedRuleId) {
+  // Keep the draft / rule-change selection valid.
+  if ((view.step === 'prep' || view.step === 'change') && selectedRuleId) {
     const hand = view.you?.hand || [];
     if (!hand.some((c) => c.id === selectedRuleId)) selectedRuleId = null;
   }
@@ -325,6 +353,13 @@ function showNextAlert() {
       top = head ? Math.round(head.getBoundingClientRect().bottom + 5) : 96;
     }
     alertEl.style.setProperty('--rr-alert-top', `${top}px`);
+    // Cover the whole group-rule strip while the calm flash is up so a line of
+    // the strip never peeks out under the rounded card (especially at 320px).
+    const stripEl = root?.querySelector('.rr-group-strip');
+    if (stripEl) {
+      const sb = stripEl.getBoundingClientRect();
+      if (sb.height > 0) alertEl.style.setProperty('--rr-alert-min', `${Math.max(0, Math.round(sb.height - 6))}px`);
+    }
   }
   alertEl.innerHTML = `<div class="rr-alert-card tone-${esc(next.tone || 'spot')}">
     ${dramatic ? `<span class="rr-alert-burst" aria-hidden="true">${RACER_ICON}</span>` : ''}
@@ -440,7 +475,11 @@ function render() {
     bindCommon();
     return;
   }
+  const scrollerBefore = root.querySelector('.rr-body');
+  const keepTop = scrollerBefore ? scrollerBefore.scrollTop : 0;
   root.innerHTML = renderPlaying();
+  const scrollerAfter = root.querySelector('.rr-body');
+  if (scrollerAfter && keepTop > 0) scrollerAfter.scrollTop = keepTop;
   bindCommon();
   bindPlaying();
   tickCountdowns(root, skew);
@@ -532,21 +571,242 @@ function groupStripHTML(g) {
 }
 
 // ---------------------------------------------------------------------------
+// Rule builder (compose trigger + effect blocks; same grammar as the engine)
+// ---------------------------------------------------------------------------
+
+function defaultBuildState() {
+  return { mode: 'card', on: 'roll', who: 'self', faces: [1], effect: { type: 'move', n: 1 } };
+}
+
+function defaultGroupBuildState() {
+  return { open: false, on: 'roll', faces: [1], effect: { type: 'move', n: 1 } };
+}
+
+function effectChoices(kind, on, who) {
+  const out = [
+    { type: 'move', n: 1, label: 'Move +1' },
+    { type: 'move', n: 2, label: 'Move +2' },
+    { type: 'ticket', n: 1, label: 'Gain 1 ticket' },
+    { type: 'ticket', n: 2, label: 'Gain 2 tickets' },
+  ];
+  if (kind === 'group') out.push({ type: 'ticket_others', n: 1, label: 'Everyone else +1 ticket' });
+  if (on === 'prison' && (kind === 'group' || who === 'self')) {
+    out.push({ type: 'ignore_prison', n: 1, label: 'Treat as 1' });
+    out.push({ type: 'ignore_prison', n: 2, label: 'Treat as 2' });
+  }
+  return out;
+}
+
+/** Keep the builder's blocks valid for the chosen trigger; returns allowed effects + build result. */
+function normalizeBuildState(st, kind) {
+  const who = kind === 'group' ? 'any' : st.who === 'any' ? 'any' : 'self';
+  const on = ['roll', 'prison', 'escape', 'office'].includes(st.on) ? st.on : 'roll';
+  let faces = [];
+  if (on === 'roll') {
+    const picked = Array.isArray(st.faces) ? st.faces.map(Number).filter((f) => [1, 2, 3].includes(f)) : [];
+    faces = [...new Set(picked)].sort((a, b) => a - b);
+    if (!faces.length) faces = [1];
+  }
+  const choices = effectChoices(kind, on, who);
+  const cur = st.effect || {};
+  const eff = choices.find((c) => c.type === cur.type && c.n === Number(cur.n)) || choices[0];
+  st.who = who;
+  st.on = on;
+  st.faces = faces;
+  st.effect = { type: eff.type, n: eff.n };
+  const trigger = on === 'roll' ? { on, who, faces } : { on, who };
+  const rule = kind === 'group' ? buildGroupRule(trigger, st.effect) : buildPersonalRule(trigger, st.effect);
+  return { choices, rule };
+}
+
+function buildActionParts(st, kind) {
+  normalizeBuildState(st, kind);
+  const who = kind === 'group' ? 'any' : st.who;
+  const trigger = st.on === 'roll' ? { on: 'roll', who, faces: [...st.faces] } : { on: st.on, who };
+  return { trigger, effect: { type: st.effect.type, n: st.effect.n } };
+}
+
+function ruleModeTabsHTML() {
+  const mode = buildState.mode === 'build' ? 'build' : 'card';
+  return `<div class="rr-mode-tabs" role="tablist" aria-label="How to set your rule">
+    <button type="button" role="tab" aria-selected="${mode === 'card'}" class="rr-mode-tab ${mode === 'card' ? 'is-active' : ''}" data-rule-mode="card">Pick a card</button>
+    <button type="button" role="tab" aria-selected="${mode === 'build'}" class="rr-mode-tab ${mode === 'build' ? 'is-active' : ''}" data-rule-mode="build">Build your own</button>
+  </div>`;
+}
+
+function builderPanelHTML(kind, st, prefix) {
+  const norm = normalizeBuildState(st, kind);
+  const isGroup = kind === 'group';
+  const rule = norm.rule;
+  const evs = [['roll', 'Roll'], ['prison', 'Prison'], ['escape', 'Escape'], ['office', 'Office']];
+  const whoRow = isGroup
+    ? '<span class="rr-bstatic">Anyone</span>'
+    : `<button type="button" class="rr-bchip ${st.who === 'self' ? 'is-on' : ''}" data-${prefix}-who="self" aria-pressed="${st.who === 'self'}">I</button>
+       <button type="button" class="rr-bchip ${st.who === 'any' ? 'is-on' : ''}" data-${prefix}-who="any" aria-pressed="${st.who === 'any'}">Anyone</button>`;
+  const effKey = `${st.effect.type}:${st.effect.n}`;
+  return `<div class="rr-builder ${isGroup ? 'rr-builder-group' : ''}">
+    <div class="rr-build-block">
+      <div class="rr-build-k"><span>1</span> WHEN</div>
+      <div class="rr-build-row">
+        <span class="rr-build-lbl">${isGroup ? 'Who' : 'Trigger'}</span>
+        <div class="rr-chip-row" role="group" aria-label="Who the rule watches">${whoRow}</div>
+      </div>
+      <div class="rr-build-row">
+        <span class="rr-build-lbl">Event</span>
+        <div class="rr-chip-row" role="group" aria-label="Trigger event">
+          ${evs.map(([v, label]) => `<button type="button" class="rr-bchip ${st.on === v ? 'is-on' : ''}" data-${prefix}-on="${v}" aria-pressed="${st.on === v}">${label}</button>`).join('')}
+        </div>
+      </div>
+      ${st.on === 'roll' ? `<div class="rr-build-row">
+        <span class="rr-build-lbl">Faces</span>
+        <div class="rr-chip-row" role="group" aria-label="Roll faces (pick one or more)">
+          ${[1, 2, 3].map((f) => `<button type="button" class="rr-bchip rr-bchip-face ${st.faces.includes(f) ? 'is-on' : ''}" data-${prefix}-face="${f}" aria-pressed="${st.faces.includes(f)}" aria-label="Face ${f}">${f}</button>`).join('')}
+        </div>
+      </div>` : ''}
+    </div>
+    <div class="rr-build-block">
+      <div class="rr-build-k"><span>2</span> THEN</div>
+      <div class="rr-build-row">
+        <span class="rr-build-lbl">Effect</span>
+        <div class="rr-chip-row rr-build-effects" role="group" aria-label="Rule effect">
+          ${norm.choices.map((c) => {
+            const k = `${c.type}:${c.n}`;
+            return `<button type="button" class="rr-bchip ${effKey === k ? 'is-on' : ''}" data-${prefix}-effect="${k}" aria-pressed="${effKey === k}">${esc(c.label)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="rr-build-preview ${rule.ok ? '' : 'is-invalid'}" aria-live="polite">
+      <div class="rr-build-preview-top">
+        <span class="rr-build-preview-k">${isGroup ? 'GROUP RULE PREVIEW' : 'YOUR RULE PREVIEW'}</span>
+        ${rule.ok ? `<span class="rr-rule-letters"><b>${rule.rule.letters}</b> letters</span>` : ''}
+      </div>
+      ${rule.ok
+        ? `<p class="rr-build-sentence">“${esc(rule.rule.text)}”</p>
+           <div class="rr-build-preview-foot">
+             <span class="rr-cat tone-${categoryMeta(rule.rule.category).tone}">${esc(categoryMeta(rule.rule.category).label)}</span>
+             <span>${isGroup ? 'Applies to everyone from the next roll.' : 'Only you see this · shorter rule = earlier turn.'}</span>
+           </div>`
+        : `<p class="rr-build-error">${esc(rule.error || 'Adjust the blocks to finish your rule.')}</p>`}
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
 // Playing
 // ---------------------------------------------------------------------------
 
 function renderPlaying() {
   const you = view.you || {};
   const prep = view.step === 'prep';
-  const chip = prep ? 'DRAFT' : view.step === 'office' ? 'OFFICE' : `TURN ${view.round}`;
-  const stepChip = prep ? 'PICK RULE' : view.step === 'office' ? 'BENEFIT' : you.isYourTurn ? 'YOUR ROLL' : 'RACE';
+  const change = view.step === 'change';
+  const wait = view.step === 'wait';
+  const completed = wait || change ? Math.max(1, view.awaitingRound ? view.awaitingRound - 1 : (view.changeAfterRound ?? view.raceRound ?? 1)) : view.round;
+  const chip = prep
+    ? 'DRAFT'
+    : change
+      ? 'RULE CHANGE'
+      : wait
+        ? `ROUND ${completed} DONE`
+        : view.step === 'office'
+          ? 'OFFICE'
+          : `TURN ${view.round}`;
+  const stepChip = prep
+    ? 'PICK RULE'
+    : change
+      ? you.canChangeRule
+        ? 'SWAP RULE'
+        : 'DECIDED'
+      : wait
+        ? 'HOST WAIT'
+        : view.step === 'office'
+          ? 'BENEFIT'
+          : you.isYourTurn
+            ? 'YOUR ROLL'
+            : 'RACE';
   let body = '';
   if (prep) body = renderPrep();
-  else body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderRaceHero(you)}${renderYouStrip(you)}`;
+  else if (change) {
+    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderChangeHero(you)}${renderYouStrip(you)}`;
+  } else if (wait) {
+    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderWaitHero(you)}${renderYouStrip(you)}`;
+  } else {
+    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderRaceHero(you)}${renderYouStrip(you)}`;
+  }
   return `<div class="rr-playing rr-step-${esc(view.step)}">
     ${renderHead(chip, stepChip)}
     <div class="rr-body">${body}</div>
   </div>`;
+}
+
+function renderWaitHero() {
+  const completed = Math.max(1, (view.awaitingRound || 2) - 1);
+  const nextRound = view.awaitingRound || completed + 1;
+  return `<section class="rr-hero rr-waiting rr-round-wait">
+    <div class="rr-hero-kicker">ROUND ${completed} COMPLETE</div>
+    <h2 class="rr-hero-title">Waiting for the host…</h2>
+    <p class="rr-hero-sub">Every racer has rolled this round. The host will start <b>Round ${nextRound}</b> when everyone is ready.</p>
+    <p class="rr-prep-note">Need a moment? Use the break to plan your next roll — turns resume in the same order.</p>
+  </section>`;
+}
+
+function renderChangeHero(you) {
+  const afterRound = view.changeAfterRound ?? view.raceRound ?? 1;
+  const active = (view.players || []).filter((p) => !p.finished);
+  const decided = active.filter((p) => p.changeDone).length;
+  if (you.finished) {
+    return `<section class="rr-hero rr-waiting rr-change-wait">
+      <div class="rr-hero-kicker">RULE CHANGE WINDOW · AFTER ROUND ${afterRound}</div>
+      <h2 class="rr-hero-title">You already finished</h2>
+      <p class="rr-hero-sub">Finished racers sit out the rule-change window. Other players may swap or keep their secret rule before the host starts the next round.</p>
+    </section>`;
+  }
+  if (!you.canChangeRule) {
+    return `<section class="rr-hero rr-waiting rr-change-wait">
+      <div class="rr-hero-kicker">RULE CHANGE WINDOW · AFTER ROUND ${afterRound}</div>
+      <h2 class="rr-hero-title">Rule choice locked in</h2>
+      <p class="rr-hero-sub">${decided} of ${active.length} racers have decided. Your rule for the next round is set — waiting for the other racers.</p>
+    </section>`;
+  }
+  const hand = you.hand || [];
+  const building = buildState.mode === 'build';
+  const norm = building ? normalizeBuildState(buildState, 'personal') : null;
+  const canConfirm = building ? !!norm.rule.ok : !!selectedRuleId;
+  const primaryLabel = building
+    ? (norm.rule.ok ? 'Swap to built rule' : 'Finish building your rule')
+    : (selectedRuleId ? 'Swap to this rule' : 'Select a new card first');
+  const cards = hand
+    .map((c) => {
+      const cm = categoryMeta(c.category);
+      const sel = selectedRuleId === c.id;
+      return `<button type="button" class="rr-rule-card ${sel ? 'is-selected' : ''}" data-pick-rule="${esc(c.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" ${busy ? 'disabled' : ''}>
+        <span class="rr-rule-card-top">
+          <span class="rr-cat tone-${cm.tone}">${esc(cm.label)}</span>
+          <span class="rr-rule-letters"><b>${c.letters}</b> letters</span>
+        </span>
+        <span class="rr-rule-card-text">${esc(c.text)}</span>
+        <span class="rr-rule-card-pick">${sel ? '✓ Selected' : 'Tap to swap to this rule'}</span>
+      </button>`;
+    })
+    .join('');
+  return `<section class="rr-hero rr-prep rr-change">
+      <div class="rr-hero-kicker">RULE CHANGE · AFTER ROUND ${afterRound} · ${decided}/${active.length} DECIDED</div>
+      <h2 class="rr-hero-title">Change your personal rule?</h2>
+      <p class="rr-hero-sub">Every 3 complete rounds you may swap your secret rule. Pick one of these <b>4 fresh cards</b>, <b>build your own</b> from blocks — or keep the rule shown above. <b>Turn order stays the same.</b></p>
+      ${ruleModeTabsHTML()}
+      ${building
+        ? builderPanelHTML('personal', buildState, 'b')
+        : `<div class="rr-rule-hand" role="radiogroup" aria-label="New personal rule cards">${cards}</div>`}
+      <p class="rr-prep-note">Timer runs out (or host forces) → you keep your current rule.</p>
+      <div class="rr-confirm-dock rr-change-dock">
+        <div class="rr-change-actions">
+          <button type="button" class="btn primary big block rr-confirm-btn" id="rr-change-confirm" ${canConfirm && !busy ? '' : 'disabled'}>
+            ${primaryLabel}
+          </button>
+          <button type="button" class="btn ghost block rr-keep-btn" id="rr-keep-rule" ${busy ? 'disabled' : ''}>Keep my current rule</button>
+        </div>
+      </div>
+    </section>`;
 }
 
 function renderPrep() {
@@ -562,6 +822,12 @@ function renderPrep() {
       ${personalRuleCardHTML(you)}
     </section>`;
   }
+  const building = buildState.mode === 'build';
+  const norm = building ? normalizeBuildState(buildState, 'personal') : null;
+  const canConfirm = building ? !!norm.rule.ok : !!selectedRuleId;
+  const primaryLabel = building
+    ? (norm.rule.ok ? 'Build & lock in rule' : 'Finish building your rule')
+    : (selectedRuleId ? 'Lock in my personal rule' : 'Select a rule card first');
   const cards = hand
     .map((c) => {
       const cm = categoryMeta(c.category);
@@ -579,12 +845,15 @@ function renderPrep() {
   return `<section class="rr-hero rr-prep">
       <div class="rr-hero-kicker">PREP · ${picked}/${total} PICKED</div>
       <h2 class="rr-hero-title">Choose your secret personal rule</h2>
-      <p class="rr-hero-sub">Pick 1 of 4. <b>Shorter rule (fewer letters) = earlier turn.</b> Only you will see the rule you choose — the table only hears when it fires.</p>
-      <div class="rr-rule-hand" role="radiogroup" aria-label="Personal rule cards">${cards}</div>
+      <p class="rr-hero-sub">Pick 1 of 4 cards or <b>build your own</b> from blocks. <b>Shorter rule (fewer letters) = earlier turn.</b> Only you will see the rule you choose — the table only hears when it fires.</p>
+      ${ruleModeTabsHTML()}
+      ${building
+        ? builderPanelHTML('personal', buildState, 'b')
+        : `<div class="rr-rule-hand" role="radiogroup" aria-label="Personal rule cards">${cards}</div>`}
       <p class="rr-prep-note">If the timer runs out, your first card is picked automatically.</p>
       <div class="rr-confirm-dock">
-        <button type="button" class="btn primary big block rr-confirm-btn" id="rr-confirm-rule" ${selectedRuleId && !busy ? '' : 'disabled'}>
-          ${selectedRuleId ? 'Lock in my personal rule' : 'Select a rule card first'}
+        <button type="button" class="btn primary big block rr-confirm-btn" id="rr-confirm-rule" ${canConfirm && !busy ? '' : 'disabled'}>
+          ${primaryLabel}
         </button>
       </div>
     </section>`;
@@ -607,6 +876,7 @@ function renderRaceHero(you) {
 
   if (you.canChooseOffice && you.officeOptions) {
     const groups = you.officeOptions.groupRules || [];
+    const gb = officeBuild.open ? normalizeBuildState(officeBuild, 'group') : null;
     return `<section class="rr-hero rr-office">
       <div class="rr-hero-kicker">OFFICE TILE ${esc(you.officeOptions.tile)} · YOUR CHOICE</div>
       <h2 class="rr-hero-title">Choose one benefit</h2>
@@ -632,6 +902,23 @@ function renderRaceHero(you) {
                     </button>`,
                   )
                   .join('')}
+              </div>`
+            : ''
+        }
+        <button type="button" class="rr-choice-btn rr-build-toggle ${officeBuild.open ? 'is-open' : ''}" data-office-build-toggle aria-expanded="${officeBuild.open}" ${busy ? 'disabled' : ''}>
+          <span class="rr-choice-ico rr-choice-ico-build" aria-hidden="true">${ICONS.die}</span>
+          <span class="rr-choice-body"><b>Build your own group rule</b><small>Compose it from blocks — applies to everyone from the next roll</small></span>
+        </button>
+        ${
+          officeBuild.open
+            ? `<div class="rr-office-builder">
+                ${builderPanelHTML('group', officeBuild, 'gb')}
+                <div class="rr-build-actions">
+                  <button type="button" class="btn primary big block rr-confirm-btn" id="rr-build-group-confirm" ${gb.rule.ok && !busy ? '' : 'disabled'}>
+                    ${gb.rule.ok ? 'Set this group rule' : 'Finish building your rule'}
+                  </button>
+                  <button type="button" class="btn ghost block rr-keep-btn" data-office-build-cancel ${busy ? 'disabled' : ''}>Back to office options</button>
+                </div>
               </div>`
             : ''
         }
@@ -779,7 +1066,20 @@ function bindCommon() {
 
 function bindPlaying() {
   bindCommon();
-  if (view.step === 'prep') {
+  if (view.step === 'prep' || view.step === 'change') {
+    const isChange = view.step === 'change';
+    root.querySelectorAll('[data-rule-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const mode = btn.dataset.ruleMode === 'build' ? 'build' : 'card';
+        if (buildState.mode === mode) return;
+        buildState.mode = mode;
+        normalizeBuildState(buildState, 'personal');
+        sfx('playTap');
+        vibe(8);
+        render();
+      });
+    });
     root.querySelectorAll('[data-pick-rule]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (busy) return;
@@ -790,16 +1090,70 @@ function bindPlaying() {
         render();
       });
     });
-    const confirm = root.querySelector('#rr-confirm-rule');
+    // Rule-builder block controls
+    root.querySelectorAll('[data-b-who]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        buildState.who = btn.dataset.bWho === 'any' ? 'any' : 'self';
+        normalizeBuildState(buildState, 'personal');
+        sfx('playTap');
+        render();
+      });
+    });
+    root.querySelectorAll('[data-b-on]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        buildState.on = btn.dataset.bOn;
+        normalizeBuildState(buildState, 'personal');
+        sfx('playTap');
+        render();
+      });
+    });
+    root.querySelectorAll('[data-b-face]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const f = Number(btn.dataset.bFace);
+        const has = buildState.faces.includes(f);
+        if (has && buildState.faces.length === 1) return;
+        buildState.faces = has ? buildState.faces.filter((x) => x !== f) : [...buildState.faces, f];
+        normalizeBuildState(buildState, 'personal');
+        sfx('playTap');
+        render();
+      });
+    });
+    root.querySelectorAll('[data-b-effect]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (busy) return;
+        const [type, n] = String(btn.dataset.bEffect || '').split(':');
+        buildState.effect = { type, n: Number(n) || 1 };
+        normalizeBuildState(buildState, 'personal');
+        sfx('playTap');
+        render();
+      });
+    });
+    const confirm = root.querySelector(isChange ? '#rr-change-confirm' : '#rr-confirm-rule');
     if (confirm) {
       confirm.addEventListener('click', async () => {
-        if (busy || !selectedRuleId) return;
+        if (busy) return;
+        const building = buildState.mode === 'build';
+        let action = null;
+        if (building) {
+          const norm = normalizeBuildState(buildState, 'personal');
+          if (!norm.rule.ok) return;
+          const parts = buildActionParts(buildState, 'personal');
+          action = { type: 'build_personal_rule', trigger: parts.trigger, effect: parts.effect };
+        } else {
+          if (!selectedRuleId) return;
+          action = isChange
+            ? { type: 'change_personal_rule', ruleId: selectedRuleId }
+            : { type: 'choose_personal_rule', ruleId: selectedRuleId };
+        }
         busy = true;
         render();
-        const res = await ctx.send({ type: 'choose_personal_rule', ruleId: selectedRuleId });
+        const res = await ctx.send(action);
         busy = false;
         if (!res?.ok) {
-          ctx?.toast?.(res?.error || 'Could not lock in that rule.', 'error');
+          ctx?.toast?.(res?.error || (isChange ? 'Could not change that rule.' : 'Could not lock in that rule.'), 'error');
           sfx('playLose');
         } else {
           sfx('playLock');
@@ -808,8 +1162,27 @@ function bindPlaying() {
         render();
       });
     }
+    const keep = root.querySelector('#rr-keep-rule');
+    if (keep) {
+      keep.addEventListener('click', async () => {
+        if (busy) return;
+        busy = true;
+        render();
+        const res = await ctx.send({ type: 'keep_personal_rule' });
+        busy = false;
+        if (!res?.ok) {
+          ctx?.toast?.(res?.error || 'Could not keep your rule.', 'error');
+          sfx('playLose');
+        } else {
+          sfx('playTap');
+          vibe(12);
+        }
+        render();
+      });
+    }
     return;
   }
+  if (view.step === 'wait') return;
 
   const rollBtn = root.querySelector('#rr-roll-btn');
   if (rollBtn) {
@@ -881,6 +1254,82 @@ function bindPlaying() {
       render();
     });
   });
+  root.querySelectorAll('[data-office-build-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      officeBuild.open = !officeBuild.open;
+      if (officeBuild.open) normalizeBuildState(officeBuild, 'group');
+      sfx('playTap');
+      vibe(8);
+      render();
+      // Bring the freshly opened builder panel (and its confirm button) into view.
+      if (officeBuild.open) {
+        const scroller = root.querySelector('.rr-body');
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      }
+    });
+  });
+  root.querySelectorAll('[data-office-build-cancel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      officeBuild.open = false;
+      sfx('playTap');
+      render();
+    });
+  });
+  root.querySelectorAll('[data-gb-on]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      officeBuild.on = btn.dataset.gbOn;
+      normalizeBuildState(officeBuild, 'group');
+      sfx('playTap');
+      render();
+    });
+  });
+  root.querySelectorAll('[data-gb-face]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      const f = Number(btn.dataset.gbFace);
+      const has = officeBuild.faces.includes(f);
+      if (has && officeBuild.faces.length === 1) return;
+      officeBuild.faces = has ? officeBuild.faces.filter((x) => x !== f) : [...officeBuild.faces, f];
+      normalizeBuildState(officeBuild, 'group');
+      sfx('playTap');
+      render();
+    });
+  });
+  root.querySelectorAll('[data-gb-effect]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      const [type, n] = String(btn.dataset.gbEffect || '').split(':');
+      officeBuild.effect = { type, n: Number(n) || 1 };
+      normalizeBuildState(officeBuild, 'group');
+      sfx('playTap');
+      render();
+    });
+  });
+  const gbConfirm = root.querySelector('#rr-build-group-confirm');
+  if (gbConfirm) {
+    gbConfirm.addEventListener('click', async () => {
+      if (busy) return;
+      const norm = normalizeBuildState(officeBuild, 'group');
+      if (!norm.rule.ok) return;
+      const parts = buildActionParts(officeBuild, 'group');
+      busy = true;
+      render();
+      const res = await ctx.send({ type: 'office_choice', choice: 'group_rule', trigger: parts.trigger, effect: parts.effect });
+      busy = false;
+      if (!res?.ok) {
+        ctx?.toast?.(res?.error || 'Could not set that group rule.', 'error');
+        sfx('playLose');
+      } else {
+        officeBuild.open = false;
+        sfx('playCheckpoint');
+        vibe(22);
+      }
+      render();
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------

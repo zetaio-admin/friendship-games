@@ -273,16 +273,20 @@ function handleFreshEvent(ev, view) {
     return;
   }
   if (ev.type === 'group_rule_changed') {
+    // Loud group-rule shout: this affects everyone, so it gets a bigger,
+    // longer, flash-framed reveal and the loudest TV cues.
     sound?.playStageSlam?.();
+    sound?.playAlert?.();
     enqueueReveal(
       bigReveal({
         tone: 'spot',
-        kicker: 'NEW GROUP RULE',
-        title: 'THE RULES HAVE CHANGED',
-        sub: ev.ruleText,
-        foot: `Set by ${ev.byName} · applies to every player from the next roll`,
+        kicker: 'NEW GROUP RULE · APPLIES TO EVERYONE',
+        title: 'THE GROUP RULE HAS CHANGED',
+        extra: `<div class="rr-shout-rule">“${esc(ev.ruleText)}”</div>`,
+        sub: `Set by ${ev.byName} · in force for every player from the next roll`,
+        fx: 'shake',
       }),
-      { tone: 'spot', ms: 2100 },
+      { tone: 'spot', ms: 3300, loud: true },
     );
     return;
   }
@@ -303,6 +307,14 @@ function handleFreshEvent(ev, view) {
   }
   if (ev.type === 'race_started') {
     sound?.playRoundStart?.();
+    return;
+  }
+  if (ev.type === 'rule_change_opened') {
+    sound?.playAlert?.();
+    return;
+  }
+  if (ev.type === 'rule_change_closed' || ev.type === 'round_completed') {
+    sound?.playStinger?.(true);
   }
 }
 
@@ -310,8 +322,8 @@ function handleFreshEvent(ev, view) {
 // Reveal queue
 // ---------------------------------------------------------------------------
 
-function enqueueReveal(html, { tone = 'spot', ms = 1600 } = {}) {
-  revealQueue.push({ html, tone, ms });
+function enqueueReveal(html, { tone = 'spot', ms = 1600, loud = false } = {}) {
+  revealQueue.push({ html, tone, ms, loud });
   if (!queueRunning) runRevealQueue();
 }
 
@@ -321,7 +333,7 @@ async function runRevealQueue() {
   try {
     while (revealQueue.length && root && phase === 'playing') {
       const item = revealQueue.shift();
-      showReveal(item.html, item.tone);
+      showReveal(item.html, item.tone, item.loud);
       await waitReveal(item.ms);
       hideReveal();
     }
@@ -338,11 +350,11 @@ async function runRevealQueue() {
   }
 }
 
-function showReveal(html, tone) {
+function showReveal(html, tone, loud = false) {
   if (!revealEl) return;
   revealOpen = true;
   revealEl.dataset.tone = tone || '';
-  revealEl.className = `tv-reveal rr-tv-reveal show${tone ? ` tone-${tone}` : ''}`;
+  revealEl.className = `tv-reveal rr-tv-reveal show${tone ? ` tone-${tone}` : ''}${loud ? ' is-loud' : ''}`;
   revealEl.innerHTML = `<div class="rv-wrap">${html}<div class="rv-skip">Tap or press Space to continue</div></div>`;
 }
 
@@ -448,10 +460,6 @@ function ensureSkeleton(view) {
     <div class="rr-tv-grid">
       <section class="rr-tv-main">
         <div class="rr-board-wrap" id="rr-board-wrap">
-          <div class="rr-prison" id="rr-prison">
-            <div class="rr-prison-head"><span class="rr-prison-ico" aria-hidden="true">${ICONS.bars}</span><span>PRISON CELL</span></div>
-            <div class="rr-prison-sub" id="rr-prison-sub">Empty</div>
-          </div>
           <div class="rr-track-wrap">
             <div class="rr-track" id="rr-track"></div>
           </div>
@@ -473,21 +481,50 @@ function ensureSkeleton(view) {
   return true;
 }
 
+/**
+ * A rectangular track frame: tiles run clockwise around the perimeter of a
+ * rows × cols rectangle (Start top-left → top → right → bottom → left), with
+ * the prison cell in the hollow centre. Track lengths give an odd tile count
+ * (L + 1), while a rectangular perimeter always has an even cell count, so one
+ * perimeter cell is a subtle "LOOP" connector between Finish and Start.
+ */
+function frameDimsFor(count) {
+  const perimeter = count % 2 === 0 ? count : count + 1;
+  const sum = (perimeter + 4) / 2; // rows + cols
+  let best = null;
+  for (let rows = 3; rows <= Math.floor(sum / 2); rows++) {
+    const cols = sum - rows;
+    if (cols < 3) continue;
+    const score = Math.abs(cols / rows - 1.55); // prefer a wide TV-shaped rectangle
+    if (!best || score < best.score) best = { rows, cols, score };
+  }
+  return best || { rows: 3, cols: 5 };
+}
+
+function frameCells(rows, cols) {
+  const cells = [];
+  for (let c = 1; c <= cols; c++) cells.push({ row: 1, col: c }); // top: left → right
+  for (let r = 2; r <= rows; r++) cells.push({ row: r, col: cols }); // right: down
+  for (let c = cols - 1; c >= 1; c--) cells.push({ row: rows, col: c }); // bottom: right → left
+  for (let r = rows - 1; r >= 2; r--) cells.push({ row: r, col: 1 }); // left: up
+  return cells;
+}
+
 function buildTrack(view) {
   const track = stageEl.querySelector('#rr-track');
   if (!track) return;
   const L = view.trackLength;
   const count = L + 1;
-  const rows = count >= 22 ? 4 : 3;
-  const cols = Math.ceil(count / rows);
+  const { rows, cols } = frameDimsFor(count);
+  const cells = frameCells(rows, cols);
   const offices = new Set(view.offices || []);
   track.style.setProperty('--rr-cols', String(cols));
   track.style.setProperty('--rr-rows', String(rows));
+  track.dataset.rows = String(rows);
+  track.dataset.cols = String(cols);
   let html = '';
   for (let i = 0; i < count; i++) {
-    const row = Math.floor(i / cols);
-    const inRow = i % cols;
-    const col = row % 2 === 0 ? inRow + 1 : cols - inRow;
+    const { row, col } = cells[i];
     const isStart = i === 0;
     const isFinish = i === L;
     const isOffice = offices.has(i);
@@ -501,11 +538,23 @@ function buildTrack(view) {
     const officeIco = isOffice
       ? `<span class="rr-tile-ico rr-tile-ico-office" aria-hidden="true">${ICONS.briefcase}</span>`
       : '';
-    html += `<div class="rr-tile is-${kind}" data-tile="${i}" data-kind="${kind}" style="grid-column:${col};grid-row:${row + 1}">
+    html += `<div class="rr-tile is-${kind}" data-tile="${i}" data-kind="${kind}" style="grid-column:${col};grid-row:${row}">
       ${num}${officeIco}
       <span class="rr-tile-label">${label}</span>
     </div>`;
   }
+  // The one spare perimeter cell (Finish → Start) holds the PRISON CELL, so the
+  // hollow centre of the rectangle stays clear for the big rolled dice + roller.
+  for (let i = count; i < cells.length; i++) {
+    const { row, col } = cells[i];
+    html += `<div class="rr-prison rr-prison-frame" id="rr-prison" style="grid-column:${col};grid-row:${row}">
+      <div class="rr-prison-head"><span class="rr-prison-ico" aria-hidden="true">${ICONS.bars}</span><span>PRISON CELL</span></div>
+      <div class="rr-prison-yard" id="rr-prison-yard"></div>
+      <div class="rr-prison-sub" id="rr-prison-sub">Empty</div>
+    </div>`;
+  }
+  // Free centre stage inside the rectangular frame: the big rolled dice face + roller.
+  html += `<div class="rr-center-stage" id="rr-center-stage" style="grid-column:2 / span ${cols - 2};grid-row:2 / span ${rows - 2}"></div>`;
   track.innerHTML = html;
   tileEls = new Map();
   track.querySelectorAll('.rr-tile').forEach((el) => tileEls.set(Number(el.dataset.tile), el));
@@ -552,7 +601,7 @@ function positionTokens() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);
   }
-  const prisonEl = stageEl.querySelector('#rr-prison');
+  const prisonEl = stageEl.querySelector('#rr-prison-yard') || stageEl.querySelector('#rr-prison');
   // Spacing in rem so the 1920 TV (larger rem) never packs tokens on top of
   // each other or their name plates; dense groups hide names and use a tight grid.
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -572,8 +621,8 @@ function positionTokens() {
     const dense = list.length >= 5 || (key === 'prison' && list.length >= 3);
     const cols = dense ? Math.ceil(Math.sqrt(list.length * 1.35)) : Math.ceil(Math.sqrt(list.length));
     const rows = Math.ceil(list.length / cols);
-    const stepX = (dense ? 1.72 : 3.6) * rem;
-    const stepY = (dense ? 1.72 : 3.25) * rem;
+    const stepX = (dense ? (key === 'prison' ? 1.42 : 1.72) : 3.6) * rem;
+    const stepY = (dense ? (key === 'prison' ? 1.42 : 1.72) : 3.25) * rem;
     const lift = (dense ? 0.05 : 0.42) * rem;
     list.forEach((p, i) => {
       const el = tokenEls.get(p.id);
@@ -614,23 +663,123 @@ function scheduleLayout() {
   });
 }
 
+function centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCount, activeCount, rollAt }) {
+  const players = view.players || [];
+  const lr = view.lastRoll;
+  const idleDie = `<div class="rr-center-die">${dieFaceHTML(null, 'is-idle')}</div>`;
+  if (isPrep) {
+    const picked = players.filter((p) => p.hasPicked).length;
+    return `<div class="rr-center-idle">
+      ${idleDie}
+      <div class="rr-center-who">
+        <span class="rr-center-kicker">PERSONAL-RULE DRAFT</span>
+        <b class="rr-center-title">PICK YOUR RULE</b>
+        <span class="rr-center-result">${picked} / ${players.length} players picked</span>
+      </div>
+    </div>`;
+  }
+  if (isChange) {
+    const completed = Math.max(1, view.changeAfterRound ?? view.raceRound ?? 1);
+    return `<div class="rr-center-idle">
+      ${idleDie}
+      <div class="rr-center-who">
+        <span class="rr-center-kicker">RULE CHANGE WINDOW · AFTER ROUND ${completed}</span>
+        <b class="rr-center-title">SWAP OR KEEP?</b>
+        <span class="rr-center-result">${decidedCount} / ${activeCount} players decided</span>
+      </div>
+    </div>`;
+  }
+  if (isWait) {
+    const completed = Math.max(1, (view.awaitingRound || 2) - 1);
+    return `<div class="rr-center-idle">
+      ${idleDie}
+      <div class="rr-center-who">
+        <span class="rr-center-kicker">ROUND ${completed} COMPLETE</span>
+        <b class="rr-center-title">WAITING FOR HOST</b>
+        <span class="rr-center-result">Round ${view.awaitingRound || completed + 1} starts when the host says go</span>
+      </div>
+    </div>`;
+  }
+  if (lr) {
+    const roller = players.find((p) => p.id === lr.playerId) || null;
+    const tone = lr.face === 'prison' ? 'flame' : lr.face === 'escape' ? 'sky' : 'spot';
+    const color = roller ? TOKEN_COLORS[(roller.seat - 1) % TOKEN_COLORS.length] : 'spot';
+    const seat = roller?.seat != null ? `<span class="rr-center-seat rr-tok-${color}">#${roller.seat}</span>` : '';
+    const bigFace = dieFaceHTML(lr.face, rollAt ? 'is-rolling' : 'is-result');
+    return `<div class="rr-center-roll tone-${tone}">
+      <div class="rr-center-die">${bigFace}</div>
+      <div class="rr-center-who">
+        <span class="rr-center-kicker">${lr.extra ? 'BONUS ROLL' : 'LATEST ROLL'}</span>
+        <div class="rr-center-player">
+          <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
+          <b>${esc(lr.playerName)}</b>
+          ${seat}
+        </div>
+        <span class="rr-center-result">rolled <b>${esc(faceLabel(lr.face))}</b>${lr.extra ? ' <em>· bonus roll</em>' : ''}</span>
+      </div>
+    </div>`;
+  }
+  // No roll yet in the race (or a fresh turn with no roll): show the player about to roll.
+  const cur = players.find((p) => p.id === view.currentPlayerId) || null;
+  if (cur && !isOffice) {
+    const color = TOKEN_COLORS[(cur.seat - 1) % TOKEN_COLORS.length];
+    return `<div class="rr-center-idle">
+      ${idleDie}
+      <div class="rr-center-who">
+        <b class="rr-center-title">NOW TO ROLL${cur.inPrison ? ' · IN PRISON' : ''}</b>
+        <div class="rr-center-player rr-center-player-next">
+          <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
+          <b>${esc(cur.name)}</b>
+          <span class="rr-center-seat rr-tok-${color}">#${cur.seat}</span>
+        </div>
+        <span class="rr-center-result">tile ${cur.pos} / ${view.trackLength} · ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'}</span>
+      </div>
+    </div>`;
+  }
+  return `<div class="rr-center-idle">
+    ${idleDie}
+    <div class="rr-center-who">
+      <span class="rr-center-kicker">RULES RACE</span>
+      <b class="rr-center-title">ROLL TO MOVE</b>
+      <span class="rr-center-result">The latest roll appears here</span>
+    </div>
+  </div>`;
+}
+
 function renderGame(view) {
   if (!stageEl) return;
   const freshSkeleton = ensureSkeleton(view);
   const isPrep = view.step === 'prep';
   const isOffice = view.step === 'office';
-  const cur = (view.players || []).find((p) => p.id === view.currentPlayerId) || null;
+  const isChange = view.step === 'change';
+  const isWait = view.step === 'wait';
+  const activePlayers = (view.players || []).filter((p) => !p.finished);
+  const activeCount = activePlayers.length;
+  const decidedCount = activePlayers.filter((p) => p.changeDone).length;
+  const cur = !isPrep && !isChange && !isWait
+    ? (view.players || []).find((p) => p.id === view.currentPlayerId) || null
+    : null;
   const pending = view.pending || null;
+  const completedRound = isWait ? Math.max(1, (view.awaitingRound || 1) - 1) : (view.raceRound || 1);
 
   // Header chips
   const turnChip = stageEl.querySelector('#rr-turn-chip');
-  if (turnChip) turnChip.textContent = isPrep ? 'DRAFT' : `TURN ${view.round}`;
+  if (turnChip) {
+    turnChip.textContent = isPrep
+      ? 'DRAFT'
+      : isChange
+        ? 'RULE CHANGE'
+        : isWait
+          ? `ROUND ${completedRound} DONE`
+          : `TURN ${view.round}`;
+  }
   const finChip = stageEl.querySelector('#rr-fin-chip');
   if (finChip) finChip.textContent = `${(view.finishOrder || []).length} FINISHED`;
   const clock = stageEl.querySelector('#rr-clock');
   if (clock) {
-    clock.setAttribute('data-deadline', '');
-    clock.outerHTML = `<span class="rr-chip rr-chip-clock" id="rr-clock" ${timerAttrs(view.timer, view.roundMs, skew)}>--:--</span>`;
+    clock.outerHTML = isWait
+      ? '<span class="rr-chip rr-chip-clock is-idle" id="rr-clock">WAITING</span>'
+      : `<span class="rr-chip rr-chip-clock" id="rr-clock" ${timerAttrs(view.timer, view.roundMs, skew)}>--:--</span>`;
   }
 
   // NOW ON STAGE ribbon
@@ -642,6 +791,10 @@ function renderGame(view) {
     else if (isPrep) {
       const picked = (view.players || []).filter((p) => p.hasPicked).length;
       text = `${picked}/${(view.players || []).length} players picked a secret personal rule — shorter rule acts first`;
+    } else if (isChange) {
+      text = `RULE CHANGE WINDOW · Round ${completedRound} complete — ${decidedCount}/${activeCount} players decided · swap or keep your secret rule`;
+    } else if (isWait) {
+      text = `Round ${completedRound} complete — waiting for the host to start Round ${view.awaitingRound || completedRound + 1}`;
     } else if (isOffice && pending) {
       text = `${pending.playerName} landed on office tile ${pending.tile} — choosing a benefit`;
     } else if (cur) {
@@ -651,37 +804,53 @@ function renderGame(view) {
     }
     nowText.textContent = text;
     ribbon.classList.toggle('is-paused', !!view.timer?.paused);
+    ribbon.classList.toggle('is-change', isChange);
+    ribbon.classList.toggle('is-wait', isWait);
   }
 
-  // Dice panel
+  // Centre stage: big rolled dice face + the player who rolled it (free centre of the frame)
+  const rollAt = !!(rollPulse && Date.now() - rollPulse.at < 850);
+  const centerEl = stageEl.querySelector('#rr-center-stage');
+  if (centerEl) {
+    centerEl.innerHTML = centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCount, activeCount, rollAt });
+  }
+
+  // Bottom player bar (current / next up + last roll text; the big die lives at the board centre)
   const diceEl = stageEl.querySelector('#rr-dice-panel');
   if (diceEl) {
     const lr = view.lastRoll;
-    const rollAt = rollPulse && Date.now() - rollPulse.at < 850;
-    diceEl.classList.toggle('is-rolling', !!rollAt);
-    let faceHtml = dieFaceHTML(lr?.face || null, rollAt ? 'is-rolling' : '');
     let whoName = 'Drafting rules';
     let meta = 'Pick your secret rule on your phone';
-    if (isOffice && pending) {
+    let kicker = 'NOW ROLLING';
+    if (isPrep) {
+      kicker = 'PREP';
+      whoName = 'Personal-rule draft';
+      meta = 'Pick a card or build your own on the phone';
+    } else if (isChange) {
+      kicker = 'RULE CHANGE WINDOW';
+      whoName = 'Swap or keep your rule';
+      meta = `After Round ${completedRound} · ${decidedCount}/${activeCount} players decided`;
+    } else if (isWait) {
+      kicker = 'WAITING FOR HOST';
+      whoName = `Round ${completedRound} complete`;
+      meta = `Host starts Round ${view.awaitingRound || completedRound + 1}`;
+    } else if (isOffice && pending) {
+      kicker = 'OFFICE CHOICE';
       whoName = `${pending.playerName} · OFFICE`;
       meta = `Choosing a benefit on tile ${pending.tile}`;
     } else if (cur) {
       whoName = cur.name;
       meta = `Tile ${cur.pos} / ${view.trackLength}${cur.inPrison ? ' · IN PRISON' : ''} · ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'}`;
-    } else if (isPrep) {
-      whoName = 'Personal-rule draft';
-      meta = '4 cards on every phone → pick 1';
     }
     const lastLine = lr
       ? `${esc(lr.playerName)} rolled ${esc(faceLabel(lr.face))}${lr.extra ? ' · bonus roll' : ''}`
       : 'Waiting for the first roll';
     diceEl.innerHTML = `
       <div class="rr-dice-who">
-        <span class="rr-rail-kicker">${isPrep ? 'PREP' : isOffice ? 'OFFICE CHOICE' : 'NOW ROLLING'}</span>
+        <span class="rr-rail-kicker">${esc(kicker)}</span>
         <b class="rr-dice-name">${esc(whoName)}</b>
         <span class="rr-dice-meta">${esc(meta)}</span>
       </div>
-      <div class="rr-dice-face-wrap">${faceHtml}</div>
       <div class="rr-dice-last"><span class="rr-dice-last-k">LAST ROLL</span><span>${lastLine}</span></div>`;
   }
 

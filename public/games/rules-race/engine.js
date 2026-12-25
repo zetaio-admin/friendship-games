@@ -29,17 +29,22 @@ import {
   GROUP_RULES,
   personalRule,
   groupRule,
+  buildPersonalRule,
+  buildGroupRule,
   letterCount,
 } from './rules.js';
 
 export const MIN_PLAYERS = 8;
 export const MAX_PLAYERS = 12;
 export const HAND_SIZE = 4;
-export const OFFICE_COUNT = 4;
+export const RULE_CHANGE_EVERY = 3; // full race rounds between personal-rule change windows
+export const OFFICE_COUNT = 3;
 export const STANDARD_DIE = Object.freeze(['1', '1', '2', '3', 'prison', 'escape']);
 export const TRACK_CHOICES = Object.freeze([10, 14, 18, 24]);
 export const TURN_SECOND_CHOICES = Object.freeze([15, 20, 30, 45]);
+export const OFFICE_SECOND_CHOICES = Object.freeze([10, 15, 20, 30]);
 export const PREP_SECOND_CHOICES = Object.freeze([30, 45, 60]);
+export const CHANGE_SECOND_CHOICES = Object.freeze([15, 30, 45, 60]);
 export const POINTS_PAYOUT = Object.freeze({
   first: 4,
   second: 2,
@@ -77,7 +82,7 @@ export const meta = {
     },
     {
       key: 'turnSeconds',
-      label: 'Turn timer',
+      label: 'Turn timer (roll)',
       type: 'select',
       default: 20,
       choices: [
@@ -88,11 +93,35 @@ export const meta = {
       ],
     },
     {
+      key: 'officeSeconds',
+      label: 'Office choice timer',
+      type: 'select',
+      default: 15,
+      choices: [
+        { value: 10, label: '10 seconds' },
+        { value: 15, label: '15 seconds' },
+        { value: 20, label: '20 seconds' },
+        { value: 30, label: '30 seconds' },
+      ],
+    },
+    {
       key: 'prepSeconds',
       label: 'Rule draft timer',
       type: 'select',
       default: 45,
       choices: [
+        { value: 30, label: '30 seconds' },
+        { value: 45, label: '45 seconds' },
+        { value: 60, label: '60 seconds' },
+      ],
+    },
+    {
+      key: 'changeSeconds',
+      label: 'Rule change timer',
+      type: 'select',
+      default: 30,
+      choices: [
+        { value: 15, label: '15 seconds' },
         { value: 30, label: '30 seconds' },
         { value: 45, label: '45 seconds' },
         { value: 60, label: '60 seconds' },
@@ -151,10 +180,10 @@ export function faceLabel(face) {
   return String(face ?? '');
 }
 
-/** Four evenly spaced office tiles strictly inside the track. */
+/** Three evenly spaced office tiles strictly inside the track. */
 export function officeTilesFor(trackLength) {
   const L = Number(trackLength);
-  const raw = [0.2, 0.42, 0.64, 0.84].map((f) => Math.round(L * f));
+  const raw = [0.22, 0.5, 0.78].map((f) => Math.round(L * f));
   const out = [];
   for (const n of raw) {
     let t = Math.max(2, Math.min(L - 2, n));
@@ -190,6 +219,25 @@ function cardText(card) {
   return card ? card.text : '';
 }
 
+/**
+ * State-aware rule lookups: a built rule lives in state.customRules (a plain
+ * object so it survives JSON KV serialization); anything else resolves from the
+ * curated pool.
+ */
+export function resolvePersonalRule(state, id) {
+  if (!id) return null;
+  const custom = state?.customRules?.[id];
+  if (custom && custom.kind === 'personal') return custom;
+  return personalRule(id);
+}
+
+export function resolveGroupRule(state, id) {
+  if (!id) return null;
+  const custom = state?.customRules?.[id];
+  if (custom && custom.kind === 'group') return custom;
+  return groupRule(id);
+}
+
 // ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
@@ -201,7 +249,9 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   }
   const trackLength = TRACK_CHOICES.includes(Number(options.trackLength)) ? Number(options.trackLength) : 14;
   const turnSeconds = TURN_SECOND_CHOICES.includes(Number(options.turnSeconds)) ? Number(options.turnSeconds) : 20;
+  const officeSeconds = OFFICE_SECOND_CHOICES.includes(Number(options.officeSeconds)) ? Number(options.officeSeconds) : 15;
   const prepSeconds = PREP_SECOND_CHOICES.includes(Number(options.prepSeconds)) ? Number(options.prepSeconds) : 45;
+  const changeSeconds = CHANGE_SECOND_CHOICES.includes(Number(options.changeSeconds)) ? Number(options.changeSeconds) : 30;
   const offices = officeTilesFor(trackLength);
   const seats = shuffle(Array.from({ length: n }, (_, i) => i + 1), rng);
   const seed = Math.floor(rng() * 0xffffffff) >>> 0;
@@ -213,12 +263,19 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     endedAt: null,
     ended: false,
     round: 0, // 0 = draw/dealing, then 1 = first turn (prep happens under round 1), +1 per turn
-    step: 'idle', // idle | prep | turn | office | ended
+    raceRound: 1, // full race rounds: a round completes when every active player has rolled
+    roundActed: [], // player ids who have completed a turn in the current raceRound
+    step: 'idle', // idle | prep | turn | office | change | ended
     trackLength,
     finishTile: trackLength,
     offices,
-    options: { trackLength, turnSeconds, prepSeconds },
-    durations: { prep: prepSeconds * 1000, turn: turnSeconds * 1000 },
+    options: { trackLength, turnSeconds, officeSeconds, prepSeconds, changeSeconds },
+    durations: {
+      prep: prepSeconds * 1000,
+      turn: turnSeconds * 1000,
+      office: officeSeconds * 1000,
+      change: changeSeconds * 1000,
+    },
     roundMs: 0,
     timer: { endsAt: null, remainingMs: null, paused: false },
     order: [],
@@ -226,7 +283,11 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     turnOrder: [],
     currentId: null,
     pending: null, // { type:'office', playerId, tile, options:{ groupRules:[id,id] } }
+    changeAfterRound: null, // set while step === 'change' (after every 3 complete rounds)
+    awaitingNextRound: false, // true between full rounds — the host presses Start Round
+    awaitingRound: null,
     groupRuleId: null,
+    customRules: {}, // built rules by id (plain object so it survives JSON KV serialization)
     ruleOrder: [], // player ids in personal-rule registration (pick) order
     pickSeq: 0,
     hand: {}, // private: playerId -> [ruleId x4]
@@ -253,6 +314,8 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
       personalRuleId: null,
       hasPicked: false,
       pickSeq: null,
+      changeDone: false,
+      turnLetters: null,
       ruleFiredCount: 0,
       finished: false,
       finishOrder: null,
@@ -269,6 +332,10 @@ export function beginRound1(state, now = Date.now()) {
   if (state.step !== 'idle') throw new Error('Round 1 has already begun.');
   state.startedAt = now;
   state.round = 1;
+  state.raceRound = 1;
+  state.roundActed = [];
+  state.changeAfterRound = null;
+  for (const p of Object.values(state.players)) p.changeDone = false;
   state.step = 'prep';
   state.pickSeq = 0;
   state.ruleOrder = [];
@@ -306,13 +373,13 @@ function collectFirings(state, ctx) {
   for (const ownerId of state.ruleOrder) {
     const owner = state.players[ownerId];
     if (!owner || !owner.personalRuleId || owner.finished) continue;
-    const card = personalRule(owner.personalRuleId);
+    const card = resolvePersonalRule(state, owner.personalRuleId);
     if (!card) continue;
     if (!matchesTrigger(card.trigger, ctx, owner.id, false)) continue;
     out.push({ kind: 'personal', card, owner, targetId: owner.id });
   }
   if (state.groupRuleId) {
-    const gcard = groupRule(state.groupRuleId);
+    const gcard = resolveGroupRule(state, state.groupRuleId);
     if (gcard && matchesTrigger(gcard.trigger, ctx, null, true)) {
       out.push({ kind: 'group', card: gcard, owner: null, targetId: ctx.rollerId });
     }
@@ -330,6 +397,7 @@ function fireRules(state, ctx, now) {
   const firings = collectFirings(state, ctx);
   const moves = [];
   let ignorePrison = false;
+  let ignorePrisonN = 0;
   for (const f of firings) {
     const eff = f.card.effect || {};
     if (f.kind === 'personal') {
@@ -387,10 +455,13 @@ function fireRules(state, ctx, now) {
         now,
       );
     } else if (eff.type === 'ignore_prison') {
-      if (f.targetId === ctx.rollerId) ignorePrison = true;
+      if (f.targetId === ctx.rollerId) {
+        ignorePrison = true;
+        ignorePrisonN = Math.max(ignorePrisonN, Number(eff.n) || 1);
+      }
     }
   }
-  return { moves, ignorePrison, firings };
+  return { moves, ignorePrison, ignorePrisonN, firings };
 }
 
 function moveByDie(state, player, steps, now) {
@@ -461,6 +532,11 @@ function setTurnTimer(state, now) {
   state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
 }
 
+function setOfficeTimer(state, now) {
+  state.roundMs = state.durations.office;
+  state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
+}
+
 function openOfficeChoice(state, actor, now) {
   const pool = GROUP_RULES.map((g) => g.id).filter((id) => id !== state.groupRuleId);
   const shuffled = [];
@@ -475,7 +551,7 @@ function openOfficeChoice(state, actor, now) {
     options: { groupRules: shuffled },
   };
   state.step = 'office';
-  setTurnTimer(state, now);
+  setOfficeTimer(state, now);
 }
 
 /**
@@ -523,9 +599,9 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
     // A free player rolling the escape-prison face simply stays put.
   } else if (face === 'prison') {
     if (ruleRes.ignorePrison) {
-      // Treated as a 1-tile move instead of going to prison.
+      // Treated as a numeric move (default 1) instead of going to prison.
       if (!actor.inPrison && !actor.finished) {
-        const mv = moveByDie(state, actor, 1, now);
+        const mv = moveByDie(state, actor, ruleRes.ignorePrisonN || 1, now);
         dieMovedTo = mv.to;
       }
     } else if (!actor.inPrison) {
@@ -573,25 +649,26 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
   }
 }
 
-function completeTurn(state, now = Date.now()) {
-  if (state.ended) return;
-  state.pending = null;
-  if (!anyActive(state)) {
-    endGame(state, now, 'all_finished');
-    return;
-  }
+function nextActiveAfter(state, fromId) {
   const order = state.turnOrder.filter((id) => state.players[id]);
-  const curIdx = order.indexOf(state.currentId); // -1 if the current player left
-  let nextId = null;
+  if (!order.length) return null;
+  const curIdx = order.indexOf(fromId); // -1 if that player left
   for (let step = 1; step <= order.length; step++) {
     const idx = (((curIdx + step) % order.length) + order.length) % order.length;
     const cand = order[idx];
     const p = state.players[cand];
-    if (p && !p.finished) {
-      nextId = cand;
-      break;
-    }
+    if (p && !p.finished) return cand;
   }
+  return null;
+}
+
+function advanceToNextTurn(state, now = Date.now()) {
+  if (state.ended) return;
+  if (!anyActive(state)) {
+    endGame(state, now, 'all_finished');
+    return;
+  }
+  const nextId = nextActiveAfter(state, state.currentId);
   if (!nextId) {
     endGame(state, now, 'all_finished');
     return;
@@ -599,12 +676,141 @@ function completeTurn(state, now = Date.now()) {
   state.round += 1;
   state.currentId = nextId;
   state.step = 'turn';
+  state.pending = null;
   setTurnTimer(state, now);
   emit(
     state,
-    { type: 'turn_started', round: state.round, playerId: nextId, playerName: state.players[nextId].name },
+    {
+      type: 'turn_started',
+      round: state.round,
+      raceRound: state.raceRound,
+      playerId: nextId,
+      playerName: state.players[nextId].name,
+    },
     now,
   );
+}
+
+/** Draw 4 fresh cards for a rule-change window, excluding the player's current rule. */
+function dealChangeHand(state, excludeRuleId) {
+  const pool = PERSONAL_RULES.map((r) => r.id).filter((id) => id !== excludeRuleId);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRandom(state) * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, HAND_SIZE);
+}
+
+/**
+ * After every 3 complete rounds (a round ends once every active player has
+ * rolled in it), racing players may swap their secret personal rule for one
+ * of 4 fresh cards — or keep the rule they have. Finished players sit out.
+ */
+function openChangeWindow(state, afterRound, now) {
+  if (state.ended) return;
+  for (const id of state.order) {
+    const p = state.players[id];
+    if (!p) continue;
+    if (p.finished) {
+      p.hand = [];
+      p.changeDone = true;
+      state.hand[id] = [];
+      continue;
+    }
+    p.hand = dealChangeHand(state, p.personalRuleId);
+    state.hand[id] = [...p.hand];
+    p.changeDone = false;
+  }
+  state.step = 'change';
+  state.pending = null;
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
+  state.changeAfterRound = afterRound;
+  state.roundMs = state.durations.change;
+  state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
+  emit(
+    state,
+    {
+      type: 'rule_change_opened',
+      afterRound,
+      raceRound: state.raceRound,
+      activePlayers: activePlayers(state).length,
+      seconds: Math.round(state.durations.change / 1000),
+      handSize: HAND_SIZE,
+    },
+    now,
+  );
+}
+
+function allChangeDecided(state) {
+  const active = activePlayers(state);
+  return active.length > 0 && active.every((p) => p.changeDone);
+}
+
+/** Close the rule-change window (undecided players keep their current rule) and resume the race. */
+function finishChangeWindow(state, now = Date.now()) {
+  if (state.ended || state.step !== 'change') return;
+  const afterRound = state.changeAfterRound;
+  for (const id of state.order) {
+    const p = state.players[id];
+    if (!p) continue;
+    p.changeDone = true;
+    p.hand = [];
+    state.hand[id] = [];
+  }
+  state.changeAfterRound = null;
+  const completed = afterRound || state.raceRound || 1;
+  state.raceRound = completed + 1;
+  state.roundActed = [];
+  emit(
+    state,
+    { type: 'rule_change_closed', afterRound: completed, raceRound: state.raceRound },
+    now,
+  );
+  // The change window closes into the normal between-rounds host gate.
+  enterRoundWait(state, completed, now);
+}
+
+function enterRoundWait(state, completedRound, now = Date.now()) {
+  if (state.ended) return;
+  state.step = 'wait';
+  state.pending = null;
+  state.awaitingNextRound = true;
+  state.awaitingRound = completedRound + 1;
+  state.timer = { endsAt: null, remainingMs: null, paused: false };
+  state.roundMs = 0;
+  emit(state, { type: 'round_completed', round: completedRound, nextRound: completedRound + 1 }, now);
+}
+
+function completeTurn(state, now = Date.now()) {
+  if (state.ended) return;
+  state.pending = null;
+  const lastId = state.currentId;
+  if (lastId && state.players[lastId] && !state.roundActed.includes(lastId)) {
+    state.roundActed.push(lastId);
+  }
+  if (!anyActive(state)) {
+    endGame(state, now, 'all_finished');
+    return;
+  }
+  // A full round completes once every still-active player has rolled (or finished).
+  const roundDone = state.order.every((id) => {
+    const p = state.players[id];
+    return !p || p.finished || state.roundActed.includes(id);
+  });
+  if (roundDone) {
+    const completed = state.raceRound || 1;
+    if (completed % RULE_CHANGE_EVERY === 0) {
+      openChangeWindow(state, completed, now);
+      return;
+    }
+    state.raceRound = completed + 1;
+    state.roundActed = [];
+    // Between full rounds the race waits for the host to start the next round.
+    enterRoundWait(state, completed, now);
+    return;
+  }
+  advanceToNextTurn(state, now);
 }
 
 function startRace(state, now = Date.now()) {
@@ -615,12 +821,19 @@ function startRace(state, now = Date.now()) {
     return;
   }
   const ordered = active.slice().sort((a, b) => {
-    const la = personalRule(a.personalRuleId)?.letters ?? 999;
-    const lb = personalRule(b.personalRuleId)?.letters ?? 999;
+    const la = resolvePersonalRule(state, a.personalRuleId)?.letters ?? 999;
+    const lb = resolvePersonalRule(state, b.personalRuleId)?.letters ?? 999;
     return la - lb || a.seat - b.seat;
   });
   state.turnOrder = ordered.map((p) => p.id);
+  for (const p of ordered) p.turnLetters = resolvePersonalRule(state, p.personalRuleId)?.letters ?? null;
   state.round = 1;
+  state.raceRound = 1;
+  state.roundActed = [];
+  state.changeAfterRound = null;
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
+  for (const p of Object.values(state.players)) p.changeDone = false;
   state.currentId = state.turnOrder[0];
   state.step = 'turn';
   state.pending = null;
@@ -630,19 +843,20 @@ function startRace(state, now = Date.now()) {
     {
       type: 'race_started',
       round: 1,
+      raceRound: 1,
       trackLength: state.trackLength,
       offices: state.offices,
       turnOrder: ordered.map((p) => ({
         id: p.id,
         name: p.name,
-        letters: personalRule(p.personalRuleId)?.letters ?? null,
+        letters: p.turnLetters,
       })),
     },
     now,
   );
   emit(
     state,
-    { type: 'turn_started', round: 1, playerId: state.currentId, playerName: state.players[state.currentId].name },
+    { type: 'turn_started', round: 1, raceRound: 1, playerId: state.currentId, playerName: state.players[state.currentId].name },
     now,
   );
 }
@@ -652,7 +866,7 @@ function autoPickRemaining(state, now = Date.now()) {
     const p = state.players[id];
     if (!p || p.hasPicked) continue;
     const rid = p.hand?.[0];
-    if (rid && personalRule(rid)) {
+    if (rid && resolvePersonalRule(state, rid)) {
       p.personalRuleId = rid;
       p.hasPicked = true;
       p.pickSeq = ++state.pickSeq;
@@ -676,31 +890,59 @@ function autoPickRemaining(state, now = Date.now()) {
 // Player actions
 // ---------------------------------------------------------------------------
 
-function actChooseRule(state, actor, action, now) {
-  if (state.step !== 'prep') return fail('The personal-rule draft has already closed.');
-  if (actor.hasPicked) return fail('You already picked your personal rule.');
-  const rid = String(action.ruleId || '');
-  if (!Array.isArray(actor.hand) || !actor.hand.includes(rid)) return fail('Choose one of your four rule cards.');
-  const card = personalRule(rid);
-  if (!card) return fail('Unknown rule card.');
-  actor.personalRuleId = rid;
+function commitPrepPick(state, actor, card, built, now) {
+  actor.personalRuleId = card.id;
   actor.hasPicked = true;
   actor.pickSeq = ++state.pickSeq;
   state.ruleOrder.push(actor.id);
   addNotice(
     state,
     actor.id,
-    { type: 'rule_chosen', round: state.round, text: card.text, letters: card.letters },
+    {
+      type: 'rule_chosen',
+      round: state.round,
+      text: card.text,
+      letters: card.letters,
+      ...(built ? { built: true } : {}),
+    },
     now,
   );
   const pickedCount = state.order.filter((id) => state.players[id]?.hasPicked).length;
   emit(
     state,
-    { type: 'rule_picked', playerId: actor.id, playerName: actor.name, pickedCount, totalPlayers: state.order.length },
+    {
+      type: 'rule_picked',
+      playerId: actor.id,
+      playerName: actor.name,
+      pickedCount,
+      totalPlayers: state.order.length,
+      ...(built ? { built: true } : {}),
+    },
     now,
   );
   if (pickedCount >= state.order.length) startRace(state, now);
   return ok();
+}
+
+function actChooseRule(state, actor, action, now) {
+  if (state.step !== 'prep') return fail('The personal-rule draft has already closed.');
+  if (actor.hasPicked) return fail('You already picked your personal rule.');
+  const rid = String(action.ruleId || '');
+  if (!Array.isArray(actor.hand) || !actor.hand.includes(rid)) return fail('Choose one of your four rule cards.');
+  const card = resolvePersonalRule(state, rid);
+  if (!card) return fail('Unknown rule card.');
+  return commitPrepPick(state, actor, card, false, now);
+}
+
+function actBuildPersonalRulePrep(state, actor, action, now) {
+  if (state.step !== 'prep') return fail('The personal-rule draft has already closed.');
+  if (actor.hasPicked) return fail('You already picked your personal rule.');
+  const built = buildPersonalRule(action.trigger, action.effect);
+  if (!built.ok) return fail(built.error);
+  const rule = built.rule;
+  state.customRules = state.customRules || {};
+  state.customRules[rule.id] = rule;
+  return commitPrepPick(state, actor, rule, true, now);
 }
 
 function actRoll(state, actor, now) {
@@ -761,33 +1003,128 @@ function actOfficeChoice(state, actor, action, now) {
   if (choice === 'group_rule') {
     const rid = String(action.ruleId || '');
     const offered = state.pending.options?.groupRules || [];
-    if (!offered.includes(rid)) return fail('Choose one of the offered group rules.');
-    const card = groupRule(rid);
-    if (!card) return fail('Unknown group rule.');
-    state.groupRuleId = rid;
-    emit(
-      state,
-      {
-        type: 'group_rule_changed',
-        ruleId: card.id,
-        ruleText: card.text,
-        category: card.category,
-        byId: actor.id,
-        byName: actor.name,
-        tile,
-      },
-      now,
-    );
-    emit(
-      state,
-      { type: 'office_resolved', playerId: actor.id, playerName: actor.name, choice, tile, ruleId: card.id },
-      now,
-    );
-    state.pending = null;
-    completeTurn(state, now);
-    return ok();
+    if (rid && offered.includes(rid)) {
+      const card = groupRule(rid);
+      if (!card) return fail('Unknown group rule.');
+      state.groupRuleId = rid;
+      emit(
+        state,
+        {
+          type: 'group_rule_changed',
+          ruleId: card.id,
+          ruleText: card.text,
+          category: card.category,
+          byId: actor.id,
+          byName: actor.name,
+          tile,
+        },
+        now,
+      );
+      emit(
+        state,
+        { type: 'office_resolved', playerId: actor.id, playerName: actor.name, choice, tile, ruleId: card.id },
+        now,
+      );
+      state.pending = null;
+      completeTurn(state, now);
+      return ok();
+    }
+    // Custom group rule built from trigger/effect blocks.
+    if (action.trigger && action.effect) {
+      const built = buildGroupRule(action.trigger, action.effect);
+      if (!built.ok) return fail(built.error);
+      const rule = built.rule;
+      state.customRules = state.customRules || {};
+      state.customRules[rule.id] = rule;
+      state.groupRuleId = rule.id;
+      emit(
+        state,
+        {
+          type: 'group_rule_changed',
+          ruleId: rule.id,
+          ruleText: rule.text,
+          category: rule.category,
+          built: true,
+          byId: actor.id,
+          byName: actor.name,
+          tile,
+        },
+        now,
+      );
+      emit(
+        state,
+        {
+          type: 'office_resolved',
+          playerId: actor.id,
+          playerName: actor.name,
+          choice,
+          tile,
+          ruleId: rule.id,
+          built: true,
+        },
+        now,
+      );
+      state.pending = null;
+      completeTurn(state, now);
+      return ok();
+    }
+    return fail('Choose one of the offered group rules.');
   }
   return fail('Choose an office benefit.');
+}
+
+function actChangeRule(state, actor, action, now) {
+  if (state.ended) return fail('The game has ended.');
+  if (state.step !== 'change') return fail('There is no rule-change window open right now.');
+  if (actor.finished) return fail('You already finished — there is no rule to change.');
+  if (actor.changeDone) return fail('You already made your rule choice for this window.');
+  const type = action.type;
+  if (type === 'keep_personal_rule') {
+    actor.changeDone = true;
+    actor.hand = [];
+    state.hand[actor.id] = [];
+    if (allChangeDecided(state)) finishChangeWindow(state, now);
+    return ok();
+  }
+  if (type === 'change_personal_rule') {
+    const rid = String(action.ruleId || '');
+    if (!Array.isArray(actor.hand) || !actor.hand.includes(rid)) {
+      return fail('Choose one of your four new rule cards.');
+    }
+    const card = resolvePersonalRule(state, rid);
+    if (!card) return fail('Unknown rule card.');
+    return commitChangePick(state, actor, card, false, now);
+  }
+  if (type === 'build_personal_rule') {
+    const built = buildPersonalRule(action.trigger, action.effect);
+    if (!built.ok) return fail(built.error);
+    const rule = built.rule;
+    state.customRules = state.customRules || {};
+    state.customRules[rule.id] = rule;
+    return commitChangePick(state, actor, rule, true, now);
+  }
+  return fail('Choose a new personal rule or keep your current one.');
+}
+
+function commitChangePick(state, actor, card, built, now) {
+  actor.personalRuleId = card.id;
+  actor.changeDone = true;
+  actor.hand = [];
+  state.hand[actor.id] = [];
+  addNotice(
+    state,
+    actor.id,
+    {
+      type: 'rule_changed',
+      round: state.round,
+      text: card.text,
+      letters: card.letters,
+      ...(built ? { built: true } : {}),
+    },
+    now,
+  );
+  if (allChangeDecided(state)) finishChangeWindow(state, now);
+  return ok();
 }
 
 export function handleAction(state, playerId, action, now = Date.now()) {
@@ -798,9 +1135,16 @@ export function handleAction(state, playerId, action, now = Date.now()) {
   if (!actor) return fail('Unknown player.');
   const type = action.type;
 
+  if (state.step === 'change') {
+    return actChangeRule(state, actor, action, now);
+  }
   if (state.step === 'prep') {
-    if (type !== 'choose_personal_rule') return fail('Pick your personal rule first.');
-    return actChooseRule(state, actor, action, now);
+    if (type === 'choose_personal_rule') return actChooseRule(state, actor, action, now);
+    if (type === 'build_personal_rule') return actBuildPersonalRulePrep(state, actor, action, now);
+    return fail('Pick your personal rule first.');
+  }
+  if (type === 'build_personal_rule') {
+    return fail('The personal-rule draft has already closed.');
   }
   if (state.step === 'turn') {
     if (state.currentId !== actor.id) {
@@ -855,15 +1199,30 @@ export function onTimer(state, now = Date.now()) {
       return;
     }
     actOfficeChoice(state, actor, { type: 'office_choice', choice: 'ticket' }, now);
+    return;
+  }
+  if (state.step === 'change') {
+    // Timer expiry: anyone who has not decided keeps their current rule.
+    finishChangeWindow(state, now);
   }
 }
 
 export function handleHostAction(state, action, now = Date.now()) {
   const type = action?.type;
-  if (type === 'startRound') return fail('Rules Race runs continuously — there is no round waiting to start.');
+  if (type === 'startRound') {
+    if (state.ended) return fail('The game has ended.');
+    if (!state.awaitingNextRound || state.step !== 'wait') {
+      return fail('There is no round waiting to start.');
+    }
+    state.awaitingNextRound = false;
+    state.awaitingRound = null;
+    advanceToNextTurn(state, now);
+    return ok();
+  }
   if (state.ended) return fail('The game has ended.');
   if (type === 'pause' || type === 'resume') {
     if (state.step === 'idle') return fail('The game has not started yet.');
+    if (state.awaitingNextRound) return fail('Waiting for the host to start the next round.');
     const t = state.timer;
     if (type === 'pause') {
       if (t.paused) return fail('The clock is already paused.');
@@ -900,6 +1259,11 @@ export function handleHostAction(state, action, now = Date.now()) {
       }
       return ok();
     }
+    if (state.step === 'change') {
+      finishChangeWindow(state, now);
+      return ok();
+    }
+    if (state.step === 'wait') return fail('The round is over — start the next round.');
     return fail('There is nothing to resolve right now.');
   }
   return fail('Unknown host action.');
@@ -930,6 +1294,18 @@ export function excludePlayer(state, playerId, now = Date.now()) {
     if (state.order.every((id) => state.players[id]?.hasPicked)) {
       startRace(state, now);
     }
+    return ok();
+  }
+  if (state.step === 'change') {
+    if (!activePlayers(state).length) {
+      endGame(state, now, 'all_finished');
+      return ok();
+    }
+    if (allChangeDecided(state)) finishChangeWindow(state, now);
+    return ok();
+  }
+  if (state.step === 'wait') {
+    if (!activePlayers(state).length) endGame(state, now, 'all_finished');
     return ok();
   }
   if (state.pending?.playerId === playerId) state.pending = null;
@@ -964,13 +1340,13 @@ function ordinal(n) {
 function computeResult(state, reason) {
   const ranked = rankPlayers(state);
   const n = ranked.length;
-  const gcard = state.groupRuleId ? groupRule(state.groupRuleId) : null;
+  const gcard = state.groupRuleId ? resolveGroupRule(state, state.groupRuleId) : null;
   const points = {};
   const players = ranked.map((p, i) => {
     const rank = i + 1;
     const delta = payoutFor(rank, n);
     points[p.id] = delta;
-    const card = p.personalRuleId ? personalRule(p.personalRuleId) : null;
+    const card = p.personalRuleId ? resolvePersonalRule(state, p.personalRuleId) : null;
     const status = p.finished ? `Finished ${ordinal(p.finishOrder)}` : `Tile ${p.pos}/${state.trackLength}`;
     return {
       id: p.id,
@@ -985,6 +1361,7 @@ function computeResult(state, reason) {
       letters: card?.letters ?? null,
       ruleId: p.personalRuleId,
       ruleText: card?.text || null,
+      ...(card?.built ? { built: true } : {}),
       ruleFiredCount: p.ruleFiredCount || 0,
       points: delta,
       team: rank === 1 ? 'champion' : null,
@@ -1004,7 +1381,9 @@ function computeResult(state, reason) {
     round: state.round,
     trackLength: state.trackLength,
     offices: state.offices,
-    groupRule: gcard ? { id: gcard.id, text: gcard.text, category: gcard.category } : null,
+    groupRule: gcard
+      ? { id: gcard.id, text: gcard.text, category: gcard.category, ...(gcard.built ? { built: true } : {}) }
+      : null,
     finishOrder: state.finishOrder
       .map((id) => players.find((p) => p.id === id))
       .filter(Boolean)
@@ -1043,14 +1422,16 @@ function endGame(state, now, reason) {
 
 function groupRulePublic(state) {
   if (!state.groupRuleId) return null;
-  const card = groupRule(state.groupRuleId);
-  return card ? { id: card.id, text: card.text, category: card.category } : null;
+  const card = resolveGroupRule(state, state.groupRuleId);
+  return card
+    ? { id: card.id, text: card.text, category: card.category, ...(card.built ? { built: true } : {}) }
+    : null;
 }
 
 function publicPlayer(state, id) {
   const p = state.players[id];
   if (!p) return null;
-  const card = p.personalRuleId ? personalRule(p.personalRuleId) : null;
+  const card = p.personalRuleId ? resolvePersonalRule(state, p.personalRuleId) : null;
   return {
     id: p.id,
     name: p.name,
@@ -1061,9 +1442,10 @@ function publicPlayer(state, id) {
     finished: p.finished,
     finishOrder: p.finishOrder,
     hasPicked: p.hasPicked,
-    ruleLetters: state.step === 'prep' ? null : card?.letters ?? null,
+    changeDone: !!p.changeDone,
+    ruleLetters: state.step === 'prep' || state.step === 'change' ? null : card?.letters ?? null,
     ruleFiredCount: p.ruleFiredCount || 0,
-    isCurrent: state.currentId === p.id && !state.ended,
+    isCurrent: state.currentId === p.id && !state.ended && (state.step === 'turn' || state.step === 'office'),
     isPending: state.pending?.playerId === p.id,
   };
 }
@@ -1075,7 +1457,9 @@ function turnOrderPublic(state) {
     .map((p) => ({
       id: p.id,
       name: p.name,
-      letters: p.personalRuleId ? personalRule(p.personalRuleId)?.letters ?? null : null,
+      letters:
+        p.turnLetters ??
+        (p.personalRuleId ? resolvePersonalRule(state, p.personalRuleId)?.letters ?? null : null),
       finished: p.finished,
       finishOrder: p.finishOrder,
     }));
@@ -1120,6 +1504,24 @@ function publicFeed(state) {
       });
     } else if (ev.type === 'prep_started') {
       lines.push({ tone: 'round', tag: 'PREP', text: `Pick 1 of ${ev.handSize} personal rule cards` });
+    } else if (ev.type === 'rule_change_opened') {
+      lines.push({
+        tone: 'group',
+        tag: 'RULE CHANGE',
+        text: `Round ${ev.afterRound} complete — rule-change window open (${ev.seconds}s): swap or keep your secret rule`,
+      });
+    } else if (ev.type === 'rule_change_closed') {
+      lines.push({
+        tone: 'round',
+        tag: 'RULE CHANGE',
+        text: `Rule changes locked after Round ${ev.afterRound} — waiting for host`,
+      });
+    } else if (ev.type === 'round_completed') {
+      lines.push({
+        tone: 'round',
+        tag: 'ROUND COMPLETE',
+        text: `Round ${ev.round} complete (every racer rolled) — waiting for host to start Round ${ev.nextRound}`,
+      });
     } else if (ev.type === 'game_over') {
       lines.push({ tone: 'finish', tag: 'GAME OVER', text: `${ev.winnerName} wins Rules Race` });
     }
@@ -1138,17 +1540,23 @@ function hostSummary(state) {
   const finished = state.finishOrder.length;
   const n = state.order.length;
   const cur = state.currentId ? state.players[state.currentId] : null;
-  const gcard = state.groupRuleId ? groupRule(state.groupRuleId) : null;
+  const gcard = state.groupRuleId ? resolveGroupRule(state, state.groupRuleId) : null;
+  const activeCount = activePlayers(state).length;
+  const changeDecided = state.order.map((id) => state.players[id]).filter((p) => p && !p.finished && p.changeDone).length;
   const stepLabel =
     state.step === 'prep'
       ? 'CHOOSE PERSONAL RULES'
-      : state.step === 'office'
-        ? `OFFICE CHOICE · ${state.players[state.pending?.playerId]?.name || ''}`
-        : state.step === 'turn'
-          ? `ROLL · ${cur?.name || ''}`
-          : state.step === 'ended'
-            ? 'GAME OVER'
-            : 'GET READY';
+      : state.step === 'change'
+        ? `RULE CHANGE WINDOW · ${changeDecided}/${activeCount} DECIDED`
+        : state.step === 'wait'
+          ? `ROUND ${Math.max(1, (state.awaitingRound || 1) - 1)} COMPLETE · WAITING FOR HOST`
+          : state.step === 'office'
+          ? `OFFICE CHOICE · ${state.players[state.pending?.playerId]?.name || ''}`
+          : state.step === 'turn'
+            ? `ROLL · ${cur?.name || ''}`
+            : state.step === 'ended'
+              ? 'GAME OVER'
+              : 'GET READY';
   const ranked = rankPlayers(state).map((p, i) => {
     const status = p.finished ? `Finished ${ordinal(p.finishOrder)}` : `Tile ${p.pos}/${state.trackLength}`;
     return {
@@ -1163,12 +1571,14 @@ function hostSummary(state) {
     hint:
       state.step === 'prep'
         ? 'Players are choosing their secret personal rule on their phones. When the timer ends (or you force the step) the race starts in rule-letter order.'
-        : state.step === 'office'
-          ? 'The player on the office chooses a benefit — escape ticket, bonus roll, or a new group rule. The timer or Force defaults to an escape ticket.'
-          : 'When the turn timer hits zero (or you force the step) the current player auto-rolls. Pause or resume the clock any time; the race ends when everyone reaches the finish tile.',
+        : state.step === 'change'
+          ? 'Every 3 complete rounds (all active players have rolled), players may swap their secret personal rule for one of 4 fresh cards — or keep it. The timer or Force keeps the current rule for anyone undecided; turn order does not change.'
+          : state.step === 'office'
+            ? 'The player on the office chooses a benefit — escape ticket, bonus roll, or a new group rule. The timer or Force defaults to an escape ticket.'
+            : 'When the turn timer hits zero (or you force the step) the current player auto-rolls. Pause or resume the clock any time; the race ends when everyone reaches the finish tile.',
     stats: [
       { label: 'Track', value: `${state.trackLength} tiles` },
-      { label: 'Current', value: cur ? `${cur.name}` : '—' },
+      { label: state.step === 'change' ? 'Decided' : 'Current', value: state.step === 'change' ? `${changeDecided}/${activeCount}` : cur ? `${cur.name}` : '—' },
       { label: 'Finished', value: `${finished}/${n}` },
       { label: 'Group rule', value: gcard ? 'Active' : 'None' },
     ],
@@ -1215,6 +1625,11 @@ export function publicView(state, ctx = {}) {
     phase: state.ended ? 'ended' : 'playing',
     ended: state.ended,
     round: state.round,
+    raceRound: state.raceRound || 1,
+    ruleChangeEvery: RULE_CHANGE_EVERY,
+    changeAfterRound: state.changeAfterRound ?? null,
+    awaitingNextRound: !!state.awaitingNextRound,
+    awaitingRound: state.awaitingRound ?? null,
     step: state.step,
     trackLength: state.trackLength,
     finishTile: state.finishTile,
@@ -1279,10 +1694,14 @@ export function playerView(state, playerId, ctx = {}) {
   const ended = state.ended;
   const isCurrent = state.currentId === playerId && state.step === 'turn';
   const isOffice = state.step === 'office' && state.pending?.playerId === playerId;
-  const ownCard = actor.personalRuleId ? personalRule(actor.personalRuleId) : null;
+  const isChange = state.step === 'change';
+  const canChangeRule = !ended && isChange && !actor.finished && !actor.changeDone;
+  const canPickRule = !ended && state.step === 'prep' && !actor.hasPicked;
+  const canBuildRule = canPickRule || canChangeRule;
+  const ownCard = actor.personalRuleId ? resolvePersonalRule(state, actor.personalRuleId) : null;
   const offCards = isOffice
     ? (state.pending?.options?.groupRules || [])
-        .map((id) => groupRule(id))
+        .map((id) => resolveGroupRule(state, id))
         .filter(Boolean)
         .map((c) => ({ id: c.id, text: c.text, category: c.category, letters: c.letters }))
     : null;
@@ -1306,16 +1725,21 @@ export function playerView(state, playerId, ctx = {}) {
           letters: ownCard.letters,
           category: ownCard.category,
           justFired: false,
+          built: !!ownCard.built,
         }
       : null,
     hand:
-      state.step === 'prep' && !actor.hasPicked
+      (state.step === 'prep' && !actor.hasPicked) || canChangeRule
         ? (actor.hand || [])
             .map((id) => personalRule(id))
             .filter(Boolean)
             .map((c) => ({ id: c.id, text: c.text, letters: c.letters, category: c.category }))
         : null,
-    canPickRule: !ended && state.step === 'prep' && !actor.hasPicked,
+    canPickRule,
+    canBuildRule,
+    canChangeRule,
+    changeDone: !!actor.changeDone,
+    changeAfterRound: state.changeAfterRound ?? null,
     isYourTurn: isCurrent,
     canRoll: !ended && isCurrent && !actor.finished,
     canEscape: !ended && isCurrent && actor.inPrison && actor.tickets > 0,
@@ -1339,6 +1763,11 @@ export function playerView(state, playerId, ctx = {}) {
     phase: ended ? 'ended' : 'playing',
     ended,
     round: state.round,
+    raceRound: state.raceRound || 1,
+    ruleChangeEvery: RULE_CHANGE_EVERY,
+    changeAfterRound: state.changeAfterRound ?? null,
+    awaitingNextRound: !!state.awaitingNextRound,
+    awaitingRound: state.awaitingRound ?? null,
     step: state.step,
     trackLength: state.trackLength,
     finishTile: state.finishTile,
@@ -1356,7 +1785,7 @@ export function playerView(state, playerId, ctx = {}) {
       .map((p) => ({ id: p.id, name: p.name, place: p.finishOrder })),
     players: state.order.map((id) => {
       const row = publicPlayer(state, id);
-      return { ...row, isYou: id === playerId, isCurrent: state.currentId === id && state.step === 'turn' };
+      return { ...row, isYou: id === playerId, isCurrent: state.currentId === id && !ended && (state.step === 'turn' || state.step === 'office') };
     }),
     lastRoll: state.lastRoll
       ? {
@@ -1381,12 +1810,35 @@ export function describePlayerAction(state, playerId, action, result = null) {
   if (!actor || !action) return null;
   switch (action.type) {
     case 'choose_personal_rule': {
-      const card = personalRule(action.ruleId);
+      const card = resolvePersonalRule(state, action.ruleId);
       return {
         kind: 'rule',
         text: card ? `chose personal rule “${card.text}” (${card.letters} letters)` : 'chose a personal rule',
       };
     }
+    case 'change_personal_rule': {
+      const card = resolvePersonalRule(state, action.ruleId);
+      return {
+        kind: 'rule',
+        text: card ? `changed personal rule to “${card.text}” (${card.letters} letters)` : 'changed their personal rule',
+      };
+    }
+    case 'build_personal_rule': {
+      const stored = state?.customRules?.[actor.personalRuleId];
+      let card = stored && stored.kind === 'personal' ? stored : null;
+      if (!card) {
+        const built = buildPersonalRule(action.trigger, action.effect);
+        if (built.ok) card = built.rule;
+      }
+      return {
+        kind: 'rule',
+        text: card
+          ? `built personal rule “${card.text}” (${card.letters} letters)`
+          : 'built a personal rule',
+      };
+    }
+    case 'keep_personal_rule':
+      return { kind: 'rule', text: 'kept their personal rule in the change window' };
     case 'roll': {
       const lr = state.lastRoll;
       return {
@@ -1405,7 +1857,15 @@ export function describePlayerAction(state, playerId, action, result = null) {
       if (action.choice === 'ticket') return { kind: 'office', text: 'took an escape ticket from the office' };
       if (action.choice === 'roll_again') return { kind: 'office', text: 'took a bonus roll from the office' };
       if (action.choice === 'group_rule') {
-        const card = groupRule(action.ruleId);
+        let card = action.ruleId ? resolveGroupRule(state, action.ruleId) : null;
+        if (!card) {
+          const stored = resolveGroupRule(state, state?.groupRuleId);
+          if (stored && stored.built) card = stored;
+        }
+        if (!card) {
+          const built = buildGroupRule(action.trigger, action.effect);
+          if (built.ok) card = built.rule;
+        }
         return {
           kind: 'office',
           text: card ? `changed the group rule to “${card.text}”` : 'changed the group rule',
@@ -1422,7 +1882,15 @@ export function isEnded(state) {
   return !!state?.ended;
 }
 
-export { PERSONAL_RULES, GROUP_RULES, personalRule, groupRule, letterCount };
+export {
+  PERSONAL_RULES,
+  GROUP_RULES,
+  personalRule,
+  groupRule,
+  buildPersonalRule,
+  buildGroupRule,
+  letterCount,
+};
 
 export default {
   meta,

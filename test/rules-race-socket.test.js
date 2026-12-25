@@ -227,7 +227,7 @@ test('Rules Race over sockets: briefing gate → draw → private draft → firs
     ts = await tv.wait((s) => s.phase === 'dealing' && s.game.gameId === 'rules-race');
     assert.equal(ts.game.view.phase, 'dealing');
     assert.equal(ts.game.view.trackLength, 10);
-    assert.deepEqual(ts.game.view.offices, [2, 4, 6, 8]);
+    assert.deepEqual(ts.game.view.offices, [2, 5, 8]);
     assert.equal(JSON.stringify(ts).includes('p_own'), false, 'no hand/rule leaks on TV');
     // All phones draw
     for (const p of phones) {
@@ -351,7 +351,28 @@ test('admin test bench: Rules Race bots run a full race end-to-end and settle', 
     // Quick test options choose the smallest track/timers (10 tiles, 15s turns, 30s draft).
     const started = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.gameId === 'rules-race', 6000);
     assert.equal(started.game.roundMs <= 30_000, true);
-    const ends = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 30000);
+    // Every full round pauses for the host (the admin bench's Start round button →
+    // testNextRound). Bots make all their moves/rule-change choices, then wait.
+    let roundsDriven = 0;
+    let ends = null;
+    for (let guard = 0; guard < 100; guard++) {
+      const st = await host.wait(
+        (s) => s.game && (s.game.ended === true || s.game.awaitingNextRound === true),
+        15000,
+      );
+      if (st.game.ended) {
+        ends = st;
+        break;
+      }
+      assert.equal(st.game.awaitingNextRound, true);
+      assert.ok(st.game.nextRound >= 2);
+      const nx = await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id });
+      assert.equal(nx.json.ok, true, nx.json.error);
+      roundsDriven += 1;
+    }
+    assert.ok(ends, 'race should end after driving rounds (drove ' + roundsDriven + ')');
+    assert.ok(roundsDriven >= 1, 'at least one host start-round gate occurred');
+    ends = await host.wait((s) => s.game && s.game.ended === true && s.game.settled === true, 10000);
     const res = ends.game.result;
     assert.equal(res.winner, 'champion');
     assert.equal(res.players.length, 8);
@@ -385,6 +406,155 @@ test('admin test bench: Rules Race bots run a full race end-to-end and settle', 
     assert.equal((await adminAction(env, adminCookie, { type: 'closeSession', sessionId: info.id })).json.ok, true);
     await sleep(80);
     assert.equal((await env.srv.data.listUsers()).length, 0, 'bot profiles are removed on close');
+  } finally {
+    await env.close();
+  }
+});
+
+test('mixed sandbox (human + 8 bots): strict sequential turns, bots wait for the human, host starts each next round', async () => {
+  const env = await startServer(new MemoryStore(), {
+    testTiming: { dealStartMs: 0, drawMs: 4, beginRoundMs: 4, tickMs: 8, stepMs: 8 },
+  });
+  try {
+    const adminCookie = await adminLogin(env);
+    const created = await adminAction(env, adminCookie, {
+      type: 'testSession',
+      gameId: 'rules-race',
+      bots: 8,
+      botSpeed: 'fast',
+    });
+    assert.equal(created.json.ok, true, JSON.stringify(created.json));
+    const info = created.json.session;
+    // Human joins the sandbox room as the 9th player before the game starts.
+    const joined = await post(env.url, '/api/join', { code: info.code, name: 'Tester' });
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    const humanCookie = joined.cookie;
+
+    const host = await connectHost(env, created.cookie);
+    const tv = await connectTv(env, info.code);
+    const human = await connectPlayer(env, humanCookie);
+    await host.wait((s) => s.session.code === info.code && s.session.members.length === 9);
+    assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
+
+    // Bots draw, then the game waits for the human to draw.
+    await host.wait((s) => s.game && s.game.phase === 'dealing' && s.game.drawnCount === 8, 8000);
+    const hpDeal = await human.wait((s) => s.view?.phase === 'dealing' && s.view.drawn === false, 6000);
+    assert.equal(hpDeal.view.you, null);
+    await sleep(200);
+    assert.equal(host.last.game.phase, 'dealing', 'bots must not begin the draft while the human has not drawn');
+    await human.ack('game:draw');
+
+    // Prep: all bots pick, then the game waits for the human (no clock auto-pick in a human sandbox).
+    let ts = await tv.wait((s) => s.phase === 'playing' && s.game?.view?.step === 'prep', 8000);
+    const hpPrep = await human.wait((s) => s.view?.phase === 'playing' && s.view.step === 'prep' && s.view.you?.hand?.length === 4, 8000);
+    const humanId = hpPrep.view.you.id;
+    await tv.wait((s) => s.game?.view?.step === 'prep' && s.game.view.players.filter((p) => p.hasPicked).length === 8, 8000);
+    await sleep(300);
+    assert.equal(tv.last.game.view.step, 'prep', 'draft waits for the human pick');
+    assert.equal(human.last.view.you.hasPicked, false);
+    // Prefer a non-movement card if one is in hand (keeps the human on the board for two rolls).
+    const hand = hpPrep.view.you.hand;
+    const pickCard = hand.find((c) => c.category !== 'move') || hand[0];
+    assert.equal((await human.ack('game:action', { type: 'choose_personal_rule', ruleId: pickCard.id })).ok, true);
+
+    ts = await tv.wait((s) => s.game?.view?.step === 'turn', 8000);
+    const turnOrder = ts.game.view.turnOrder.map((t) => t.id);
+    assert.equal(turnOrder.length, 9);
+    assert.ok(turnOrder.includes(humanId));
+    const humanIdx = turnOrder.indexOf(humanId);
+
+    // Validate every roll event against the fixed turn order (finished players skipped).
+    const validateSequential = (view) => {
+      const finished = new Set();
+      let cursor = -1;
+      let rollCount = 0;
+      for (const ev of view.events || []) {
+        if (ev.type === 'player_finished') finished.add(ev.playerId);
+        if (ev.type !== 'roll') continue;
+        if (ev.extra) {
+          // Bonus / escape roll: stays with the player whose turn it is.
+          assert.equal(ev.playerId, turnOrder[cursor], `bonus roll stays with the current player (roll #${rollCount + 1})`);
+          rollCount += 1;
+          continue;
+        }
+        do {
+          cursor = (cursor + 1) % turnOrder.length;
+        } while (finished.has(turnOrder[cursor]));
+        assert.equal(ev.playerId, turnOrder[cursor], `strict sequential roll order (roll #${rollCount + 1})`);
+        rollCount += 1;
+      }
+      return rollCount;
+    };
+
+    // Wait for the human's first turn. Only the bots before them in turn order may have rolled.
+    ts = await tv.wait((s) => s.game?.view?.step === 'turn' && s.game.view.currentPlayerId === humanId, 9000);
+    let videoRolls = (ts.game.view.events || []).filter((e) => e.type === 'roll' && !e.extra);
+    assert.equal(videoRolls.length, humanIdx, 'exactly the bots before the human rolled');
+    assert.deepEqual(videoRolls.map((e) => e.playerId), turnOrder.slice(0, humanIdx));
+    // No auto-roll and no bot action while the human's turn is waiting (even past the quick timer).
+    await sleep(700);
+    ts = tv.last;
+    assert.equal(ts.game.view.currentPlayerId, humanId, 'current player stays the human');
+    assert.equal((ts.game.view.events || []).filter((e) => e.type === 'roll' && !e.extra).length, humanIdx, 'nobody rolled for the human');
+    validateSequential(ts.game.view);
+
+    // Drive the human's turn + any office choice, then let bots finish the round.
+    async function waitRoundGate(maxMs = 12000) {
+      const t0 = Date.now();
+      while (Date.now() - t0 < maxMs) {
+        const view = tv.last?.game?.view;
+        if (host.last?.game?.awaitingNextRound) return;
+        if (view?.step === 'office' && view.pending?.playerId === humanId) {
+          const res = await human.ack('game:action', { type: 'office_choice', choice: 'ticket' });
+          assert.equal(res.ok, true, res.error);
+        }
+        await sleep(15);
+      }
+      throw new Error('Timed out waiting for the round gate');
+    }
+
+    const hpTurn = human.last;
+    assert.equal(hpTurn.view.you.isYourTurn, true);
+    assert.equal(hpTurn.view.you.canRoll, true);
+    assert.equal((await human.ack('game:action', { type: 'roll' })).ok, true);
+    await waitRoundGate();
+    let hs = host.last;
+    assert.equal(hs.game.awaitingNextRound, true);
+    validateSequential(tv.last.game.view);
+    const baseRollsR1 = (tv.last.game.view.events || []).filter((e) => e.type === 'roll' && !e.extra).length;
+    assert.equal(baseRollsR1, 9, 'one turn roll per active player in round 1');
+    // At the host gate bots remain stopped.
+    const evCountBefore = (tv.last.game.view.events || []).length;
+    await sleep(450);
+    assert.equal(host.last.game.awaitingNextRound, true);
+    assert.equal((tv.last.game.view.events || []).length, evCountBefore, 'bots wait at the between-rounds gate');
+    assert.equal(host.last.game.nextRound, 2);
+
+    // Admin presses Start Round 2 (test bench button → testNextRound). Strict order continues.
+    assert.equal((await adminAction(env, adminCookie, { type: 'testNextRound', sessionId: info.id })).json.ok, true);
+    const stillActive = (tv.last.game.view.players || []).filter((p) => !p.finished).map((p) => p.id);
+    await tv.wait((s) => s.game?.view?.step === 'turn' && s.game.view.currentPlayerId !== null, 6000);
+    const humanFinished = (tv.last.game.view.players || []).find((p) => p.id === humanId)?.finished;
+
+    if (!humanFinished) {
+      // Round 2: bots before the human roll; then the game again waits for the human.
+      await tv.wait(
+        (s) => s.game?.view?.step === 'turn' && s.game.view.currentPlayerId === humanId,
+        9000,
+      );
+      const rollsBeforeHuman2 = validateSequential(tv.last.game.view);
+      await sleep(600);
+      assert.equal(tv.last.game.view.currentPlayerId, humanId, 'waits for the human again in round 2');
+      assert.equal(validateSequential(tv.last.game.view), rollsBeforeHuman2, 'no auto-roll in round 2');
+      assert.equal((await human.ack('game:action', { type: 'roll' })).ok, true, 'human rolls a second time');
+      await waitRoundGate();
+      assert.equal(host.last.game.awaitingNextRound, true);
+      assert.equal(host.last.game.nextRound, 3);
+    }
+    const finalRolls = validateSequential(tv.last.game.view);
+    assert.ok(finalRolls >= 9);
+    // Close the sandbox cleanly.
+    assert.equal((await adminAction(env, adminCookie, { type: 'closeSession', sessionId: info.id })).json.ok, true);
   } finally {
     await env.close();
   }

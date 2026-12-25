@@ -630,7 +630,7 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
       <div class="start-box">
         <p class="start-reason ${canStart ? 'ok' : ''}">${esc(reason)}</p>
         <button class="btn primary big block" id="start-game-btn" ${canStart ? '' : 'disabled'}>Start ${meta ? esc(meta.title) : 'game'} with ${n} player${n === 1 ? '' : 's'}</button>
-        <p class="hint">All current session members play. New players who join mid-game wait for the next game.</p>
+        <p class="hint">All current session members play. Timers and options apply to this game and can be changed any time before you press Start. New players who join mid-game wait for the next game.</p>
       </div>
     </section>`;
 }

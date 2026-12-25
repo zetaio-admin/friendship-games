@@ -81,3 +81,185 @@ export function cardCategoryLabel(category) {
   if (category === 'prison') return 'Prison';
   return 'Rule';
 }
+
+// ---------------------------------------------------------------------------
+// Rule builder — compose a machine-executable personal / group rule from a
+// small trigger + effect grammar. Builders are pure and never throw: they
+// return { ok: true, rule } with a canonical, deterministic rule object (same
+// inputs -> same id and text) or { ok: false, error } with a readable reason.
+// ---------------------------------------------------------------------------
+
+const TRIGGER_ONS = ['roll', 'prison', 'escape', 'office'];
+
+function isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function toInt(v) {
+  return typeof v === 'number' && Number.isInteger(v) ? v : null;
+}
+
+function rollFacesLabel(faces) {
+  if (faces.length === 1) return `a ${faces[0]}`;
+  if (faces.length === 2) return `a ${faces[0]} or ${faces[1]}`;
+  return `a ${faces.slice(0, -1).join(', ')} or ${faces[faces.length - 1]}`;
+}
+
+function normalizeTrigger(raw, kind) {
+  if (!isPlainObject(raw)) return { error: 'Choose a trigger for your rule.' };
+  const on = raw.on;
+  if (typeof on !== 'string' || !TRIGGER_ONS.includes(on)) {
+    return { error: 'Choose a valid trigger: roll, prison, escape or office.' };
+  }
+  let who;
+  if (kind === 'group') {
+    if (raw.who !== undefined && raw.who !== null && raw.who !== 'any') {
+      return { error: 'Group rules always trigger for anyone.' };
+    }
+    who = 'any';
+  } else {
+    if (raw.who !== 'self' && raw.who !== 'any') {
+      return { error: 'Choose who the trigger applies to: self or any.' };
+    }
+    who = raw.who;
+  }
+  if (on === 'roll') {
+    if (!Array.isArray(raw.faces) || raw.faces.length === 0) {
+      return { error: 'Choose at least one roll face (1, 2 or 3).' };
+    }
+    const faces = [];
+    for (const f of raw.faces) {
+      const num = toInt(f);
+      if (num === null || num < 1 || num > 3) {
+        return { error: 'Roll faces must be 1, 2 or 3.' };
+      }
+      if (!faces.includes(num)) faces.push(num);
+    }
+    faces.sort((a, b) => a - b);
+    return { trigger: { on, who, faces } };
+  }
+  // Non-roll triggers never carry faces.
+  return { trigger: { on, who } };
+}
+
+function normalizeEffect(raw, kind, trigger) {
+  if (!isPlainObject(raw)) return { error: 'Choose an effect for your rule.' };
+  const type = raw.type;
+  const allowed =
+    kind === 'group'
+      ? ['move', 'ticket', 'ticket_others', 'ignore_prison']
+      : ['move', 'ticket', 'ignore_prison'];
+  if (typeof type !== 'string' || !allowed.includes(type)) {
+    if (type === 'ticket_others' && kind === 'personal') {
+      return { error: 'Personal rules cannot give tickets to other players.' };
+    }
+    return { error: 'Choose a valid effect: move or ticket.' };
+  }
+  if (type === 'ignore_prison') {
+    const permitted =
+      kind === 'group' ? trigger.on === 'prison' : trigger.on === 'prison' && trigger.who === 'self';
+    if (!permitted) {
+      return {
+        error:
+          kind === 'group'
+            ? 'Ignore prison only works on a prison trigger.'
+            : 'Ignore prison only works when I roll prison myself.',
+      };
+    }
+  }
+  if (type === 'ticket_others') {
+    const n = toInt(raw.n);
+    if (n !== 1) return { error: 'Giving everyone else a ticket must be exactly 1 ticket.' };
+    return { effect: { type, n: 1 } };
+  }
+  const n = toInt(raw.n);
+  if (n !== 1 && n !== 2) {
+    const label = type === 'move' ? 'Move' : type === 'ticket' ? 'Ticket' : 'Prison';
+    return { error: `${label} amount must be 1 or 2.` };
+  }
+  return { effect: { type, n } };
+}
+
+function personalRuleText(trigger, effect) {
+  let prefix;
+  if (trigger.on === 'roll') {
+    prefix =
+      trigger.who === 'self'
+        ? `When I roll ${rollFacesLabel(trigger.faces)}, `
+        : `When anyone rolls ${rollFacesLabel(trigger.faces)}, `;
+  } else if (trigger.on === 'prison') {
+    prefix = trigger.who === 'self' ? 'When I roll prison, ' : 'When anyone rolls prison, ';
+  } else if (trigger.on === 'escape') {
+    prefix = trigger.who === 'self' ? 'When I escape prison, ' : 'When anyone escapes prison, ';
+  } else {
+    prefix = trigger.who === 'self' ? 'When I land on an office, ' : 'When anyone lands on an office, ';
+  }
+  const plural = effect.n === 1 ? '' : 's';
+  let tail;
+  if (effect.type === 'move') {
+    tail = trigger.who === 'self' ? `move ${effect.n} extra.` : `I move ${effect.n} extra.`;
+  } else if (effect.type === 'ticket') {
+    tail = `${trigger.who === 'self' ? '' : 'I '}gain ${effect.n} escape ticket${plural}.`;
+  } else {
+    tail = `treat it as a ${effect.n} instead.`;
+  }
+  return prefix + tail;
+}
+
+function groupRuleText(trigger, effect) {
+  let prefix;
+  if (trigger.on === 'roll') prefix = `When anyone rolls ${rollFacesLabel(trigger.faces)}, `;
+  else if (trigger.on === 'prison') prefix = 'When anyone rolls prison, ';
+  else if (trigger.on === 'escape') prefix = 'When anyone escapes prison, ';
+  else prefix = 'When anyone lands on an office, ';
+  const plural = effect.n === 1 ? '' : 's';
+  let tail;
+  if (effect.type === 'move') tail = `they move ${effect.n} extra.`;
+  else if (effect.type === 'ticket') tail = `they gain ${effect.n} escape ticket${plural}.`;
+  else if (effect.type === 'ticket_others') tail = `everyone else gains ${effect.n} ticket${plural}.`;
+  else tail = `treat it as a ${effect.n} instead.`;
+  return prefix + tail;
+}
+
+function effectCategory(effect) {
+  if (effect.type === 'ignore_prison') return 'prison';
+  if (effect.type === 'move') return 'move';
+  return 'ticket';
+}
+
+function builtRuleId(kind, trigger, effect) {
+  const faces = trigger.on === 'roll' ? trigger.faces.join('') : 'x';
+  const prefix = kind === 'group' ? 'built_g' : 'built_p';
+  return `${prefix}_${trigger.on}_${trigger.who}_${faces}_${effect.type}_${effect.n}`;
+}
+
+function buildRule(kind, trigger, effect) {
+  try {
+    const t = normalizeTrigger(trigger, kind);
+    if (t.error) return { ok: false, error: t.error };
+    const e = normalizeEffect(effect, kind, t.trigger);
+    if (e.error) return { ok: false, error: e.error };
+    const text = kind === 'group' ? groupRuleText(t.trigger, e.effect) : personalRuleText(t.trigger, e.effect);
+    const rule = {
+      id: builtRuleId(kind, t.trigger, e.effect),
+      built: true,
+      kind,
+      category: effectCategory(e.effect),
+      text,
+      letters: letterCount(text),
+      trigger: t.trigger,
+      effect: e.effect,
+    };
+    return { ok: true, rule };
+  } catch {
+    return { ok: false, error: 'Could not build that rule.' };
+  }
+}
+
+export function buildPersonalRule(trigger, effect) {
+  return buildRule('personal', trigger, effect);
+}
+
+export function buildGroupRule(trigger, effect) {
+  return buildRule('group', trigger, effect);
+}

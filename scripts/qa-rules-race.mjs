@@ -160,7 +160,35 @@ try {
   for (let i = 0; i < 8; i++) {
     const p = pages[i];
     const hasConfirm = await p.locator('#rr-confirm-rule').count();
-    if (hasConfirm) {
+    if (!hasConfirm) continue;
+    if (i === 0) {
+      // Exercise the rule BUILDER end-to-end on the first phone in prep.
+      await p.click('[data-rule-mode="build"]');
+      await sleep(140);
+      const preview0 = (await p.locator('.rr-build-sentence').textContent()) || '';
+      if (!preview0.includes('When I roll a 1, move 1 extra.')) {
+        throw new Error(`rule builder default preview mismatch: ${preview0}`);
+      }
+      await shot(p, '05d-phone-rule-builder-390');
+      await p.click('[data-b-who="any"]');
+      await p.click('[data-b-effect="ticket:1"]');
+      await sleep(120);
+      const preview1 = (await p.locator('.rr-build-sentence').textContent()) || '';
+      if (!preview1.includes('When anyone rolls a 1, I gain 1 escape ticket.')) {
+        throw new Error(`rule builder preview mismatch: ${preview1}`);
+      }
+      await shot(p, '05e-phone-rule-builder-selected-390');
+      await p.click('#rr-confirm-rule');
+    } else if (i === 6) {
+      // 320px: check the builder fits, then pick from cards as usual.
+      await p.click('[data-rule-mode="build"]');
+      await sleep(140);
+      await shot(p, '05f-phone-rule-builder-320');
+      await p.click('[data-rule-mode="card"]');
+      await sleep(80);
+      if (!(await p.locator('.rr-rule-card.is-selected').count())) await p.click('[data-pick-rule]');
+      await p.click('#rr-confirm-rule');
+    } else {
       if (!(await p.locator('.rr-rule-card.is-selected').count())) await p.click('[data-pick-rule]');
       await p.click('#rr-confirm-rule');
     }
@@ -203,12 +231,96 @@ try {
   let shotGroupRule = false;
   let shotPrison = false;
   let shotMoved = false;
+  let shotCenter = false;
+  let shotWait = false;
   let choseGroupRule = false;
+  let changeWindowsSeen = 0;
+  let lastTvMode = 'play';
   const tvSig = () => tv.evaluate(() => `${document.querySelector('#rr-turn-chip')?.textContent}|${document.querySelector('#rr-now-text')?.textContent}|${document.querySelector('.rr-dice-last')?.textContent}|${document.querySelector('.rr-tv-res-head h1')?.textContent || ''}`);
+  const tvMode = () =>
+    tv.evaluate(() => {
+      if (document.querySelector('.rr-tv-result')) return 'ended';
+      if (document.querySelector('.rr-now-ribbon.is-wait')) return 'wait';
+      if (document.querySelector('.rr-now-ribbon.is-change')) return 'change';
+      return 'play';
+    });
+  const dismissAlertsOn = async (page) => {
+    for (let a = 0; a < 4; a++) {
+      await page.evaluate(() => { document.querySelector('[data-dismiss-alert]')?.click(); });
+      await sleep(120);
+      if (!(await page.locator('.rr-alert-overlay').count())) break;
+    }
+  };
   const startedAt = Date.now();
-  while (actions < 900 && Date.now() - startedAt < 150000) {
-    const ended = await tv.evaluate(() => !!document.querySelector('.rr-tv-result'));
-    if (ended) break;
+  while (actions < 1600 && Date.now() - startedAt < 200000) {
+    const mode = await tvMode();
+    if (mode === 'ended') break;
+    if (mode === 'wait') {
+      // Between-rounds gate: bots have stopped; admin/host must start the next round.
+      if (!shotWait) {
+        await sleep(300);
+        await shot(tv, '13-tv-waiting-host-1920');
+        await shot(tvSm, '13b-tv-waiting-host-1366');
+        await dismissAlertsOn(pages[0]);
+        await shot(pages[0], '13c-phone-waiting-host-390');
+        await shot(pages[6], '13d-phone-waiting-host-320');
+        shotWait = true;
+      }
+      lastTvMode = mode;
+      actions += 1;
+      const startBtn = host.locator('#start-round-btn');
+      await startBtn.waitFor({ state: 'visible', timeout: 8000 });
+      await startBtn.click();
+      await waitFor(async () => (await tvMode()) !== 'wait', 8000, 'host starts next round');
+      await sleep(120);
+      continue;
+    }
+    if (mode === 'change') {
+      if (lastTvMode !== 'change') {
+        changeWindowsSeen += 1;
+        await sleep(350);
+        await shot(tv, '14-tv-rule-change-1920');
+        await shot(tvSm, '14b-tv-rule-change-1366');
+        // Pick an active phone for the change-choice screenshot (swap on window 1).
+        // Prefer the 320px phone for the change-choice portrait when it is active.
+        let shotIdx = -1;
+        for (const i of [6, 0, 1, 2, 3, 4, 5, 7]) {
+          const hasChoice = await pages[i].evaluate(() => !!document.querySelector('#rr-keep-rule, #rr-change-confirm'));
+          if (hasChoice) { shotIdx = i; break; }
+        }
+        if (shotIdx >= 0) {
+          await dismissAlertsOn(pages[shotIdx]);
+          await shot(pages[shotIdx], shotIdx === 6 ? '14c-phone-rule-change-320' : '14d-phone-rule-change-390');
+        }
+      }
+      lastTvMode = mode;
+      actions += 1;
+      // First change window: one phone swaps to a fresh card; everyone else keeps.
+      let swapped = false;
+      for (let i = 0; i < pages.length; i++) {
+        const page = pages[i];
+        const state = await page.evaluate(() => ({
+          pick: !!document.querySelector('[data-pick-rule]'),
+          keep: !!document.querySelector('#rr-keep-rule'),
+          confirm: !!document.querySelector('#rr-change-confirm'),
+        }));
+        if (!state.pick && !state.keep) continue;
+        if (changeWindowsSeen === 1 && !swapped && state.pick) {
+          await page.evaluate(() => document.querySelector('[data-pick-rule]')?.click());
+          await sleep(120);
+          await page.evaluate(() => document.querySelector('#rr-change-confirm:not([disabled])')?.click());
+          swapped = true;
+          await sleep(140);
+        } else if (state.keep) {
+          await page.evaluate(() => document.querySelector('#rr-keep-rule')?.click());
+          await sleep(90);
+        }
+      }
+      await waitFor(async () => (await tvMode()) !== 'change', 8000, 'change window closes');
+      await sleep(150);
+      continue;
+    }
+    lastTvMode = mode;
     const info = await findAction();
     if (!info) {
       // maybe waiting on reveal or animation
@@ -238,7 +350,33 @@ try {
       }
       const groups = await page.locator('[data-office-group]').count();
       if (!choseGroupRule && groups) {
-        await page.evaluate(() => document.querySelector('[data-office-group]')?.click());
+        // Exercise the GROUP rule builder end-to-end from the office.
+        await page.evaluate(() => document.querySelector('[data-office-build-toggle]')?.click());
+        await sleep(180);
+        await page.evaluate(() => document.querySelector('[data-gb-on="roll"]')?.click());
+        await sleep(60);
+        await page.evaluate(() => document.querySelector('[data-gb-effect="ticket:1"]')?.click());
+        await sleep(120);
+        const gPrev = (await page.locator('.rr-build-sentence').textContent()) || '';
+        if (!gPrev.includes('When anyone rolls a 1, they gain 1 escape ticket.')) {
+          throw new Error(`group rule builder preview mismatch: ${gPrev}`);
+        }
+        for (let a = 0; a < 4; a++) {
+          await page.evaluate(() => { document.querySelector('[data-dismiss-alert]')?.click(); });
+          await sleep(120);
+          if (!(await page.locator('.rr-alert-overlay').count())) break;
+        }
+        await page.evaluate(() => {
+          const el = document.querySelector('.rr-office-builder');
+          const body = document.querySelector('.rr-body');
+          if (el && body) {
+            el.scrollIntoView({ block: 'start' });
+            body.scrollTop = Math.max(0, body.scrollTop - 270);
+          }
+        });
+        await sleep(120);
+        await shot(page, info.i === 6 ? '09c-phone-group-builder-320' : '09c-phone-group-builder-390');
+        await page.evaluate(() => document.querySelector('#rr-build-group-confirm:not([disabled])')?.click());
         choseGroupRule = true;
         await waitFor(async () => (await tvSig()) !== beforeSig, 5000, 'tv after group rule');
         await sleep(500);
@@ -272,6 +410,14 @@ try {
     // finish an open reveal quickly
     const revealOpen = await tv.evaluate(() => !!document.querySelector('.rr-tv-reveal.show'));
     if (revealOpen) await tv.evaluate(() => document.querySelector('.rr-tv-reveal.show')?.click());
+    if (info.kind === 'roll' && !shotCenter) {
+      await sleep(260);
+      await tv.evaluate(() => document.querySelector('.rr-tv-reveal.show')?.click());
+      await sleep(220);
+      await shot(tv, '07c-tv-center-roll-1920');
+      await shot(tvSm, '07d-tv-center-roll-1366');
+      shotCenter = true;
+    }
     if (!shotPrison) {
       const jailed = await tv.evaluate(() => document.querySelectorAll('.rr-token.in-prison').length);
       if (jailed > 0) {
@@ -294,7 +440,9 @@ try {
       if (cur) await shot(pages[cur.i], '12d-phone-turn-mid-390');
     }
   }
-  log('actions', actions);
+  log('actions', actions, '| change windows:', changeWindowsSeen, '| waiting-host shot:', shotWait);
+  if (!changeWindowsSeen) throw new Error('No rule-change window appeared in the QA race');
+  if (!shotWait) throw new Error('No between-rounds waiting-for-host state appeared in the QA race');
   const ended = await tv.evaluate(() => !!document.querySelector('.rr-tv-result'));
   if (ended) {
     await sleep(700);

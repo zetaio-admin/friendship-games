@@ -5,6 +5,7 @@ import {
   describePlayerAction, publicView, playerView, officeTilesFor, rollDie,
   PERSONAL_RULES, GROUP_RULES, personalRule, groupRule, faceLabel, STANDARD_DIE,
   MIN_PLAYERS, MAX_PLAYERS, TRACK_CHOICES, POINTS_PAYOUT,
+  buildPersonalRule, buildGroupRule, resolvePersonalRule, resolveGroupRule, letterCount,
 } from '../public/games/rules-race/engine.js';
 
 function makePlayers(n) {
@@ -87,8 +88,8 @@ test('meta, rules pools and office layout', () => {
   }
   for (const L of TRACK_CHOICES) {
     const offices = officeTilesFor(L);
-    assert.equal(offices.length, 4, `4 offices for ${L}`);
-    assert.equal(new Set(offices).size, 4);
+    assert.equal(offices.length, 3, `3 offices for ${L}`);
+    assert.equal(new Set(offices).size, 3);
     for (const t of offices) assert.ok(t > 0 && t < L, `office ${t} strictly inside ${L}`);
     assert.deepEqual(offices, offices.slice().sort((a, b) => a - b));
   }
@@ -113,14 +114,26 @@ test('createGame assigns private seats, 4-card hands and validates player count'
       assert.equal(p.tickets, 0);
       assert.equal(p.hasPicked, false);
     }
-    assert.equal(s.offices.length, 4);
+    assert.equal(s.offices.length, 3);
     assert.equal(s.finishTile, 10);
   }
   // Invalid options fall back to defaults
-  const s = setup(8, { trackLength: 99, turnSeconds: 1, prepSeconds: 2 });
+  const s = setup(8, { trackLength: 99, turnSeconds: 1, prepSeconds: 2, officeSeconds: 1, changeSeconds: 1 });
   assert.equal(s.trackLength, 14);
   assert.equal(s.durations.turn, 20_000);
+  assert.equal(s.durations.office, 15_000);
   assert.equal(s.durations.prep, 45_000);
+  assert.equal(s.durations.change, 30_000);
+  // Every Rules Race timer has its own host option (all pre-game configurable).
+  const optKeys = meta.optionDefs.map((d) => d.key);
+  for (const key of ['trackLength', 'turnSeconds', 'officeSeconds', 'prepSeconds', 'changeSeconds']) {
+    assert.ok(optKeys.includes(key), `optionDefs exposes ${key}`);
+  }
+  const custom = setup(8, { turnSeconds: 30, officeSeconds: 20, prepSeconds: 60, changeSeconds: 45 });
+  assert.equal(custom.durations.turn, 30_000);
+  assert.equal(custom.durations.office, 20_000);
+  assert.equal(custom.durations.prep, 60_000);
+  assert.equal(custom.durations.change, 45_000);
 });
 
 test('dealing view redacts private seats, hands and rules', () => {
@@ -444,10 +457,12 @@ test('office choices: ticket, roll again (bonus roll never opens another office)
   {
     const s = setup(8);
     const { cur } = openAtOffice(s);
-    // cur at tile 2; bonus roll 2 -> tile 4 (another office) — no second office choice.
-    s.diceQueue = ['2'];
+    // cur at tile 2; bonus roll 3 -> tile 5 (another office) — no second office choice.
+    // Swap the test player's rule off the "on a 3" bonus so the move is exactly 3.
+    s.players[cur].personalRuleId = 'p_escape_move';
+    s.diceQueue = ['3'];
     assert.equal(act(s, cur, { type: 'office_choice', choice: 'roll_again' }, 7000).ok, true);
-    assert.equal(s.players[cur].pos, 4);
+    assert.equal(s.players[cur].pos, 5);
     assert.equal(s.step, 'turn', 'bonus-roll office landing grants nothing');
     assert.equal(s.currentId, s.turnOrder[1]);
     const ev = s.events.filter((e) => e.type === 'office_resolved').at(-1);
@@ -854,4 +869,1198 @@ test('dice RNG: deterministic LCG returns the standard faces', () => {
   const seqA = Array.from({ length: 20 }, () => rollDie(a));
   const seqB = Array.from({ length: 20 }, () => rollDie(b));
   assert.deepEqual(seqA, seqB);
+});
+
+// ---------------------------------------------------------------------------
+// Host-gated rounds + rule-change windows every 3 complete rounds
+// ---------------------------------------------------------------------------
+
+/** Roll ESCAPE as the free current player (stays put, no rule triggers). */
+function rollHoldTurn(s, now) {
+  const cur = s.players[s.currentId];
+  assert.ok(cur, 'there is a current player');
+  assert.equal(s.step, 'turn');
+  s.diceQueue = ['escape'];
+  const res = act(s, cur.id, { type: 'roll' }, now);
+  assert.equal(res.ok, true, res.error);
+}
+
+/** Play one complete round of `activeCount` holding turns; returns next now. */
+function playFullRound(s, activeCount, now, { expectWait = true } = {}) {
+  let t = now;
+  for (let i = 0; i < activeCount; i++) {
+    rollHoldTurn(s, (t += 10));
+  }
+  if (expectWait) {
+    assert.equal(s.step, 'wait');
+    assert.equal(s.awaitingNextRound, true);
+  }
+  return t;
+}
+
+test('host-gated rounds: a full round waits for the host to press Start Round; actions and endRound wait', () => {
+  const s = setup(8);
+  startRace(s, {});
+  assert.equal(s.step, 'turn');
+  assert.equal(s.raceRound, 1);
+  assert.equal(s.currentId, 'p0');
+  let now = 6000;
+  for (let i = 0; i < 7; i++) rollHoldTurn(s, (now += 10));
+  assert.equal(s.step, 'turn');
+  assert.equal(s.awaitingNextRound, false);
+  assert.equal(s.currentId, 'p7');
+  rollHoldTurn(s, (now += 10));
+  // Round 1 complete → host gate
+  assert.equal(s.step, 'wait');
+  assert.equal(s.awaitingNextRound, true);
+  assert.equal(s.awaitingRound, 2);
+  assert.equal(s.raceRound, 2);
+  assert.equal(s.timer.endsAt, null);
+  assert.equal(s.round, 8, 'turn counter stops at the last turn of the round');
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.awaitingNextRound, true);
+  assert.equal(pub.awaitingRound, 2);
+  assert.equal(pub.step, 'wait');
+  assert.equal(pub.raceRound, 2);
+  const pv = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(pv.awaitingNextRound, true);
+  assert.equal(pv.awaitingRound, 2);
+  // Nobody can roll / choose while waiting; endRound and pause are rejected.
+  assert.equal(act(s, 'p0', { type: 'roll' }, now).ok, false);
+  assert.equal(act(s, 'p7', { type: 'roll' }, now).ok, false);
+  assert.equal(handleHostAction(s, { type: 'endRound' }, now).ok, false);
+  assert.equal(handleHostAction(s, { type: 'pause' }, now).ok, false);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.awaitingNextRound, false);
+  assert.equal(s.awaitingRound, null);
+  assert.equal(s.currentId, 'p0', 'next round continues after the last actor (wraps to the first active)');
+  assert.equal(s.round, 9, 'turn counter advances again');
+  assert.ok(s.timer.endsAt > now);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, false, 'no round waiting now');
+});
+
+test('rule change window opens after round 3 (every 3 complete rounds); fresh secret hands; public views stay redacted', () => {
+  const s = setup(8);
+  startRace(s, {});
+  let now = 6000;
+  // Rounds 1 and 2: full rounds, host starts each next round.
+  for (let r = 1; r <= 2; r++) {
+    now = playFullRound(s, 8, now);
+    assert.equal(s.awaitingRound, r + 1);
+    assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+  }
+  // Round 3: after the last turn the rule-change window opens instead of a host gate.
+  now = playFullRound(s, 8, now, { expectWait: false });
+  assert.equal(s.step, 'change');
+  assert.equal(s.raceRound, 3);
+  assert.equal(s.changeAfterRound, 3);
+  assert.equal(s.awaitingNextRound, false);
+  assert.equal(s.awaitingRound, null);
+  assert.equal(s.timer.endsAt, now + s.durations.change);
+  const oldRules = {};
+  for (const id of s.order) {
+    const p = s.players[id];
+    assert.equal(p.changeDone, false);
+    assert.equal(p.hand.length, 4);
+    assert.equal(new Set(p.hand).size, 4);
+    assert.equal(p.hand.includes(p.personalRuleId), false, 'fresh hand never contains the current rule');
+    oldRules[id] = p.personalRuleId;
+  }
+  // Public TV view: change window is visible but hands/rules/letters are not.
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.step, 'change');
+  assert.equal(pub.raceRound, 3);
+  assert.equal(pub.changeAfterRound, 3);
+  assert.equal(pub.awaitingNextRound, false);
+  assert.equal(pub.players.every((p) => p.changeDone === false), true);
+  assert.equal(pub.players.every((p) => p.ruleLetters === null), true);
+  const pubJson = JSON.stringify(pub);
+  for (const id of s.order) {
+    for (const rid of s.players[id].hand) {
+      const card = personalRule(rid);
+      assert.equal(pubJson.includes(card.text), false, 'TV never sees a fresh hand card');
+    }
+  }
+  // Phone view: own hand only; another phone does not see it.
+  const mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(mine.you.canChangeRule, true);
+  assert.equal(mine.you.hand.length, 4);
+  assert.equal(mine.you.personalRuleId, undefined);
+  assert.equal(mine.you.personalRule.id, oldRules.p0);
+  const other = playerView(s, 'p1', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  const otherJson = JSON.stringify(other);
+  for (const c of mine.you.hand) {
+    if (s.players.p1.hand.includes(c.id)) continue; // p1 may hold the same card in their own hand
+    assert.equal(otherJson.includes(c.text), false, 'another phone never sees p0\'s hand');
+  }
+  // Prep-only action names do not work during the change window.
+  assert.equal(act(s, 'p0', { type: 'choose_personal_rule', ruleId: mine.you.hand[0].id }, now).ok, false);
+  assert.equal(act(s, 'p0', { type: 'roll' }, now).ok, false);
+});
+
+test('change window: swap or keep secretly, waits for every active player, then host starts next round; turn order stays fixed', () => {
+  const s = setup(8);
+  startRace(s, {});
+  let now = 6000;
+  for (let r = 1; r <= 2; r++) {
+    now = playFullRound(s, 8, now);
+    assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+  }
+  now = playFullRound(s, 8, now, { expectWait: false });
+  assert.equal(s.step, 'change');
+  const turnOrderBefore = s.turnOrder.slice();
+  const orderLettersBefore = turnOrderPublicLetters(s);
+  const p0 = s.players.p0;
+  const p1 = s.players.p1;
+  const oldP0 = p0.personalRuleId;
+  const oldP1 = p1.personalRuleId;
+  const newP0 = p0.hand[2];
+  // p0 swaps; p1 keeps; nobody else has decided yet → window stays open.
+  const resChange = act(s, 'p0', { type: 'change_personal_rule', ruleId: newP0 }, (now += 10));
+  assert.equal(resChange.ok, true, resChange.error);
+  assert.equal(p0.personalRuleId, newP0);
+  assert.equal(p0.changeDone, true);
+  assert.equal(p0.hand.length, 0);
+  assert.equal(s.step, 'change', 'window waits for everyone else');
+  assert.equal(act(s, 'p0', { type: 'keep_personal_rule' }, now).ok, false, 'only one decision per window');
+  assert.equal(act(s, 'p0', { type: 'change_personal_rule', ruleId: newP0 }, now).ok, false);
+  const mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(mine.you.canChangeRule, false);
+  assert.equal(mine.you.changeDone, true);
+  assert.equal(mine.you.personalRule.id, newP0);
+  assert.ok((mine.notices || []).some((n) => n.type === 'rule_changed' && n.text === personalRule(newP0).text));
+  // Private notice only for p0; other phones don't see p0's new rule.
+  const other = playerView(s, 'p2', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(JSON.stringify(other).includes(personalRule(newP0).text), false);
+  // p1 keeps their rule.
+  assert.equal(act(s, 'p1', { type: 'keep_personal_rule' }, (now += 10)).ok, true);
+  assert.equal(p1.personalRuleId, oldP1);
+  assert.equal(p1.changeDone, true);
+  assert.equal(s.step, 'change');
+  // Everyone else swaps or keeps; last decision closes the window into the host gate.
+  for (const id of s.order.slice(2)) {
+    const p = s.players[id];
+    if (id === 'p7') {
+      assert.equal(act(s, id, { type: 'change_personal_rule', ruleId: p.hand[1] }, (now += 10)).ok, true);
+    } else {
+      assert.equal(act(s, id, { type: 'keep_personal_rule' }, (now += 10)).ok, true);
+    }
+  }
+  assert.equal(s.step, 'wait');
+  assert.equal(s.awaitingNextRound, true);
+  assert.equal(s.awaitingRound, 4);
+  assert.equal(s.raceRound, 4);
+  assert.equal(s.changeAfterRound, null);
+  assert.equal(s.timer.endsAt, null);
+  // Turn order is unchanged even if the new rule has a different letter count.
+  assert.deepEqual(s.turnOrder, turnOrderBefore);
+  assert.deepEqual(turnOrderPublicLetters(s), orderLettersBefore);
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.step, 'wait');
+  assert.equal(pub.awaitingNextRound, true);
+  assert.equal(pub.awaitingRound, 4);
+  // Host starts Round 4; turns resume with p0.
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, 'p0');
+  assert.equal(s.raceRound, 4);
+  assert.equal(s.round, 25);
+  // New rule is live: p0 swapped to p_own3_move-ish card; verify ruleOrder unchanged.
+  assert.deepEqual(s.ruleOrder, ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
+  // Next window only after Round 6 (not after 4 or 5).
+  for (let r = 4; r <= 5; r++) {
+    now = playFullRound(s, 8, now);
+    assert.equal(s.awaitingRound, r + 1);
+    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  }
+  now = playFullRound(s, 8, now, { expectWait: false });
+  assert.equal(s.step, 'change');
+  assert.equal(s.changeAfterRound, 6);
+  assert.equal(s.raceRound, 6);
+});
+
+function turnOrderPublicLetters(s) {
+  return publicView(s, { phase: 'playing' }).turnOrder.map((t) => t.letters);
+}
+
+test('change window: timer expiry and host force keep current rules for undecided players and go to the host gate', () => {
+  // Timer expiry
+  {
+    const s = setup(8);
+    startRace(s, {});
+    let now = 6000;
+    for (let r = 1; r <= 2; r++) {
+      now = playFullRound(s, 8, now);
+      assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+    }
+    now = playFullRound(s, 8, now, { expectWait: false });
+    assert.equal(s.step, 'change');
+    const p0 = s.players.p0;
+    const oldP1 = s.players.p1.personalRuleId;
+    const newP0 = p0.hand[0];
+    assert.equal(act(s, 'p0', { type: 'change_personal_rule', ruleId: newP0 }, (now += 10)).ok, true);
+    onTimer(s, s.timer.endsAt + 100);
+    assert.equal(s.step, 'wait');
+    assert.equal(s.awaitingNextRound, true);
+    assert.equal(s.awaitingRound, 4);
+    assert.equal(s.raceRound, 4);
+    assert.equal(p0.personalRuleId, newP0, 'already-decided swap is kept');
+    assert.equal(s.players.p1.personalRuleId, oldP1, 'undecided player keeps current rule');
+    assert.ok(s.order.every((id) => s.players[id].hand.length === 0));
+    assert.equal(act(s, 'p1', { type: 'keep_personal_rule' }, now).ok, false, 'window is closed');
+  }
+  // Host force
+  {
+    const s = setup(8);
+    startRace(s, {});
+    let now = 6000;
+    for (let r = 1; r <= 2; r++) {
+      now = playFullRound(s, 8, now);
+      assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+    }
+    now = playFullRound(s, 8, now, { expectWait: false });
+    assert.equal(s.step, 'change');
+    const oldP2 = s.players.p2.personalRuleId;
+    assert.equal(handleHostAction(s, { type: 'endRound' }, (now += 10)).ok, true);
+    assert.equal(s.step, 'wait');
+    assert.equal(s.awaitingNextRound, true);
+    assert.equal(s.awaitingRound, 4);
+    assert.equal(s.players.p2.personalRuleId, oldP2);
+    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.awaitingNextRound, false);
+  }
+});
+
+test('rule change windows skip finished players and handle exclusion mid-window', () => {
+  const s = setup(8);
+  startRace(s, {});
+  let now = 6000;
+  // Finish p0 on the first turn (p0 starts, rolls 1 from tile 9).
+  assert.equal(s.currentId, 'p0');
+  s.players.p0.pos = 9;
+  s.diceQueue = ['1'];
+  assert.equal(act(s, 'p0', { type: 'roll' }, (now += 10)).ok, true);
+  assert.equal(s.players.p0.finished, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, 'p1');
+  // Round 1 ends once the remaining 7 active players roll.
+  for (let i = 0; i < 7; i++) rollHoldTurn(s, (now += 10));
+  assert.equal(s.step, 'wait');
+  assert.equal(s.awaitingRound, 2);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  // Rounds 2 and 3: 7 active rolls each; round 3 completion opens the window.
+  now = playFullRound(s, 7, now);
+  assert.equal(s.awaitingRound, 3);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  now = playFullRound(s, 7, now, { expectWait: false });
+  assert.equal(s.step, 'change');
+  assert.equal(s.changeAfterRound, 3);
+  // Finished p0 sits out (no hand, cannot act); active players get hands.
+  const finished = s.players.p0;
+  assert.equal(finished.changeDone, true);
+  assert.equal(finished.hand.length, 0);
+  assert.equal(act(s, 'p0', { type: 'keep_personal_rule' }, now).ok, false);
+  const p0v = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(p0v.you.canChangeRule, false);
+  assert.equal(p0v.you.changeDone, true);
+  const activeIds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'];
+  // Exclude p7 (undecided); decide p1..p6; last decision closes the window.
+  for (const id of activeIds.slice(0, 6)) {
+    assert.equal(act(s, id, { type: 'keep_personal_rule' }, now).ok, true);
+  }
+  assert.equal(s.step, 'change');
+  assert.equal(excludePlayer(s, 'p7', now).ok, true);
+  assert.equal(s.step, 'wait', 'excluding the last undecided player closes the window');
+  assert.equal(s.awaitingRound, 4);
+  assert.equal(s.turnOrder.includes('p7'), false);
+});
+
+test('excludePlayer during the between-rounds host gate keeps the gate intact', () => {
+  const s = setup(8);
+  startRace(s, {});
+  let now = 6000;
+  for (let i = 0; i < 8; i++) rollHoldTurn(s, (now += 10));
+  assert.equal(s.step, 'wait');
+  assert.equal(excludePlayer(s, 'p3', now).ok, true);
+  assert.equal(s.step, 'wait');
+  assert.equal(s.awaitingRound, 2);
+  assert.equal(s.turnOrder.includes('p3'), false);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, 'p0');
+});
+
+// ---------------------------------------------------------------------------
+// Rule builder: compose custom personal & group rules from trigger/effect blocks
+// ---------------------------------------------------------------------------
+
+test('buildPersonalRule: validates triggers/effects and produces canonical text, letters, category and deterministic ids', () => {
+  // Roll trigger: face subsets normalize sorted ascending with exact phrasing.
+  const one = buildPersonalRule({ on: 'roll', who: 'self', faces: [1] }, { type: 'move', n: 1 });
+  assert.equal(one.ok, true, one.error);
+  assert.equal(one.rule.id, 'built_p_roll_self_1_move_1');
+  assert.equal(one.rule.kind, 'personal');
+  assert.equal(one.rule.built, true);
+  assert.equal(one.rule.category, 'move');
+  assert.equal(one.rule.text, 'When I roll a 1, move 1 extra.');
+  assert.equal(one.rule.letters, 19);
+  assert.equal(one.rule.letters, letterCount(one.rule.text));
+  assert.deepEqual(one.rule.trigger, { on: 'roll', who: 'self', faces: [1] });
+  assert.deepEqual(one.rule.effect, { type: 'move', n: 1 });
+  // Matches the curated card's wording and letter count.
+  assert.equal(one.rule.text, personalRule('p_own1_move').text);
+  assert.equal(one.rule.letters, personalRule('p_own1_move').letters);
+
+  // Sorted + deduped faces; deterministic id regardless of input order.
+  const a = buildPersonalRule({ on: 'roll', who: 'any', faces: [2, 1] }, { type: 'ticket', n: 2 });
+  const a2 = buildPersonalRule({ on: 'roll', who: 'any', faces: [1, 2, 2] }, { type: 'ticket', n: 2 });
+  assert.equal(a.ok, true, a.error);
+  assert.deepEqual(a.rule, a2.rule);
+  assert.equal(a.rule.id, 'built_p_roll_any_12_ticket_2');
+  assert.deepEqual(a.rule.trigger.faces, [1, 2]);
+  assert.equal(a.rule.text, 'When anyone rolls a 1 or 2, I gain 2 escape tickets.');
+  assert.equal(a.rule.category, 'ticket');
+  assert.equal(a.rule.letters, 36);
+
+  const pair13 = buildPersonalRule({ on: 'roll', who: 'self', faces: [3, 1] }, { type: 'move', n: 2 });
+  assert.equal(pair13.ok, true);
+  assert.equal(pair13.rule.text, 'When I roll a 1 or 3, move 2 extra.');
+  assert.equal(pair13.rule.id, 'built_p_roll_self_13_move_2');
+  assert.equal(pair13.rule.letters, letterCount(pair13.rule.text));
+
+  const pair23 = buildPersonalRule({ on: 'roll', who: 'any', faces: [3, 2] }, { type: 'ticket', n: 1 });
+  assert.equal(pair23.ok, true);
+  assert.equal(pair23.rule.text, 'When anyone rolls a 2 or 3, I gain 1 escape ticket.');
+
+  const all3 = buildPersonalRule({ on: 'roll', who: 'self', faces: [3, 1, 2] }, { type: 'move', n: 1 });
+  assert.equal(all3.ok, true);
+  assert.equal(all3.rule.text, 'When I roll a 1, 2 or 3, move 1 extra.');
+  assert.equal(all3.rule.id, 'built_p_roll_self_123_move_1');
+  assert.equal(all3.rule.letters, 21);
+
+  // Non-roll triggers strip faces and use the exact prefixes/effects.
+  const prisonTicket = buildPersonalRule({ on: 'prison', who: 'self', faces: [1, 2] }, { type: 'ticket', n: 1 });
+  assert.equal(prisonTicket.ok, true);
+  assert.deepEqual(prisonTicket.rule.trigger, { on: 'prison', who: 'self' });
+  assert.equal(prisonTicket.rule.text, 'When I roll prison, gain 1 escape ticket.');
+  assert.equal(prisonTicket.rule.id, 'built_p_prison_self_x_ticket_1');
+  assert.equal(prisonTicket.rule.category, 'ticket');
+
+  const prisonAnyTicket = buildPersonalRule({ on: 'prison', who: 'any' }, { type: 'ticket', n: 2 });
+  assert.equal(prisonAnyTicket.ok, true);
+  assert.equal(prisonAnyTicket.rule.text, 'When anyone rolls prison, I gain 2 escape tickets.');
+  assert.equal(prisonAnyTicket.rule.id, 'built_p_prison_any_x_ticket_2');
+
+  const prisonIgnore = buildPersonalRule({ on: 'prison', who: 'self' }, { type: 'ignore_prison', n: 2 });
+  assert.equal(prisonIgnore.ok, true);
+  assert.equal(prisonIgnore.rule.text, 'When I roll prison, treat it as a 2 instead.');
+  assert.equal(prisonIgnore.rule.category, 'prison');
+  assert.equal(prisonIgnore.rule.id, 'built_p_prison_self_x_ignore_prison_2');
+
+  const escapeSelf = buildPersonalRule({ on: 'escape', who: 'self' }, { type: 'move', n: 1 });
+  assert.equal(escapeSelf.ok, true);
+  assert.equal(escapeSelf.rule.text, 'When I escape prison, move 1 extra.');
+  assert.equal(escapeSelf.rule.category, 'move');
+  const escapeAny = buildPersonalRule({ on: 'escape', who: 'any' }, { type: 'ticket', n: 1 });
+  assert.equal(escapeAny.ok, true);
+  assert.equal(escapeAny.rule.text, 'When anyone escapes prison, I gain 1 escape ticket.');
+
+  const officeSelf = buildPersonalRule({ on: 'office', who: 'self' }, { type: 'ticket', n: 1 });
+  assert.equal(officeSelf.ok, true);
+  assert.equal(officeSelf.rule.text, 'When I land on an office, gain 1 escape ticket.');
+  assert.equal(officeSelf.rule.category, 'ticket');
+  const officeAny = buildPersonalRule({ on: 'office', who: 'any' }, { type: 'move', n: 2 });
+  assert.equal(officeAny.ok, true);
+  assert.equal(officeAny.rule.text, 'When anyone lands on an office, I move 2 extra.');
+  assert.equal(officeAny.rule.category, 'move');
+
+  // Invalid inputs never throw and never produce a rule.
+  const invalids = [
+    [undefined, { type: 'move', n: 1 }],
+    [null, { type: 'move', n: 1 }],
+    ['roll', { type: 'move', n: 1 }],
+    [[], { type: 'move', n: 1 }],
+    [{ on: 'teleport', who: 'self' }, { type: 'move', n: 1 }],
+    [{ who: 'self', faces: [1] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'them', faces: [1] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', faces: [1] }, { type: 'move', n: 1 }],
+    [{ on: 'prison', who: 'other' }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self' }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: '1' }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: ['1'] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [0] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [4] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [1, 4] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: ['x'] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [1.5] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [true] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, null],
+    [{ on: 'roll', who: 'self', faces: [1] }, undefined],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'teleport', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'move' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'move', n: 0 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'move', n: 3 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'move', n: 1.5 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'move', n: 'two' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'move', n: '1' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'ticket', n: 0 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'ticket', n: 3 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'ticket_others', n: 1 }],
+    [{ on: 'prison', who: 'any' }, { type: 'ticket_others', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'prison', who: 'any' }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'escape', who: 'self' }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'office', who: 'self' }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'prison', who: 'self' }, { type: 'ignore_prison', n: 3 }],
+  ];
+  for (const [t, e] of invalids) {
+    const res = buildPersonalRule(t, e);
+    assert.equal(res.ok, false, `expected rejection for ${JSON.stringify([t, e])}`);
+    assert.equal(typeof res.error, 'string');
+    assert.ok(res.error.length > 0);
+    assert.equal('rule' in res, false);
+  }
+  // Throwing getters are caught — the builder never throws.
+  const nasty = buildPersonalRule(
+    { get on() { throw new Error('boom'); } },
+    { type: 'move', n: 1 },
+  );
+  assert.equal(nasty.ok, false);
+});
+
+test('buildGroupRule: always triggers for anyone, validates effects and phrasing, deterministic ids', () => {
+  const rollMove = buildGroupRule({ on: 'roll', faces: [3, 2] }, { type: 'move', n: 1 });
+  assert.equal(rollMove.ok, true, rollMove.error);
+  assert.deepEqual(rollMove.rule.trigger, { on: 'roll', who: 'any', faces: [2, 3] });
+  assert.equal(rollMove.rule.id, 'built_g_roll_any_23_move_1');
+  assert.equal(rollMove.rule.kind, 'group');
+  assert.equal(rollMove.rule.built, true);
+  assert.equal(rollMove.rule.category, 'move');
+  assert.equal(rollMove.rule.text, 'When anyone rolls a 2 or 3, they move 1 extra.');
+  assert.equal(rollMove.rule.letters, letterCount(rollMove.rule.text));
+  assert.equal(rollMove.rule.text, groupRule('g_any23_move').text);
+  assert.equal(rollMove.rule.letters, groupRule('g_any23_move').letters);
+
+  // Explicit who:'any' canonicalizes identically.
+  assert.deepEqual(
+    buildGroupRule({ on: 'roll', who: 'any', faces: [2, 3] }, { type: 'move', n: 1 }).rule,
+    rollMove.rule,
+  );
+
+  const rollTicket = buildGroupRule({ on: 'roll', who: 'any', faces: [1] }, { type: 'ticket', n: 2 });
+  assert.equal(rollTicket.ok, true);
+  assert.equal(rollTicket.rule.text, 'When anyone rolls a 1, they gain 2 escape tickets.');
+  assert.equal(rollTicket.rule.id, 'built_g_roll_any_1_ticket_2');
+  assert.equal(rollTicket.rule.category, 'ticket');
+
+  const others = buildGroupRule({ on: 'roll', who: 'any', faces: [1] }, { type: 'ticket_others', n: 1 });
+  assert.equal(others.ok, true);
+  assert.equal(others.rule.text, 'When anyone rolls a 1, everyone else gains 1 ticket.');
+  assert.equal(others.rule.id, 'built_g_roll_any_1_ticket_others_1');
+  assert.equal(others.rule.category, 'ticket');
+  assert.equal(others.rule.letters, 39);
+
+  const prisonTicket = buildGroupRule({ on: 'prison', who: 'any', faces: [1] }, { type: 'ticket', n: 1 });
+  assert.equal(prisonTicket.ok, true);
+  assert.deepEqual(prisonTicket.rule.trigger, { on: 'prison', who: 'any' });
+  assert.equal(prisonTicket.rule.text, 'When anyone rolls prison, they gain 1 escape ticket.');
+  assert.equal(prisonTicket.rule.id, 'built_g_prison_any_x_ticket_1');
+
+  const prisonIgnore = buildGroupRule({ on: 'prison' }, { type: 'ignore_prison', n: 2 });
+  assert.equal(prisonIgnore.ok, true);
+  assert.equal(prisonIgnore.rule.text, 'When anyone rolls prison, treat it as a 2 instead.');
+  assert.equal(prisonIgnore.rule.id, 'built_g_prison_any_x_ignore_prison_2');
+  assert.equal(prisonIgnore.rule.category, 'prison');
+
+  const escapeMove = buildGroupRule({ on: 'escape' }, { type: 'move', n: 2 });
+  assert.equal(escapeMove.ok, true);
+  assert.equal(escapeMove.rule.text, 'When anyone escapes prison, they move 2 extra.');
+  const officeTicket = buildGroupRule({ on: 'office' }, { type: 'ticket', n: 1 });
+  assert.equal(officeTicket.ok, true);
+  assert.equal(officeTicket.rule.text, 'When anyone lands on an office, they gain 1 escape ticket.');
+  const allFaces = buildGroupRule({ on: 'roll', faces: [3, 1, 2] }, { type: 'move', n: 2 });
+  assert.equal(allFaces.ok, true);
+  assert.equal(allFaces.rule.text, 'When anyone rolls a 1, 2 or 3, they move 2 extra.');
+
+  const invalids = [
+    [undefined, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'them', faces: [1] }, { type: 'move', n: 1 }],
+    [{ on: 'dance', who: 'any' }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'any', faces: [] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'any', faces: [1, 5] }, { type: 'move', n: 1 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, null],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'teleport', n: 1 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'move', n: 0 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'move', n: 3 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'ticket', n: 3 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'ticket_others', n: 2 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'ticket_others' }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'escape', who: 'any' }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'office', who: 'any' }, { type: 'ignore_prison', n: 1 }],
+  ];
+  for (const [t, e] of invalids) {
+    const res = buildGroupRule(t, e);
+    assert.equal(res.ok, false, `expected rejection for ${JSON.stringify([t, e])}`);
+    assert.equal(typeof res.error, 'string');
+    assert.ok(res.error.length > 0);
+  }
+});
+
+test('prep build: custom personal rule accepted, sets turn order by its letters, stays secret in public/other views', () => {
+  const s = setup(8);
+  beginRound1(s, 2000);
+  const trigger = { on: 'roll', who: 'self', faces: [1, 2, 3] };
+  const effect = { type: 'move', n: 2 };
+  const built = buildPersonalRule(trigger, effect);
+  assert.equal(built.ok, true, built.error);
+  const rule = built.rule;
+  assert.equal(rule.text, 'When I roll a 1, 2 or 3, move 2 extra.');
+  assert.equal(rule.letters, 21);
+
+  // Invalid builds do not consume the pick or mutate state.
+  const beforeEvents = s.events.length;
+  const beforeNotices = s.notices.length;
+  for (const bad of [
+    { trigger: { on: 'roll', who: 'self', faces: [1, 4] }, effect },
+    { trigger: { on: 'roll', who: 'self', faces: [1] }, effect: { type: 'ignore_prison', n: 1 } },
+    { trigger: { on: 'prison', who: 'self' }, effect: { type: 'ticket_others', n: 1 } },
+    { trigger: null, effect },
+    { trigger, effect: { type: 'move', n: 9 } },
+  ]) {
+    const res = act(s, 'p0', { type: 'build_personal_rule', ...bad }, 2100);
+    assert.equal(res.ok, false);
+    assert.equal(typeof res.error, 'string');
+    assert.ok(res.error.length > 0);
+    assert.equal(s.players.p0.hasPicked, false);
+    assert.equal(s.players.p0.personalRuleId, null);
+    assert.equal(s.players.p0.pickSeq, null);
+    assert.equal(s.ruleOrder.length, 0);
+    assert.equal(s.pickSeq, 0);
+    assert.deepEqual(s.customRules, {});
+    assert.equal(s.events.length, beforeEvents, 'failed build emits nothing');
+    assert.equal(s.notices.length, beforeNotices, 'failed build sends no notice');
+    assert.equal(s.step, 'prep');
+  }
+
+  // Own view advertises the builder before the pick.
+  const pvBefore = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(pvBefore.you.canPickRule, true);
+  assert.equal(pvBefore.you.canBuildRule, true);
+  assert.equal(pvBefore.you.canChangeRule, false);
+
+  // Valid build.
+  const res = act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, 3000);
+  assert.equal(res.ok, true, res.error);
+  assert.equal(s.players.p0.personalRuleId, rule.id);
+  assert.equal(s.players.p0.hasPicked, true);
+  assert.equal(s.players.p0.pickSeq, 1);
+  assert.equal(s.pickSeq, 1);
+  assert.deepEqual(s.ruleOrder, ['p0']);
+  assert.deepEqual(s.customRules[rule.id], rule);
+  assert.equal(resolvePersonalRule(s, rule.id).id, rule.id);
+  assert.equal(resolvePersonalRule(s, 'nope'), null);
+  assert.equal(resolveGroupRule(s, rule.id), null, 'kind mismatch falls back to builtin lookup (none)');
+  // Plain-object map survives JSON (KV) round trips.
+  const clone = JSON.parse(JSON.stringify(s));
+  assert.deepEqual(resolvePersonalRule(clone, rule.id), rule);
+
+  // Private notice + public event (no rule text).
+  const notice = s.notices.at(-1);
+  assert.equal(notice.to, 'p0');
+  assert.equal(notice.type, 'rule_chosen');
+  assert.equal(notice.text, rule.text);
+  assert.equal(notice.letters, rule.letters);
+  assert.equal(notice.built, true);
+  const pickedEv = s.events.filter((e) => e.type === 'rule_picked').at(-1);
+  assert.equal(pickedEv.playerId, 'p0');
+  assert.equal(pickedEv.built, true);
+  const pickedJson = JSON.stringify(pickedEv);
+  assert.equal(pickedJson.includes(rule.text), false);
+  assert.equal(pickedJson.includes(rule.id), false);
+
+  // Cannot build or choose again after picking.
+  const again = act(s, 'p0', {
+    type: 'build_personal_rule',
+    trigger: { on: 'prison', who: 'self' },
+    effect: { type: 'ticket', n: 2 },
+  }, 3100);
+  assert.equal(again.ok, false);
+  assert.equal(again.error, 'You already picked your personal rule.');
+  assert.equal(s.players.p0.personalRuleId, rule.id);
+  assert.equal(s.ruleOrder.length, 1);
+  assert.equal(Object.keys(s.customRules).length, 1);
+  assert.equal(act(s, 'p0', { type: 'choose_personal_rule', ruleId: s.players.p0.hand[0] }, 3100).ok, false);
+
+  // Own view reveals the built rule; public/TV + other phones stay redacted.
+  const mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.deepEqual(mine.you.personalRule, {
+    id: rule.id,
+    text: rule.text,
+    letters: rule.letters,
+    category: 'move',
+    justFired: false,
+    built: true,
+  });
+  assert.equal(mine.you.canBuildRule, false);
+  assert.equal(mine.you.hand, null);
+  for (const view of [
+    publicView(s, { phase: 'playing' }),
+    playerView(s, 'p1', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 }),
+  ]) {
+    const json = JSON.stringify(view);
+    assert.equal(json.includes(rule.text), false, 'built rule text stays secret');
+    assert.equal(json.includes(rule.id), false, 'built rule id stays secret');
+  }
+  const other = playerView(s, 'p1', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(other.you.personalRule, null);
+  assert.equal((other.notices || []).some((n) => n.type === 'rule_chosen'), false);
+
+  // Others pick longer builtin rules; when the draft completes the race starts
+  // ordered by the built rule's letter count.
+  for (const id of s.order.slice(1)) {
+    setHand(s, id, ['p_any_escape_move', ...s.players[id].hand.filter((x) => x !== 'p_any_escape_move')].slice(0, 4));
+    assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_any_escape_move' }, 3200).ok, true);
+  }
+  assert.equal(s.step, 'turn');
+  assert.equal(s.turnOrder[0], 'p0');
+  assert.equal(s.players.p0.turnLetters, rule.letters);
+  assert.ok(rule.letters < personalRule('p_any_escape_move').letters);
+  const raceEv = s.events.filter((e) => e.type === 'race_started').at(-1);
+  assert.equal(raceEv.turnOrder[0].id, 'p0');
+  assert.equal(raceEv.turnOrder[0].letters, rule.letters);
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.turnOrder[0].id, 'p0');
+  assert.equal(pub.turnOrder[0].letters, rule.letters);
+  assert.equal(pub.players.find((p) => p.id === 'p0').ruleLetters, rule.letters);
+  assert.equal(JSON.stringify(pub).includes(rule.text), false);
+  assert.equal(JSON.stringify(pub).includes(rule.id), false);
+  const otherAfter = playerView(s, 'p1', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(JSON.stringify(otherAfter).includes(rule.text), false);
+  assert.equal(otherAfter.turnOrder[0].letters, rule.letters);
+});
+
+test('prep force/auto-pick keeps a built pick and auto-picks builtin cards for the rest', () => {
+  const s = setup(8);
+  beginRound1(s, 2000);
+  const trigger = { on: 'prison', who: 'self' };
+  const effect = { type: 'ticket', n: 1 };
+  const built = buildPersonalRule(trigger, effect);
+  assert.equal(built.ok, true);
+  assert.equal(act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, 3000).ok, true);
+  assert.equal(handleHostAction(s, { type: 'endRound' }, 4000).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.players.p0.personalRuleId, built.rule.id);
+  assert.equal(s.players.p0.turnLetters, built.rule.letters);
+  for (const id of s.order.slice(1)) {
+    assert.equal(s.players[id].personalRuleId, s.players[id].hand[0]);
+    assert.ok(personalRule(s.players[id].personalRuleId));
+  }
+  const pub = publicView(s, { phase: 'playing' });
+  for (let i = 1; i < pub.turnOrder.length; i++) {
+    assert.ok(pub.turnOrder[i - 1].letters <= pub.turnOrder[i].letters, 'turn order sorted by letters');
+  }
+  assert.equal(pub.turnOrder.find((t) => t.id === 'p0').letters, built.rule.letters);
+});
+
+test('built personal rules fire deterministically: any-1 ticket, own-3 move, and prison ignore-prison', () => {
+  // any-1 ticket: fires on another player's roll; text stays private.
+  {
+    const s = setup(8);
+    beginRound1(s, 2000);
+    const built = buildPersonalRule({ on: 'roll', who: 'any', faces: [1] }, { type: 'ticket', n: 1 });
+    assert.equal(built.ok, true, built.error);
+    const rule = built.rule;
+    assert.equal(rule.text, 'When anyone rolls a 1, I gain 1 escape ticket.');
+    assert.equal(
+      act(s, 'p0', { type: 'build_personal_rule', trigger: rule.trigger, effect: rule.effect }, 3000).ok,
+      true,
+    );
+    for (const id of s.order.slice(1)) {
+      setHand(s, id, ['p_own3_move', ...s.players[id].hand.filter((x) => x !== 'p_own3_move')].slice(0, 4));
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_own3_move' }, 3000).ok, true);
+    }
+    assert.equal(s.step, 'turn');
+    assert.notEqual(s.currentId, 'p0', 'longer built rule does not start');
+    const cur = s.players[s.currentId];
+    s.diceQueue = ['1'];
+    assert.equal(act(s, cur.id, { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 1);
+    assert.equal(s.players.p0.pos, 0);
+    assert.equal(s.players.p0.tickets, 1, "owner gains a ticket on anyone's 1");
+    assert.equal(cur.tickets, 0);
+    const fired = s.events.filter((e) => e.type === 'rule_fired').at(-1);
+    assert.equal(fired.kind, 'personal');
+    assert.equal(fired.ownerId, 'p0');
+    assert.equal(fired.ruleText, undefined);
+    assert.equal(JSON.stringify(fired).includes(rule.text), false);
+    const pub = publicView(s, { phase: 'playing' });
+    assert.equal(JSON.stringify(pub).includes(rule.text), false);
+    const other = playerView(s, cur.id, { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+    assert.equal(JSON.stringify(other).includes(rule.text), false);
+    const mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+    assert.equal(mine.you.personalRule.text, rule.text);
+    assert.equal(mine.you.personalRule.built, true);
+    const notice = mine.notices.find((n) => n.type === 'rule_fired');
+    assert.ok(notice);
+    assert.equal(notice.text, rule.text);
+  }
+  // own-3 move 2: die 3 → +2 extra movement on the owner's own roll.
+  {
+    const s = setup(8);
+    beginRound1(s, 2000);
+    const built = buildPersonalRule({ on: 'roll', who: 'self', faces: [3] }, { type: 'move', n: 2 });
+    assert.equal(built.ok, true);
+    assert.equal(
+      act(s, 'p0', { type: 'build_personal_rule', trigger: built.rule.trigger, effect: built.rule.effect }, 3000).ok,
+      true,
+    );
+    for (const id of s.order.slice(1)) {
+      setHand(s, id, ['p_any_escape_move', ...s.players[id].hand.filter((x) => x !== 'p_any_escape_move')].slice(0, 4));
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_any_escape_move' }, 3000).ok, true);
+    }
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['3'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 5, 'base 3 + built rule 2');
+    assert.equal(s.players.p0.ruleFiredCount, 1);
+    assert.equal(s.step, 'turn', 'rule movement onto an office grants nothing');
+    const fired = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'personal').at(-1);
+    assert.equal(fired.ownerId, 'p0');
+    assert.equal(fired.ruleText, undefined);
+  }
+  // prison ignore_prison 1: a prison face counts as moving 1 tile instead.
+  {
+    const s = setup(8);
+    beginRound1(s, 2000);
+    const built = buildPersonalRule({ on: 'prison', who: 'self' }, { type: 'ignore_prison', n: 1 });
+    assert.equal(built.ok, true);
+    assert.equal(
+      act(s, 'p0', { type: 'build_personal_rule', trigger: built.rule.trigger, effect: built.rule.effect }, 3000).ok,
+      true,
+    );
+    for (const id of s.order.slice(1)) {
+      setHand(s, id, ['p_any_escape_move', ...s.players[id].hand.filter((x) => x !== 'p_any_escape_move')].slice(0, 4));
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_any_escape_move' }, 3000).ok, true);
+    }
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.inPrison, false);
+    assert.equal(s.players.p0.pos, 1, 'prison face counts as a 1-tile move');
+    const fired = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'personal').at(-1);
+    assert.equal(fired.ownerId, 'p0');
+  }
+  // prison ignore_prison 2: "treat it as a 2" moves 2 tiles.
+  {
+    const s = setup(8);
+    beginRound1(s, 2000);
+    const built = buildPersonalRule({ on: 'prison', who: 'self' }, { type: 'ignore_prison', n: 2 });
+    assert.equal(built.ok, true);
+    assert.equal(
+      act(s, 'p0', { type: 'build_personal_rule', trigger: built.rule.trigger, effect: built.rule.effect }, 3000).ok,
+      true,
+    );
+    for (const id of s.order.slice(1)) {
+      setHand(s, id, ['p_any_escape_move', ...s.players[id].hand.filter((x) => x !== 'p_any_escape_move')].slice(0, 4));
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_any_escape_move' }, 3000).ok, true);
+    }
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.inPrison, false);
+    assert.equal(s.players.p0.pos, 2, 'prison face counts as a 2-tile move');
+  }
+});
+
+test('change-window build: swaps the secret rule, clears the hand, marks changeDone, waits for everyone and rejects invalid builds', () => {
+  const s = setup(8);
+  startRace(s, {});
+  let now = 6000;
+  for (let r = 1; r <= 2; r++) {
+    now = playFullRound(s, 8, now);
+    assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+  }
+  now = playFullRound(s, 8, now, { expectWait: false });
+  assert.equal(s.step, 'change');
+  const p0 = s.players.p0;
+  const oldRuleId = p0.personalRuleId;
+  const oldTurnOrder = s.turnOrder.slice();
+  const oldLetters = turnOrderPublicLetters(s);
+  const oldHand = p0.hand.slice();
+  const trigger = { on: 'roll', who: 'self', faces: [3, 1] };
+  const effect = { type: 'ticket', n: 2 };
+  const built = buildPersonalRule(trigger, effect);
+  assert.equal(built.ok, true);
+  const rule = built.rule;
+  assert.equal(rule.text, 'When I roll a 1 or 3, gain 2 escape tickets.');
+
+  // Invalid builds are rejected with no state change at all.
+  const beforeEvents = s.events.length;
+  const beforeNotices = s.notices.length;
+  for (const bad of [
+    { trigger: { on: 'roll', who: 'self', faces: [1] }, effect: { type: 'ignore_prison', n: 1 } },
+    { trigger: { on: 'escape', who: 'self' }, effect: { type: 'ticket_others', n: 1 } },
+    { trigger, effect: { type: 'ticket', n: 3 } },
+    { trigger: { on: 'roll', who: 'self', faces: [] }, effect },
+  ]) {
+    const res = act(s, 'p0', { type: 'build_personal_rule', ...bad }, (now += 10));
+    assert.equal(res.ok, false);
+    assert.ok(typeof res.error === 'string' && res.error.length > 0);
+    assert.equal(p0.personalRuleId, oldRuleId);
+    assert.equal(p0.changeDone, false);
+    assert.deepEqual(p0.hand, oldHand);
+    assert.deepEqual(s.hand.p0, oldHand);
+    assert.deepEqual(Object.keys(s.customRules), []);
+    assert.equal(s.events.length, beforeEvents);
+    assert.equal(s.notices.length, beforeNotices);
+    assert.equal(s.step, 'change');
+  }
+
+  // Valid build in the change window.
+  const res = act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, (now += 10));
+  assert.equal(res.ok, true, res.error);
+  assert.equal(p0.personalRuleId, rule.id);
+  assert.equal(p0.changeDone, true);
+  assert.equal(p0.hand.length, 0);
+  assert.deepEqual(s.hand.p0, []);
+  assert.deepEqual(s.customRules[rule.id], rule);
+  assert.equal(resolvePersonalRule(s, rule.id).text, rule.text);
+  // Window waits for everyone else; only one decision per player.
+  assert.equal(s.step, 'change');
+  const again = act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, (now += 10));
+  assert.equal(again.ok, false);
+  assert.equal(again.error, 'You already made your rule choice for this window.');
+  assert.equal(act(s, 'p0', { type: 'keep_personal_rule' }, (now += 10)).ok, false);
+  assert.equal(act(s, 'p0', { type: 'change_personal_rule', ruleId: oldHand[0] }, (now += 10)).ok, false);
+  // Privileged action log resolves the swapped custom rule.
+  const dChange = describePlayerAction(s, 'p0', { type: 'build_personal_rule', trigger, effect });
+  assert.equal(dChange.kind, 'rule');
+  assert.equal(dChange.text, `built personal rule “${rule.text}” (${rule.letters} letters)`);
+  // Private notice with built flag; other phones/TV never see the text.
+  const mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  const changed = (mine.notices || []).find((n) => n.type === 'rule_changed');
+  assert.ok(changed);
+  assert.equal(changed.text, rule.text);
+  assert.equal(changed.letters, rule.letters);
+  assert.equal(changed.built, true);
+  assert.equal(mine.you.personalRule.id, rule.id);
+  assert.equal(mine.you.personalRule.text, rule.text);
+  assert.equal(mine.you.personalRule.built, true);
+  assert.equal(mine.you.canChangeRule, false);
+  assert.equal(mine.you.canBuildRule, false);
+  assert.equal(mine.you.changeDone, true);
+  const other = playerView(s, 'p2', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(JSON.stringify(other).includes(rule.text), false);
+  assert.equal(JSON.stringify(other).includes(rule.id), false);
+  assert.equal((other.notices || []).some((n) => n.type === 'rule_changed'), false);
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(JSON.stringify(pub).includes(rule.text), false);
+  assert.equal(JSON.stringify(pub).includes(rule.id), false);
+  assert.equal(pub.players.every((p) => p.ruleLetters === null), true);
+
+  // p1 also builds a custom rule; p2..p7 keep. Window closes only after all decide.
+  const p1Trigger = { on: 'escape', who: 'any' };
+  const p1Effect = { type: 'ticket', n: 1 };
+  const p1Built = buildPersonalRule(p1Trigger, p1Effect);
+  assert.equal(p1Built.ok, true);
+  assert.equal(act(s, 'p1', { type: 'build_personal_rule', trigger: p1Trigger, effect: p1Effect }, (now += 10)).ok, true);
+  assert.equal(s.players.p1.personalRuleId, p1Built.rule.id);
+  assert.equal(s.step, 'change');
+  for (const id of s.order.slice(2)) {
+    assert.equal(act(s, id, { type: 'keep_personal_rule' }, (now += 10)).ok, true);
+  }
+  assert.equal(s.step, 'wait');
+  assert.equal(s.awaitingNextRound, true);
+  assert.equal(s.awaitingRound, 4);
+  assert.equal(s.raceRound, 4);
+  // Turn order and its public letters stay fixed (change windows never reorder).
+  assert.deepEqual(s.turnOrder, oldTurnOrder);
+  assert.deepEqual(turnOrderPublicLetters(s), oldLetters);
+  assert.equal(s.ruleOrder.length, 8);
+  // Built rules survive serialization and resolve after the window.
+  const clone = JSON.parse(JSON.stringify(s));
+  assert.equal(resolvePersonalRule(clone, rule.id).text, rule.text);
+
+  // Host starts round 4; the swapped built rule is live and fires on p0's roll.
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, 'p0');
+  s.diceQueue = ['1'];
+  assert.equal(act(s, 'p0', { type: 'roll' }, (now += 10)).ok, true);
+  assert.equal(s.players.p0.tickets, 2, 'built change-window rule fires (+2 tickets on a 1)');
+  assert.equal(s.players.p0.pos, 1);
+  // Building during a turn (draft closed, no change window) is rejected clearly.
+  const cur = s.players[s.currentId];
+  const wrongStep = act(s, cur.id, { type: 'build_personal_rule', trigger, effect }, (now += 10));
+  assert.equal(wrongStep.ok, false);
+  assert.equal(wrongStep.error, 'The personal-rule draft has already closed.');
+  // And outside the window later on too.
+  s.step = 'wait';
+  const closed = act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, (now += 10));
+  assert.equal(closed.ok, false);
+  assert.equal(typeof closed.error, 'string');
+});
+
+test('office group-rule build: custom group rule set with ruleText/built, applies on rolls; invalid rejected without consuming the choice', () => {
+  function openOfficeAtTwo(s) {
+    beginRound1(s, 2000);
+    for (const p of Object.values(s.players)) {
+      setHand(s, p.id, ['p_own3_move', ...p.hand.filter((x) => x !== 'p_own3_move')].slice(0, 4));
+    }
+    for (const id of s.order) {
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_own3_move' }, 3000).ok, true);
+    }
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.step, 'office');
+    assert.equal(s.pending.tile, 2);
+    assert.equal(s.pending.playerId, 'p0');
+  }
+
+  // ticket_others built at the office.
+  {
+    const s = setup(8, { trackLength: 10 });
+    openOfficeAtTwo(s);
+    assert.equal(s.pending.options.groupRules.length, 2);
+    // Neither offered rule nor parts -> existing error.
+    const none = act(s, 'p0', { type: 'office_choice', choice: 'group_rule' }, 6100);
+    assert.equal(none.ok, false);
+    assert.equal(none.error, 'Choose one of the offered group rules.');
+    assert.equal(
+      act(s, 'p0', { type: 'office_choice', choice: 'group_rule', ruleId: 'nope' }, 6100).error,
+      'Choose one of the offered group rules.',
+    );
+
+    // Invalid custom builds fail without changing state or the turn.
+    const trigger = { on: 'roll', who: 'any', faces: [1] };
+    const effect = { type: 'ticket_others', n: 1 };
+    const badEffect = { type: 'ticket_others', n: 2 };
+    const beforeEvents = s.events.length;
+    for (const bad of [
+      { trigger, effect: badEffect },
+      { trigger: { on: 'roll', who: 'self', faces: [1] }, effect: { type: 'ticket', n: 1 } },
+      { trigger, effect: { type: 'move', n: 0 } },
+      { trigger: { on: 'escape', who: 'any' }, effect: { type: 'ignore_prison', n: 1 } },
+      { trigger: null, effect },
+    ]) {
+      const res = act(s, 'p0', { type: 'office_choice', choice: 'group_rule', ...bad }, 6150);
+      assert.equal(res.ok, false);
+      assert.ok(typeof res.error === 'string' && res.error.length > 0);
+      assert.equal(s.groupRuleId, null);
+      assert.equal(s.step, 'office');
+      assert.equal(s.pending.playerId, 'p0');
+      assert.deepEqual(Object.keys(s.customRules), []);
+      assert.equal(s.events.length, beforeEvents);
+      assert.equal(s.currentId, 'p0');
+    }
+
+    // Valid custom group rule (ticket_others 1).
+    const built = buildGroupRule(trigger, effect);
+    assert.equal(built.ok, true);
+    const rule = built.rule;
+    assert.equal(rule.text, 'When anyone rolls a 1, everyone else gains 1 ticket.');
+    const res = act(s, 'p0', { type: 'office_choice', choice: 'group_rule', trigger, effect }, 6200);
+    assert.equal(res.ok, true, res.error);
+    assert.equal(s.groupRuleId, rule.id);
+    assert.equal(s.customRules[rule.id].text, rule.text);
+    assert.equal(resolveGroupRule(s, rule.id).id, rule.id);
+    assert.equal(resolvePersonalRule(s, rule.id), null);
+    assert.equal(s.pending, null);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p1');
+    const changed = s.events.filter((e) => e.type === 'group_rule_changed').at(-1);
+    assert.equal(changed.ruleId, rule.id);
+    assert.equal(changed.ruleText, rule.text);
+    assert.equal(changed.category, 'ticket');
+    assert.equal(changed.built, true);
+    assert.equal(changed.byId, 'p0');
+    assert.equal(changed.byName, s.players.p0.name);
+    assert.equal(changed.tile, 2);
+    const resolved = s.events.filter((e) => e.type === 'office_resolved').at(-1);
+    assert.equal(resolved.choice, 'group_rule');
+    assert.equal(resolved.tile, 2);
+    assert.equal(resolved.ruleId, rule.id);
+    assert.equal(resolved.built, true);
+    // Public group rule object carries the built flag + text on every view.
+    const pub = publicView(s, { phase: 'playing' });
+    assert.deepEqual(pub.groupRule, { id: rule.id, text: rule.text, category: 'ticket', built: true });
+    const other = playerView(s, 'p4', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+    assert.equal(other.groupRule.text, rule.text);
+    assert.equal(other.groupRule.built, true);
+    assert.ok(s.events.some((e) => e.type === 'group_rule_changed' && JSON.stringify(e).includes(rule.text)));
+    // p1 rolls a 1: base 1, and everyone except p1 gains 1 ticket.
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p1', { type: 'roll' }, 7000).ok, true);
+    assert.equal(s.players.p1.pos, 1);
+    assert.equal(s.players.p1.tickets, 0);
+    for (const p of Object.values(s.players)) {
+      assert.equal(p.tickets, p.id === 'p1' ? 0 : 1, `ticket for ${p.id}`);
+    }
+    const gf = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'group').at(-1);
+    assert.ok(gf);
+    assert.equal(gf.ruleId, rule.id);
+    assert.equal(gf.ruleText, rule.text);
+  }
+  // ignore_prison 2 built at the office is honored for the roller.
+  {
+    const s = setup(8, { trackLength: 10 });
+    openOfficeAtTwo(s);
+    const trigger = { on: 'prison', who: 'any' };
+    const effect = { type: 'ignore_prison', n: 2 };
+    const built = buildGroupRule(trigger, effect);
+    assert.equal(built.ok, true);
+    assert.equal(built.rule.text, 'When anyone rolls prison, treat it as a 2 instead.');
+    const res = act(s, 'p0', { type: 'office_choice', choice: 'group_rule', trigger, effect }, 6200);
+    assert.equal(res.ok, true, res.error);
+    assert.equal(s.currentId, 'p1');
+    // Place p1 on tile 1 so the 2-tile "prison counts as 2" move lands on tile 3 (not an office).
+    s.players.p1.pos = 1;
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p1', { type: 'roll' }, 7000).ok, true);
+    assert.equal(s.players.p1.inPrison, false);
+    assert.equal(s.players.p1.pos, 3, 'prison face treated as a 2-tile move');
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p2');
+    const gf = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'group').at(-1);
+    assert.equal(gf.ruleId, built.rule.id);
+    assert.equal(gf.ruleText, built.rule.text);
+  }
+  // Offered builtin rule still wins when a valid offered ruleId is present.
+  {
+    const s = setup(8, { trackLength: 10 });
+    openOfficeAtTwo(s);
+    const offeredId = s.pending.options.groupRules[0];
+    const res = act(s, 'p0', {
+      type: 'office_choice',
+      choice: 'group_rule',
+      ruleId: offeredId,
+      trigger: { on: 'roll', who: 'any', faces: [1] },
+      effect: { type: 'move', n: 1 },
+    }, 6200);
+    assert.equal(res.ok, true, res.error);
+    assert.equal(s.groupRuleId, offeredId);
+    const changed = s.events.filter((e) => e.type === 'group_rule_changed').at(-1);
+    assert.equal(changed.ruleId, offeredId);
+    assert.equal('built' in changed, false);
+    assert.equal(changed.ruleText, groupRule(offeredId).text);
+  }
+});
+
+test('final result reveals built personal + group rules; describePlayerAction logs built rule text', () => {
+  const s = setup(8, { trackLength: 10 });
+  beginRound1(s, 2000);
+  const pTrigger = { on: 'roll', who: 'self', faces: [3] };
+  const pEffect = { type: 'ticket', n: 2 };
+  const pBuilt = buildPersonalRule(pTrigger, pEffect);
+  assert.equal(pBuilt.ok, true);
+  const pRule = pBuilt.rule;
+  assert.equal(pRule.text, 'When I roll a 3, gain 2 escape tickets.');
+  assert.equal(act(s, 'p0', { type: 'build_personal_rule', trigger: pTrigger, effect: pEffect }, 3000).ok, true);
+
+  // Privileged log description resolves the stored custom rule.
+  const dBuild = describePlayerAction(s, 'p0', { type: 'build_personal_rule', trigger: pTrigger, effect: pEffect });
+  assert.equal(dBuild.kind, 'rule');
+  assert.equal(dBuild.text, `built personal rule “${pRule.text}” (${pRule.letters} letters)`);
+  // Fallback to action.trigger/effect when the state does not hold the rule yet.
+  {
+    const fresh = setup(8);
+    beginRound1(fresh, 2000);
+    const dFallback = describePlayerAction(fresh, 'p0', {
+      type: 'build_personal_rule',
+      trigger: pTrigger,
+      effect: pEffect,
+    });
+    assert.equal(dFallback.text, `built personal rule “${pRule.text}” (${pRule.letters} letters)`);
+  }
+
+  for (const id of s.order.slice(1)) {
+    setHand(s, id, ['p_own3_move', ...s.players[id].hand.filter((x) => x !== 'p_own3_move')].slice(0, 4));
+    assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_own3_move' }, 3100).ok, true);
+  }
+  assert.equal(s.step, 'turn');
+  // p0's built rule has 26 letters vs p_own3_move's 19, so p1 starts.
+  assert.equal(s.currentId, 'p1');
+  // Walk p1 onto the office by rolling 2.
+  s.diceQueue = ['2'];
+  assert.equal(act(s, 'p1', { type: 'roll' }, 6000).ok, true);
+  assert.equal(s.step, 'office');
+  assert.equal(s.pending.tile, 2);
+  const gTrigger = { on: 'roll', who: 'any', faces: [2] };
+  const gEffect = { type: 'ticket', n: 1 };
+  const gBuilt = buildGroupRule(gTrigger, gEffect);
+  assert.equal(gBuilt.ok, true);
+  const gRule = gBuilt.rule;
+  assert.equal(gRule.text, 'When anyone rolls a 2, they gain 1 escape ticket.');
+  const gRes = act(s, 'p1', { type: 'office_choice', choice: 'group_rule', trigger: gTrigger, effect: gEffect }, 6100);
+  assert.equal(gRes.ok, true, gRes.error);
+  assert.equal(s.groupRuleId, gRule.id);
+  const dGroup = describePlayerAction(s, 'p1', {
+    type: 'office_choice',
+    choice: 'group_rule',
+    trigger: gTrigger,
+    effect: gEffect,
+  });
+  assert.equal(dGroup.kind, 'office');
+  assert.match(dGroup.text, /changed the group rule/);
+  assert.ok(dGroup.text.includes(gRule.text));
+  // Builtin group-rule describe still resolves.
+  const dBuiltinGroup = describePlayerAction(s, 'p1', {
+    type: 'office_choice',
+    choice: 'group_rule',
+    ruleId: 'g_any1_move',
+  });
+  assert.ok(dBuiltinGroup.text.includes(groupRule('g_any1_move').text));
+  // The custom group rule is public during play; the built personal rule stays hidden.
+  const livePub = publicView(s, { phase: 'playing' });
+  assert.equal(livePub.groupRule.text, gRule.text);
+  assert.equal(livePub.groupRule.built, true);
+  assert.equal(JSON.stringify(livePub).includes(pRule.text), false);
+  assert.equal(JSON.stringify(livePub).includes(pRule.id), false);
+
+  // Put everyone one tile from the finish and roll 1s until the game ends.
+  for (const p of Object.values(s.players)) p.pos = 9;
+  let guard = 0;
+  while (!s.ended && guard++ < 40) {
+    if (s.step === 'wait') {
+      assert.equal(handleHostAction(s, { type: 'startRound' }, 7000 + guard * 10).ok, true);
+      continue;
+    }
+    assert.equal(s.step, 'turn');
+    const cur = s.players[s.currentId];
+    s.diceQueue = ['1'];
+    const rr = act(s, cur.id, { type: 'roll' }, 7000 + guard * 10);
+    assert.equal(rr.ok, true, rr.error);
+    if (s.step === 'office') {
+      assert.equal(act(s, cur.id, { type: 'office_choice', choice: 'ticket' }, 7000 + guard * 10).ok, true);
+    }
+  }
+  assert.equal(s.ended, true);
+  assert.equal(s.result.reason, 'all_finished');
+  // Final result reveals both built rules.
+  assert.equal(s.result.groupRule.id, gRule.id);
+  assert.equal(s.result.groupRule.text, gRule.text);
+  assert.equal(s.result.groupRule.category, 'ticket');
+  assert.equal(s.result.groupRule.built, true);
+  assert.ok(s.result.subline.includes(gRule.text));
+  const p0Row = s.result.players.find((p) => p.id === 'p0');
+  assert.equal(p0Row.ruleId, pRule.id);
+  assert.equal(p0Row.ruleText, pRule.text);
+  assert.equal(p0Row.letters, pRule.letters);
+  assert.equal(p0Row.built, true);
+  assert.ok(p0Row.detail.includes(pRule.text));
+  for (const row of s.result.players) assert.ok(row.ruleText && row.letters > 0);
+  // Public/private ended views carry the revealed result.
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.phase, 'ended');
+  assert.equal(pub.result.players.find((p) => p.id === 'p0').ruleText, pRule.text);
+  assert.equal(pub.result.groupRule.text, gRule.text);
+  const pv = playerView(s, 'p3', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(pv.result.groupRule.text, gRule.text);
+  assert.equal(pv.result.players.find((p) => p.id === 'p0').ruleText, pRule.text);
 });

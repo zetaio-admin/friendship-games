@@ -16,6 +16,15 @@ export function actions(view, ctx = {}) {
     return { type: 'choose_personal_rule', ruleId: best.id };
   }
 
+  if (view.step === 'change' && you.canChangeRule) {
+    const hand = Array.isArray(you.hand) ? you.hand : [];
+    // Sometimes swap to one of the fresh cards, otherwise keep the current rule.
+    if (hand.length && rng() < 0.55) {
+      return { type: 'change_personal_rule', ruleId: pick(rng, hand).id };
+    }
+    return { type: 'keep_personal_rule' };
+  }
+
   if (view.step === 'turn' && you.isYourTurn) {
     if (you.inPrison && you.canEscape) return { type: 'escape' };
     if (you.canRoll) return { type: 'roll' };
@@ -39,6 +48,8 @@ export function actions(view, ctx = {}) {
 export function describe(action) {
   if (!action || !action.type) return '';
   if (action.type === 'choose_personal_rule') return 'picked a personal rule';
+  if (action.type === 'change_personal_rule') return 'changed their personal rule';
+  if (action.type === 'keep_personal_rule') return 'kept their personal rule';
   if (action.type === 'roll') return 'rolled the die';
   if (action.type === 'escape') return 'spent an escape ticket';
   if (action.type === 'office_choice') {
