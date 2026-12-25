@@ -1749,7 +1749,7 @@ test('websocket heartbeat uses the extended pingInterval/pingTimeout', async () 
   const env = await startServer();
   try {
     assert.equal(env.srv.io.engine.opts.pingInterval, 25000);
-    assert.equal(env.srv.io.engine.opts.pingTimeout, 120000);
+    assert.equal(env.srv.io.engine.opts.pingTimeout, 300000);
   } finally {
     await env.close();
   }

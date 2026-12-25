@@ -160,13 +160,13 @@ export function createAppServer(options = {}) {
     cors: options.cors,
     // Socket.IO defaults are pingInterval 25s + pingTimeout 20s (a socket is
     // dropped after ~45s of missed heartbeats). Hold phone connections through
-    // screen locks / flaky Wi-Fi: keepalive every 25s and wait up to 120s for a
-    // pong (~145s of grace before the server drops the socket). Note: Vercel
+    // screen locks / flaky Wi-Fi: keepalive every 25s and wait up to 300s for a
+    // pong (~325s of grace before the server drops the socket). Note: Vercel
     // still terminates the whole Function at its max duration (1800s extended
     // beta on Pro + Static IPs; 800s Pro GA; 300s Hobby) — clients reconnect
-    // transparently with fast 300ms–2s backoff.
+    // transparently with fast 300ms–2s backoff and refresh stale transports on wake.
     pingInterval: 25000,
-    pingTimeout: 120000,
+    pingTimeout: 300000,
   });
 
   const liveRooms = new Map(); // code -> live room (runtime + game state)
