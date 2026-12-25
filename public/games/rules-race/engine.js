@@ -41,7 +41,9 @@ export const HAND_SIZE = 4;
 export const RULE_CHANGE_EVERY = 3; // full race rounds between personal-rule change windows
 export const OFFICE_COUNT = 3;
 export const STANDARD_DIE = Object.freeze(['1', '1', '2', '3', 'prison', 'escape']);
-export const TRACK_CHOICES = Object.freeze([10, 14, 18, 24]);
+export const TRACK_CHOICES = Object.freeze([20, 24, 28, 32]);
+// Old rooms/tests may still use these shorter track lengths; host setup only offers TRACK_CHOICES.
+const LEGACY_TRACK_CHOICES = Object.freeze([10, 14, 18]);
 export const TURN_SECOND_CHOICES = Object.freeze([30, 40, 60, 90]);
 export const OFFICE_SECOND_CHOICES = Object.freeze([20, 30, 40, 60]);
 export const PREP_SECOND_CHOICES = Object.freeze([60, 90, 120]);
@@ -73,12 +75,12 @@ export const meta = {
       key: 'trackLength',
       label: 'Race length',
       type: 'select',
-      default: 14,
+      default: 20,
       choices: [
-        { value: 10, label: '10 tiles — sprint' },
-        { value: 14, label: '14 tiles — standard' },
-        { value: 18, label: '18 tiles — long' },
-        { value: 24, label: '24 tiles — marathon' },
+        { value: 20, label: '20 tiles — standard' },
+        { value: 24, label: '24 tiles — long' },
+        { value: 28, label: '28 tiles — marathon' },
+        { value: 32, label: '32 tiles — epic' },
       ],
     },
     {
@@ -248,7 +250,8 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
-  const trackLength = TRACK_CHOICES.includes(Number(options.trackLength)) ? Number(options.trackLength) : 14;
+  const requestedTrack = Number(options.trackLength);
+  const trackLength = TRACK_CHOICES.includes(requestedTrack) || LEGACY_TRACK_CHOICES.includes(requestedTrack) ? requestedTrack : 20;
   const turnSeconds = TURN_SECOND_CHOICES.includes(Number(options.turnSeconds)) ? Number(options.turnSeconds) : 40;
   const officeSeconds = OFFICE_SECOND_CHOICES.includes(Number(options.officeSeconds)) ? Number(options.officeSeconds) : 30;
   const prepSeconds = PREP_SECOND_CHOICES.includes(Number(options.prepSeconds)) ? Number(options.prepSeconds) : 90;

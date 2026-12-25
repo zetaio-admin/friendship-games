@@ -152,7 +152,7 @@ test('createGame assigns private seats, 4-card hands and validates player count'
   }
   // Invalid options fall back to defaults
   const s = setup(8, { trackLength: 99, turnSeconds: 1, prepSeconds: 2, officeSeconds: 1, changeSeconds: 1 });
-  assert.equal(s.trackLength, 14);
+  assert.equal(s.trackLength, 20);
   assert.equal(s.durations.turn, 40_000);
   assert.equal(s.durations.office, 30_000);
   assert.equal(s.durations.prep, 90_000);

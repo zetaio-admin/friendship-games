@@ -99,7 +99,7 @@ try {
   await host.waitForSelector('#game-select');
   await host.selectOption('#game-select', 'rules-race');
   await host.waitForSelector('[data-opt="trackLength"]', { timeout: 6000 });
-  await host.selectOption('[data-opt="trackLength"]', '10');
+  await host.selectOption('[data-opt="trackLength"]', '20');
   await host.selectOption('[data-opt="turnSeconds"]', '90');
   await host.selectOption('[data-opt="prepSeconds"]', '120');
   await sleep(250);
@@ -326,7 +326,7 @@ try {
     }
   };
   const startedAt = Date.now();
-  while (actions < 2000 && Date.now() - startedAt < 240000) {
+  while (actions < 2400 && Date.now() - startedAt < 300000) {
     const mode = await tvMode();
     if (mode === 'ended') break;
     if (mode === 'wait') {

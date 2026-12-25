@@ -28,7 +28,7 @@ function mulberry32(a) {
 function setup(n = 8) {
   const s = createGame({
     players: makePlayers(n),
-    options: { trackLength: 14, turnSeconds: 40, prepSeconds: 60 },
+    options: { trackLength: 20, turnSeconds: 40, prepSeconds: 60 },
     now: 1000,
     rng: mulberry32(0xc0ffee),
   });

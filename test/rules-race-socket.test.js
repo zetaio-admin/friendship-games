@@ -204,7 +204,7 @@ test('Rules Race over sockets: briefing gate → draw → private draft → firs
         await host.ack('host:action', {
           type: 'setGameSetup',
           gameId: 'rules-race',
-          options: { trackLength: 10, turnSeconds: 30, prepSeconds: 60 },
+          options: { trackLength: 20, turnSeconds: 30, prepSeconds: 60 },
         })
       ).ok,
       true,
@@ -226,8 +226,8 @@ test('Rules Race over sockets: briefing gate → draw → private draft → firs
     assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
     ts = await tv.wait((s) => s.phase === 'dealing' && s.game.gameId === 'rules-race');
     assert.equal(ts.game.view.phase, 'dealing');
-    assert.equal(ts.game.view.trackLength, 10);
-    assert.deepEqual(ts.game.view.offices, [2, 5, 8]);
+    assert.equal(ts.game.view.trackLength, 20);
+    assert.deepEqual(ts.game.view.offices, [4, 10, 16]);
     assert.equal(JSON.stringify(ts).includes('p_own'), false, 'no hand/rule leaks on TV');
     // All phones draw
     for (const p of phones) {
@@ -244,7 +244,7 @@ test('Rules Race over sockets: briefing gate → draw → private draft → firs
     assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, true);
     ts = await tv.wait((s) => s.phase === 'playing' && s.game?.view?.step === 'prep', 6000);
     assert.equal(ts.game.view.phase, 'playing');
-    assert.equal(ts.game.view.trackLength, 10);
+    assert.equal(ts.game.view.trackLength, 20);
     assert.equal(ts.game.view.groupRule, null);
 
     // Each phone sees 4 private rule cards; no other phone/TV sees any text.
@@ -348,7 +348,7 @@ test('admin test bench: Rules Race bots run a full race end-to-end and settle', 
     assert.equal(hs.session.sandbox, true);
 
     assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
-    // Quick test options choose the smallest track/timers (10 tiles, 30s turns, 60s draft).
+    // Quick test options choose the smallest track/timers (20 tiles, 30s turns, 60s draft).
     const started = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.gameId === 'rules-race', 6000);
     assert.equal(started.game.roundMs <= 60_000, true);
     // Every full round pauses for the host (the admin bench's Start round button →
