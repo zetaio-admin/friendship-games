@@ -76,13 +76,13 @@ export const meta = {
       key: 'roundMinutes',
       label: 'Round length',
       type: 'select',
-      default: 30,
+      default: 60,
       choices: [
-        { value: 5, label: '5 minutes' },
         { value: 10, label: '10 minutes' },
-        { value: 15, label: '15 minutes' },
         { value: 20, label: '20 minutes' },
         { value: 30, label: '30 minutes' },
+        { value: 40, label: '40 minutes' },
+        { value: 60, label: '60 minutes (1 hour)' },
       ],
     },
   ],
@@ -180,7 +180,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     rng,
   );
 
-  const roundMinutes = Number(options.roundMinutes) || 30;
+  const roundMinutes = Number(options.roundMinutes) || 60;
   const state = {
     gameId: 'virus',
     createdAt: now,

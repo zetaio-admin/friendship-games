@@ -14,7 +14,7 @@
 - Pieces reward winners and role goals; sealed role guesses add bluffing incentives.
 
 ## Party implementation (what exists)
-- **Dealing → playing → ended** with 5–30 minute rounds driven by the engine timer; host pause/resume/end-round.
+- **Dealing → playing → ended** with 10–60 minute rounds driven by the engine timer; host pause/resume/end-round.
 - Phones: role card, abilities (Virus, Bullet, Antidote, Develop Cure, Investigate, Shoot, Test, Sealed role guess), private notices, table/log views.
 - TV: dramatic draw, live dashboard, round-transition reveal queue, role/death reveals, final reveal with role breakdown, sealed guesses and Secret Keeper bonus.
 - Points: Terrorist 4 on win; Citizen +1 win/+1 survive; Researcher +1 win/+1 cure; Journalist +1 win/+1 survive; Officer 4/3/2/1/0 for killing both Terrorists by round; Fanatic 3/2/1/0 by death round; sealed guess ±2/−1; Secret Keeper +3; results as `result.points` deltas settled into the session score and profile.

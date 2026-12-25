@@ -204,7 +204,7 @@ test('Rules Race over sockets: briefing gate → draw → private draft → firs
         await host.ack('host:action', {
           type: 'setGameSetup',
           gameId: 'rules-race',
-          options: { trackLength: 10, turnSeconds: 15, prepSeconds: 30 },
+          options: { trackLength: 10, turnSeconds: 30, prepSeconds: 60 },
         })
       ).ok,
       true,
@@ -348,9 +348,9 @@ test('admin test bench: Rules Race bots run a full race end-to-end and settle', 
     assert.equal(hs.session.sandbox, true);
 
     assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
-    // Quick test options choose the smallest track/timers (10 tiles, 15s turns, 30s draft).
+    // Quick test options choose the smallest track/timers (10 tiles, 30s turns, 60s draft).
     const started = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.gameId === 'rules-race', 6000);
-    assert.equal(started.game.roundMs <= 30_000, true);
+    assert.equal(started.game.roundMs <= 60_000, true);
     // Every full round pauses for the host (the admin bench's Start round button →
     // testNextRound). Bots make all their moves/rule-change choices, then wait.
     let roundsDriven = 0;

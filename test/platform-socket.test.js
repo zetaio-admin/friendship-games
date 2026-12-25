@@ -312,9 +312,9 @@ test('admin keys → host session → join members → TV → full game → glob
     // Player sockets cannot use host actions (they aren't host sockets; ack never comes) — verify via a separate host socket attempt with wrong cookie already done above.
     const badOpt = await host.ack('host:action', { type: 'setGameSetup', gameId: 'virus', options: { roundMinutes: 999 } });
     assert.equal(badOpt.ok, false);
-    const goodOpt = await host.ack('host:action', { type: 'setGameSetup', gameId: 'virus', options: { roundMinutes: 15 } });
+    const goodOpt = await host.ack('host:action', { type: 'setGameSetup', gameId: 'virus', options: { roundMinutes: 30 } });
     assert.equal(goodOpt.ok, true);
-    hs = await host.wait((s) => s.session.gameOptions.roundMinutes === 15);
+    hs = await host.wait((s) => s.session.gameOptions.roundMinutes === 30);
 
     const startAck = await host.ack('host:action', { type: 'startGame', gameId: 'virus' });
     assert.equal(startAck.ok, true, startAck.error);
@@ -972,7 +972,7 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     await tv.wait((s) => s.phase === 'waiting');
 
     // Host picks Remove One (the default game is still Virus) with a quick 6-round game.
-    assert.equal((await host.ack('host:action', { type: 'setGameSetup', gameId: 'remove-one', options: { cycles: 1, playSeconds: 45, keepSeconds: 20 } })).ok, true);
+    assert.equal((await host.ack('host:action', { type: 'setGameSetup', gameId: 'remove-one', options: { cycles: 1, playSeconds: 90, keepSeconds: 40 } })).ok, true);
     await host.wait((s) => s.session.defaultGameId === 'remove-one');
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'remove-one' })).ok, true);
     let hs = await host.wait((s) => s.game && s.game.gameId === 'remove-one' && s.game.phase === 'briefing');
@@ -1353,11 +1353,11 @@ test('admin test bench: sandbox Virus Game room auto-plays with bots and cleans 
     assert.equal((await adminAction(env, adminCookie, { type: 'testStart', sessionId: info.id })).json.ok, true);
     hs = await host.wait((s) => s.game && s.game.phase === 'dealing');
     assert.equal(hs.game.title, 'The Virus Game');
-    // Quick options: 5-minute rounds; bots draw + begin round 1 + act. A Virus
+    // Quick options: 10-minute rounds; bots draw + begin round 1 + act. A Virus
     // round is only ever ended by the clock or the host — never automatically
     // once the bots have acted — so the host ends each round early here.
     hs = await host.wait((s) => s.game && s.game.phase === 'playing' && s.game.round >= 1, 6000);
-    assert.equal(hs.game.roundMs, 5 * 60_000, 'sandbox uses the quickest Virus options');
+    assert.equal(hs.game.roundMs, 10 * 60_000, 'sandbox uses the quickest Virus options');
     let roundNo = 1;
     for (let guard = 0; guard < 20; guard++) {
       hs = await host.wait(

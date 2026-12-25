@@ -175,7 +175,7 @@ async function main() {
 
     // ---------------- Host configures & starts game ----------------
     await host.waitForSelector('[data-opt="roundMinutes"]');
-    await host.selectOption('[data-opt="roundMinutes"]', '15');
+    await host.selectOption('[data-opt="roundMinutes"]', '30');
     await sleep(350);
     await host.click('#start-game-btn');
 

@@ -65,8 +65,8 @@ export const rulesSections = () => [
       </ul>`,
   },
   {
-    heading: 'Clues · 20 tries · the 5-minute clock',
-    html: `<p>Each <b>clue stage</b> has a <b>20-clue limit</b> and an overall clue clock (default <b>5 minutes</b> per stage). The setter can&rsquo;t stop early or pass — clues must reach <b>95%</b>.</p>
+    heading: 'Clues · 20 tries · the 10-minute clock',
+    html: `<p>Each <b>clue stage</b> has a <b>20-clue limit</b> and an overall clue clock (default <b>10 minutes</b> per stage). The setter can&rsquo;t stop early or pass — clues must reach <b>95%</b>.</p>
       <ul>
         <li>Clues must be 1–3 plain words; no repeats (across stages of the same word) and no hidden word.</li>
         <li>If <b>20 clues</b> pass without 95%, or the clock runs out, the clue stage <b>fails</b>: the setter <b>loses 2 points</b>, their setter run ends (remaining given words are forfeited), and the <b>next player</b> becomes setter.</li>
@@ -76,7 +76,7 @@ export const rulesSections = () => [
   },
   {
     heading: 'Guessing & the setter bank (1 → 2 → 6)',
-    html: `<p>Every non-setter locks in a guess simultaneously — guessing stays open for at least <b>5 minutes</b> (default 5 min; the host can make it 7 or 10). Exact words or simple plurals count; the setter never guesses their own word.</p>
+    html: `<p>Every non-setter locks in a guess simultaneously — guessing stays open for at least <b>10 minutes</b> (default 10 min; the host can make it 14 or 20). Exact words or simple plurals count; the setter never guesses their own word.</p>
       <p><b>If someone guesses right:</b> each correct guesser scores <b>+1</b>; the word ends and the setter keeps any points already banked from earlier failed stages of that word.</p>
       <p><b>If nobody guesses right:</b> the setter&rsquo;s bank for the word grows cumulatively by stage —</p>
       <ul>
@@ -98,7 +98,7 @@ export const rulesSections = () => [
   },
   {
     heading: 'Timeouts & the host',
-    html: `<p>The host sets the pick timer before the game (default 20 s). If it runs out, one of the setter&rsquo;s remaining given words is chosen at random. If the clue clock runs out, the clue stage fails (setter −2, next player starts). If the guess timer runs out, the guess phase resolves with whatever was locked in.</p>
+    html: `<p>The host sets the pick timer before the game (default 40 s). If it runs out, one of the setter&rsquo;s remaining given words is chosen at random. If the clue clock runs out, the clue stage fails (setter −2, next player starts). If the guess timer runs out, the guess phase resolves with whatever was locked in.</p>
       <p>The host can pause the clock, force the current step (forcing a clue stage counts as a failed stage), and starts each next word or setter run from the dashboard.</p>`,
   },
 ];
@@ -138,9 +138,9 @@ export function tvSlides() {
         <p class="tv-note">Only the word matters, not the clue giver&rsquo;s acting.</p>`,
     },
     {
-      kicker: '20 CLUES · 5 MINUTES',
+      kicker: '20 CLUES · 10 MINUTES',
       title: 'Reach 95% — or the setter pays',
-      html: `<p class="tv-lead">Each clue stage gives the setter <b>20 clues</b> and an overall <b>5-minute</b> clock. The setter must keep going until a clue reaches 95%.</p>
+      html: `<p class="tv-lead">Each clue stage gives the setter <b>20 clues</b> and an overall <b>10-minute</b> clock. The setter must keep going until a clue reaches 95%.</p>
         <div class="tv-points">
           <div><b>20 clues, no 95%</b><span>Setter loses 2 points</span></div>
           <div><b>Clock runs out</b><span>Setter loses 2 points</span></div>

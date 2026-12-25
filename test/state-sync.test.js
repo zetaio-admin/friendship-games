@@ -170,7 +170,7 @@ test('state sync: versioned payloads, concurrent actions serialized, no stale ho
 
     // Host picks Remove One (quick 6-round game).
     assert.equal(
-      (await host.ack('host:action', { type: 'setGameSetup', gameId: 'remove-one', options: { cycles: 1, playSeconds: 45, keepSeconds: 20 } })).ok,
+      (await host.ack('host:action', { type: 'setGameSetup', gameId: 'remove-one', options: { cycles: 1, playSeconds: 90, keepSeconds: 40 } })).ok,
       true,
     );
     await host.wait((s) => s.session.defaultGameId === 'remove-one');

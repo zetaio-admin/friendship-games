@@ -171,17 +171,17 @@ test('meta and word bank are valid', () => {
   assert.equal(engine.meta.id, 'hidden-word');
   assert.equal(engine.meta.minPlayers, MIN_PLAYERS);
   assert.equal(engine.meta.maxPlayers, MAX_PLAYERS);
-  assert.ok(engine.meta.optionDefs.some((o) => o.key === 'clueSeconds' && o.default === 300));
+  assert.ok(engine.meta.optionDefs.some((o) => o.key === 'clueSeconds' && o.default === 600));
   const pickOpt = engine.meta.optionDefs.find((o) => o.key === 'pickSeconds');
   assert.ok(pickOpt, 'pickSeconds option exists');
-  assert.equal(pickOpt.default, 20, 'pick timer defaults to 20s');
-  assert.deepEqual([...PICK_SECOND_CHOICES], [10, 15, 20, 30, 45, 60]);
+  assert.equal(pickOpt.default, 40, 'pick timer defaults to 40s');
+  assert.deepEqual([...PICK_SECOND_CHOICES], [20, 30, 40, 60, 90, 120]);
   const guessOpt = engine.meta.optionDefs.find((o) => o.key === 'guessSeconds');
   assert.ok(guessOpt, 'guessSeconds option exists');
-  assert.equal(guessOpt.default, 300, 'guess timer defaults to 5 minutes');
-  assert.ok(guessOpt.choices.every((c) => c.value >= 300), 'every guess-timer choice is at least 5 minutes');
-  assert.equal(Math.min(...guessOpt.choices.map((c) => c.value)), 300, 'minimum guess timer is 5 minutes');
-  assert.deepEqual([...GUESS_SECOND_CHOICES], [300, 420, 600]);
+  assert.equal(guessOpt.default, 600, 'guess timer defaults to 10 minutes');
+  assert.ok(guessOpt.choices.every((c) => c.value >= 600), 'every guess-timer choice is at least 10 minutes');
+  assert.equal(Math.min(...guessOpt.choices.map((c) => c.value)), 600, 'minimum guess timer is 10 minutes');
+  assert.deepEqual([...GUESS_SECOND_CHOICES], [600, 840, 1200]);
   assert.equal(engine.meta.optionDefs.some((o) => o.key === 'turns' || o.key === 'threshold'), false);
   assert.equal(new Set(WORDS).size, WORDS.length);
   assert.ok(WORDS.length >= 300, `word bank should have 300+ words, got ${WORDS.length}`);
@@ -231,32 +231,32 @@ test('createGame enforces player bounds and options', () => {
   const players = makePlayers(8);
   const state = createGame({
     players,
-    options: { pickSeconds: 45, clueSeconds: 180, guessSeconds: 420, scorerInfo: { label: 'Fake' } },
+    options: { pickSeconds: 90, clueSeconds: 360, guessSeconds: 840, scorerInfo: { label: 'Fake' } },
     now: NOW,
     rng: mulberry32(7),
   });
   assert.equal(state.totalRounds, 8 * 5);
   assert.equal(state.wordsPerSetter, 5);
   assert.equal(state.threshold, 95);
-  assert.equal(state.options.clueSeconds, 180);
-  assert.equal(state.durations.clue, 180000);
-  assert.equal(state.durations.guess, 420000);
-  assert.equal(state.options.pickSeconds, 45);
-  assert.equal(state.durations.pick, 45000);
+  assert.equal(state.options.clueSeconds, 360);
+  assert.equal(state.durations.clue, 360000);
+  assert.equal(state.durations.guess, 840000);
+  assert.equal(state.options.pickSeconds, 90);
+  assert.equal(state.durations.pick, 90000);
   assert.equal(state.scorer.label, 'Fake');
   assert.equal(state.setterOrder.length, 8);
   const draws = state.order.map((id) => state.players[id].draw).sort((a, b) => a - b);
   assert.deepEqual(draws, [1, 2, 3, 4, 5, 6, 7, 8]);
-  // Invalid/legacy options fall back to defaults (5-minute clue clock; 5-minute minimum guessing).
+  // Invalid/legacy options fall back to defaults (10-minute clue clock; 10-minute minimum guessing).
   const fallback = createGame({ players, options: { pickSeconds: 5, clueSeconds: 1, guessSeconds: 2, turns: 99 }, now: NOW });
   assert.equal(fallback.durations.pick, PICK_MS);
-  assert.equal(fallback.durations.clue, 300000);
-  assert.equal(fallback.durations.guess, 300000);
-  // Legacy sub-5-minute guess settings are no longer accepted.
+  assert.equal(fallback.durations.clue, 600000);
+  assert.equal(fallback.durations.guess, 600000);
+  // Legacy sub-10-minute guess settings are no longer accepted.
   const legacy = createGame({ players, options: { guessSeconds: 45 }, now: NOW, rng: mulberry32(7) });
-  assert.equal(legacy.durations.guess, 300000);
+  assert.equal(legacy.durations.guess, 600000);
   const legacy90 = createGame({ players, options: { guessSeconds: 90 }, now: NOW, rng: mulberry32(7) });
-  assert.equal(legacy90.durations.guess, 300000);
+  assert.equal(legacy90.durations.guess, 600000);
   assert.equal(fallback.totalRounds, 40);
   // 12 players → 60 given words in total.
   const big = createGame({ players: makePlayers(12), now: NOW, rng: mulberry32(9) });
@@ -344,7 +344,7 @@ test('setter run starts with 5 given words; pick stays private and warms the sco
   assert.equal(state.turn.hiddenWord, chosen);
   assert.deepEqual(sim.calls.prepare, [chosen]);
   assert.equal(state.timer.endsAt, NOW + 3 + state.durations.clue);
-  assert.equal(state.durations.clue, 300000, '5 minute default clue clock');
+  assert.equal(state.durations.clue, 600000, '10 minute default clue clock');
 
   // After pick: setter sees hidden word + their remaining given words; others don't.
   const sv2 = playerView(state, setter);

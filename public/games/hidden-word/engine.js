@@ -8,20 +8,20 @@
 //   • Setter run: each setter receives an envelope of 5 "given words" (common
 //     nouns). They work through ALL 5 words, one word-round at a time, choosing
 //     the order from their remaining given words (pick timer is host-configurable,
-//     default 20s; timeout picks one
+//     default 40s; timeout picks one
 //     at random). A setter's run ends after they play all 5 words — or early if
 //     they fail a clue stage (see below); the next player in the draw order
 //     then becomes setter with a fresh envelope of 5 words. The game ends
 //     after every player's setter run.
 //   • Clue phase (per stage): the setter MUST keep giving one-word clues until a
 //     clue scores ≥ 95% (fixed threshold, AI similarity service ctx.similarity)
-//     or the stage fails: 20 clues without reaching 95%, the 5-minute default
+//     or the stage fails: 20 clues without reaching 95%, the 10-minute default
 //     overall clue clock (configurable) running out, or the host forcing the
 //     step. A failed clue phase costs the setter −2 hidden-word points, ends
 //     their setter run (remaining given words are forfeited), and the next
 //     player starts. No auto-reveal, no manual "open guessing" button.
 //     The moment a clue hits ≥ 95%, guessing opens immediately.
-//   • Guess phase (guessSeconds, default 5 minutes; minimum 5 minutes): every non-setter submits a guess
+//   • Guess phase (guessSeconds, default 10 minutes; minimum 10 minutes): every non-setter submits a guess
 //     simultaneously; exact words / simple plurals count; each guesser may buy
 //     ONE extra answer slot for 1 point per guess phase. If anyone is right,
 //     each correct guesser scores +1 and the word ends (the setter keeps any
@@ -55,14 +55,14 @@ export const MAX_CLUES_PER_STAGE = 20;
 export const THRESHOLD = 95; // fixed: a clue at/above this opens guessing
 export const STAGE_BANK = Object.freeze([0, 1, 2, 6]); // cumulative setter points after 0/1/2/3 failed stages
 export const PENALTY = 2; // setter loses 2 points on a 20-clue / timeout / forced clue failure
-export const PICK_SECOND_CHOICES = Object.freeze([10, 15, 20, 30, 45, 60]);
-export const PICK_MS = 20_000; // default pick timer (20s)
+export const PICK_SECOND_CHOICES = Object.freeze([20, 30, 40, 60, 90, 120]);
+export const PICK_MS = 40_000; // default pick timer (40s)
 export const EXTRA_ANSWER_COST = 1;
 export const MAX_EXTRA_PER_TURN = 1; // per guess phase
-export const CLUE_SECOND_CHOICES = Object.freeze([120, 180, 300, 420, 600]);
-// Guessing must stay open for at least 5 minutes (host can choose 5, 7 or 10).
-export const MIN_GUESS_SECONDS = 300;
-export const GUESS_SECOND_CHOICES = Object.freeze([300, 420, 600]);
+export const CLUE_SECOND_CHOICES = Object.freeze([240, 360, 600, 840, 1200]);
+// Guessing must stay open for at least 10 minutes (host can choose 10, 14 or 20).
+export const MIN_GUESS_SECONDS = 600;
+export const GUESS_SECOND_CHOICES = Object.freeze([600, 840, 1200]);
 
 export const POINTS_PAYOUT = Object.freeze({
   first: 4,
@@ -91,38 +91,38 @@ export const meta = {
       key: 'pickSeconds',
       label: 'Pick timer (hidden word)',
       type: 'select',
-      default: 20,
+      default: 40,
       choices: [
-        { value: 10, label: '10 seconds' },
-        { value: 15, label: '15 seconds' },
-        { value: 20, label: '20 seconds (default)' },
+        { value: 20, label: '20 seconds' },
         { value: 30, label: '30 seconds' },
-        { value: 45, label: '45 seconds' },
+        { value: 40, label: '40 seconds (default)' },
         { value: 60, label: '1 minute' },
+        { value: 90, label: '90 seconds' },
+        { value: 120, label: '2 minutes' },
       ],
     },
     {
       key: 'clueSeconds',
       label: 'Clue timer (per stage)',
       type: 'select',
-      default: 300,
+      default: 600,
       choices: [
-        { value: 120, label: '2 minutes' },
-        { value: 180, label: '3 minutes' },
-        { value: 300, label: '5 minutes (default)' },
-        { value: 420, label: '7 minutes' },
-        { value: 600, label: '10 minutes' },
+        { value: 240, label: '4 minutes' },
+        { value: 360, label: '6 minutes' },
+        { value: 600, label: '10 minutes (default)' },
+        { value: 840, label: '14 minutes' },
+        { value: 1200, label: '20 minutes' },
       ],
     },
     {
       key: 'guessSeconds',
       label: 'Guessing timer',
       type: 'select',
-      default: 300,
+      default: 600,
       choices: [
-        { value: 300, label: '5 minutes (minimum)' },
-        { value: 420, label: '7 minutes' },
-        { value: 600, label: '10 minutes' },
+        { value: 600, label: '10 minutes (minimum)' },
+        { value: 840, label: '14 minutes' },
+        { value: 1200, label: '20 minutes' },
       ],
     },
   ],
@@ -258,7 +258,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
   const pickSeconds = PICK_SECOND_CHOICES.includes(Number(options.pickSeconds)) ? Number(options.pickSeconds) : PICK_MS / 1000;
-  const clueSeconds = CLUE_SECOND_CHOICES.includes(Number(options.clueSeconds)) ? Number(options.clueSeconds) : 300;
+  const clueSeconds = CLUE_SECOND_CHOICES.includes(Number(options.clueSeconds)) ? Number(options.clueSeconds) : 600;
   const guessSeconds = GUESS_SECOND_CHOICES.includes(Number(options.guessSeconds)) ? Number(options.guessSeconds) : MIN_GUESS_SECONDS;
   const draws = shuffle(
     Array.from({ length: n }, (_, i) => i + 1),

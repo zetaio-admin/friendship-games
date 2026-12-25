@@ -245,7 +245,7 @@ async function main() {
     // THE VIRUS GAME
     // =========================================================================
     await host.waitForSelector('[data-opt="roundMinutes"]');
-    await host.selectOption('[data-opt="roundMinutes"]', '15');
+    await host.selectOption('[data-opt="roundMinutes"]', '30');
     await sleep(300);
     await host.click('#start-game-btn');
     // Pre-game briefing gate (real sessions): TV guide + phone rules screen before the draw.
@@ -513,9 +513,9 @@ async function main() {
     await host.waitForSelector('[data-opt="cycles"]', { timeout: 6000 });
     await host.selectOption('[data-opt="cycles"]', '1');
     await sleep(250);
-    await host.selectOption('[data-opt="playSeconds"]', '45');
+    await host.selectOption('[data-opt="playSeconds"]', '90');
     await sleep(250);
-    await host.selectOption('[data-opt="keepSeconds"]', '20');
+    await host.selectOption('[data-opt="keepSeconds"]', '40');
     await sleep(250);
     await waitFor(async () => !(await host.locator('#start-game-btn').isDisabled()), 5000, 'start enabled');
     await host.click('#start-game-btn');

@@ -100,8 +100,8 @@ try {
   await host.selectOption('#game-select', 'rules-race');
   await host.waitForSelector('[data-opt="trackLength"]', { timeout: 6000 });
   await host.selectOption('[data-opt="trackLength"]', '10');
-  await host.selectOption('[data-opt="turnSeconds"]', '45');
-  await host.selectOption('[data-opt="prepSeconds"]', '60');
+  await host.selectOption('[data-opt="turnSeconds"]', '90');
+  await host.selectOption('[data-opt="prepSeconds"]', '120');
   await sleep(250);
   await shot(host, '00-host-setup-rules-race');
   await host.click('#start-game-btn');

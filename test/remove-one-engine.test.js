@@ -106,18 +106,18 @@ test('meta & option definitions', () => {
     byKey.cycles.choices.map((c) => c.value),
     [1, 2, 3],
   );
-  assert.equal(byKey.playSeconds.default, 90);
-  assert.equal(byKey.keepSeconds.default, 45);
+  assert.equal(byKey.playSeconds.default, 180);
+  assert.equal(byKey.keepSeconds.default, 90);
 });
 
 test('createGame validates player count and builds hands, draws and timers', () => {
   assert.throws(() => createGame({ players: makePlayers(7).slice(0, 7) }), /between 8 and 12/);
   assert.throws(() => createGame({ players: makePlayers(13), rng: rngFrom(1) }), /between 8 and 12/);
 
-  const { state, ids } = newGame({ n: 10, options: { cycles: 2, playSeconds: 60, keepSeconds: 30 } });
+  const { state, ids } = newGame({ n: 10, options: { cycles: 2, playSeconds: 120, keepSeconds: 60 } });
   assert.equal(state.totalRounds, 12);
   assert.equal(state.totalCycles, 2);
-  assert.deepEqual(state.durations, { play: 60_000, keep: 30_000, result: RESULT_MS });
+  assert.deepEqual(state.durations, { play: 120_000, keep: 60_000, result: RESULT_MS });
   assert.equal(state.order.length, 10);
   const draws = ids.map((id) => state.players[id].draw).sort((a, b) => a - b);
   assert.deepEqual(draws, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
@@ -134,8 +134,8 @@ test('beginRound1 starts round 1 with the play timer and only once', () => {
   beginRound1(state, 5000);
   assert.equal(state.round, 1);
   assert.equal(state.step, 'play');
-  assert.equal(state.timer.endsAt, 5000 + 90_000);
-  assert.equal(state.roundMs, 90_000);
+  assert.equal(state.timer.endsAt, 5000 + 180_000);
+  assert.equal(state.roundMs, 180_000);
   assert.throws(() => beginRound1(state, 6000), /already begun/);
 });
 
@@ -176,8 +176,8 @@ test('play step: validation, secret submissions and reveal when everyone locks i
     assert.equal(handleAction(state, id, { type: 'play', cards: [1, 2] }, 1200).ok, true);
   }
   assert.equal(state.step, 'keep');
-  assert.equal(state.roundMs, 45_000);
-  assert.equal(state.timer.endsAt, 1200 + 45_000);
+  assert.equal(state.roundMs, 90_000);
+  assert.equal(state.timer.endsAt, 1200 + 90_000);
   const pubKeep = publicView(state, { phase: 'playing' });
   assert.equal(pubKeep.roundState.played.length, 8);
   const p1Row = pubKeep.roundState.played.find((r) => r.playerId === p1);
@@ -598,7 +598,7 @@ test('host pause/resume stops the clock and endRound force-resolves the current 
   // Pause during play.
   assert.equal(handleHostAction(state, { type: 'pause' }, 2000).ok, true);
   assert.equal(state.timer.paused, true);
-  assert.equal(state.timer.remainingMs, 90_000 - 1000);
+  assert.equal(state.timer.remainingMs, 180_000 - 1000);
   assert.equal(handleHostAction(state, { type: 'pause' }, 2100).ok, false, 'already paused');
   // Timer ignored while paused.
   onTimer(state, 999_999_999);
@@ -606,7 +606,7 @@ test('host pause/resume stops the clock and endRound force-resolves the current 
   // Resume at t=5000 → ends at 5000 + remaining.
   assert.equal(handleHostAction(state, { type: 'resume' }, 5000).ok, true);
   assert.equal(state.timer.paused, false);
-  assert.equal(state.timer.endsAt, 5000 + 89_000);
+  assert.equal(state.timer.endsAt, 5000 + 179_000);
   assert.equal(handleHostAction(state, { type: 'resume' }, 5100).ok, false, 'not paused');
 
   // One player submits; host force-resolves the play step.
@@ -627,7 +627,7 @@ test('host pause/resume stops the clock and endRound force-resolves the current 
   assert.equal(state.round, 2);
   assert.equal(state.step, 'play');
   assert.equal(state.awaitingNextRound, false);
-  assert.equal(state.timer.endsAt, 5500 + 90_000);
+  assert.equal(state.timer.endsAt, 5500 + 180_000);
   assert.equal(handleHostAction(state, { type: 'nope' }, 5600).ok, false);
 });
 

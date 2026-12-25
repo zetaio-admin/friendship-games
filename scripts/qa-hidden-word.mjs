@@ -285,16 +285,16 @@ async function main() {
     await shot(host, '01-host-lobby');
     await shot(tv, '02-tv-lobby-waiting');
 
-    // ---------------- Host picks Hidden Word (clue timer 2 min, guess timer 5 min minimum) ----------------
+    // ---------------- Host picks Hidden Word (clue timer 4 min, guess timer 10 min minimum) ----------------
     await host.waitForSelector('#game-select');
     await host.selectOption('#game-select', 'hidden-word');
     await host.waitForSelector('[data-opt="pickSeconds"]', { timeout: 6000 });
     await host.selectOption('[data-opt="pickSeconds"]', '30');
     await sleep(200);
     await host.waitForSelector('[data-opt="clueSeconds"]', { timeout: 6000 });
-    await host.selectOption('[data-opt="clueSeconds"]', '120');
+    await host.selectOption('[data-opt="clueSeconds"]', '240');
     await sleep(250);
-    await host.selectOption('[data-opt="guessSeconds"]', '300');
+    await host.selectOption('[data-opt="guessSeconds"]', '600');
     await sleep(300);
     await shot(host, '03-host-setup-hidden-word');
     await waitFor(async () => !(await host.locator('#start-game-btn').isDisabled()), 5000, 'start enabled');

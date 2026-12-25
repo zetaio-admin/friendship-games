@@ -163,9 +163,9 @@ async function main() {
     await host.waitForSelector('[data-opt="cycles"]', { timeout: 6000 });
     await host.selectOption('[data-opt="cycles"]', '1');
     await sleep(300);
-    await host.selectOption('[data-opt="playSeconds"]', '45');
+    await host.selectOption('[data-opt="playSeconds"]', '90');
     await sleep(300);
-    await host.selectOption('[data-opt="keepSeconds"]', '20');
+    await host.selectOption('[data-opt="keepSeconds"]', '40');
     await sleep(300);
     await shot(host, '04-host-setup-remove-one');
     await waitFor(async () => !(await host.locator('#start-game-btn').isDisabled()), 5000, 'start enabled');

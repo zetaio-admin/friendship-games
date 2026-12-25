@@ -42,10 +42,10 @@ export const RULE_CHANGE_EVERY = 3; // full race rounds between personal-rule ch
 export const OFFICE_COUNT = 3;
 export const STANDARD_DIE = Object.freeze(['1', '1', '2', '3', 'prison', 'escape']);
 export const TRACK_CHOICES = Object.freeze([10, 14, 18, 24]);
-export const TURN_SECOND_CHOICES = Object.freeze([15, 20, 30, 45]);
-export const OFFICE_SECOND_CHOICES = Object.freeze([10, 15, 20, 30]);
-export const PREP_SECOND_CHOICES = Object.freeze([30, 45, 60]);
-export const CHANGE_SECOND_CHOICES = Object.freeze([15, 30, 45, 60]);
+export const TURN_SECOND_CHOICES = Object.freeze([30, 40, 60, 90]);
+export const OFFICE_SECOND_CHOICES = Object.freeze([20, 30, 40, 60]);
+export const PREP_SECOND_CHOICES = Object.freeze([60, 90, 120]);
+export const CHANGE_SECOND_CHOICES = Object.freeze([30, 60, 90, 120]);
 export const POINTS_PAYOUT = Object.freeze({
   first: 4,
   second: 2,
@@ -85,47 +85,47 @@ export const meta = {
       key: 'turnSeconds',
       label: 'Turn timer (roll)',
       type: 'select',
-      default: 20,
+      default: 40,
       choices: [
-        { value: 15, label: '15 seconds' },
-        { value: 20, label: '20 seconds' },
         { value: 30, label: '30 seconds' },
-        { value: 45, label: '45 seconds' },
+        { value: 40, label: '40 seconds' },
+        { value: 60, label: '60 seconds' },
+        { value: 90, label: '90 seconds' },
       ],
     },
     {
       key: 'officeSeconds',
       label: 'Office choice timer',
       type: 'select',
-      default: 15,
+      default: 30,
       choices: [
-        { value: 10, label: '10 seconds' },
-        { value: 15, label: '15 seconds' },
         { value: 20, label: '20 seconds' },
         { value: 30, label: '30 seconds' },
+        { value: 40, label: '40 seconds' },
+        { value: 60, label: '60 seconds' },
       ],
     },
     {
       key: 'prepSeconds',
       label: 'Rule draft timer',
       type: 'select',
-      default: 45,
+      default: 90,
       choices: [
-        { value: 30, label: '30 seconds' },
-        { value: 45, label: '45 seconds' },
         { value: 60, label: '60 seconds' },
+        { value: 90, label: '90 seconds' },
+        { value: 120, label: '2 minutes' },
       ],
     },
     {
       key: 'changeSeconds',
       label: 'Rule change timer',
       type: 'select',
-      default: 30,
+      default: 60,
       choices: [
-        { value: 15, label: '15 seconds' },
         { value: 30, label: '30 seconds' },
-        { value: 45, label: '45 seconds' },
         { value: 60, label: '60 seconds' },
+        { value: 90, label: '90 seconds' },
+        { value: 120, label: '2 minutes' },
       ],
     },
   ],
@@ -249,10 +249,10 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
   const trackLength = TRACK_CHOICES.includes(Number(options.trackLength)) ? Number(options.trackLength) : 14;
-  const turnSeconds = TURN_SECOND_CHOICES.includes(Number(options.turnSeconds)) ? Number(options.turnSeconds) : 20;
-  const officeSeconds = OFFICE_SECOND_CHOICES.includes(Number(options.officeSeconds)) ? Number(options.officeSeconds) : 15;
-  const prepSeconds = PREP_SECOND_CHOICES.includes(Number(options.prepSeconds)) ? Number(options.prepSeconds) : 45;
-  const changeSeconds = CHANGE_SECOND_CHOICES.includes(Number(options.changeSeconds)) ? Number(options.changeSeconds) : 30;
+  const turnSeconds = TURN_SECOND_CHOICES.includes(Number(options.turnSeconds)) ? Number(options.turnSeconds) : 40;
+  const officeSeconds = OFFICE_SECOND_CHOICES.includes(Number(options.officeSeconds)) ? Number(options.officeSeconds) : 30;
+  const prepSeconds = PREP_SECOND_CHOICES.includes(Number(options.prepSeconds)) ? Number(options.prepSeconds) : 90;
+  const changeSeconds = CHANGE_SECOND_CHOICES.includes(Number(options.changeSeconds)) ? Number(options.changeSeconds) : 60;
   const offices = officeTilesFor(trackLength);
   const seats = shuffle(Array.from({ length: n }, (_, i) => i + 1), rng);
   const seed = Math.floor(rng() * 0xffffffff) >>> 0;

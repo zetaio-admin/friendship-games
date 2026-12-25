@@ -26,7 +26,7 @@ function mulberry32(a) {
 function setup(n = 8, options = {}, seed = 0xc0ffee) {
   const state = createGame({
     players: makePlayers(n),
-    options: { trackLength: 10, turnSeconds: 20, prepSeconds: 30, ...options },
+    options: { trackLength: 10, turnSeconds: 30, prepSeconds: 60, ...options },
     now: 1000,
     rng: mulberry32(seed),
   });
@@ -153,20 +153,20 @@ test('createGame assigns private seats, 4-card hands and validates player count'
   // Invalid options fall back to defaults
   const s = setup(8, { trackLength: 99, turnSeconds: 1, prepSeconds: 2, officeSeconds: 1, changeSeconds: 1 });
   assert.equal(s.trackLength, 14);
-  assert.equal(s.durations.turn, 20_000);
-  assert.equal(s.durations.office, 15_000);
-  assert.equal(s.durations.prep, 45_000);
-  assert.equal(s.durations.change, 30_000);
+  assert.equal(s.durations.turn, 40_000);
+  assert.equal(s.durations.office, 30_000);
+  assert.equal(s.durations.prep, 90_000);
+  assert.equal(s.durations.change, 60_000);
   // Every Rules Race timer has its own host option (all pre-game configurable).
   const optKeys = meta.optionDefs.map((d) => d.key);
   for (const key of ['trackLength', 'turnSeconds', 'officeSeconds', 'prepSeconds', 'changeSeconds']) {
     assert.ok(optKeys.includes(key), `optionDefs exposes ${key}`);
   }
-  const custom = setup(8, { turnSeconds: 30, officeSeconds: 20, prepSeconds: 60, changeSeconds: 45 });
-  assert.equal(custom.durations.turn, 30_000);
-  assert.equal(custom.durations.office, 20_000);
-  assert.equal(custom.durations.prep, 60_000);
-  assert.equal(custom.durations.change, 45_000);
+  const custom = setup(8, { turnSeconds: 60, officeSeconds: 40, prepSeconds: 120, changeSeconds: 90 });
+  assert.equal(custom.durations.turn, 60_000);
+  assert.equal(custom.durations.office, 40_000);
+  assert.equal(custom.durations.prep, 120_000);
+  assert.equal(custom.durations.change, 90_000);
 });
 
 test('dealing view redacts private seats, hands and rules', () => {
@@ -194,7 +194,7 @@ test('prep: beginRound1 opens the draft; each player picks one of four private c
   beginRound1(s, 2000);
   assert.equal(s.step, 'prep');
   assert.equal(s.round, 1);
-  assert.equal(s.timer.endsAt, 2000 + 30_000);
+  assert.equal(s.timer.endsAt, 2000 + 60_000);
   const pv = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
   assert.equal(pv.step, 'prep');
   assert.equal(pv.you.canPickRule, true);

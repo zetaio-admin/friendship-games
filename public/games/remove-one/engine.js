@@ -69,24 +69,24 @@ export const meta = {
       key: 'playSeconds',
       label: 'Play-two timer',
       type: 'select',
-      default: 90,
+      default: 180,
       choices: [
-        { value: 45, label: '45 seconds' },
-        { value: 60, label: '60 seconds' },
         { value: 90, label: '90 seconds' },
         { value: 120, label: '2 minutes' },
+        { value: 180, label: '3 minutes' },
+        { value: 240, label: '4 minutes' },
       ],
     },
     {
       key: 'keepSeconds',
       label: 'Keep-one timer',
       type: 'select',
-      default: 45,
+      default: 90,
       choices: [
-        { value: 20, label: '20 seconds' },
-        { value: 30, label: '30 seconds' },
-        { value: 45, label: '45 seconds' },
+        { value: 40, label: '40 seconds' },
         { value: 60, label: '60 seconds' },
+        { value: 90, label: '90 seconds' },
+        { value: 120, label: '2 minutes' },
       ],
     },
   ],
@@ -175,8 +175,8 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
   const { cycles, totalRounds } = totalRoundsFor(options);
-  const playSeconds = [45, 60, 90, 120].includes(Number(options.playSeconds)) ? Number(options.playSeconds) : 90;
-  const keepSeconds = [20, 30, 45, 60].includes(Number(options.keepSeconds)) ? Number(options.keepSeconds) : 45;
+  const playSeconds = [90, 120, 180, 240].includes(Number(options.playSeconds)) ? Number(options.playSeconds) : 180;
+  const keepSeconds = [40, 60, 90, 120].includes(Number(options.keepSeconds)) ? Number(options.keepSeconds) : 90;
   const draws = shuffle(
     Array.from({ length: n }, (_, i) => i + 1),
     rng,

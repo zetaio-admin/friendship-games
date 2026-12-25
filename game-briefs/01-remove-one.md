@@ -23,7 +23,7 @@
 - **Pre-game draw** becomes the platform's dealing phase: each phone taps to draw a **secret tie-break number** (1–N); lower draw wins ties.
 - **Final score** = card points + victory marks + **2 per checkpoint title**. Ties: more marks → most recent round win → lower pre-game draw (deterministic total order).
 - **Game-night points payout by final rank:** 1st **+4**, 2nd **+2**, 3rd **+1**, second-last **−1**, last **−2**, everyone else 0. A checkpoint title is worth +2 in the ranking score, not direct session points.
-- **Options (`optionDefs`):** `cycles` (default 3 → 18 rounds; choices 1/2/3 cycles = 6/12/18 rounds), `playSeconds` (default 90; 45/60/90/120), `keepSeconds` (default 45; 20/30/45/60). Result pause is fixed at 6 s (`RESULT_MS`).
+- **Options (`optionDefs`):** `cycles` (default 3 → 18 rounds; choices 1/2/3 cycles = 6/12/18 rounds), `playSeconds` (default 180; 90/120/180/240), `keepSeconds` (default 90; 40/60/90/120). Result pause is fixed at 6 s (`RESULT_MS`).
 - **Timeouts / force:** if the play timer expires (or host presses endRound) the two lowest available cards are auto-played; if the keep timer expires the lower of the two played cards is kept.
 - **Host:** pause/resume clock, force-resolve the current step (`endRound`: play → keep → result → next round), generic live panel fed by `publicView.host` (stats, feed, live roster, hints).
 
