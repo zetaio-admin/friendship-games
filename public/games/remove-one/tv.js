@@ -286,12 +286,12 @@ function progressBar(done, total) {
 
 /**
  * Grid layout for every player's two-card selection once the pairs are face
- * up. Fewer players → huge tiles that fill the centre; 9–12 players → 3 rows
- * (or a 3×3 square for 9) so the tiles scale down proportionally.
+ * up. 6 players → 3×2 and 7–8 → 4×2 huge tiles; 9 → 3×3 and 10–12 → 3 rows
+ * so the tiles scale down proportionally.
  */
 function pairsLayout(count) {
   const n = Math.max(1, Number(count) || 1);
-  const cols = n === 9 ? 3 : 4;
+  const cols = n === 6 || n === 9 ? 3 : 4;
   const rows = Math.max(1, Math.ceil(n / cols));
   return { cols, rows };
 }

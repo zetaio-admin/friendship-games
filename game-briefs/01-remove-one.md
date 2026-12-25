@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Season** | The Devil's Plan: Death Room S2 (2025), Day 1 prison match |
-| **Players** | 7 in the show (3–8) → **8–12** here |
-| **Tier** | B in the show → adapted for 8–12; **implemented** |
+| **Players** | 7 in the show (3–8) → **6–12** here |
+| **Tier** | B in the show → adapted for 6–12; **implemented** |
 | **Status** | **Implemented** — `public/games/remove-one/` |
 | **Duration** | ~15–30 min (6 / 12 / 18 rounds) |
 | **Files** | `engine.js`, `content.js`, `player.js`, `player.css`, `tv.js`, `tv.css`, `bot.js` (admin test-bench brain); tests in `test/remove-one-engine.test.js`; integration in `test/platform-socket.test.js`; browser QA `scripts/qa-remove-one.mjs` + `scripts/qa-test-bench.mjs` (screenshots in `qa/`) |

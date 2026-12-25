@@ -384,8 +384,8 @@
 .ro-keep-count { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); flex: none; }
 
 /* After lock-in, every player's two-card selection takes over the centre:
-   8 players → 4×2 giant tiles filling ~60–80% of the middle space; 9–12
-   players scale down to 3 rows (9 = 3×3) so every pair still fits. */
+   6 players → 3×2, 7–8 players → 4×2 giant tiles filling ~60–80% of the
+   middle space; 9 → 3×3 and 10–12 → 4×3 scaled down so every pair fits. */
 .ro-stage-panel.step-keep .ro-pairs-grid.keep-pairs {
   width: min(80%, 66rem);
   max-width: none;

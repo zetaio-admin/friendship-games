@@ -826,7 +826,9 @@ function resultHTML(res) {
     res.reason === 'cure'
       ? 'The cure was developed'
       : res.reason === 'terrorists_dead'
-        ? 'Both Terrorists were eliminated'
+        ? res.win?.terrorists?.total === 1
+          ? 'The Terrorist was eliminated'
+          : 'Both Terrorists were eliminated'
         : res.reason === 'citizens_dead'
           ? 'All citizens were eliminated'
           : res.reason === 'round_limit'
@@ -1082,7 +1084,7 @@ function initParticles(canvas) {
 
 // Used by the platform TV waiting room (before a game starts) for the rules carousel.
 export function waitingSlides({ memberCount = 10 } = {}) {
-  return tvSlides(roleTableForClient(Math.max(8, Math.min(12, Number(memberCount) || 10))));
+  return tvSlides(roleTableForClient(Math.max(6, Math.min(12, Number(memberCount) || 10))));
 }
 
 // Pre-game briefing guide on the TV (phase 'briefing'): the same detailed

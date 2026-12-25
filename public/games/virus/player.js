@@ -4,7 +4,7 @@
 // loud sound+haptic cues on every phone (round, cure, elimination, infected) —
 // public events are sound-only on phones so they never block a player mid-action.
 import {
-  ROLE_META, ROLE_ORDER, ROLE_CARDS, GENERAL_TIPS, SECRECY_GUIDE, renderRulesHTML, roleTableForClient,
+  ROLE_META, ROLE_ORDER, roleCardFor, GENERAL_TIPS, SECRECY_GUIDE, renderRulesHTML, roleTableForClient,
   eventSummary, noticeSummary, roleName, publicInfoLog, winExplanation,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
@@ -664,7 +664,7 @@ function renderDealing() {
       </div>`;
   }
   const meta = ROLE_META[you.role];
-  const card = ROLE_CARDS[you.role];
+  const card = roleCardFor(you.role, view.roleTable);
   return `
     <div class="deal-screen drawn">
       ${bar}
@@ -959,7 +959,7 @@ function renderLogTab() {
 function renderCardTab() {
   const you = view.you;
   const meta = ROLE_META[you.role];
-  const card = ROLE_CARDS[you.role];
+  const card = roleCardFor(you.role, view.roleTable);
   return `
     <section class="role-card-lg" style="--rc:${meta.color}">
       <div class="rcl-top">
@@ -1232,7 +1232,7 @@ function renderResult() {
     res.reason === 'cure'
       ? 'The cure was developed.'
       : res.reason === 'terrorists_dead'
-        ? 'Both Terrorists were eliminated.'
+        ? (res.win?.terrorists?.total === 1 || view.result?.win?.terrorists?.total === 1) ? 'The Terrorist was eliminated.' : 'Both Terrorists were eliminated.'
         : res.reason === 'citizens_dead'
           ? 'All citizens were eliminated.'
           : res.reason === 'round_limit'
@@ -1538,13 +1538,13 @@ function showRules(opts = {}) {
 function showCharacters(opts = {}) {
   closeOverlays();
   const roleTable = opts.roleTable || roleTableForClient(opts.playersCount || 10);
-  const n = Math.max(8, Math.min(12, Number(opts.playersCount) || 10));
+  const n = Math.max(6, Math.min(12, Number(opts.playersCount) || 10));
   const overlay = document.createElement('div');
   overlay.className = 'rules-overlay chars-overlay';
   overlay.id = 'characters-overlay';
   const cards = ROLE_ORDER.map((r) => {
     const meta = ROLE_META[r];
-    const card = ROLE_CARDS[r];
+    const card = roleCardFor(r, roleTable);
     if (!meta || !card) return '';
     const count = roleTable[r] || 0;
     const abilities = (card.abilities || [])

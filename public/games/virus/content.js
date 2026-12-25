@@ -92,7 +92,7 @@ const TIPS_FOR_ALL = [
   'The timer is real. Rounds end automatically when the clock hits zero. The host can also end a round early, so don\'t save your move for the last second.',
   'Your phone is private. Shield your screen, don\'t read results aloud, and never hand your phone to someone else.',
   'You are allowed to lie, bluff, and spread false information. You are also allowed to say nothing at all.',
-  'Every player can seal ONE role guess per game on another living player (never yourself or your partner). The TV announces only that someone guessed that player\'s role — never the guesser and never the guessed role; guesses are revealed and scored at the end. Correct guess: guesser +2, guessed player −1. Wrong guess: guesser −1. At game end, every player whose character was correctly guessed the fewest times (often zero) receives the Secret Keeper bonus: +3 points. Telling someone your character — or letting them work it out — is expensive.',
+  'Every player can seal ONE role guess per game on another living player (never yourself or a teammate). The TV announces only that someone guessed that player\'s role — never the guesser and never the guessed role; guesses are revealed and scored at the end. Correct guess: guesser +2, guessed player −1. Wrong guess: guesser −1. At game end, every player whose character was correctly guessed the fewest times (often zero) receives the Secret Keeper bonus: +3 points. Telling someone your character — or letting them work it out — is expensive.',
 ];
 
 export const GENERAL_TIPS = [...TIPS_FOR_ALL];
@@ -120,7 +120,7 @@ export const SECRECY_GUIDE = {
   rulesOfThumb: [
     'Share the minimum that gets you what you want. Reveal your conclusion, not your source.',
     'If you reveal a role, expect to be asked to prove it. Think ahead about how you would prove it without dying.',
-    'Secret conversations should look accidental. Terrorists and Researchers know their partner — never make it obvious you are always whispering to the same person.',
+    'Secret conversations should look accidental. Terrorists and Researchers may know their teammates — never make it obvious you are always whispering to the same person.',
     'The Journalist and Officer should never demand each other\'s identity in public. The Journalist can announce findings publicly; the real Officer will hear them (and a fake Officer might too).',
     'Never show anyone your phone or read your private results aloud.',
     'Never tell anyone your character “in confidence”. A sealed guess does not need your permission — and can be locked in before you even finish the sentence.',
@@ -450,6 +450,116 @@ export const ROLE_CARDS = {
   },
 };
 
+/**
+ * Role card adapted to this game's roleTable. In a 6-player game there is one
+ * Terrorist and one Researcher (no partners) and no 8-player round cap; the
+ * standalone copy in ROLE_CARDS is written for the standard two-person teams.
+ */
+export function roleCardFor(role, roleTable) {
+  const base = ROLE_CARDS[role];
+  if (!base) return base;
+  const rt = roleTable || { terrorist: 2, researcher: 2, citizen: 2, journalist: 1, officer: 1, fanatic: 0 };
+  const tCount = Number(rt.terrorist) || 0;
+  const rCount = Number(rt.researcher) || 0;
+  const n = Object.values(rt).reduce((a, b) => a + (Number(b) || 0), 0) || 10;
+  const soloT = tCount === 1;
+  const soloR = rCount === 1;
+  const cap8 = n === 8;
+  const card = JSON.parse(JSON.stringify(base));
+  const tName = soloT ? 'the Terrorist' : 'both Terrorists';
+
+  if ((role === 'citizen' || role === 'journalist') && card.win) {
+    card.win = card.win
+      .replace(/both Terrorists/g, tName)
+      .replace(/BOTH Terrorists/g, soloT ? 'the Terrorist' : 'BOTH Terrorists')
+      .replace(/eliminate both Terrorists/g, `eliminate ${tName}`);
+    if (!cap8) card.win = card.win.replace(/ In an 8-player game.*$/, '');
+  }
+  if (soloT && role !== 'terrorist' && role !== 'officer') {
+    card.secrecy.reveal = (card.secrecy?.reveal || []).map((t) =>
+      t.replace("The Terrorist's partner now knows you are dangerous.", 'The Terrorist now knows you are dangerous.'),
+    );
+  }
+
+  if (role === 'terrorist' && soloT) {
+    card.summary = `You are the only Terrorist. You planted a virus in the house, and it is spreading through the circle of numbers. Most players have no idea who you are. To win, every citizen must be dead — Ordinary Citizens (including the single secret antibody holder, who you do not know), the Researcher and the Journalist. Neutrals do not keep the game alive.${cap8 ? ' In an 8-player game, if round 7 ends with any Terrorist alive, you win.' : ''}`;
+    card.know = [
+      'You are working alone — there is no partner. Nobody knows who you are.',
+      'You have one Virus (once per game), one Bullet (once per game) and one Antidote (once per game), all yours to use.',
+      card.know[2],
+    ];
+    card.abilities[0].limit = 'Once per game · you are the only Terrorist';
+    card.abilities[0].advice =
+      'Releasing early spreads chaos quickly; releasing late keeps the trail cold. Remember the wave can kill you too — the virus does not care which team you are on.';
+    card.abilities[2].advice = 'You can save yourself, or "save" someone publicly to buy their trust.';
+    card.win = `All citizens are dead: every Ordinary Citizen (including the antibody holder), the Researcher and the Journalist. Living neutrals (Officer, Fanatic) do not stop the win.${cap8 ? ' In an 8-player game, when round 7 ends, any living Terrorist wins immediately.' : ''}`;
+    card.tips = card.tips.map((t) =>
+      t
+        .replace(
+          'Protect your partner. If they are infected, your antidote or a well-timed story might save them. Never both act suspiciously at once.',
+          'Keep yourself alive. If you are infected, your antidote or a well-timed story might save you.',
+        )
+        .replace(/your partner/g, 'you')
+        .replace(/your own partner/g, 'you'),
+    );
+    card.secrecy.reveal = card.secrecy.reveal.map((t) =>
+      t.replace(
+        'If you must misdirect away from your partner, sacrifice yourself with a convincing lie — your partner can still win 4 points for both of you.',
+        'If cornered, sacrifice yourself with a convincing lie — you are the whole Terrorist team, so every round you survive is another chance to win.',
+      ),
+    );
+    card.mistakes = card.mistakes.filter((m) => !/Both Terrorists|partner/i.test(m));
+  }
+
+  if (role === 'researcher' && soloR) {
+    card.tagline = 'One Researcher. Two successes. One cure.';
+    card.summary =
+      'You are the only Researcher. Nobody else knows who you are. Once per round you can run a cure-development mission on one living player. If that player is the secret antibody holder, the mission succeeds; two successes develop the cure and win the game for the Citizens.';
+    card.know = [
+      'You are working alone — there is no research partner.',
+      'If you die, nobody can run cure missions.',
+      card.know[2],
+      card.know[3],
+    ];
+    card.abilities[0].limit = 'Once per round · only Researcher';
+    card.win = `Citizens win when the cure is developed (two successful missions) OR ${soloT ? 'the Terrorist is dead' : 'both Terrorists are dead'}. If the antibody holder dies before the cure is complete, the cure is impossible and you can only win by eliminating ${tName}.${cap8 ? ' In an 8-player game the game also ends at the end of round 7: living Terrorists win; otherwise Citizens win.' : ''}`;
+    card.points = card.points.map((p) => (p.label === 'The cure is developed' ? { ...p, value: '+1 point' } : p));
+    card.tips = card.tips.filter((t) => !/partner/i.test(t));
+    card.secrecy.hide = card.secrecy.hide.map((t) =>
+      t.replace(
+        "If you publicly reveal, conceal your partner's identity so a single bullet cannot kill both of you.",
+        'If you publicly reveal, expect the Terrorist to come for you — a single bullet ends the only path to the cure.',
+      ),
+    );
+    card.mistakes = card.mistakes.filter((m) => !/Both Researchers|partner/i.test(m));
+  }
+
+  if (role === 'officer' && soloT) {
+    card.summary =
+      'You are the Officer — a neutral. You care about points, not teams. You can shoot one player per round, for the entire game, with no total limit. You earn points ONLY if you personally shoot the Terrorist, and you earn more the earlier you do it.';
+    card.abilities[0].advice =
+      'You only score if the Terrorist dies from your shot. If the Terrorist dies from the virus, their own actions, or anything else, you get 0 for the whole game — so you must be the one who shoots them.';
+    card.win = 'You do not win or lose with a team. Your objective is to personally kill the Terrorist as early as possible.';
+    card.points = [
+      { label: 'You shoot the Terrorist — kill by round 2', value: '4 points' },
+      { label: 'Kill in round 3', value: '3 points' },
+      { label: 'Kill in round 4', value: '2 points' },
+      { label: 'Kill in round 5', value: '1 point' },
+      { label: 'Kill in round 6 or later', value: '0 points' },
+      { label: 'The Terrorist is not killed by your own bullet', value: '0 points (no partial credit)' },
+    ];
+    card.tips = card.tips.map((t) =>
+      t.replace(
+        'If you shoot the second Terrorist, the Citizens win on the spot — and you get paid for it. If your partner-less remaining Terrorist is killed by the virus instead, your points vanish. Shoot them before the virus does.',
+        'If you shoot the Terrorist, the Citizens win on the spot — and you get paid for it. If the Terrorist is killed by the virus instead, your points vanish. Shoot them before the virus does.',
+      ),
+    );
+    card.mistakes = card.mistakes.map((m) => m.replace('both Terrorists', 'the Terrorist'));
+  }
+
+  return card;
+}
+
 // ---------------------------------------------------------------------------
 // Public events / private notices → readable summaries
 // ---------------------------------------------------------------------------
@@ -559,8 +669,12 @@ export function winExplanation(res) {
   } else if (reason === 'terrorists_dead') {
     reasonTitle = 'ALL TERRORISTS ELIMINATED';
     headline = 'Every Terrorist eliminated';
-    summary = 'Both Terrorists were eliminated — the Citizens win the moment the last one is out.';
     const dead = win?.terrorists?.dead || [];
+    const totalT = win?.terrorists?.total ?? dead.length ?? 2;
+    summary =
+      totalT === 1
+        ? 'The Terrorist was eliminated — the Citizens win immediately.'
+        : 'Both Terrorists were eliminated — the Citizens win the moment the last one is out.';
     if (dead.length) {
       for (const t of dead) {
         facts.push(`#${t.number} ${t.name} — ${winCause(t.cause)} in Round ${t.round ?? '?'}.`);
@@ -571,13 +685,13 @@ export function winExplanation(res) {
         });
       }
     } else {
-      facts.push('Both Terrorists were eliminated.');
-      rows.push({ label: 'Terrorists', text: 'Both Terrorists eliminated', tone: 'flame' });
+      facts.push(totalT === 1 ? 'The Terrorist was eliminated.' : 'Both Terrorists were eliminated.');
+      rows.push({ label: 'Terrorists', text: totalT === 1 ? 'The Terrorist eliminated' : 'Both Terrorists eliminated', tone: 'flame' });
     }
     const lastRound = dead.reduce((max, t) => Math.max(max, t.round || 0), 0);
     const outcome = lastRound
-      ? `Last Terrorist out in Round ${lastRound} — Citizens win immediately`
-      : 'Both Terrorists out — Citizens win immediately';
+      ? `${totalT === 1 ? 'The Terrorist was eliminated' : 'Last Terrorist out'} in Round ${lastRound} — Citizens win immediately`
+      : `${totalT === 1 ? 'The Terrorist is out' : 'Both Terrorists out'} — Citizens win immediately`;
     facts.push(`${outcome}.`);
     rows.unshift({ label: 'Outcome', text: outcome, tone: 'mint' });
   } else if (reason === 'citizens_dead') {
@@ -692,7 +806,7 @@ export function eventSummary(ev) {
       ev.reason === 'cure'
         ? 'The cure was developed.'
         : ev.reason === 'terrorists_dead'
-          ? 'Both Terrorists were eliminated.'
+          ? 'All Terrorists were eliminated.'
           : ev.reason === 'citizens_dead'
             ? 'All citizens were eliminated.'
             : ev.reason === 'round_limit'
@@ -817,6 +931,11 @@ function circleSVG(n, opts = {}) {
 export function rulesSections(roleTable) {
   const n = Object.values(roleTable).reduce((a, b) => a + b, 0);
   const hasFanatic = roleTable.fanatic > 0;
+  const terroristCount = roleTable.terrorist || 0;
+  const researcherCount = roleTable.researcher || 0;
+  const neutralCount = (roleTable.officer || 0) + (roleTable.fanatic || 0);
+  const soloT = terroristCount === 1;
+  const tName = soloT ? 'the Terrorist' : 'both Terrorists';
   const seed = Math.min(4, n);
   const cw = (seed % n) + 1;
   const ccw = ((seed - 2 + n) % n) + 1;
@@ -826,7 +945,7 @@ export function rulesSections(roleTable) {
       id: 'story',
       title: '1 · The story',
       html: `
-        <p>You are trapped in a house with a spreading virus. Two hidden <strong>Terrorists</strong> released it. Most of you are <strong>Citizens</strong> trying to stop them; two of you are <strong>Neutrals</strong> chasing points of their own.</p>
+        <p>You are trapped in a house with a spreading virus. ${terroristCount === 1 ? 'One hidden <strong>Terrorist</strong> released it.' : 'Two hidden <strong>Terrorists</strong> released it.'} Most of you are <strong>Citizens</strong> trying to stop them; ${neutralCount === 1 ? 'one of you is a <strong>Neutral</strong> chasing points of their own' : 'two of you are <strong>Neutrals</strong> chasing points of their own'}.</p>
         <p>The game is played in <strong>rounds</strong> (30 minutes each by default). Talk face-to-face, scheme in whispers, and use your phone for private actions. When a round ends, the TV announces what happened — and the virus spreads.</p>
         <p class="callout">The app has <strong>no chat</strong>. All conversation happens in person. Find ways to talk to the people you need to talk to — without being seen.</p>`,
     },
@@ -837,9 +956,9 @@ export function rulesSections(roleTable) {
         <p>Every player has a secret character and a public <strong>number</strong> (1–${n}). The role counts for this game are:</p>
         <div class="rc-list">${roleCountsList(roleTable)}</div>
         <ul>
-          <li><strong>Terrorists (2)</strong> — know each other. Share one Virus; each also has one Bullet and one Antidote.</li>
+          <li><strong>${terroristCount === 1 ? 'Terrorist' : 'Terrorists'} (${terroristCount})</strong> — ${terroristCount === 1 ? 'works alone. Has one Virus, one Bullet and one Antidote.' : 'know each other. Share one Virus; each also has one Bullet and one Antidote.'}</li>
           <li><strong>Ordinary Citizens (${roleTable.citizen})</strong> — no powers. One of them is secretly the <strong>antibody holder</strong>. Nobody knows who, not even the holder.</li>
-          <li><strong>Researchers (2)</strong> — know each other. Run one cure-development mission per round.</li>
+          <li><strong>${researcherCount === 1 ? 'Researcher' : 'Researchers'} (${researcherCount})</strong> — ${researcherCount === 1 ? 'runs one cure-development mission per round.' : 'know each other. Run one cure-development mission per round.'}</li>
           <li><strong>Journalist (1)</strong> — investigates one living player per round and learns their character.</li>
           <li><strong>Officer (1, neutral)</strong> — can shoot one player per round, every round.</li>
           ${hasFanatic ? '<li><strong>Fanatic (1, neutral)</strong> — has no powers and scores points by dying early.</li>' : ''}
@@ -865,12 +984,12 @@ export function rulesSections(roleTable) {
       id: 'cure',
       title: '4 · The cure',
       html: `
-        <p>The two Researchers know each other. <strong>Once per round, together,</strong> they can run a cure-development mission on one living player (either Researcher taps the button; the team shares one attempt per round).</p>
+        <p>${researcherCount === 1 ? 'The Researcher can' : 'The two Researchers know each other. <strong>Once per round, together,</strong> they can'} run a cure-development mission on one living player (${researcherCount === 1 ? 'the Researcher taps the button once per round' : 'either Researcher taps the button; the team shares one attempt per round'}).</p>
         <ul>
           <li>If the chosen player is the <strong>living antibody holder</strong>, the mission is a success. Otherwise it fails.</li>
           <li>Results are <strong>not</strong> shown immediately. The TV announces the cure status at the start of the next round: "no progress" or "progress 1 of 2".</li>
           <li>Two successful missions develop the cure — announced at the start of the next round — and <strong>Citizens win immediately</strong>.</li>
-          <li>If the antibody holder dies before the cure is complete, <strong>the cure becomes impossible</strong>. From then on, Citizens can only win by eliminating both Terrorists.</li>
+          <li>If the antibody holder dies before the cure is complete, <strong>the cure becomes impossible</strong>. From then on, Citizens can only win by eliminating ${tName}.</li>
         </ul>`,
     },
     {
@@ -894,7 +1013,7 @@ export function rulesSections(roleTable) {
       html: `
         <p>The game gives everyone a private reason to keep their character to themselves. <strong>Every player gets one sealed role guess per game.</strong></p>
         <ul>
-          <li><strong>How to guess:</strong> on your phone, tap "Seal a Role Guess", choose a living player (not yourself, and not your partner if you are a Terrorist or Researcher), choose the character you believe they hold, and confirm. It cannot be changed or cancelled.</li>
+          <li><strong>How to guess:</strong> on your phone, tap "Seal a Role Guess", choose a living player (not yourself or a teammate), choose the character you believe they hold, and confirm. It cannot be changed or cancelled.</li>
           <li><strong>It stays sealed:</strong> the TV only announces that <em>someone guessed that player's role</em> — never who guessed, and never which role they guessed. The guesser and the guessed role are revealed and scored only at the end of the game, alongside the final points.</li>
           <li><strong>Guess the character, not antibodies:</strong> the possible answers are the characters in this game — Terrorist, Ordinary Citizen, Researcher, Journalist, Officer${hasFanatic ? ', Fanatic' : ''}. Guessing "Ordinary Citizen" for the secret antibody holder counts as correct.</li>
           <li><strong>Correct guess:</strong> you gain <strong>+2 points</strong>, and the guessed player loses <strong>1 point</strong>.</li>
@@ -929,9 +1048,9 @@ export function rulesSections(roleTable) {
             <tr><th>Ordinary Citizen</th><td><strong>1 point</strong> if Citizens win, <strong>+1</strong> if they survive. 0 otherwise.</td></tr>
             <tr><th>Researcher</th><td><strong>1 point</strong> if Citizens win, <strong>+1</strong> if the cure is developed. 0 otherwise.</td></tr>
             <tr><th>Journalist</th><td><strong>1 point</strong> if Citizens win, <strong>+1</strong> if they survive. 0 otherwise.</td></tr>
-            <tr><th>Officer <span class="tag">neutral</span></th><td>Points <strong>only if the Officer personally shoots BOTH Terrorists</strong>. Second kill by round 2 → <strong>4</strong>, round 3 → <strong>3</strong>, round 4 → <strong>2</strong>, round 5 → <strong>1</strong>, round 6+ → <strong>0</strong>. If either Terrorist dies another way → <strong>0</strong>.</td></tr>
+            <tr><th>Officer <span class="tag">neutral</span></th><td>Points <strong>only if the Officer personally shoots ${soloT ? 'the Terrorist' : 'BOTH Terrorists'}</strong>. ${soloT ? 'Kill' : 'Second kill'} by round 2 → <strong>4</strong>, round 3 → <strong>3</strong>, round 4 → <strong>2</strong>, round 5 → <strong>1</strong>, round 6+ → <strong>0</strong>. If ${soloT ? 'the Terrorist' : 'either Terrorist'} dies another way → <strong>0</strong>.</td></tr>
             ${hasFanatic ? '<tr><th>Fanatic <span class="tag">neutral</span></th><td>Points for dying from <strong>any</strong> cause: round 1 → <strong>3</strong>, rounds 2–3 → <strong>2</strong>, round 4 → <strong>1</strong>, round 5+ or alive → <strong>0</strong>.</td></tr>' : ''}
-            <tr><th>Sealed role guess <span class="tag">everyone</span></th><td>Once per game on another living player (not yourself or your partner). <strong>Correct:</strong> guesser <strong>+2</strong>, guessed player <strong>−1</strong>. <strong>Wrong:</strong> guesser <strong>−1</strong>. Scored at game end.</td></tr>
+            <tr><th>Sealed role guess <span class="tag">everyone</span></th><td>Once per game on another living player (not yourself or a teammate). <strong>Correct:</strong> guesser <strong>+2</strong>, guessed player <strong>−1</strong>. <strong>Wrong:</strong> guesser <strong>−1</strong>. Scored at game end.</td></tr>
             <tr><th>Secret Keeper bonus <span class="tag">everyone</span></th><td>Every player whose character was correctly guessed the <strong>fewest times</strong> (0 if nobody got it right) receives <strong>+3</strong>. Ties share the bonus.</td></tr>
           </tbody>
         </table>
@@ -944,8 +1063,8 @@ export function rulesSections(roleTable) {
         <ul>
           <li><strong>Citizens win immediately</strong> when <strong>all Terrorists are dead</strong> OR the <strong>cure is developed</strong>.</li>
           <li><strong>Terrorists win immediately</strong> when <strong>all citizens are dead</strong> — every Ordinary Citizen (including the antibody holder), every Researcher and the Journalist. Living neutrals (Officer, Fanatic) do not keep the game alive.</li>
-          <li><strong>8-player round limit:</strong> if the game reaches the <strong>end of round 7</strong> in an 8-player game, it ends there — if any Terrorist is still alive, the Terrorists win; otherwise the Citizens win. (Games with 9–12 players do not have this round cap.)</li>
-          <li>If the antibody holder dies before the cure, the cure can no longer be developed — the Citizens can then only win by eliminating both Terrorists.</li>
+          <li><strong>8-player round limit:</strong> if the game reaches the <strong>end of round 7</strong> in an 8-player game, it ends there — if any Terrorist is still alive, the Terrorists win; otherwise the Citizens win. (Games with 6, 7 or 9–12 players do not have this round cap.)</li>
+          <li>If the antibody holder dies before the cure, the cure can no longer be developed — the Citizens can then only win by eliminating ${tName}.</li>
           <li>The game ends the moment a win condition is met.</li>
         </ul>
         <p>Neutrals (Officer, Fanatic) do not belong to either side — they score points by their own rules no matter who wins.</p>`,
@@ -994,6 +1113,11 @@ export function renderRulesHTML(roleTable) {
 export function tvSlides(roleTable) {
   const n = Object.values(roleTable).reduce((a, b) => a + b, 0);
   const hasFanatic = roleTable.fanatic > 0;
+  const terroristCount = roleTable.terrorist || 0;
+  const researcherCount = roleTable.researcher || 0;
+  const neutralCount = (roleTable.officer || 0) + (roleTable.fanatic || 0);
+  const soloT = terroristCount === 1;
+  const tName = soloT ? 'the Terrorist' : 'both Terrorists';
   const citizenTeam = roleTable.citizen + roleTable.researcher + roleTable.journalist;
   const seed = Math.min(4, n);
   const cw = (seed % n) + 1;
@@ -1004,9 +1128,9 @@ export function tvSlides(roleTable) {
       kicker: 'Welcome to the house',
       title: 'The Virus Game',
       html: `
-        <p class="tv-lead">A virus is spreading through the circle of numbers. Two hidden Terrorists planted it. The Citizens must stop them — and two Neutrals are playing for points of their own.</p>
+        <p class="tv-lead">A virus is spreading through the circle of numbers. ${soloT ? 'One hidden Terrorist planted' : 'Two hidden Terrorists planted'} it. The Citizens must stop them — and ${neutralCount === 1 ? 'one Neutral is' : `${neutralCount} Neutrals are`} playing for points of their own.</p>
         <div class="tv-two-col">
-          <div class="tv-pill red"><strong>Terrorists ×2</strong><span>Spread the virus. Win when all citizens — ordinary (including the antibody holder) and special — are dead.</span></div>
+          <div class="tv-pill red"><strong>${soloT ? 'Terrorist' : 'Terrorists'} ×${terroristCount}</strong><span>Spread the virus. Win when all citizens — ordinary (including the antibody holder) and special — are dead.</span></div>
           <div class="tv-pill blue"><strong>Citizens ×${citizenTeam}</strong><span>Find the Terrorists or develop the cure.</span></div>
         </div>
         <p class="tv-note">Everyone has a public number and a secret character. Your phone shows your role, abilities, and private results. The TV shows the truth — and only the truth.</p>`,
@@ -1053,11 +1177,11 @@ export function tvSlides(roleTable) {
       html: `
         <div class="tv-big-icons"><span class="tv-flask">${ROLE_META.researcher.icon}</span><span class="tv-arrow">→</span><span class="tv-flask">${ROLE_META.researcher.icon}</span><span class="tv-arrow">→</span><span class="tv-cure">CURE</span></div>
         <ul class="tv-rules">
-          <li>The two Researchers know each other. Together they get <strong>one mission per round</strong> on any living player.</li>
+          <li>${researcherCount === 1 ? 'The Researcher gets' : 'The two Researchers know each other. Together they get'} <strong>one mission per round</strong> on any living player.</li>
           <li>The mission succeeds only if that player is the <strong>antibody holder</strong>.</li>
           <li>No immediate answer — the TV announces progress at the <strong>start of the next round</strong>.</li>
           <li>Two successful missions → cure developed → <strong>Citizens win</strong>.</li>
-          <li>If the antibody holder dies before the cure is complete, the cure is <strong>impossible</strong>. Then only killing both Terrorists wins.</li>
+          <li>If the antibody holder dies before the cure is complete, the cure is <strong>impossible</strong>. Then only eliminating ${tName} wins.</li>
         </ul>`,
     },
     {
@@ -1092,7 +1216,7 @@ export function tvSlides(roleTable) {
           <div><b style="color:${ROLE_META.citizen.color}">Ordinary Citizen</b><span>1 pt if Citizens win · +1 if they survive</span></div>
           <div><b style="color:${ROLE_META.researcher.color}">Researcher</b><span>1 pt if Citizens win · +1 if the cure is developed</span></div>
           <div><b style="color:${ROLE_META.journalist.color}">Journalist</b><span>1 pt if Citizens win · +1 if they survive</span></div>
-          <div><b style="color:${ROLE_META.officer.color}">Officer</b><span>Only if they personally shoot BOTH Terrorists: 4 / 3 / 2 / 1 / 0 by round of second kill (R2 / R3 / R4 / R5 / R6+). Otherwise 0.</span></div>
+          <div><b style="color:${ROLE_META.officer.color}">Officer</b><span>Only if they personally shoot ${soloT ? 'the Terrorist' : 'BOTH Terrorists'}: 4 / 3 / 2 / 1 / 0 by round of ${soloT ? 'the kill' : 'second kill'} (R2 / R3 / R4 / R5 / R6+). Otherwise 0.</span></div>
           ${hasFanatic ? `<div><b style="color:${ROLE_META.fanatic.color}">Fanatic</b><span>Any death: R1 = 3 · R2–3 = 2 · R4 = 1 · R5+ = 0</span></div>` : ''}
         </div>
         <p class="tv-note">Plus, for everyone: sealed role guesses and the Secret Keeper bonus — explained on the next slide.</p>`,
@@ -1102,7 +1226,7 @@ export function tvSlides(roleTable) {
       title: 'Sealed guesses & Secret Keeper bonus',
       html: `
         <div class="tv-two-col">
-          <div class="tv-pill blue"><strong>One sealed guess each</strong><span>Guess a living player's character (not yourself or your partner). The TV only says "Someone guessed #N Name's role" (never who guessed or the guessed role); everything is revealed at the end. Correct → you +2, them −1. Wrong → you −1.</span></div>
+          <div class="tv-pill blue"><strong>One sealed guess each</strong><span>Guess a living player's character (not yourself or a teammate). The TV only says "Someone guessed #N Name's role" (never who guessed or the guessed role); everything is revealed at the end. Correct → you +2, them −1. Wrong → you −1.</span></div>
           <div class="tv-pill gold"><strong>Secret Keeper bonus +3</strong><span>At the end, whoever's character was correctly guessed the fewest times (zero if nobody got it right) wins +3. Ties all win.</span></div>
         </div>
         <ul class="tv-rules tight">
@@ -1117,13 +1241,13 @@ export function tvSlides(roleTable) {
       title: 'How to win',
       html: `
         <div class="tv-two-col">
-          <div class="tv-win"><strong>Citizens win</strong><span>All Terrorists are dead — or the cure is developed. (8 players: if round 7 ends with no Terrorist alive, Citizens win.)</span></div>
-          <div class="tv-win dark"><strong>Terrorists win</strong><span>All citizens are dead — ordinary (including the antibody holder), Researchers and the Journalist. (8 players: any Terrorist alive at the end of round 7 wins.)</span></div>
+          <div class="tv-win"><strong>Citizens win</strong><span>All Terrorists are dead — or the cure is developed.${n === 8 ? ' (8 players: if round 7 ends with no Terrorist alive, Citizens win.)' : ''}</span></div>
+          <div class="tv-win dark"><strong>Terrorists win</strong><span>All citizens are dead — ordinary (including the antibody holder), Researchers and the Journalist.${n === 8 ? ' (8 players: any Terrorist alive at the end of round 7 wins.)' : ''}</span></div>
         </div>
         <ul class="tv-rules tight">
           <li><strong>Keep your identity secret by default.</strong> Revealed power roles become targets — and anyone can fake a role.</li>
           <li><strong>Reveal only when it buys something:</strong> a Journalist naming a Terrorist, a positive test rallying help, a bluff that protects you.</li>
-          <li>Watch the TV timeline. Compare it with claims. Whisper carefully — especially with your partner.</li>
+          <li>Watch the TV timeline. Compare it with claims. Whisper carefully — especially with your teammates.</li>
           <li>Full rules, role cards, tips, and the secrecy guide are on every phone.</li>
         </ul>`,
     },
@@ -1223,7 +1347,9 @@ export function publicInfoLog(events = []) {
 
 /** Client-side copy of the role table, used for lobby rules before a game exists. */
 export function roleTableForClient(n) {
-  const count = Math.max(8, Math.min(12, Number(n) || 10));
+  const count = Math.max(6, Math.min(12, Number(n) || 10));
+  if (count === 6) return { terrorist: 1, citizen: 2, researcher: 1, journalist: 1, officer: 1, fanatic: 0 };
+  if (count === 7) return { terrorist: 2, citizen: 1, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
   if (count === 8) return { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
   return { terrorist: 2, citizen: count - 7, researcher: 2, journalist: 1, officer: 1, fanatic: 1 };
 }

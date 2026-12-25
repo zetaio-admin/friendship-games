@@ -3,10 +3,16 @@
 | | |
 |---|---|
 | **Season** | The Devil's Plan S1 (2023), Day 1 main match |
-| **Players** | 12 in the show → **8–12** here |
+| **Players** | 12 in the show → **6–12** here |
 | **Status** | **Implemented** — the reference game module and the template for every other game |
 | **Files** | `public/games/virus/{engine,content,player,tv}.js`, `player.css`, `tv.css`; `test/virus-engine.test.js` |
-| **Players label / duration** | 8–12 players · 45–120 min |
+| **Players label / duration** | 6–12 players · 45–120 min |
+
+## Party composition (6–12 players)
+- 6 players: 1 Terrorist, 1 Researcher, 1 Journalist, 1 Officer, 2 Ordinary Citizens (1 antibody holder), no Fanatic.
+- 7 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 1 Ordinary Citizen (antibody holder), no Fanatic.
+- 8 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 2 Ordinary Citizens, no Fanatic.
+- 9–12 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 1 Fanatic + (N − 7) Ordinary Citizens.
 
 ## Show rules (summary)
 - 12 players each hold a public number (1–N, 1 and N adjacent) and a secret role: Terrorists (2), Ordinary Citizens (one secretly carries antibodies), Researchers (2), Journalist, Officer, Fanatic.

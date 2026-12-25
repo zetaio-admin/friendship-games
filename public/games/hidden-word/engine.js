@@ -1,5 +1,5 @@
 // Hidden Word — rules engine (async: clues are scored by the similarity service).
-// Adapted from The Devil's Plan: Dead Again (Season 3, Day 5) for 8–12 players
+// Adapted from The Devil's Plan: Dead Again (Season 3, Day 5) for 6–12 players
 // on phones + a shared TV, with no eliminations: every player takes one setter
 // run and the final ranking pays out game-night points.
 //
@@ -46,7 +46,7 @@
 
 import { WORDS } from './words.js';
 
-export const MIN_PLAYERS = 8;
+export const MIN_PLAYERS = 6;
 export const MAX_PLAYERS = 12;
 export const ENVELOPE_SIZE = 5; // "5 given words" per setter run
 export const WORDS_PER_SETTER = ENVELOPE_SIZE;
@@ -83,7 +83,7 @@ export const meta = {
     'Each setter works through five given nouns. For every word they keep giving one-word clues until a clue scores 95% or more — then the table guesses. Fail three guesses and the setter banks 1 → 2 → 6; run out of 20 clues (or time) without hitting 95% and they lose 2 points as the next player steps up.',
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
-  playersLabel: '8–12 players',
+  playersLabel: '6–12 players',
   durationLabel: '30–60 min',
   accent: '#6a94ff',
   optionDefs: [

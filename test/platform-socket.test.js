@@ -748,26 +748,26 @@ test('session setup: starting points default/override, removal, host setup, memb
     const s1 = await p1.wait((s) => s.mode === 'waiting');
     assert.equal(s1.you.points, 40);
 
-    // More players join; start is blocked below the game minimum (8)
-    for (let i = 2; i <= 7; i++) assert.equal((await joinPlayer(env, code, 'P' + i)).status, 200);
-    await host.wait((s) => s.session.members.length === 7);
+    // More players join; start is blocked below the game minimum (6)
+    for (let i = 2; i <= 5; i++) assert.equal((await joinPlayer(env, code, 'P' + i)).status, 200);
+    await host.wait((s) => s.session.members.length === 5);
     const tooFew = await host.ack('host:action', { type: 'startGame', gameId: 'virus' });
     assert.equal(tooFew.ok, false);
-    assert.match(tooFew.error, /at least 8/);
+    assert.match(tooFew.error, /at least 6/);
 
     // Host removes a member while waiting (they get kicked, their cookie is freed from the session)
     const victimId = host.last.session.members[1].id; // P2
     assert.equal((await host.ack('host:action', { type: 'removeMember', userId: victimId })).ok, true);
-    await host.wait((s) => s.session.members.length === 6);
-    // Re-add to reach 8
+    await host.wait((s) => s.session.members.length === 4);
+    // Re-add to reach 9
     const j2 = await joinPlayer(env, code, 'P2');
     assert.equal(j2.status, 200);
     const p2 = await connectPlayer(env, j2.cookie);
     await p2.wait((s) => s.mode === 'waiting');
-    for (const n of ['P8', 'P9']) assert.equal((await joinPlayer(env, code, n)).status, 200);
+    for (const n of ['P6', 'P7', 'P8', 'P9']) assert.equal((await joinPlayer(env, code, n)).status, 200);
     await host.wait((s) => s.session.members.length === 9);
 
-    // Wait: 6 + 1 + 2 = 9 members → more than 8 allowed? Virus supports 8–12, so 9 is fine.
+    // 5 + 1 + 4 = 9 members → Virus supports 6–12, so 9 is fine.
     // Leave session works before a game starts (phone action)
     const p9 = await (async () => {
       const j = await joinPlayer(env, code, 'Leaver');
@@ -1563,7 +1563,7 @@ test('host mid-game controls: restartGame resets without awarding points; exclud
   });
   try {
     const adminCookie = await adminLogin(env);
-    const created = await adminAction(env, adminCookie, { type: 'testSession', gameId: 'virus', bots: 8, botSpeed: 'fast' });
+    const created = await adminAction(env, adminCookie, { type: 'testSession', gameId: 'virus', bots: 6, botSpeed: 'fast' });
     assert.equal(created.json.ok, true, created.json.error);
     const info = created.json.session;
     const host = await connectHost(env, created.cookie);
@@ -1586,14 +1586,14 @@ test('host mid-game controls: restartGame resets without awarding points; exclud
     assert.ok(bot, 'found a bot seat');
     const ex = await host.ack('host:action', { type: 'excludePlayer', userId: bot.id });
     assert.equal(ex.ok, true, ex.error);
-    hs = await host.wait((s) => s.session.members.length === 7 && !s.game.players.some((p) => p.id === bot.id), 6000);
-    assert.equal(hs.game.totalPlayers, 7);
+    hs = await host.wait((s) => s.session.members.length === 5 && !s.game.players.some((p) => p.id === bot.id), 6000);
+    assert.equal(hs.game.totalPlayers, 5);
     assert.equal(await env.srv.data.getUser(bot.id), null, 'excluded sandbox bot profile removed');
     if (!hs.game.ended) {
-      // 7 < 8 minimum: restarting is rejected cleanly without disturbing the running game.
+      // 5 < 6 minimum: restarting is rejected cleanly without disturbing the running game.
       const bad = await host.ack('host:action', { type: 'restartGame' });
       assert.equal(bad.ok, false);
-      assert.match(bad.error, /at least 8/);
+      assert.match(bad.error, /at least 6/);
     }
   } finally {
     await env.close();

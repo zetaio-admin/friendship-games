@@ -1,5 +1,5 @@
 // The Virus Game — pure rules engine (no I/O, no sockets, deterministic given inputs).
-// The Virus Game rules engine, adapted for 8–12 phone players.
+// The Virus Game rules engine, adapted for 6–12 phone players.
 //
 // Terminology: rewards are called "points" (the show calls them Pieces).
 
@@ -27,7 +27,7 @@ export const ROLE_NAMES = Object.freeze({
   fanatic: 'Fanatic',
 });
 
-export const MIN_PLAYERS = 8;
+export const MIN_PLAYERS = 6;
 export const MAX_PLAYERS = 12;
 // Eight-player games end at the end of this round: any living Terrorist wins,
 // otherwise the Citizens win.
@@ -44,15 +44,22 @@ export const SECRET_KEEPER_BONUS = 3;
 
 /**
  * Role composition by player count.
- * Fixed core: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer (6 players).
- *  - 8 players: 2 Ordinary Citizens, no Fanatic
- *  - 9–12 players: Fanatic + (n - 7) Ordinary Citizens
+ *  - 6 players: 1 Terrorist, 1 Researcher, 1 Journalist, 1 Officer, 2 Ordinary Citizens, no Fanatic
+ *  - 7 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 1 Ordinary Citizen, no Fanatic
+ *  - 8 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 2 Ordinary Citizens, no Fanatic
+ *  - 9–12 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, Fanatic + (n - 7) Ordinary Citizens
  * One Ordinary Citizen is always the secret antibody holder.
  */
 export function roleTableFor(n) {
   n = Number(n);
   if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
+  }
+  if (n === 6) {
+    return { terrorist: 1, citizen: 2, researcher: 1, journalist: 1, officer: 1, fanatic: 0 };
+  }
+  if (n === 7) {
+    return { terrorist: 2, citizen: 1, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
   }
   if (n === 8) {
     return { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
@@ -65,10 +72,10 @@ export const meta = {
   title: 'The Virus Game',
   tagline: 'A battle of wits, whispers, and infection.',
   description:
-    "Two hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.",
+    "Hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.",
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
-  playersLabel: '8–12 players',
+  playersLabel: '6–12 players',
   durationLabel: '45–120 min',
   accent: '#e5484d',
   optionDefs: [
@@ -857,9 +864,10 @@ function actGuess(state, actor, action, now) {
  *  - Citizens (Ordinary Citizens, Researchers, Journalist): 1 point each if Citizens win.
  *      +1 for surviving Ordinary Citizens; +1 for a surviving Journalist;
  *      +1 for Researchers if the cure was developed.
- *  - Officer (neutral): ONLY if the Officer personally shot BOTH Terrorists.
- *      4 points if the second Terrorist kill is by round 2, then −1 per round: 3 (R3), 2 (R4), 1 (R5), 0 (R6+).
- *      If either Terrorist dies another way, the Officer scores 0.
+ *  - Officer (neutral): ONLY if the Officer personally shot every Terrorist (1 in a
+ *      6-player game, both in 7–12 player games). 4 points if the last Terrorist kill
+ *      is by round 2, then −1 per round: 3 (R3), 2 (R4), 1 (R5), 0 (R6+).
+ *      If any Terrorist dies another way, the Officer scores 0.
  *  - Fanatic (neutral): points for dying, from ANY cause, in round 1 / 2–3 / 4 / 5+ → 3 / 2 / 1 / 0.
  */
 /**
@@ -1029,12 +1037,20 @@ export function computeResult(state, { winner, reason, round }) {
   const officer = all.find((p) => p.role === 'officer');
   if (
     officer &&
-    terrorists.length === 2 &&
+    terrorists.length > 0 &&
     terrorists.every((t) => t.killedByOfficer && !t.alive)
   ) {
     const secondKillRound = Math.max(...terrorists.map((t) => t.deathRound));
     const value = Math.min(4, Math.max(0, 6 - secondKillRound));
-    if (value > 0) add(officer, value, `Personally killed both Terrorists by round ${secondKillRound}`);
+    if (value > 0) {
+      add(
+        officer,
+        value,
+        terrorists.length === 1
+          ? `Personally killed the Terrorist by round ${secondKillRound}`
+          : `Personally killed both Terrorists by round ${secondKillRound}`,
+      );
+    }
   }
 
   const fanatic = all.find((p) => p.role === 'fanatic');

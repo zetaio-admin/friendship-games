@@ -97,9 +97,9 @@ test('meta & option definitions', () => {
   assert.equal(meta.id, 'remove-one');
   assert.equal(meta.minPlayers, MIN_PLAYERS);
   assert.equal(meta.maxPlayers, MAX_PLAYERS);
-  assert.equal(MIN_PLAYERS, 8);
+  assert.equal(MIN_PLAYERS, 6);
   assert.equal(MAX_PLAYERS, 12);
-  assert.equal(meta.playersLabel, '8–12 players');
+  assert.equal(meta.playersLabel, '6–12 players');
   const byKey = Object.fromEntries(meta.optionDefs.map((d) => [d.key, d]));
   assert.equal(byKey.cycles.default, 3);
   assert.deepEqual(
@@ -111,8 +111,9 @@ test('meta & option definitions', () => {
 });
 
 test('createGame validates player count and builds hands, draws and timers', () => {
-  assert.throws(() => createGame({ players: makePlayers(7).slice(0, 7) }), /between 8 and 12/);
-  assert.throws(() => createGame({ players: makePlayers(13), rng: rngFrom(1) }), /between 8 and 12/);
+  assert.throws(() => createGame({ players: makePlayers(5) }), /between 6 and 12/);
+  assert.throws(() => createGame({ players: makePlayers(13), rng: rngFrom(1) }), /between 6 and 12/);
+  assert.equal(createGame({ players: makePlayers(6), rng: rngFrom(1) }).order.length, 6, '6 players accepted');
 
   const { state, ids } = newGame({ n: 10, options: { cycles: 2, playSeconds: 120, keepSeconds: 60 } });
   assert.equal(state.totalRounds, 12);

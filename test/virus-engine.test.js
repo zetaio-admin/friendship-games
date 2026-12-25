@@ -45,8 +45,10 @@ function seedByNumber(state, number, now = 1000) {
 
 // ---------------------------------------------------------------------------
 
-test('role tables: 8–12 players', () => {
+test('role tables: 6–12 players (6 has one Terrorist and one Researcher)', () => {
   const expected = {
+    6: { terrorist: 1, citizen: 2, researcher: 1, journalist: 1, officer: 1, fanatic: 0 },
+    7: { terrorist: 2, citizen: 1, researcher: 2, journalist: 1, officer: 1, fanatic: 0 },
     8: { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 },
     9: { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
     10: { terrorist: 2, citizen: 3, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
@@ -58,12 +60,12 @@ test('role tables: 8–12 players', () => {
     assert.deepEqual(t, table);
     assert.equal(Object.values(t).reduce((a, b) => a + b, 0), Number(n));
   }
-  assert.throws(() => roleTableFor(7));
+  assert.throws(() => roleTableFor(5));
   assert.throws(() => roleTableFor(13));
 });
 
 test('createGame assigns unique numbers, correct roles, and one secret antibody holder', () => {
-  for (const n of [8, 9, 10, 11, 12]) {
+  for (const n of [6, 7, 8, 9, 10, 11, 12]) {
     const state = createGame({ players: makePlayers(n), options: {}, now: 1 });
     const players = all(state);
     assert.equal(players.length, n);
@@ -524,13 +526,38 @@ test('scoring: officer and fanatic tables (direct computeResult)', () => {
   }
 });
 
-test('8-player games have no Fanatic; 9–12 have a Fanatic', () => {
-  const s8 = createGame({ players: makePlayers(8), options: {}, now: 1 });
-  assert.equal(byRole(s8, 'fanatic').length, 0);
+test('6–8 player games have no Fanatic; 9–12 have a Fanatic', () => {
+  for (const n of [6, 7, 8]) {
+    const s = createGame({ players: makePlayers(n), options: {}, now: 1 });
+    assert.equal(byRole(s, 'fanatic').length, 0);
+  }
   for (const n of [9, 10, 11, 12]) {
     const s = createGame({ players: makePlayers(n), options: {}, now: 1 });
     assert.equal(byRole(s, 'fanatic').length, 1);
   }
+});
+
+test('6-player game: one Terrorist and one Researcher; Officer scores for shooting the lone Terrorist', () => {
+  const s = setup(6);
+  assert.equal(byRole(s, 'terrorist').length, 1);
+  assert.equal(byRole(s, 'researcher').length, 1);
+  assert.equal(byRole(s, 'citizen').length, 2);
+  const terrorist = actorOfRole(s, 'terrorist');
+  const officer = actorOfRole(s, 'officer');
+  // The lone Researcher can run a mission alone.
+  const researcher = byRole(s, 'researcher')[0];
+  const target = all(s).find((p) => p.alive && p.id !== researcher.id);
+  assert.equal(act(s, researcher, 'research', { targetId: target.id }, 900).ok, true);
+  // The lone Terrorist cannot guess another Terrorist (only themselves exist), normal guesses work.
+  // The Officer shoots the only Terrorist in round 1 → Citizens win immediately.
+  assert.equal(act(s, officer, 'shoot', { targetId: terrorist.id }, 1000).ok, true);
+  assert.equal(s.ended, true);
+  assert.equal(s.result.winner, 'citizens');
+  assert.equal(s.result.reason, 'terrorists_dead');
+  // Kill in round 1 → capped at 4 officer points + 3 Secret Keeper (nobody guessed) = 7.
+  assert.equal(s.result.points[officer.id], 7);
+  assert.equal(s.result.win.terrorists.total, 1);
+  assert.equal(s.result.win.terrorists.dead.length, 1);
 });
 
 test('action validation: roles, dead actors, per-round limits, self-targeting, once-per-game limits', () => {

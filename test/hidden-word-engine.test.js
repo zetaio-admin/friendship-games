@@ -226,8 +226,10 @@ test('scoring helpers and constants', () => {
 });
 
 test('createGame enforces player bounds and options', () => {
-  assert.throws(() => createGame({ players: makePlayers(7), now: NOW }), /between 8 and 12/);
-  assert.throws(() => createGame({ players: makePlayers(13), now: NOW }), /between 8 and 12/);
+  assert.throws(() => createGame({ players: makePlayers(5), now: NOW }), /between 6 and 12/);
+  assert.throws(() => createGame({ players: makePlayers(13), now: NOW }), /between 6 and 12/);
+  const six = createGame({ players: makePlayers(6), now: NOW, rng: mulberry32(7) });
+  assert.equal(six.order.length, 6, '6 players accepted');
   const players = makePlayers(8);
   const state = createGame({
     players,

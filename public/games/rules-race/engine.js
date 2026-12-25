@@ -1,5 +1,5 @@
 // Rules Race — pure rules engine (no I/O, deterministic given inputs).
-// Adapted from The Devil's Plan S1 Day 2 for 8–12 phone players + a shared TV.
+// Adapted from The Devil's Plan S1 Day 2 for 6–12 phone players + a shared TV.
 //
 // Flow:
 //   • Dealing (platform draw): every player taps to draw a private seat / racer
@@ -35,7 +35,7 @@ import {
   letterCount,
 } from './rules.js';
 
-export const MIN_PLAYERS = 8;
+export const MIN_PLAYERS = 6;
 export const MAX_PLAYERS = 12;
 export const HAND_SIZE = 4;
 export const RULE_CHANGE_EVERY = 3; // full race rounds between personal-rule change windows
@@ -67,7 +67,7 @@ export const meta = {
     'Every player secretly picks a personal rule, then the table races along a tile track. Land on an office to grab an escape ticket, roll again, or rewrite the group rule everyone shares. Prison waits for unlucky rollers — tickets and the escape-prison face are your way out. First to finish wins big.',
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
-  playersLabel: '8–12 players',
+  playersLabel: '6–12 players',
   durationLabel: '20–35 min',
   accent: '#9a8cff',
   optionDefs: [

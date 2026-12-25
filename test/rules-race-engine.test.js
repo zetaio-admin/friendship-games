@@ -103,9 +103,9 @@ function startRace(state, rulesByPlayer = {}, pickOrder = null, now = 2000) {
 
 test('meta, rules pools and office layout', () => {
   assert.equal(meta.id, 'rules-race');
-  assert.equal(meta.minPlayers, 8);
+  assert.equal(meta.minPlayers, 6);
   assert.equal(meta.maxPlayers, 12);
-  assert.equal(MIN_PLAYERS, 8);
+  assert.equal(MIN_PLAYERS, 6);
   assert.equal(MAX_PLAYERS, 12);
   assert.ok(PERSONAL_RULES.length >= 32);
   assert.ok(GROUP_RULES.length >= 22);
@@ -131,9 +131,9 @@ test('meta, rules pools and office layout', () => {
 });
 
 test('createGame assigns private seats, 4-card hands and validates player count', () => {
-  assert.throws(() => createGame({ players: makePlayers(7), options: {} }));
+  assert.throws(() => createGame({ players: makePlayers(5), options: {} }));
   assert.throws(() => createGame({ players: makePlayers(13), options: {} }));
-  for (const n of [8, 10, 12]) {
+  for (const n of [6, 8, 10, 12]) {
     const s = setup(n);
     const players = Object.values(s.players);
     assert.equal(players.length, n);

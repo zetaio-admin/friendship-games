@@ -1,6 +1,6 @@
 // Remove One — pure rules engine (no I/O, deterministic given inputs).
 // Adapted from The Devil's Plan: Death Room (Season 2, Day 1 prison match) for
-// 8–12 players on phones + a shared TV screen, with no eliminations: every
+// 6–12 players on phones + a shared TV screen, with no eliminations: every
 // player plays every round and the final ranking pays out game-night points.
 //
 // Terminology: rewards are called "points" (the show calls them Pieces).
@@ -22,7 +22,7 @@
 //      CHECKPOINT_BONUS × checkpoint titles. Ties: more marks → most recent
 //      round win → lower pre-game draw (secret, drawn in the dealing phase).
 
-export const MIN_PLAYERS = 8;
+export const MIN_PLAYERS = 6;
 export const MAX_PLAYERS = 12;
 export const DECK = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 export const ROUNDS_PER_CYCLE = 6;
@@ -50,7 +50,7 @@ export const meta = {
     'Everyone plays two cards face down, then secretly keeps one. Duplicate numbers are void — the lowest number nobody else kept wins points. Bluff your way through three deck cycles for the highest score.',
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
-  playersLabel: '8–12 players',
+  playersLabel: '6–12 players',
   durationLabel: '15–30 min',
   accent: '#e8b85a',
   optionDefs: [

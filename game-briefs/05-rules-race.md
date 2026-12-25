@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Season** | The Devil's Plan S1 (2023), Day 2 main match |
-| **Players** | 12 in the show → **8–12** |
+| **Players** | 12 in the show → **6–12** |
 | **Tier** | A |
 | **Priority** | 4 |
 | **Effort** | M |
@@ -48,7 +48,7 @@ A chaotic dice race where players don't just move — they write the rules. Each
 
 Shipped as `public/games/rules-race/` (`rules.js`, `engine.js`, `content.js`, `player.js`, `player.css`, `tv.js`, `tv.css`, `bot.js`), registered in `src/games.js` + `src/bots.js`.
 
-- **Players & flow:** 8–12 players. **Dealing** draws a private racer/seat number (only used as the turn-order tiebreak). **Prep draft** (configurable 60/90/120 s; default 90): each phone is dealt **4 personal rule cards** and can either pick 1 card or switch to **Build your own** and compose a custom rule from blocks. **Turn order** = letter count of the chosen/built personal rule (A–Z only; shorter acts first), ties by lower seat draw; turn order is fixed for the whole race. If the draft timer or host force resolves first, unpicked hands auto-pick their first card.
+- **Players & flow:** 6–12 players. **Dealing** draws a private racer/seat number (only used as the turn-order tiebreak). **Prep draft** (configurable 60/90/120 s; default 90): each phone is dealt **4 personal rule cards** and can either pick 1 card or switch to **Build your own** and compose a custom rule from blocks. **Turn order** = letter count of the chosen/built personal rule (A–Z only; shorter acts first), ties by lower seat draw; turn order is fixed for the whole race. If the draft timer or host force resolves first, unpicked hands auto-pick their first card.
 - **Rule-change windows:** after every **3 complete rounds** (every still-active player has rolled in the round), a **rule-change window** opens (configurable 30/60/90/120 s; default 60) instead of the next round starting. Every racing player is dealt **4 fresh personal rule cards** (never their current rule) and secretly chooses to **swap** to a card, **build a new rule** from blocks and swap to it, or **keep** their current rule; the table only hears that the window happened. Finished players sit out, and turn order stays fixed. When the window timer expires or the host forces the window, anyone undecided keeps their current rule. The window then closes into the normal between-rounds host gate.
 - **Rule builder (custom rules):** every player can compose a machine-executable rule from **trigger + effect blocks** instead of picking a card. `rules.js` exports `buildPersonalRule(trigger, effect)` / `buildGroupRule(trigger, effect)` → `{ ok, rule }` or `{ ok:false, error }`; rules get deterministic ids (`built_p_…` / `built_g_…`), a canonical sentence, `letters`, `category` and normalized trigger/effect stored in `state.customRules` (plain JSON, KV-safe).
   - **Personal builder grammar:** who = **I** or **anyone**; event = **roll** (pick one or more faces 1/2/3), **prison**, **escape prison**, or **land on an office**; effect = helpful (**move +1/+2**, **gain 1/2 escape tickets**, or — only when I roll prison — **treat it as a 1/2 instead**) or **sabotage** (**retreat 1/2**, **lose all/1/2 tickets**, **miss next 1/2 turns**, or — watching anyone — **steal 1 escape ticket**). Canonical text mirrors the pool cards (e.g. “When anyone rolls a 1, I gain 1 escape ticket.”, 33 letters; “When I roll a 1, lose all my escape tickets.”; “When anyone rolls a 1, they retreat 1 tile.”).
