@@ -514,7 +514,7 @@ function renderOverview() {
                   </label>
                   <label class="field" style="max-width:190px">Bot speed
                     <select id="test-speed">
-                      <option value="normal" ${benchForm.botSpeed !== 'fast' ? 'selected' : ''}>Watchable · slow turns</option>
+                      <option value="normal" ${benchForm.botSpeed !== 'fast' ? 'selected' : ''}>Watchable · slow turns (~2s per bot move)</option>
                       <option value="fast" ${benchForm.botSpeed === 'fast' ? 'selected' : ''}>Fast · quick run</option>
                     </select>
                   </label>

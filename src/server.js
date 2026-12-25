@@ -746,8 +746,9 @@ export function createAppServer(options = {}) {
       };
     }
     // Watchable default: bots think for a beat and move one at a time so a
-    // human can follow the game (rounds also wait for the host to start them).
-    return { dealStart: 900, draw: 700, begin: 900, tick: 1600, spacing: 520, step: 2000 };
+    // human can follow every move (draws ~0.9s apart; actions ~1.8s apart after
+    // a ~3s think; rounds also wait for the host to start them).
+    return { dealStart: 1000, draw: 900, drawSpacing: 900, begin: 1300, tick: 2800, spacing: 1800, step: 3000 };
   }
 
   /**
@@ -840,7 +841,7 @@ export function createAppServer(options = {}) {
       let slot = 0;
       for (const bot of bots) {
         if (bot.drawn) continue;
-        queue(`draw:${bot.id}`, t.dealStart + slot * t.spacing, async (live) => {
+        queue(`draw:${bot.id}`, t.dealStart + slot * (t.drawSpacing ?? t.spacing), async (live) => {
           if (live.phase !== 'dealing') return;
           const p = live.players.get(bot.id);
           if (!p || p.drawn) return;
