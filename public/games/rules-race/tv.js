@@ -244,6 +244,34 @@ function update(p) {
   scheduleLayout();
 }
 
+/**
+ * How long to hold a reveal so the table can first watch the roll land on the
+ * board (big centre die + token move). Returns 0 when the last roll is old.
+ */
+function revealDelayAfterRoll(view, minMs = 1200) {
+  const nowServer = Number.isFinite(payload?.serverNow) ? payload.serverNow : Date.now();
+  const events = view?.events || [];
+  let lastRollTs = null;
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].type === 'roll' && Number.isFinite(events[i].ts)) {
+      lastRollTs = events[i].ts;
+      break;
+    }
+  }
+  if (lastRollTs == null) return 0;
+  const age = Math.max(0, nowServer - lastRollTs);
+  return age < minMs ? Math.round(minMs - age) : 0;
+}
+
+function lastRollForPlayer(view, playerId) {
+  const events = view?.events || [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i];
+    if (ev.type === 'roll' && ev.playerId === playerId) return ev;
+  }
+  return null;
+}
+
 function handleFreshEvent(ev, view) {
   const rollKey = ev.type === 'roll' ? `${ev.id}:${ev.playerId}:${ev.face}:${ev.extra ? 1 : 0}` : '';
   if (ev.type === 'roll') {
@@ -286,22 +314,51 @@ function handleFreshEvent(ev, view) {
         sub: `Set by ${ev.byName} · in force for every player from the next roll`,
         fx: 'shake',
       }),
-      { tone: 'spot', ms: 3300, loud: true },
+      { tone: 'spot', ms: 3300, loud: true, delayMs: revealDelayAfterRoll(view, 900) },
     );
     return;
   }
   if (ev.type === 'player_finished') {
     const remaining = (view?.players || []).filter((p) => !p.finished).length;
     sound?.playCheckpoint?.();
+    const rollEv = lastRollForPlayer(view, ev.playerId);
+    const face = rollEv?.face ?? (view?.lastRoll?.playerId === ev.playerId ? view.lastRoll.face : null);
+    // The engine includes from/to on player_finished; fall back to the last move event when absent.
+    let fromTile = Number.isFinite(ev.from) ? ev.from : null;
+    let toTile = Number.isFinite(ev.to) ? ev.to : view?.trackLength;
+    if (fromTile == null && view?.events) {
+      for (let i = view.events.length - 1; i >= 0; i--) {
+        const e = view.events[i];
+        if (e.id >= ev.id) continue;
+        if ((e.type === 'die_move' || e.type === 'rule_move') && e.playerId === ev.playerId) {
+          fromTile = e.from;
+          toTile = e.to;
+          break;
+        }
+      }
+    }
+    const faceLine = face != null ? `Rolled <b>${esc(faceLabel(face))}</b>${rollEv?.extra ? ' <em>· bonus roll</em>' : ''}` : '';
+    const tileLine = fromTile != null ? `from tile ${esc(fromTile)} → FINISH (tile ${esc(toTile)})` : `reached FINISH (tile ${esc(toTile)})`;
+    const extra =
+      face != null || fromTile != null
+        ? `<div class="rr-finish-roll">
+            ${face != null ? `<div class="rr-finish-die">${dieFaceHTML(face)}</div>` : ''}
+            <div class="rr-finish-what">
+              ${faceLine ? `<span class="rr-finish-face">${faceLine}</span>` : ''}
+              <span class="rr-finish-tile">${tileLine}</span>
+            </div>
+          </div>`
+        : '';
     enqueueReveal(
       bigReveal({
         tone: 'mint',
         kicker: 'FINISH LINE',
         title: `${String(ev.playerName || '').toUpperCase()} FINISHES`,
         tag: `PLACE ${ev.place}`,
+        extra,
         sub: remaining > 0 ? `${remaining} racer${remaining === 1 ? '' : 's'} still on the track.` : 'That is everyone — the race is over!',
       }),
-      { tone: 'mint', ms: 1500 },
+      { tone: 'mint', ms: 1900, delayMs: revealDelayAfterRoll(view, 1300) },
     );
     return;
   }
@@ -322,8 +379,8 @@ function handleFreshEvent(ev, view) {
 // Reveal queue
 // ---------------------------------------------------------------------------
 
-function enqueueReveal(html, { tone = 'spot', ms = 1600, loud = false } = {}) {
-  revealQueue.push({ html, tone, ms, loud });
+function enqueueReveal(html, { tone = 'spot', ms = 1600, loud = false, delayMs = 0 } = {}) {
+  revealQueue.push({ html, tone, ms, loud, delayMs: Math.max(0, Number(delayMs) || 0) });
   if (!queueRunning) runRevealQueue();
 }
 
@@ -333,6 +390,11 @@ async function runRevealQueue() {
   try {
     while (revealQueue.length && root && phase === 'playing') {
       const item = revealQueue.shift();
+      // Let the roll/token action play on the board before covering it with a reveal.
+      if (item.delayMs > 0) {
+        await waitReveal(item.delayMs);
+        if (!root || phase !== 'playing') break;
+      }
       showReveal(item.html, item.tone, item.loud);
       await waitReveal(item.ms);
       hideReveal();
@@ -531,15 +593,16 @@ function buildTrack(view) {
     const kind = isStart ? 'start' : isFinish ? 'finish' : isOffice ? 'office' : 'plain';
     const label = isStart ? 'START' : isFinish ? 'FINISH' : isOffice ? 'OFFICE' : '';
     // Icon + label carry the tile kind (never colour alone): offices show a
-    // briefcase, the finish shows a flag, plain tiles are just big numbers.
-    const num = isFinish
-      ? `<span class="rr-tile-ico rr-tile-ico-finish" aria-hidden="true">${ICONS.flag}</span>`
-      : `<span class="rr-tile-num">${isStart ? 'GO' : i}</span>`;
-    const officeIco = isOffice
-      ? `<span class="rr-tile-ico rr-tile-ico-office" aria-hidden="true">${ICONS.briefcase}</span>`
-      : '';
+    // large faint briefcase watermark, the finish a large faint flag watermark
+    // (behind the crisp number/label + moving tokens so play stays readable).
+    const watermark = isFinish
+      ? `<span class="rr-tile-ico rr-tile-ico-finish rr-tile-watermark" aria-hidden="true">${ICONS.flag}</span>`
+      : isOffice
+        ? `<span class="rr-tile-ico rr-tile-ico-office rr-tile-watermark" aria-hidden="true">${ICONS.briefcase}</span>`
+        : '';
+    const num = isFinish ? '' : `<span class="rr-tile-num">${isStart ? 'GO' : i}</span>`;
     html += `<div class="rr-tile is-${kind}" data-tile="${i}" data-kind="${kind}" style="grid-column:${col};grid-row:${row}">
-      ${num}${officeIco}
+      ${watermark}${num}
       <span class="rr-tile-label">${label}</span>
     </div>`;
   }
@@ -578,6 +641,7 @@ function buildTokens(view) {
       <span class="rr-token-orbit">
         <span class="rr-token-cameo">${RACER_ICON}</span>
         <span class="rr-token-seat">#${p.seat}</span>
+        <span class="rr-token-skip" title="Misses next turn">SKIP</span>
       </span>
       <span class="rr-token-name">${esc(shortName(p.name))}</span>`;
     tokenLayer.appendChild(el);
@@ -630,6 +694,7 @@ function positionTokens() {
       el.classList.toggle('is-dense', dense);
       el.classList.toggle('is-current', !!p.isCurrent && currentShown);
       el.classList.toggle('in-prison', key === 'prison');
+      el.classList.toggle('is-skip', (Number(p.skipTurns) || 0) > 0);
       const c = i % cols;
       const r = Math.floor(i / cols);
       const x = centerX + (c - (cols - 1) / 2) * stepX;
