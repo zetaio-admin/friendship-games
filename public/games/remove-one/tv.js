@@ -284,6 +284,26 @@ function progressBar(done, total) {
   return `<div class="ro-progress"><div style="width:${pct}%"></div></div>`;
 }
 
+/**
+ * Grid layout for every player's two-card selection once the pairs are face
+ * up. Fewer players → huge tiles that fill the centre; 9–12 players → 3 rows
+ * (or a 3×3 square for 9) so the tiles scale down proportionally.
+ */
+function pairsLayout(count) {
+  const n = Math.max(1, Number(count) || 1);
+  const cols = n === 9 ? 3 : 4;
+  const rows = Math.max(1, Math.ceil(n / cols));
+  return { cols, rows };
+}
+
+function pairsGridHTML(played, extraClass = '') {
+  const layout = pairsLayout((played || []).length);
+  const pairs = (played || [])
+    .map((r) => `<div class="ro-pair"><span class="nm">${esc(r.name)}</span><span class="cards"><i>${r.cards[0]}</i><i>${r.cards[1]}</i></span></div>`)
+    .join('');
+  return `<div class="ro-pairs-grid ${extraClass}" data-cols="${layout.cols}" data-rows="${layout.rows}" style="--ro-pair-cols:${layout.cols};--ro-pair-rows:${layout.rows}">${pairs}</div>`;
+}
+
 function centerPanel(v) {
   const step = v.step;
   const n = v.totalPlayers;
@@ -305,16 +325,7 @@ function centerPanel(v) {
     return `<div class="ro-stage-panel step-keep">
       <div class="ro-panel-kicker">STEP 2 OF 2</div>
       <h2 class="ro-panel-title">KEEP ONE CARD</h2>
-      <div class="ro-pairs-grid">
-        ${played
-          .map(
-            (r) => `<div class="ro-pair">
-              <span class="nm">${esc(r.name)}</span>
-              <span class="cards"><i>${r.cards[0]}</i><i>${r.cards[1]}</i></span>
-            </div>`,
-          )
-          .join('')}
-      </div>
+      ${pairsGridHTML(played, 'keep-pairs')}
       ${progressBar(v.submittedCount || 0, n)}
       <div class="ro-keep-count">${v.submittedCount || 0} / ${n} HAVE KEPT A CARD</div>
     </div>`;
@@ -504,15 +515,12 @@ async function handleEvent(ev) {
   if (ev.type === 'cards_revealed') {
     sound?.playCardFlip?.();
     sound?.playAlert?.();
-    const pairs = (ev.played || [])
-      .map((r) => `<div class="ro-pair"><span class="nm">${esc(r.name)}</span><span class="cards"><i>${r.cards[0]}</i><i>${r.cards[1]}</i></span></div>`)
-      .join('');
     showReveal(
       bigReveal({
         tone: 'sky',
         kicker: `ROUND ${ev.round} · CARDS REVEALED`,
         title: 'KEEP ONE CARD',
-        extra: `<div class="ro-pairs-grid reveal-pairs">${pairs}</div>`,
+        extra: pairsGridHTML(ev.played || [], 'reveal-pairs'),
         sub: 'Look at every pair. Keep one — return the other. Duplicates are void.',
       }),
       { tone: 'sky' },

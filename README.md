@@ -114,7 +114,7 @@ Full rules are in the app (TV rules carousel / phone rules overlay, `public/game
 
 - **Hand:** every player starts with the cards **1–8**. (Cards are rendered on your phone; no physical deck.)
 - **Each round, step 1 — play two:** secretly pick **two available cards** and lock them in. Nobody sees them until every player has locked in, then all pairs flip face up.
-- **Step 2 — keep one:** after seeing the whole table, secretly **keep one** of your two cards and return the other. Kept cards are revealed together.
+- **Step 2 — keep one:** after seeing the whole table, secretly **keep one** of your two cards and return the other. Kept cards are revealed together. On the TV, the **player selections** (every pair, face up) now claim most of the centre stage: huge bold names + cards sized to **60–80% of the available middle space** for 8 players, scaling down to a 3-row grid (9 = 3×3) for 9–12 players so every pair fits without clipping.
 - **Winning the round:** any number kept by 2+ players is **void**. The **lowest unique kept number** wins: its owner scores that number in **card points** + **1 victory mark**. If every kept number is void, nobody scores.
 - **Card economy:** the kept card is used up until the deck resets; the returned card sits out the next round, then comes back. All 8 cards reset after **rounds 6, 12 and 18** (every 6 rounds). In the 6th round of a cycle only two cards remain — the play is forced.
 - **Checkpoints every 3 rounds:** tally = points scored since the last checkpoint + **1 per victory mark held**. The highest tally is **Safe** and earns **+2 toward the final score** (ties: more marks → most recent round win → lower pre-game draw). Then round points reset (marks stay).
