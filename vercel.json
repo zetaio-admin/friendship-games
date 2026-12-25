@@ -5,7 +5,7 @@
   "cleanUrls": true,
   "functions": {
     "api/server.js": {
-      "maxDuration": 300
+      "maxDuration": 800
     }
   },
   "rewrites": [

@@ -162,8 +162,9 @@ export function createAppServer(options = {}) {
     // dropped after ~45s of missed heartbeats). Hold phone connections through
     // screen locks / flaky Wi-Fi: keepalive every 25s and wait up to 120s for a
     // pong (~145s of grace before the server drops the socket). Note: Vercel
-    // still terminates the whole Function at its max duration (300s Hobby,
-    // 800s/1800s beta Pro) — clients reconnect transparently with fast backoff.
+    // still terminates the whole Function at its max duration (800s on Pro,
+    // 300s Hobby, 1800s extended beta) — clients reconnect transparently with
+    // fast 300ms–2s backoff.
     pingInterval: 25000,
     pingTimeout: 120000,
   });
