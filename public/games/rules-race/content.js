@@ -4,6 +4,7 @@ export const CATEGORY_META = {
   move: { label: 'Movement', tone: 'mint' },
   ticket: { label: 'Tickets', tone: 'sky' },
   prison: { label: 'Prison', tone: 'flame' },
+  sabotage: { label: 'Sabotage', tone: 'flame' },
 };
 
 /** Cameo silhouette used for racer tokens (TV + phone). */
@@ -70,7 +71,7 @@ export function eventTicker(ev) {
   if (!ev) return null;
   switch (ev.type) {
     case 'prep_started':
-      return { tag: 'PREP', tone: 'spot', text: `Pick 1 of ${ev.handSize} personal rule cards — you have ${ev.prepSeconds}s.` };
+      return { tag: 'PREP', tone: 'spot', text: `Set 1 personal rule — pick a card or build your own (${ev.prepSeconds}s).` };
     case 'rule_picked':
       return { tag: 'PREP', tone: 'spot', text: `${ev.playerName} picked a personal rule (${ev.pickedCount}/${ev.totalPlayers}).` };
     case 'race_started': {
@@ -97,6 +98,22 @@ export function eventTicker(ev) {
       return { tag: 'MOVE', tone: 'mint', text: `${ev.playerName} moved ${ev.from} → ${ev.to}.` };
     case 'rule_move':
       return { tag: 'RULE MOVE', tone: 'mint', text: `${ev.playerName} moved ${ev.from} → ${ev.to} by a rule.` };
+    case 'prison_blocked':
+      return { tag: 'PRISON', tone: 'sky', text: `${ev.playerName} is safe on START — prison ignored.` };
+    case 'rule_retreat':
+      return { tag: 'SABOTAGE', tone: 'flame', text: `${ev.playerName} retreated ${ev.amount} tile${ev.amount === 1 ? '' : 's'} (${ev.from} → ${ev.to}).` };
+    case 'tickets_lost':
+      return {
+        tag: 'SABOTAGE',
+        tone: 'flame',
+        text: ev.all ? `${ev.playerName} lost all their escape tickets.` : `${ev.playerName} lost ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'}.`,
+      };
+    case 'ticket_stolen':
+      return { tag: 'SABOTAGE', tone: 'flame', text: `${ev.toName} stole ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'} from ${ev.fromName}.` };
+    case 'turn_skip_set':
+      return { tag: 'SABOTAGE', tone: 'flame', text: `${ev.playerName} will miss ${ev.turns > 1 ? `their next ${ev.turns} turns` : 'their next turn'}.` };
+    case 'turn_skipped':
+      return { tag: 'SKIP', tone: 'flame', text: `${ev.playerName} misses their turn${ev.turnsLeft > 0 ? ` (${ev.turnsLeft} more to skip)` : ''}.` };
     case 'player_imprisoned':
       return { tag: 'PRISON', tone: 'flame', text: `${ev.playerName} was sent to the prison cell.` };
     case 'prison_escape':
@@ -155,7 +172,8 @@ export function rulesSections() {
       heading: 'Prep: your secret personal rule',
       html: `<p>After the draw, every phone shows <b>4 personal rule cards</b> and a <b>“Build your own”</b> tab. Set <b>1</b> rule secretly — it stays pinned to your phone until you change it in a rule-change window. Nobody else sees its text; the table only hears “<i>Name</i>'s personal rule fired” when it triggers.</p>
         <ul>
-          <li><b>Build your own rule</b> from blocks: choose <b>who</b> it watches (I / anyone), the <b>event</b> (roll 1, 2 or 3 — pick several faces if you like — or prison, escape, office), then the <b>effect</b> (move +1/+2, gain 1/2 escape tickets; on prison you can also treat the roll as a 1 or 2 instead). Your phone previews the exact wording and letter count.</li>
+          <li><b>Build your own rule</b> from blocks: choose <b>who</b> it watches (I / anyone), the <b>event</b> (roll 1, 2 or 3 — pick several faces if you like — or prison, escape, office), then the <b>effect</b> — helpful (<b>move +1/+2</b>, <b>gain 1/2 escape tickets</b>, or on prison <b>treat the roll as a 1/2</b>) or <b>sabotage</b> (<b>retreat 1/2</b>, <b>lose all/1 tickets</b>, <b>miss next turn</b>, or — watching anyone — <b>steal 1 ticket</b>). Your phone previews the exact wording and letter count.</li>
+          <li><b>Sabotage cards:</b> the rule pool now mixes helpful and nasty rules. Personal sabotage rules that watch <b>anyone</b> hit whoever rolled (retreat them, strip their tickets, steal a ticket, or make them miss a turn); self-watching ones can backfire on you. Group rules can do the same to every roller — or hit <b>everyone else</b> with a ticket loss.</li>
           <li><b>Turn order</b> = number of letters in the chosen or built rule (spaces, digits and symbols ignored). <b>Shorter rules act first.</b> Turn order is fixed for the race — changing your rule later does not reorder turns.</li>
           <li>If two rules have the same letter count, the private <b>seat draw</b> (your racer number from the draw at the start) breaks the tie — lower number goes first.</li>
           <li>If the draft timer runs out, your first card is picked automatically.</li>
@@ -176,7 +194,7 @@ export function rulesSections() {
       html: `<p>The standard die has six faces: <b>1, 1, 2, 3, PRISON, ESCAPE PRISON</b>.</p>
         <ul>
           <li><b>1, 2 or 3</b> — move forward that many tiles.</li>
-          <li><b>PRISON</b> — your token goes to the prison cell. Your place on the track is saved.</li>
+          <li><b>PRISON</b> — your token goes to the prison cell. Your place on the track is saved. <b>Safe on START:</b> while your token is still on tile 0 (START), a PRISON roll cannot send you to prison — it is ignored (the face still counts for rules that trigger on prison).</li>
           <li><b>ESCAPE PRISON</b> — if you are in prison, you are released and <b>roll again immediately</b>. If you are not in prison, nothing happens.</li>
           <li>Reaching or passing the <b>Finish</b> tile finishes you. Finished players are skipped and their personal rules stop firing.</li>
           <li><b>Round gate:</b> a round ends after every active player has rolled once — then the host starts the next round (or a rule-change window opens first after Rounds 3, 6, 9…).</li>
@@ -188,7 +206,8 @@ export function rulesSections() {
         <ul>
           <li>Personal rules can trigger on your own roll or on anyone's roll — check each card's wording.</li>
           <li>Rule movement is added after the die movement. Movement from a rule can finish you, but <b>landing on an office by rule movement gives no office benefit</b>.</li>
-          <li>A rule that converts PRISON into a move counts as a 1-tile die move.</li>
+          <li>A rule that converts PRISON into a move counts as a die move of that many tiles.</li>
+          <li><b>Sabotage timing:</b> retreat happens after the die (and rule) movement; losing/stealing tickets is immediate; a skipped turn is consumed the next time that player would roll (they are marked as having acted for that round).</li>
         </ul>`,
     },
     {
@@ -206,7 +225,7 @@ export function rulesSections() {
         <ul>
           <li><b>Escape ticket</b> — gain 1 ticket.</li>
           <li><b>Roll again</b> — take one bonus roll immediately. The bonus roll never opens another office.</li>
-          <li><b>Change the group rule</b> — replace the current group rule with one of two offered cards (the current rule is never offered back) or <b>build your own group rule</b> from blocks: when anyone rolls 1, 2 or 3, rolls prison, escapes prison or lands on an office → they move +1/+2, gain 1/2 tickets, everyone else gains 1 ticket, or (on prison) treat it as a 1/2 instead. The new group rule applies to everyone from the next roll.</li>
+          <li><b>Change the group rule</b> — replace the current group rule with one of two offered cards (the current rule is never offered back) or <b>build your own group rule</b> from blocks: when anyone rolls 1, 2 or 3, rolls prison, escapes prison or lands on an office → helpful (they move +1/+2, gain 1/2 tickets, everyone else gains 1 ticket), sabotage (they retreat 1/2, lose all/1 tickets, miss their next turn, everyone else loses 1 ticket), or on prison treat it as a 1/2 instead. The new group rule applies to everyone from the next roll.</li>
         </ul>
         <p>The <b>current group rule</b> is public and shown on the TV and every phone. There is no group rule until someone sets one.</p>`,
     },
@@ -259,7 +278,7 @@ export function tvSlides() {
       html: `<ul class="rr-slide-list">
           <li><b>Track tiles</b> frame the board clockwise from Start to Finish. Tokens move forward by the die.</li>
           <li><b>3 office tiles</b> are marked with a briefcase. Land on one <b>by die roll</b> to choose a benefit.</li>
-          <li><b>Prison cell</b> sits in the spare frame cell beside Finish and Start. Rolled PRISON? Your token goes there until you escape.</li>
+          <li><b>Prison cell</b> sits in the spare frame cell beside Finish and Start. Rolled PRISON? Your token goes there until you escape — unless you are still safe on START (tile 0).</li>
           <li><b>Centre stage</b> shows the big rolled die face and who rolled it.</li>
           <li><b>Finish tile:</b> reaching it finishes you. Finish order decides the ranking.</li>
         </ul>`,
@@ -269,7 +288,7 @@ export function tvSlides() {
       title: 'Shorter rule, earlier turn',
       html: `<p class="rr-slide-lead">Your personal rule card shows its <b>letter count</b>. The fewest letters acts first; ties go to the lower private seat draw from the start.</p>
         <ul class="rr-slide-list">
-          <li>Pick 1 of your 4 cards — or build your own rule from blocks — during the draft. Turn order is fixed for the whole race.</li>
+          <li>Pick 1 of your 4 cards — or build your own rule from blocks — during the draft. The library mixes helpful and sabotage cards (retreat, strip/steal tickets, miss a turn). Turn order is fixed for the whole race.</li>
           <li>Your chosen rule stays visible on your phone, secret from everyone else.</li>
           <li>When it triggers, the TV shows “<i>Name</i>'s personal rule fired” without revealing the rule.</li>
         </ul>`,
@@ -289,7 +308,7 @@ export function tvSlides() {
       title: '1 · 1 · 2 · 3 · PRISON · ESCAPE PRISON',
       html: `<ul class="rr-slide-list">
           <li><b>Numbers</b> move your token forward. Reaching Finish finishes you.</li>
-          <li><b>PRISON</b> sends your token to the prison cell. Numbers do nothing inside — only ESCAPE PRISON or a ticket gets you out.</li>
+          <li><b>PRISON</b> sends your token to the prison cell — but not while you are still on the START tile (tile 0). Numbers do nothing inside — only ESCAPE PRISON or a ticket gets you out.</li>
           <li><b>ESCAPE PRISON</b> frees a prisoner and they roll again immediately; outside prison it does nothing.</li>
           <li>Rolling a number lands your token; rules then fire (personal rules in pick order, then the group rule).</li>
         </ul>`,
@@ -301,7 +320,7 @@ export function tvSlides() {
         <div class="rr-slide-three">
           <div class="rr-slide-pill"><b>Ticket</b><span>+1 escape ticket</span></div>
           <div class="rr-slide-pill"><b>Bonus roll</b><span>Roll again — never opens another office</span></div>
-          <div class="rr-slide-pill"><b>Group rule</b><span>Pick an offered rule or build your own</span></div>
+          <div class="rr-slide-pill"><b>Group rule</b><span>Pick an offered rule or build helpful/sabotage rules</span></div>
         </div>
         <p class="rr-slide-note">Rule movement onto an office gives no benefit. The current group rule is always shown on screen.</p>`,
     },

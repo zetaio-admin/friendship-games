@@ -1012,3 +1012,136 @@ body:has(.rr-player) .phone-reconnect:not(.is-offline):not(.is-connecting) { dis
   .rr-builder { gap: 7px; }
   .rr-build-block { padding: 9px 9px 10px; }
 }
+
+/* --------------------------------------------------------------------------
+   Tile position HUD (always visible above the scrolling body)
+   -------------------------------------------------------------------------- */
+.rr-tile-hud {
+  flex: none;
+  padding: 6px 12px 8px;
+  background: linear-gradient(180deg, rgba(10, 12, 17, 0.97), rgba(18, 21, 29, 0.97));
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rr-tile-hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rr-tile-hud-pos { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.rr-tile-hud-k { font-size: 9px; font-weight: 800; letter-spacing: 0.12em; color: var(--muted); white-space: nowrap; }
+.rr-tile-hud-num { display: inline-flex; align-items: baseline; gap: 3px; font-family: var(--font-display); }
+.rr-tile-hud-num b {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.rr-tile-hud.tone-spot .rr-tile-hud-num b { color: var(--spot); }
+.rr-tile-hud.tone-flame .rr-tile-hud-num b { color: var(--flame); }
+.rr-tile-hud.tone-mint .rr-tile-hud-num b { color: var(--mint); }
+.rr-tile-hud.tone-lime .rr-tile-hud-num b { color: var(--lime); }
+.rr-tile-hud-num small { font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--muted); }
+.rr-tile-hud-side { display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.rr-hud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--ink-3);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--paper-2);
+  white-space: nowrap;
+}
+.rr-hud-chip b { font-family: var(--font-mono); font-size: 12px; color: var(--paper); }
+.rr-hud-chip small { font-size: 8px; letter-spacing: 0.08em; color: var(--muted); }
+.rr-hud-ticket-ico { display: inline-flex; width: 14px; height: 14px; color: var(--sky); flex: none; }
+.rr-hud-ticket-ico svg { width: 100%; height: 100%; display: block; }
+.rr-hud-state { border-color: var(--line-mint); color: var(--mint); }
+.rr-tile-hud.tone-flame .rr-hud-state { border-color: var(--line-flame); color: var(--flame); }
+.rr-tile-hud.tone-lime .rr-hud-state { border-color: rgba(240, 163, 92, 0.6); color: var(--lime); }
+.rr-tile-progress {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+}
+.rr-tile-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--spot), var(--sky));
+  transition: width 0.45s var(--ease-out);
+}
+.rr-tile-hud.tone-mint .rr-tile-progress-fill { background: linear-gradient(90deg, var(--mint), var(--sky)); }
+.rr-tile-hud.tone-flame .rr-tile-progress-fill { background: linear-gradient(90deg, var(--flame), var(--spot)); }
+.rr-tile-marker {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--lime);
+  border: 1px solid var(--ink);
+}
+.rr-tile-marker.is-finish {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--mint);
+  transform: translate(-50%, -50%);
+}
+
+/* Phone reading order: tile HUD (fixed) -> personal rule (sticky) -> compact group rule -> hero */
+.rr-playing .rr-group-strip { padding: 7px 10px; }
+.rr-playing .rr-group-strip p { font-size: 13.5px; }
+
+
+/* Prison turn: highlight the ticket escape when the player holds a ticket */
+.rr-hud-tickets.is-ready {
+  border-color: var(--sky);
+  background: rgba(96, 165, 250, 0.16);
+  color: var(--paper);
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.22);
+}
+.rr-hud-tickets.is-ready small { color: var(--sky); }
+.rr-escape-btn.rr-escape-primary {
+  min-height: 56px;
+  font-size: 15px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--sky);
+  color: var(--on-gold);
+  border: 1.5px solid transparent;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.24), 0 8px 22px rgba(0, 0, 0, 0.42);
+  animation: rr-ticket-glow 1.5s ease-in-out infinite;
+}
+.rr-escape-btn.rr-escape-primary .rr-esc-ico { display: inline-flex; width: 19px; height: 19px; }
+.rr-escape-btn.rr-escape-primary .rr-esc-ico svg { width: 100%; height: 100%; display: block; }
+.rr-escape-btn.rr-escape-primary .rr-esc-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(5, 7, 11, 0.22);
+  color: var(--on-gold);
+}
+.rr-roll-btn.rr-roll-secondary { min-height: 46px; font-size: 13px; }
+.rr-hero.rr-turn.in-prison { border-color: var(--sky); }
+.rr-hero.rr-turn.in-prison .rr-hero-kicker { color: var(--sky); }
+@keyframes rr-ticket-glow {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2), 0 8px 22px rgba(0, 0, 0, 0.42); }
+  50% { box-shadow: 0 0 0 5px rgba(96, 165, 250, 0.36), 0 8px 26px rgba(0, 0, 0, 0.48); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rr-escape-btn.rr-escape-primary { animation: none; }
+}

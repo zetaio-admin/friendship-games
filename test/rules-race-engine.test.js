@@ -6,6 +6,7 @@ import {
   PERSONAL_RULES, GROUP_RULES, personalRule, groupRule, faceLabel, STANDARD_DIE,
   MIN_PLAYERS, MAX_PLAYERS, TRACK_CHOICES, POINTS_PAYOUT,
   buildPersonalRule, buildGroupRule, resolvePersonalRule, resolveGroupRule, letterCount,
+  cardCategoryLabel,
 } from '../public/games/rules-race/engine.js';
 
 function makePlayers(n) {
@@ -46,6 +47,36 @@ function act(state, id, action, now = 5000) {
   return handleAction(state, id, action, now);
 }
 
+/** Explicit rules for all 8 players (unspecified players get `fallback`). */
+function rulesMap(overrides = {}, fallback = 'p_any_escape_move') {
+  return Object.fromEntries(makePlayers(8).map((p) => [p.id, overrides[p.id] || fallback]));
+}
+
+/** Install a built personal rule directly on a player (for runtime effect tests). */
+function installCustomPersonalRule(state, playerId, trigger, effect) {
+  const built = buildPersonalRule(trigger, effect);
+  assert.equal(built.ok, true, built.error);
+  const rule = built.rule;
+  state.customRules = state.customRules || {};
+  state.customRules[rule.id] = rule;
+  const p = state.players[playerId];
+  assert.ok(p, `unknown player ${playerId}`);
+  p.personalRuleId = rule.id;
+  if (!state.ruleOrder.includes(playerId)) state.ruleOrder.push(playerId);
+  return rule;
+}
+
+/** Install a built group rule as the active group rule. */
+function installCustomGroupRule(state, trigger, effect) {
+  const built = buildGroupRule(trigger, effect);
+  assert.equal(built.ok, true, built.error);
+  const rule = built.rule;
+  state.customRules = state.customRules || {};
+  state.customRules[rule.id] = rule;
+  state.groupRuleId = rule.id;
+  return rule;
+}
+
 /**
  * Start a race with explicit personal rules per player (hand is overridden
  * first), picking in the given `pickOrder` so registration order is known.
@@ -76,8 +107,8 @@ test('meta, rules pools and office layout', () => {
   assert.equal(meta.maxPlayers, 12);
   assert.equal(MIN_PLAYERS, 8);
   assert.equal(MAX_PLAYERS, 12);
-  assert.ok(PERSONAL_RULES.length >= 12 && PERSONAL_RULES.length <= 16);
-  assert.ok(GROUP_RULES.length >= 8 && GROUP_RULES.length <= 10);
+  assert.ok(PERSONAL_RULES.length >= 32);
+  assert.ok(GROUP_RULES.length >= 22);
   const pids = new Set(PERSONAL_RULES.map((r) => r.id));
   const gids = new Set(GROUP_RULES.map((r) => r.id));
   assert.equal(pids.size, PERSONAL_RULES.length);
@@ -85,6 +116,8 @@ test('meta, rules pools and office layout', () => {
   for (const r of [...PERSONAL_RULES, ...GROUP_RULES]) {
     assert.ok(r.letters > 0, `${r.id} has letters`);
     assert.ok(r.text && r.trigger && r.effect);
+    assert.equal(r.letters, letterCount(r.text), `${r.id} letters match text`);
+    assert.ok(['move', 'ticket', 'prison', 'sabotage'].includes(r.category), `${r.id} category`);
   }
   for (const L of TRACK_CHOICES) {
     const offices = officeTilesFor(L);
@@ -507,10 +540,11 @@ test('prison: prison face jails you; numbers do nothing inside; escape face rele
     const s = setup(8);
     startRace(s, {});
     const cur = s.players[s.currentId];
+    cur.pos = 1; // past START: prison applies off tile 0
     s.diceQueue = ['prison'];
     assert.equal(act(s, cur.id, { type: 'roll' }, 6000).ok, true);
     assert.equal(cur.inPrison, true);
-    assert.equal(cur.pos, 0);
+    assert.equal(cur.pos, 1);
     assert.ok(s.events.some((e) => e.type === 'player_imprisoned' && e.playerId === cur.id));
     assert.equal(s.currentId, s.turnOrder[1]);
   }
@@ -616,6 +650,7 @@ test('tickets from rules & prison rules: p_prison_ticket / p_any_prison_ticket /
     }
     for (const id of s.order) assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: s.players[id].hand[0] }, 3000).ok, true);
     assert.equal(s.currentId, 'p0');
+    s.players.p0.pos = 1; // off START so prison applies
     s.diceQueue = ['prison'];
     assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
     assert.equal(s.players.p0.inPrison, true);
@@ -2063,4 +2098,1725 @@ test('final result reveals built personal + group rules; describePlayerAction lo
   const pv = playerView(s, 'p3', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
   assert.equal(pv.result.groupRule.text, gRule.text);
   assert.equal(pv.result.players.find((p) => p.id === 'p0').ruleText, pRule.text);
+});
+
+// ---------------------------------------------------------------------------
+// START-tile prison safety (tile 0 cannot be sent to prison)
+// ---------------------------------------------------------------------------
+
+test('START tile safety: rolling prison at tile 0 keeps the racer free at 0 and emits prison_blocked', () => {
+  // Free racer on tile 0 rolls prison → stays free at 0, emits prison_blocked.
+  {
+    const s = setup(8);
+    startRace(s, {});
+    const cur = s.players[s.currentId];
+    assert.equal(cur.pos, 0);
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, cur.id, { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.inPrison, false);
+    assert.equal(cur.pos, 0);
+    const blocked = s.events.filter((e) => e.type === 'prison_blocked').at(-1);
+    assert.ok(blocked);
+    assert.equal(blocked.playerId, cur.id);
+    assert.equal(blocked.playerName, cur.name);
+    assert.equal(blocked.reason, 'start');
+    assert.equal(s.events.some((e) => e.type === 'player_imprisoned'), false);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, s.turnOrder[1]);
+    const feed = publicView(s, { phase: 'playing' }).host.feed;
+    assert.ok(feed.some((l) => l.tag === 'PRISON' && /safe on START/.test(l.text)), 'feed explains the START block');
+  }
+
+  // Personal prison-trigger rules still fire on the rolled prison face while blocked at START.
+  {
+    const s = setup(8);
+    beginRound1(s, 2000);
+    for (const p of Object.values(s.players)) {
+      const rid = p.id === 'p0' ? 'p_own_prison_lose_all' : 'p_any_escape_lose1';
+      setHand(s, p.id, [rid, ...p.hand.filter((x) => x !== rid)].slice(0, 4));
+    }
+    for (const id of s.order) assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: s.players[id].hand[0] }, 3000).ok, true);
+    assert.equal(s.currentId, 'p0'); // 37 letters < 43
+    s.players.p0.tickets = 2;
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.inPrison, false, 'still on START');
+    assert.equal(s.players.p0.pos, 0);
+    assert.equal(s.players.p0.tickets, 0, 'prison-trigger lose_tickets still fired');
+    assert.equal(s.players.p0.ruleFiredCount, 1);
+    const lost = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(lost.playerId, 'p0');
+    assert.equal(lost.amount, 2);
+    assert.equal(lost.all, true);
+    assert.equal(lost.kind, 'personal');
+    assert.ok(s.events.some((e) => e.type === 'prison_blocked' && e.playerId === 'p0'));
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'personal' && e.ownerId === 'p0'));
+  }
+
+  // Group prison-trigger rules still fire while START blocks prison.
+  {
+    const s = setup(8);
+    startRace(s, {});
+    s.groupRuleId = 'g_any_prison_ticket';
+    const cur = s.players[s.currentId];
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, cur.id, { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.inPrison, false);
+    assert.equal(cur.pos, 0);
+    assert.equal(cur.tickets, 1);
+    assert.ok(s.events.some((e) => e.type === 'prison_blocked' && e.playerId === cur.id));
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any_prison_ticket'));
+  }
+
+  // ignore_prison still works at tile 0: the prison face counts as a numeric move.
+  {
+    const s = setup(8);
+    beginRound1(s, 2000);
+    for (const p of Object.values(s.players)) {
+      const rid = p.id === 'p0' ? 'p_prison_ignore' : 'p_any_escape_move';
+      setHand(s, p.id, [rid, ...p.hand.filter((x) => x !== rid)].slice(0, 4));
+    }
+    for (const id of s.order) assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: s.players[id].hand[0] }, 3000).ok, true);
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.inPrison, false);
+    assert.equal(s.players.p0.pos, 1);
+    assert.equal(s.events.some((e) => e.type === 'prison_blocked'), false);
+  }
+
+  // Past START (pos > 0) prison still applies normally.
+  {
+    const s = setup(8);
+    startRace(s, {});
+    const cur = s.players[s.currentId];
+    cur.pos = 3;
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, cur.id, { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.inPrison, true);
+    assert.equal(cur.pos, 3);
+    assert.equal(s.events.some((e) => e.type === 'prison_blocked'), false);
+    assert.ok(s.events.some((e) => e.type === 'player_imprisoned' && e.playerId === cur.id));
+  }
+
+  // The rule is tied purely to pos === 0: moving away then retreating back to 0 is safe.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    installCustomGroupRule(s, { on: 'roll', who: 'any', faces: [1] }, { type: 'retreat', n: 2 });
+    const cur = s.players.p0;
+    cur.pos = 1;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 0, 'die 1→2 then retreat 2 clamps back to tile 0');
+    assert.equal(cur.inPrison, false);
+    // Bring the turn back to cur and roll prison: safe because pos === 0.
+    s.currentId = 'p0';
+    s.step = 'turn';
+    s.round += 1;
+    s.timer = { endsAt: 7000 + s.durations.turn, remainingMs: null, paused: false };
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 7000).ok, true);
+    assert.equal(cur.inPrison, false);
+    assert.equal(cur.pos, 0);
+    const blocked = s.events.filter((e) => e.type === 'prison_blocked').at(-1);
+    assert.equal(blocked.playerId, 'p0');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Rich sabotage rule library
+// ---------------------------------------------------------------------------
+
+test('rule library includes rich sabotage cards (>=32 personal, >=22 group, unique ids, sabotage category)', () => {
+  assert.ok(PERSONAL_RULES.length >= 32, `personal pool has ${PERSONAL_RULES.length}`);
+  assert.ok(GROUP_RULES.length >= 22, `group pool has ${GROUP_RULES.length}`);
+  const all = [...PERSONAL_RULES, ...GROUP_RULES];
+  const ids = all.map((r) => r.id);
+  assert.equal(new Set(ids).size, ids.length, 'every rule id is unique across pools');
+  const pById = new Map(PERSONAL_RULES.map((r) => [r.id, r]));
+  const gById = new Map(GROUP_RULES.map((r) => [r.id, r]));
+  // Existing pool cards are all kept.
+  for (const id of [
+    'p_own1_move', 'p_own2_move', 'p_own3_ticket', 'p_own3_move', 'p_own12_move', 'p_any1_move',
+    'p_any2_move', 'p_any3_ticket', 'p_prison_ticket', 'p_any_prison_ticket', 'p_prison_ignore',
+    'p_escape_move', 'p_office_ticket', 'p_any_escape_move', 'p_own1_ticket', 'p_any1_ticket',
+  ]) {
+    assert.ok(pById.has(id), `existing personal card kept: ${id}`);
+  }
+  for (const id of [
+    'g_any1_move', 'g_any2_ticket', 'g_any3_move', 'g_any23_move', 'g_any_prison_ticket',
+    'g_any_escape_move2', 'g_any_office_ticket', 'g_any1_others_ticket', 'g_any_prison_ignore',
+  ]) {
+    assert.ok(gById.has(id), `existing group card kept: ${id}`);
+  }
+  const personalSabotage = {
+    p_any1_retreat1: 'When anyone rolls a 1, they retreat 1 tile.',
+    p_any2_retreat1: 'When anyone rolls a 2, they retreat 1 tile.',
+    p_any3_retreat2: 'When anyone rolls a 3, they retreat 2 tiles.',
+    p_any3_lose_all: 'When anyone rolls a 3, they lose all their escape tickets.',
+    p_any2_lose1: 'When anyone rolls a 2, they lose 1 escape ticket.',
+    p_any_prison_lose_all: 'When anyone rolls prison, they lose all their escape tickets.',
+    p_any_office_lose1: 'When anyone lands on an office, they lose 1 escape ticket.',
+    p_any1_skip: 'When anyone rolls a 1, they miss their next turn.',
+    p_any_prison_skip: 'When anyone rolls prison, they miss their next turn.',
+    p_any3_steal: 'When anyone rolls a 3, I steal 1 escape ticket from them.',
+    p_any2_steal: 'When anyone rolls a 2, I steal 1 escape ticket from them.',
+    p_own1_retreat: 'When I roll a 1, retreat 1 tile.',
+    p_own1_lose_all: 'When I roll a 1, lose all my escape tickets.',
+    p_own2_skip: 'When I roll a 2, miss my next turn.',
+    p_own_prison_lose_all: 'When I roll prison, lose all my escape tickets.',
+    p_any_escape_lose1: 'When anyone escapes prison, they lose 1 escape ticket.',
+  };
+  for (const [id, text] of Object.entries(personalSabotage)) {
+    const card = pById.get(id);
+    assert.ok(card, `missing personal card ${id}`);
+    assert.equal(card.text, text);
+    assert.equal(card.category, 'sabotage');
+    assert.equal(card.letters, letterCount(text));
+  }
+  const groupSabotage = {
+    g_any1_retreat1: 'When anyone rolls a 1, they retreat 1 tile.',
+    g_any2_retreat1: 'When anyone rolls a 2, they retreat 1 tile.',
+    g_any3_retreat2: 'When anyone rolls a 3, they retreat 2 tiles.',
+    g_any2_lose_all: 'When anyone rolls a 2, they lose all their escape tickets.',
+    g_any3_lose1: 'When anyone rolls a 3, they lose 1 escape ticket.',
+    g_any_prison_lose_all: 'When anyone rolls prison, they lose all their escape tickets.',
+    g_any_office_lose1: 'When anyone lands on an office, they lose 1 escape ticket.',
+    g_any1_skip: 'When anyone rolls a 1, they miss their next turn.',
+    g_any_prison_skip: 'When anyone rolls prison, they miss their next turn.',
+    g_any_office_skip: 'When anyone lands on an office, they miss their next turn.',
+    g_any2_others_lose1: 'When anyone rolls a 2, everyone else loses 1 escape ticket.',
+    g_any_escape_lose1: 'When anyone escapes prison, they lose 1 escape ticket.',
+  };
+  for (const [id, text] of Object.entries(groupSabotage)) {
+    const card = gById.get(id);
+    assert.ok(card, `missing group card ${id}`);
+    assert.equal(card.text, text);
+    assert.equal(card.category, 'sabotage');
+    assert.equal(card.letters, letterCount(text));
+  }
+  // Richer ignore-prison group card is kept in the prison category with n=2.
+  const ignore2 = gById.get('g_any_prison_ignore2');
+  assert.ok(ignore2);
+  assert.equal(ignore2.text, 'When anyone rolls prison, treat it as a 2 instead.');
+  assert.equal(ignore2.category, 'prison');
+  assert.deepEqual(ignore2.effect, { type: 'ignore_prison', n: 2 });
+  // Every sabotage card round-trips through the builder with the same canonical text/category.
+  for (const r of [...PERSONAL_RULES, ...GROUP_RULES]) {
+    if (r.category !== 'sabotage') continue;
+    const built = PERSONAL_RULES.includes(r)
+      ? buildPersonalRule(r.trigger, r.effect)
+      : buildGroupRule(r.trigger, r.effect);
+    assert.equal(built.ok, true, `${r.id}: ${built.error}`);
+    assert.equal(built.rule.text, r.text);
+    assert.equal(built.rule.category, 'sabotage');
+    assert.equal(built.rule.letters, r.letters);
+  }
+  assert.ok(PERSONAL_RULES.filter((r) => r.category === 'sabotage').length >= 16);
+  assert.ok(GROUP_RULES.filter((r) => r.category === 'sabotage').length >= 12);
+  assert.equal(cardCategoryLabel('sabotage'), 'Sabotage');
+  assert.equal(cardCategoryLabel('move'), 'Movement');
+  assert.equal(cardCategoryLabel('ticket'), 'Tickets');
+  assert.equal(cardCategoryLabel('prison'), 'Prison');
+  assert.equal(cardCategoryLabel('unknown'), 'Rule');
+});
+
+// ---------------------------------------------------------------------------
+// Sabotage: retreat
+// ---------------------------------------------------------------------------
+
+test('retreat: personal any hits the roller, personal self hits the owner, group hits the roller', () => {
+  // Personal who:'any' → the roller retreats; the owner stays put.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any1_retreat1' }));
+    const p0 = s.players.p0;
+    const p1 = s.players.p1;
+    assert.equal(s.currentId, 'p0');
+    p0.pos = 4;
+    p1.pos = 2;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 4, 'die 1 (4→5) then retreat 1 → back to 4');
+    assert.equal(p1.pos, 2, 'any-retreat owner is not moved');
+    const ev = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.playerName, p0.name);
+    assert.equal(ev.from, 5);
+    assert.equal(ev.to, 4);
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.kind, 'personal');
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'personal' && e.ownerId === 'p1'));
+    // Personal rule identity/text never leaks (events, public view, other phone, feed).
+    const card = personalRule('p_any1_retreat1');
+    assert.equal(JSON.stringify(s.events).includes(card.text), false);
+    assert.equal(JSON.stringify(s.events).includes(card.id), false);
+    assert.equal(JSON.stringify(publicView(s, { phase: 'playing' })).includes(card.text), false);
+    const other = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+    assert.equal(JSON.stringify(other).includes(card.text), false);
+    const feed = publicView(s, { phase: 'playing' }).host.feed;
+    assert.ok(feed.some((l) => l.tag === 'SABOTAGE' && /retreat/.test(l.text) && l.text.includes(p0.name)));
+  }
+
+  // Personal who:'self' → owner retreats on their own roll.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own1_retreat' }));
+    assert.equal(s.currentId, 'p0');
+    s.players.p0.pos = 4;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 4);
+    const ev = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.from, 5);
+    assert.equal(ev.to, 4);
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.kind, 'personal');
+  }
+
+  // Group → the roller retreats (retreat 2).
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    s.groupRuleId = 'g_any3_retreat2';
+    const cur = s.players.p0;
+    cur.pos = 5;
+    s.diceQueue = ['3'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 6, 'die 3 (5→8) then retreat 2 → 6');
+    const ev = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.from, 8);
+    assert.equal(ev.to, 6);
+    assert.equal(ev.amount, 2);
+    assert.equal(ev.kind, 'group');
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any3_retreat2'));
+  }
+
+  // Floor 0: retreat 2 from tile 1 clamps at 0 and reports the actual amount (1).
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    installCustomGroupRule(s, { on: 'roll', who: 'any', faces: [1] }, { type: 'retreat', n: 2 });
+    const cur = s.players.p0;
+    cur.pos = 0;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 0);
+    const ev = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(ev.from, 1);
+    assert.equal(ev.to, 0);
+    assert.equal(ev.amount, 1, 'never moves below 0; amount is the actual retreat');
+    assert.equal(ev.kind, 'group');
+  }
+});
+
+test('retreat: ignores finished / inPrison targets, no event when position is unchanged, works on escape rules', () => {
+  // No event when the retreat would not change position (already at 0); rule_fired still fires.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({}));
+    installCustomGroupRule(s, { on: 'prison', who: 'any' }, { type: 'retreat', n: 2 });
+    const cur = s.players.p0; // pos 0 → prison is blocked at START anyway
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 0);
+    assert.equal(s.events.some((e) => e.type === 'rule_retreat'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group'));
+    assert.ok(s.events.some((e) => e.type === 'prison_blocked'));
+  }
+
+  // Target that becomes imprisoned by the die resolution is ignored by retreats.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({}));
+    installCustomGroupRule(s, { on: 'prison', who: 'any' }, { type: 'retreat', n: 2 });
+    const cur = s.players.p0;
+    cur.pos = 3;
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.inPrison, true);
+    assert.equal(cur.pos, 3);
+    assert.equal(s.events.some((e) => e.type === 'rule_retreat'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group'));
+  }
+
+  // A prisoner rolling a number is ignored by retreats.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({}));
+    installCustomGroupRule(s, { on: 'roll', who: 'any', faces: [1] }, { type: 'retreat', n: 1 });
+    const cur = s.players.p0;
+    cur.pos = 3;
+    cur.inPrison = true;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.inPrison, true);
+    assert.equal(cur.pos, 3);
+    assert.equal(s.events.some((e) => e.type === 'rule_retreat'), false);
+  }
+
+  // A target that finished during die movement is ignored by retreats.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({ p0: 'p_own1_retreat' }));
+    const p0 = s.players.p0;
+    assert.equal(s.currentId, 'p0');
+    p0.pos = 9;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.finished, true);
+    assert.equal(p0.pos, 10);
+    assert.equal(s.events.some((e) => e.type === 'rule_retreat'), false);
+    const fin = s.events.filter((e) => e.type === 'player_finished').at(-1);
+    assert.equal(fin.from, 9);
+    assert.equal(fin.to, 10);
+  }
+
+  // Escape roll: prisoner is released BEFORE the escape-trigger retreat applies.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    const rule = installCustomPersonalRule(s, 'p0', { on: 'escape', who: 'self' }, { type: 'retreat', n: 2 });
+    assert.equal(rule.text, 'When I escape prison, retreat 2 tiles.');
+    assert.equal(rule.category, 'sabotage');
+    const p0 = s.players.p0;
+    p0.inPrison = true;
+    p0.pos = 3;
+    s.diceQueue = ['escape', '1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.inPrison, false);
+    assert.equal(p0.pos, 2, 'released at 3 → retreat 2 → tile 1 → bonus roll 1 → tile 2');
+    const retreat = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(retreat.playerId, 'p0');
+    assert.equal(retreat.from, 3);
+    assert.equal(retreat.to, 1);
+    assert.equal(retreat.amount, 2);
+    assert.equal(retreat.kind, 'personal');
+    const escapeEv = s.events.find((e) => e.type === 'prison_escape' && e.via === 'roll');
+    assert.ok(escapeEv);
+    assert.ok(escapeEv.id < retreat.id, 'retreat applied after the prisoner is freed');
+    const extraRoll = s.events.filter((e) => e.type === 'die_move').at(-1);
+    assert.equal(extraRoll.from, 1);
+    assert.equal(extraRoll.to, 2);
+    assert.ok(retreat.id < extraRoll.id, 'retreat applies before the immediate escape roll');
+  }
+
+  // Ticket escape: ticket is spent first, then the escape-trigger retreat applies before the roll.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}, 'p_own3_move'));
+    const rule = installCustomGroupRule(s, { on: 'escape', who: 'any' }, { type: 'retreat', n: 1 });
+    assert.equal(rule.text, 'When anyone escapes prison, they retreat 1 tile.');
+    const p0 = s.players.p0;
+    p0.inPrison = true;
+    p0.pos = 3;
+    p0.tickets = 2;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'escape' }, 6000).ok, true);
+    assert.equal(p0.inPrison, false);
+    assert.equal(p0.tickets, 1);
+    assert.equal(p0.pos, 3, 'released at 3 → retreat 1 → tile 2 → roll 1 → tile 3');
+    const retreat = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(retreat.from, 3);
+    assert.equal(retreat.to, 2);
+    assert.equal(retreat.amount, 1);
+    assert.equal(retreat.kind, 'group');
+    const escapeEv = s.events.find((e) => e.type === 'prison_escape' && e.via === 'ticket');
+    assert.ok(escapeEv.id < retreat.id, 'retreat applied after the ticket escape frees the prisoner');
+    const extraMove = s.events.filter((e) => e.type === 'die_move').at(-1);
+    assert.ok(retreat.id < extraMove.id);
+  }
+});
+
+test('retreat cancels die-rolled office landings; a retreat onto an office grants no benefit', () => {
+  // Die lands on office tile 2, then a personal any-retreat moves the roller off → no office.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any2_retreat1' }));
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 1, 'die 0→2 (office) then retreat 1 → 1');
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p1');
+    assert.equal(s.events.some((e) => e.type === 'office_landed'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_retreat' && e.playerId === 'p0' && e.from === 2 && e.to === 1));
+  }
+
+  // Die lands on office tile 2, then a positive rule move moves the roller off → no office.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({ p0: 'p_own1_move' }));
+    assert.equal(s.currentId, 'p0');
+    s.players.p0.pos = 1;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 3, 'die 1→2 (office) + rule +1 → 3');
+    assert.equal(s.step, 'turn');
+    assert.equal(s.events.some((e) => e.type === 'office_landed'), false);
+  }
+
+  // Retreat moves the roller ONTO an office from a non-office die move → still no office benefit.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any_office_lose1', p2: 'p_any2_retreat1' }));
+    assert.equal(s.currentId, 'p0');
+    const p0 = s.players.p0;
+    p0.pos = 4;
+    p0.tickets = 1;
+    s.diceQueue = ['2']; // die 4→6, retreat 1 → 5 (office)
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 5);
+    assert.equal(p0.tickets, 1, 'office-trigger rule did not fire for a retreat landing');
+    assert.equal(s.step, 'turn');
+    assert.equal(s.events.some((e) => e.type === 'office_landed'), false);
+    assert.equal(s.events.some((e) => e.type === 'rule_fired' && e.ownerId === 'p1'), false);
+    const retreat = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(retreat.from, 6);
+    assert.equal(retreat.to, 5);
+  }
+
+  // Office-trigger retreat moves the roller off the office → office choice is cancelled.
+  {
+    const s = setup(8);
+    startRace(s, rulesMap({ p0: 'p_own3_move' }));
+    const rule = installCustomPersonalRule(s, 'p1', { on: 'office', who: 'any' }, { type: 'retreat', n: 1 });
+    assert.equal(rule.text, 'When anyone lands on an office, they retreat 1 tile.');
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['2']; // die 0→2 (office)
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 1, 'office trigger retreated the roller off tile 2');
+    assert.equal(s.step, 'turn');
+    assert.equal(s.pending, null);
+    assert.equal(s.events.some((e) => e.type === 'office_landed'), false);
+    const retreat = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(retreat.playerId, 'p0');
+    assert.equal(retreat.from, 2);
+    assert.equal(retreat.to, 1);
+    assert.equal(retreat.kind, 'personal');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Sabotage: lose_tickets / lose_tickets_others
+// ---------------------------------------------------------------------------
+
+test('lose_tickets: personal any hits the roller, self hits the owner, all/1/2 caps, zero guard, office trigger', () => {
+  // Personal any: another player's rule makes the roller lose 1 ticket; owner unaffected.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any2_lose1' }));
+    const p0 = s.players.p0;
+    const p1 = s.players.p1;
+    assert.equal(s.currentId, 'p0');
+    p0.pos = 2;
+    p0.tickets = 3;
+    p1.tickets = 2;
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 4);
+    assert.equal(p0.tickets, 2);
+    assert.equal(p1.tickets, 2, 'owner unaffected by an any-trigger lose_tickets rule');
+    const ev = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.playerName, p0.name);
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.all, false);
+    assert.equal(ev.kind, 'personal');
+    assert.equal('sourceId' in ev, false, 'personal rule id stays secret');
+    assert.equal('sourceName' in ev, false, 'personal rule text stays secret');
+    assert.equal(JSON.stringify(s.events).includes(personalRule('p_any2_lose1').text), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'personal' && e.ownerId === 'p1'));
+    const feed = publicView(s, { phase: 'playing' }).host.feed;
+    assert.ok(feed.some((l) => l.tag === 'SABOTAGE' && l.text.includes(p0.name) && /lost 1 escape ticket/.test(l.text)));
+  }
+
+  // Personal self: lose all tickets, then a zero-ticket firing emits no tickets_lost but still fires.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own1_lose_all' }));
+    const p0 = s.players.p0;
+    assert.equal(s.currentId, 'p0');
+    p0.tickets = 3;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 1);
+    assert.equal(p0.tickets, 0);
+    const ev = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.amount, 3);
+    assert.equal(ev.all, true);
+    assert.equal(ev.kind, 'personal');
+    assert.equal('sourceId' in ev, false);
+    // Fire again with zero tickets: rule_fired still fires, no new tickets_lost event.
+    const lostBefore = s.events.filter((e) => e.type === 'tickets_lost').length;
+    const firedBefore = p0.ruleFiredCount;
+    s.currentId = 'p0';
+    s.step = 'turn';
+    s.round += 1;
+    s.timer = { endsAt: 7000 + s.durations.turn, remainingMs: null, paused: false };
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 7000).ok, true);
+    assert.equal(p0.pos, 2);
+    assert.equal(p0.tickets, 0, 'never below 0');
+    assert.equal(s.events.filter((e) => e.type === 'tickets_lost').length, lostBefore);
+    assert.equal(p0.ruleFiredCount, firedBefore + 1);
+  }
+
+  // Lose exactly 2 (built personal, any-roll), capped at available tickets.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move' }));
+    const rule = installCustomPersonalRule(s, 'p1', { on: 'roll', who: 'any', faces: [2] }, { type: 'lose_tickets', n: 2 });
+    assert.equal(rule.text, 'When anyone rolls a 2, they lose 2 escape tickets.');
+    assert.equal(rule.category, 'sabotage');
+    const p0 = s.players.p0;
+    assert.equal(s.currentId, 'p0');
+    p0.pos = 4;
+    p0.tickets = 5;
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 6);
+    assert.equal(p0.tickets, 3);
+    let ev = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(ev.amount, 2);
+    assert.equal(ev.all, false);
+    assert.equal(ev.kind, 'personal');
+    // Cap: only 1 ticket left → loses 1.
+    p0.pos = 8;
+    p0.tickets = 1;
+    s.currentId = 'p0';
+    s.step = 'turn';
+    s.round += 1;
+    s.timer = { endsAt: 7000 + s.durations.turn, remainingMs: null, paused: false };
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 7000).ok, true);
+    assert.equal(p0.pos, 10);
+    assert.equal(p0.tickets, 0);
+    ev = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.all, false);
+    assert.equal(JSON.stringify(s.events).includes(rule.text), false);
+  }
+
+  // Group lose_tickets (1 and all) target the roller and expose public source fields.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    s.groupRuleId = 'g_any3_lose1';
+    const cur = s.players.p0;
+    cur.pos = 1;
+    cur.tickets = 2;
+    s.diceQueue = ['3'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 4);
+    assert.equal(cur.tickets, 1);
+    const ev = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.all, false);
+    assert.equal(ev.kind, 'group');
+    assert.equal(ev.sourceId, 'g_any3_lose1');
+    assert.equal(ev.sourceName, groupRule('g_any3_lose1').text);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any3_lose1'));
+  }
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    s.groupRuleId = 'g_any2_lose_all';
+    const cur = s.players.p0;
+    cur.pos = 2;
+    cur.tickets = 2;
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 4);
+    assert.equal(cur.tickets, 0);
+    const ev = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(ev.amount, 2);
+    assert.equal(ev.all, true);
+    assert.equal(ev.kind, 'group');
+    assert.equal(ev.sourceId, 'g_any2_lose_all');
+  }
+
+  // Office-trigger lose_tickets fires only on a die-rolled office landing (and targets the roller).
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any_office_lose1' }));
+    const p0 = s.players.p0;
+    assert.equal(s.currentId, 'p0');
+    p0.pos = 1;
+    p0.tickets = 2;
+    s.diceQueue = ['2']; // die lands on office tile 3
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 3);
+    assert.equal(p0.tickets, 1);
+    const lost = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(lost.playerId, 'p0');
+    assert.equal(lost.amount, 1);
+    assert.equal(lost.kind, 'personal');
+    assert.equal(s.step, 'office');
+    assert.equal(s.pending.tile, 3);
+  }
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    s.groupRuleId = 'g_any_office_lose1';
+    const cur = s.players.p0;
+    cur.pos = 1;
+    cur.tickets = 1;
+    s.diceQueue = ['2']; // die lands on office tile 3
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 3);
+    assert.equal(cur.tickets, 0);
+    const lost = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(lost.amount, 1);
+    assert.equal(lost.kind, 'group');
+    assert.equal(lost.sourceId, 'g_any_office_lose1');
+    assert.equal(s.step, 'office');
+  }
+});
+
+test('lose_tickets_others: everyone except the roller loses 1 ticket; individual events for affected players only', () => {
+  const s = setup(8, { trackLength: 14 });
+  startRace(s, rulesMap({}));
+  s.groupRuleId = 'g_any2_others_lose1';
+  const p0 = s.players.p0;
+  p0.pos = 2;
+  p0.tickets = 2;
+  s.players.p1.tickets = 0;
+  s.players.p2.tickets = 1;
+  s.players.p3.tickets = 2;
+  s.players.p4.tickets = 5;
+  s.players.p5.tickets = 0;
+  s.players.p6.tickets = 3;
+  s.players.p7.tickets = 4;
+  s.players.p7.finished = true; // finished racers are not affected
+  assert.equal(s.currentId, 'p0');
+  s.diceQueue = ['2'];
+  assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+  assert.equal(p0.pos, 4);
+  assert.equal(p0.tickets, 2, 'the roller keeps their tickets');
+  assert.equal(s.players.p1.tickets, 0);
+  assert.equal(s.players.p2.tickets, 0);
+  assert.equal(s.players.p3.tickets, 1);
+  assert.equal(s.players.p4.tickets, 4);
+  assert.equal(s.players.p5.tickets, 0);
+  assert.equal(s.players.p6.tickets, 2);
+  assert.equal(s.players.p7.tickets, 4, 'finished player is ignored');
+  const lost = s.events.filter((e) => e.type === 'tickets_lost');
+  assert.deepEqual(lost.map((e) => e.playerId), ['p2', 'p3', 'p4', 'p6']);
+  for (const ev of lost) {
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.all, false);
+    assert.equal(ev.kind, 'group');
+    assert.equal(ev.via, 'others');
+    assert.equal(ev.sourceId, 'g_any2_others_lose1');
+    assert.equal(ev.sourceName, groupRule('g_any2_others_lose1').text);
+  }
+  assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any2_others_lose1'));
+  const feed = publicView(s, { phase: 'playing' }).host.feed;
+  assert.ok(feed.some((l) => l.tag === 'SABOTAGE' && l.text.includes(s.players.p2.name)));
+});
+
+test('sabotage ignores finished targets: no tickets_lost / turn_skip_set for a finished roller (rule_fired still fires)', () => {
+  // lose_tickets with a finished roller
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    s.groupRuleId = 'g_any3_lose1';
+    const p0 = s.players.p0;
+    p0.pos = 14;
+    p0.finished = true;
+    p0.finishedAt = 5000;
+    p0.finishOrder = 1;
+    s.finishOrder = ['p0'];
+    p0.tickets = 2;
+    s.diceQueue = ['3'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.tickets, 2);
+    assert.equal(s.events.some((e) => e.type === 'tickets_lost'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group'));
+  }
+  // skip_turn with a finished roller
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    installCustomGroupRule(s, { on: 'roll', who: 'any', faces: [3] }, { type: 'skip_turn', n: 1 });
+    const p0 = s.players.p0;
+    p0.pos = 14;
+    p0.finished = true;
+    p0.finishedAt = 5000;
+    p0.finishOrder = 1;
+    s.finishOrder = ['p0'];
+    s.diceQueue = ['3'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.skipTurns, 0);
+    assert.equal(s.events.some((e) => e.type === 'turn_skip_set'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group'));
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Sabotage: steal_ticket
+// ---------------------------------------------------------------------------
+
+test('steal_ticket: owner steals 1 ticket from the roller; caps at 1; self/zero no-op; no gained/lost events', () => {
+  // Built personal who:'any' steal: p1 steals from roller p0.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move' }));
+    const rule = installCustomPersonalRule(s, 'p1', { on: 'roll', who: 'any', faces: [1] }, { type: 'steal_ticket', n: 1 });
+    assert.equal(rule.text, 'When anyone rolls a 1, I steal 1 escape ticket from them.');
+    assert.equal(rule.category, 'sabotage');
+    const p0 = s.players.p0;
+    const p1 = s.players.p1;
+    assert.equal(s.currentId, 'p0');
+    p0.tickets = 2;
+    p1.tickets = 0;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 1);
+    assert.equal(p0.tickets, 1);
+    assert.equal(p1.tickets, 1);
+    const ev = s.events.filter((e) => e.type === 'ticket_stolen').at(-1);
+    assert.equal(ev.fromId, 'p0');
+    assert.equal(ev.fromName, p0.name);
+    assert.equal(ev.toId, 'p1');
+    assert.equal(ev.toName, p1.name);
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.kind, 'personal');
+    // A steal never also emits ticket_gained / tickets_lost.
+    assert.equal(s.events.some((e) => e.type === 'ticket_gained'), false);
+    assert.equal(s.events.some((e) => e.type === 'tickets_lost'), false);
+    // Secret source: personal rule text/id never appears in events, public view, or the victim's phone.
+    assert.equal(JSON.stringify(s.events).includes(rule.text), false);
+    assert.equal(JSON.stringify(s.events).includes(rule.id), false);
+    const victimView = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+    assert.equal(JSON.stringify(victimView).includes(rule.text), false);
+    assert.equal((victimView.notices || []).some((n) => n.type === 'rule_fired'), false, 'victim gets no thief notice');
+    const feed = publicView(s, { phase: 'playing' }).host.feed;
+    assert.ok(feed.some((l) => l.tag === 'SABOTAGE' && l.text.includes(p1.name) && l.text.includes(p0.name)));
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'personal' && e.ownerId === 'p1'));
+  }
+
+  // Victim has 0 tickets: no transfer and no event, but rule_fired still fires.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move' }));
+    installCustomPersonalRule(s, 'p1', { on: 'roll', who: 'any', faces: [1] }, { type: 'steal_ticket', n: 1 });
+    const p0 = s.players.p0;
+    const p1 = s.players.p1;
+    p0.tickets = 0;
+    p1.tickets = 0;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 1);
+    assert.equal(p0.tickets, 0);
+    assert.equal(p1.tickets, 0);
+    assert.equal(s.events.some((e) => e.type === 'ticket_stolen'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'personal' && e.ownerId === 'p1'));
+  }
+
+  // Roller === owner: stealing from yourself is a no-op (rule_fired still fires).
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move' }));
+    installCustomPersonalRule(s, 'p0', { on: 'roll', who: 'any', faces: [1] }, { type: 'steal_ticket', n: 1 });
+    const p0 = s.players.p0;
+    p0.tickets = 2;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.tickets, 2);
+    assert.equal(s.events.some((e) => e.type === 'ticket_stolen'), false);
+    assert.equal(p0.ruleFiredCount, 1);
+  }
+
+  // Two thieves in registration order: the first steals the only ticket, the second finds 0.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(
+      s,
+      rulesMap({ p0: 'p_own3_move', p1: 'p_any2_steal', p2: 'p_any2_steal' }),
+      ['p1', 'p2', 'p0', 'p3', 'p4', 'p5', 'p6', 'p7'],
+    );
+    assert.equal(s.currentId, 'p0');
+    const p0 = s.players.p0;
+    p0.pos = 2;
+    p0.tickets = 1;
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.tickets, 0);
+    assert.equal(s.players.p1.tickets, 1);
+    assert.equal(s.players.p2.tickets, 0);
+    const stolen = s.events.filter((e) => e.type === 'ticket_stolen');
+    assert.equal(stolen.length, 1);
+    assert.equal(stolen[0].toId, 'p1');
+    assert.equal(stolen[0].amount, 1);
+    const fired = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'personal').map((e) => e.ownerId);
+    assert.deepEqual(fired.slice(0, 2), ['p1', 'p2']);
+  }
+
+  // Curated p_any3_steal works and caps at 1 even when the victim holds several tickets.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any3_steal' }));
+    assert.equal(s.currentId, 'p0');
+    const p0 = s.players.p0;
+    const p1 = s.players.p1;
+    p0.pos = 1;
+    p0.tickets = 3;
+    s.diceQueue = ['3'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 5, 'base 3 + p_own3_move 1 extra');
+    assert.equal(p0.tickets, 2);
+    assert.equal(p1.tickets, 1);
+    const ev = s.events.filter((e) => e.type === 'ticket_stolen').at(-1);
+    assert.equal(ev.fromId, 'p0');
+    assert.equal(ev.toId, 'p1');
+    assert.equal(ev.amount, 1);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Escape-trigger lose_tickets
+// ---------------------------------------------------------------------------
+
+test('escape-trigger lose_tickets works for roll escape and ticket escape; ticket is spent first', () => {
+  // Roll escape: escape rules fire on the rolled escape face; prisoner is released and loses 1 ticket.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}, 'p_own3_move'));
+    s.groupRuleId = 'g_any_escape_lose1';
+    const p0 = s.players.p0;
+    p0.pos = 3;
+    p0.inPrison = true;
+    p0.tickets = 1;
+    s.diceQueue = ['escape', '1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.inPrison, false);
+    assert.equal(p0.tickets, 0);
+    assert.equal(p0.pos, 4, 'released at tile 3, no retreat, extra roll 1 → tile 4');
+    const lost = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(lost.playerId, 'p0');
+    assert.equal(lost.amount, 1);
+    assert.equal(lost.all, false);
+    assert.equal(lost.kind, 'group');
+    assert.equal(lost.sourceId, 'g_any_escape_lose1');
+    assert.ok(s.events.some((e) => e.type === 'prison_escape' && e.via === 'roll'));
+  }
+
+  // Ticket escape: the spent ticket is deducted BEFORE escape rules fire (2 → 1 → 0).
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}, 'p_own3_move'));
+    s.groupRuleId = 'g_any_escape_lose1';
+    const p0 = s.players.p0;
+    p0.pos = 4;
+    p0.inPrison = true;
+    p0.tickets = 2;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'escape' }, 6000).ok, true);
+    assert.equal(p0.inPrison, false);
+    assert.equal(p0.tickets, 0, '1 spent on the ticket + 1 lost to the escape rule');
+    assert.equal(p0.pos, 5, 'extra roll 1 from tile 4');
+    const lost = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(lost.playerId, 'p0');
+    assert.equal(lost.amount, 1);
+    assert.equal(lost.kind, 'group');
+    assert.equal(lost.sourceId, 'g_any_escape_lose1');
+    assert.ok(s.events.some((e) => e.type === 'prison_escape' && e.via === 'ticket'));
+  }
+
+  // Ticket escape with only 1 ticket: after spending it, the escape rule finds 0 → no tickets_lost, rule_fired fires.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}, 'p_own3_move'));
+    s.groupRuleId = 'g_any_escape_lose1';
+    const p0 = s.players.p0;
+    p0.pos = 4;
+    p0.inPrison = true;
+    p0.tickets = 1;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'escape' }, 6000).ok, true);
+    assert.equal(p0.tickets, 0);
+    assert.equal(p0.pos, 5);
+    assert.equal(s.events.some((e) => e.type === 'tickets_lost'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any_escape_lose1'));
+  }
+
+  // Personal p_any_escape_lose1: owner p1's card makes the escaping roller lose 1 ticket.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any_escape_lose1' }, 'p_own3_move'));
+    assert.equal(s.currentId, 'p0');
+    const p0 = s.players.p0;
+    const p1 = s.players.p1;
+    p0.pos = 4;
+    p0.inPrison = true;
+    p0.tickets = 2;
+    p1.tickets = 1;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'escape' }, 6000).ok, true);
+    assert.equal(p0.tickets, 0, 'spent 1, lost 1');
+    assert.equal(p1.tickets, 1, 'the owner does not lose a ticket');
+    assert.equal(p0.pos, 5);
+    const lost = s.events.filter((e) => e.type === 'tickets_lost').at(-1);
+    assert.equal(lost.playerId, 'p0');
+    assert.equal(lost.amount, 1);
+    assert.equal(lost.all, false);
+    assert.equal(lost.kind, 'personal');
+    assert.equal('sourceId' in lost, false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'personal' && e.ownerId === 'p1'));
+    assert.equal(JSON.stringify(s.events).includes(personalRule('p_any_escape_lose1').text), false);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Sabotage: skip_turn
+// ---------------------------------------------------------------------------
+
+test('skip_turn: a skipped turn is consumed at turn start, counts as acted, keeps the host gate, and updates views', () => {
+  const s = setup(8, { trackLength: 14 });
+  startRace(s, rulesMap({ p0: 'p_own2_skip' }));
+  let now = 6000;
+  const p0 = s.players.p0;
+  assert.equal(s.currentId, 'p0');
+  p0.pos = 2;
+  s.diceQueue = ['2'];
+  assert.equal(act(s, 'p0', { type: 'roll' }, (now += 10)).ok, true);
+  assert.equal(p0.pos, 4);
+  assert.equal(p0.skipTurns, 1);
+  assert.equal(s.currentId, 'p1');
+  const setEv = s.events.filter((e) => e.type === 'turn_skip_set').at(-1);
+  assert.equal(setEv.playerId, 'p0');
+  assert.equal(setEv.playerName, p0.name);
+  assert.equal(setEv.amount, 1);
+  assert.equal(setEv.turns, 1);
+  assert.equal(setEv.kind, 'personal');
+  assert.equal('sourceId' in setEv, false, 'personal rule id stays secret');
+  assert.equal('sourceName' in setEv, false, 'personal rule text stays secret');
+  assert.equal(JSON.stringify(setEv).includes(personalRule('p_own2_skip').text), false);
+  // Public + private views expose skipTurns.
+  let pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.players.find((p) => p.id === 'p0').skipTurns, 1);
+  assert.equal(pub.turnOrder.find((t) => t.id === 'p0').skipTurns, 1);
+  assert.equal(pub.host.roster.find((r) => r.name === p0.name).skipTurns, 1);
+  assert.ok(pub.host.feed.some((l) => l.tag === 'SABOTAGE' && l.text.includes(p0.name)));
+  let mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(mine.you.skipTurns, 1);
+  // Rest of round 1: p1..p7 hold their turns → host gate (p0 already acted).
+  now = playFullRound(s, 7, now);
+  assert.equal(s.awaitingRound, 2);
+  assert.equal(s.raceRound, 2);
+  assert.equal(p0.skipTurns, 1, 'skip charge is only consumed when the turn comes around');
+  // Host starts round 2: p0 is skipped automatically and p1 starts instead.
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, 'p1');
+  assert.equal(p0.skipTurns, 0);
+  assert.deepEqual(s.roundActed, ['p0']);
+  const skipped = s.events.filter((e) => e.type === 'turn_skipped').at(-1);
+  assert.ok(skipped);
+  assert.equal(skipped.playerId, 'p0');
+  assert.equal(skipped.playerName, p0.name);
+  assert.equal(skipped.turnsLeft, 0);
+  assert.equal(skipped.raceRound, 2);
+  assert.equal(skipped.round, s.round - 1, 'the skipped turn consumed one round increment before p1 started');
+  // The skip event is immediately followed by p1's turn_started; no timer runs for the skipped player.
+  const afterSet = s.events.filter((e) => e.id > setEv.id);
+  const skipIdx = afterSet.findIndex((e) => e.type === 'turn_skipped');
+  assert.ok(skipIdx >= 0);
+  assert.equal(afterSet[skipIdx + 1].type, 'turn_started');
+  assert.equal(afterSet[skipIdx + 1].playerId, 'p1');
+  assert.equal(afterSet.some((e) => e.type === 'turn_started' && e.playerId === 'p0' && e.raceRound === 2), false);
+  assert.ok(s.timer.endsAt > now, 'p1 has a running turn timer');
+  // Feed reports the skipped turn while it is fresh.
+  pub = publicView(s, { phase: 'playing' });
+  assert.ok(pub.host.feed.some((l) => l.tag === 'SKIP' && l.text.includes(p0.name)));
+  // p1..p7 act; p0 is already counted as acted → round 2 completes at p7 into the host gate.
+  now = playFullRound(s, 7, now);
+  assert.equal(s.step, 'wait');
+  assert.equal(s.awaitingRound, 3);
+  assert.equal(s.raceRound, 3);
+  assert.equal(s.roundActed.length, 0);
+  // Round 3 starts normally at p0 (the skip charge is spent).
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.currentId, 'p0');
+  assert.equal(s.step, 'turn');
+  assert.ok(s.timer.endsAt > now);
+  pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.players.find((p) => p.id === 'p0').skipTurns, 0);
+  assert.equal(pub.turnOrder.find((t) => t.id === 'p0').skipTurns, 0);
+  mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(mine.you.skipTurns, 0);
+});
+
+test('skip_turn: a built skip-2 rule skips two turns and a skip-completed round 3 opens the rule-change window', () => {
+  const s = setup(8, { trackLength: 14 });
+  startRace(s, rulesMap({}));
+  let now = 6000;
+  const rule = installCustomPersonalRule(s, 'p0', { on: 'roll', who: 'self', faces: [1] }, { type: 'skip_turn', n: 2 });
+  assert.equal(rule.id, 'built_p_roll_self_1_skip_turn_2');
+  assert.equal(rule.text, 'When I roll a 1, miss my next 2 turns.');
+  assert.equal(rule.category, 'sabotage');
+  const p0 = s.players.p0;
+  assert.equal(s.currentId, 'p0');
+  s.diceQueue = ['1'];
+  assert.equal(act(s, 'p0', { type: 'roll' }, (now += 10)).ok, true);
+  assert.equal(p0.pos, 1);
+  assert.equal(p0.skipTurns, 2);
+  const setEv = s.events.filter((e) => e.type === 'turn_skip_set').at(-1);
+  assert.equal(setEv.playerId, 'p0');
+  assert.equal(setEv.amount, 2);
+  assert.equal(setEv.turns, 2);
+  assert.equal(setEv.kind, 'personal');
+  assert.equal(JSON.stringify(s.events).includes(rule.text), false);
+  assert.equal(JSON.stringify(s.events).includes(rule.id), false);
+  // Rest of round 1 → host gate.
+  now = playFullRound(s, 7, now);
+  assert.equal(s.awaitingRound, 2);
+  // Round 2: first skipped turn.
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.currentId, 'p1');
+  assert.equal(p0.skipTurns, 1);
+  assert.deepEqual(s.roundActed, ['p0']);
+  now = playFullRound(s, 7, now);
+  assert.equal(s.awaitingRound, 3);
+  assert.equal(s.raceRound, 3);
+  // Round 3: second skipped turn → p1..p7 act → round 3 completes → rule change window.
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.currentId, 'p1');
+  assert.equal(p0.skipTurns, 0);
+  now = playFullRound(s, 7, now, { expectWait: false });
+  assert.equal(s.step, 'change', 'a skip that completes round 3 opens the rule-change window');
+  assert.equal(s.changeAfterRound, 3);
+  assert.equal(s.raceRound, 3);
+  assert.equal(s.awaitingNextRound, false);
+  assert.equal(s.timer.endsAt, now + s.durations.change);
+  assert.equal(p0.changeDone, false);
+  assert.equal(p0.hand.length, 4);
+  // Everyone keeps; the window closes to the round-4 host gate.
+  for (const id of s.order) {
+    assert.equal(act(s, id, { type: 'keep_personal_rule' }, (now += 10)).ok, true);
+  }
+  assert.equal(s.step, 'wait');
+  assert.equal(s.awaitingRound, 4);
+  assert.equal(s.raceRound, 4);
+  assert.equal(s.changeAfterRound, null);
+  // Host starts round 4: p0 finally takes a normal turn.
+  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.currentId, 'p0');
+  assert.equal(s.step, 'turn');
+  assert.ok(s.timer.endsAt > now);
+  const skipped = s.events.filter((e) => e.type === 'turn_skipped' && e.playerId === 'p0');
+  assert.equal(skipped.length, 2);
+  assert.deepEqual(skipped.map((e) => e.turnsLeft), [1, 0]);
+  assert.deepEqual(skipped.map((e) => e.raceRound), [2, 3]);
+  assert.equal(s.events.filter((e) => e.type === 'roll' && e.playerId === 'p0').length, 1, 'p0 did not roll in rounds 2 or 3');
+});
+
+test('skip_turn: skipping the last unacted racer (or every racer) completes the round into the host gate', () => {
+  // The last unacted racer is skipped as the previous turn completes.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    let now = 6000;
+    s.players.p7.skipTurns = 1;
+    // p0..p6 hold; p7's turn is skipped immediately after p6 completes, closing round 1.
+    now = playFullRound(s, 7, now);
+    assert.equal(s.awaitingRound, 2);
+    assert.equal(s.awaitingNextRound, true);
+    assert.equal(s.raceRound, 2);
+    assert.equal(s.players.p7.skipTurns, 0);
+    assert.equal(s.timer.endsAt, null);
+    const skipped = s.events.filter((e) => e.type === 'turn_skipped').at(-1);
+    assert.equal(skipped.playerId, 'p7');
+    assert.equal(skipped.raceRound, 1);
+    assert.equal(skipped.turnsLeft, 0);
+    const doneEv = s.events.filter((e) => e.type === 'round_completed').at(-1);
+    assert.equal(doneEv.round, 1);
+    assert.equal(doneEv.nextRound, 2);
+    // Round 2: p7's skip is spent → takes a normal turn after p6.
+    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p0');
+    for (let i = 0; i < 7; i++) rollHoldTurn(s, (now += 10)); // p0..p6
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p7', 'p7 rolls normally now that the skip is spent');
+    assert.ok(s.timer.endsAt > now);
+    rollHoldTurn(s, (now += 10));
+    assert.equal(s.step, 'wait');
+    assert.equal(s.awaitingRound, 3);
+  }
+
+  // Consecutive skips at the end of a round are consumed in one turn advance.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    let now = 6000;
+    s.players.p6.skipTurns = 1;
+    s.players.p7.skipTurns = 1;
+    for (let i = 0; i < 6; i++) rollHoldTurn(s, (now += 10)); // p0..p5
+    assert.equal(s.step, 'wait');
+    assert.equal(s.awaitingRound, 2);
+    const skipped = s.events.filter((e) => e.type === 'turn_skipped');
+    assert.deepEqual(skipped.map((e) => e.playerId), ['p6', 'p7']);
+    assert.equal(s.players.p6.skipTurns, 0);
+    assert.equal(s.players.p7.skipTurns, 0);
+    assert.equal(s.events.some((e) => e.type === 'turn_started' && e.raceRound === 1 && (e.playerId === 'p6' || e.playerId === 'p7')), false);
+  }
+
+  // Every active racer has a pending skip: one Start Round skips all of them and returns to the host gate.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    let now = 6000;
+    now = playFullRound(s, 8, now);
+    assert.equal(s.step, 'wait');
+    for (const id of s.order) s.players[id].skipTurns = 1;
+    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+    assert.equal(s.step, 'wait', 'a fully skipped round completes straight into the next host gate');
+    assert.equal(s.awaitingNextRound, true);
+    assert.equal(s.awaitingRound, 3);
+    assert.equal(s.raceRound, 3);
+    assert.equal(s.timer.endsAt, null);
+    assert.equal(s.roundActed.length, 0);
+    const skipped = s.events.filter((e) => e.type === 'turn_skipped');
+    assert.deepEqual(skipped.map((e) => e.playerId), ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
+    assert.equal(skipped.every((e) => e.raceRound === 2 && e.turnsLeft === 0), true);
+    assert.ok(s.order.every((id) => s.players[id].skipTurns === 0));
+    assert.equal(s.events.some((e) => e.type === 'turn_started' && e.raceRound === 2), false);
+    const doneEv = s.events.filter((e) => e.type === 'round_completed').at(-1);
+    assert.equal(doneEv.round, 2);
+    assert.equal(doneEv.nextRound, 3);
+  }
+});
+
+test('skip_turn: stacks additively (cap 6), group skip exposes source fields, finished/excluded racers do not break it', () => {
+  // Two skip-1 rules in registration order stack on the roller.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_any1_skip', p1: 'p_any1_skip' }, 'p_any_escape_lose1'));
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.skipTurns, 2);
+    assert.equal(s.players.p1.skipTurns, 0, 'any-trigger skip targets the roller, not the owner');
+    const sets = s.events.filter((e) => e.type === 'turn_skip_set');
+    assert.deepEqual(sets.map((e) => e.turns), [1, 2]);
+    assert.deepEqual(sets.map((e) => e.amount), [1, 1]);
+    assert.equal(sets.every((e) => e.playerId === 'p0' && e.kind === 'personal' && !('sourceId' in e)), true);
+    const firedOwners = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'personal').map((e) => e.ownerId);
+    assert.deepEqual(firedOwners, ['p0', 'p1']);
+    assert.equal(JSON.stringify(s.events).includes(personalRule('p_any1_skip').text), false);
+  }
+  // Cap at 6 total skip turns.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_any1_skip', p1: 'p_any1_skip' }, 'p_any_escape_lose1'));
+    s.players.p0.skipTurns = 5;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.skipTurns, 6, 'skipTurns caps at 6');
+    assert.deepEqual(s.events.filter((e) => e.type === 'turn_skip_set').map((e) => e.turns), [6, 6]);
+  }
+  // Group skip_turn exposes public sourceId/sourceName.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    s.groupRuleId = 'g_any1_skip';
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.skipTurns, 1);
+    const ev = s.events.filter((e) => e.type === 'turn_skip_set').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.turns, 1);
+    assert.equal(ev.kind, 'group');
+    assert.equal(ev.sourceId, 'g_any1_skip');
+    assert.equal(ev.sourceName, groupRule('g_any1_skip').text);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any1_skip'));
+  }
+  // Finished and excluded racers are skipped silently and do not break round completion.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    let now = 6000;
+    s.players.p0.skipTurns = 1;
+    s.players.p3.pos = 13;
+    rollHoldTurn(s, (now += 10)); // p0 round 1
+    rollHoldTurn(s, (now += 10)); // p1
+    rollHoldTurn(s, (now += 10)); // p2
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p3', { type: 'roll' }, (now += 10)).ok, true); // p3 finishes 13 → 14
+    assert.equal(s.players.p3.finished, true);
+    assert.equal(s.currentId, 'p4');
+    const fin = s.events.filter((e) => e.type === 'player_finished').at(-1);
+    assert.equal(fin.playerId, 'p3');
+    assert.equal(fin.from, 13);
+    assert.equal(fin.to, 14);
+    assert.equal(excludePlayer(s, 'p7', (now += 10)).ok, true);
+    assert.equal(s.currentId, 'p4');
+    rollHoldTurn(s, (now += 10)); // p4
+    rollHoldTurn(s, (now += 10)); // p5
+    rollHoldTurn(s, (now += 10)); // p6
+    assert.equal(s.step, 'wait');
+    assert.equal(s.awaitingRound, 2);
+    // Round 2: p0 is skipped, p1 starts; finished p3 and excluded p7 are simply absent.
+    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p1');
+    assert.equal(s.players.p0.skipTurns, 0);
+    assert.deepEqual(s.roundActed, ['p0']);
+    const skipped = s.events.filter((e) => e.type === 'turn_skipped');
+    assert.equal(skipped.length, 1);
+    assert.equal(skipped[0].playerId, 'p0');
+    rollHoldTurn(s, (now += 10)); // p1 (started after p0's skip)
+    rollHoldTurn(s, (now += 10)); // p2
+    rollHoldTurn(s, (now += 10)); // p4 (p3 finished)
+    rollHoldTurn(s, (now += 10)); // p5
+    rollHoldTurn(s, (now += 10)); // p6
+    assert.equal(s.step, 'wait');
+    assert.equal(s.awaitingRound, 3);
+    assert.equal(s.events.some((e) => e.type === 'turn_skipped' && e.playerId === 'p3'), false);
+    assert.equal(s.events.some((e) => e.type === 'turn_skipped' && e.playerId === 'p7'), false);
+    assert.equal(s.events.some((e) => e.type === 'turn_started' && e.raceRound === 2 && (e.playerId === 'p3' || e.playerId === 'p7')), false);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Builder grammar: sabotage effects
+// ---------------------------------------------------------------------------
+
+test('buildPersonalRule: sabotage grammar — canonical texts, ids, categories, letters and strict validation', () => {
+  const cases = [
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat', n: 1 }, 'When I roll a 1, retreat 1 tile.', 'built_p_roll_self_1_retreat_1'],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat', n: 2 }, 'When I roll a 1, retreat 2 tiles.', 'built_p_roll_self_1_retreat_2'],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'retreat', n: 1 }, 'When anyone rolls a 1, they retreat 1 tile.', 'built_p_roll_any_1_retreat_1'],
+    [{ on: 'roll', who: 'any', faces: [2] }, { type: 'retreat', n: 2 }, 'When anyone rolls a 2, they retreat 2 tiles.', 'built_p_roll_any_2_retreat_2'],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 'all' }, 'When I roll a 1, lose all my escape tickets.', 'built_p_roll_self_1_lose_tickets_all'],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 1 }, 'When I roll a 1, lose 1 escape ticket.', 'built_p_roll_self_1_lose_tickets_1'],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 2 }, 'When I roll a 1, lose 2 escape tickets.', 'built_p_roll_self_1_lose_tickets_2'],
+    [{ on: 'roll', who: 'any', faces: [3] }, { type: 'lose_tickets', n: 'all' }, 'When anyone rolls a 3, they lose all their escape tickets.', 'built_p_roll_any_3_lose_tickets_all'],
+    [{ on: 'roll', who: 'any', faces: [2] }, { type: 'lose_tickets', n: 1 }, 'When anyone rolls a 2, they lose 1 escape ticket.', 'built_p_roll_any_2_lose_tickets_1'],
+    [{ on: 'prison', who: 'any' }, { type: 'lose_tickets', n: 'all' }, 'When anyone rolls prison, they lose all their escape tickets.', 'built_p_prison_any_x_lose_tickets_all'],
+    [{ on: 'office', who: 'any' }, { type: 'lose_tickets', n: 1 }, 'When anyone lands on an office, they lose 1 escape ticket.', 'built_p_office_any_x_lose_tickets_1'],
+    [{ on: 'escape', who: 'any' }, { type: 'lose_tickets', n: 2 }, 'When anyone escapes prison, they lose 2 escape tickets.', 'built_p_escape_any_x_lose_tickets_2'],
+    [{ on: 'roll', who: 'self', faces: [2] }, { type: 'skip_turn', n: 1 }, 'When I roll a 2, miss my next turn.', 'built_p_roll_self_2_skip_turn_1'],
+    [{ on: 'roll', who: 'self', faces: [2] }, { type: 'skip_turn', n: 2 }, 'When I roll a 2, miss my next 2 turns.', 'built_p_roll_self_2_skip_turn_2'],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'skip_turn', n: 1 }, 'When anyone rolls a 1, they miss their next turn.', 'built_p_roll_any_1_skip_turn_1'],
+    [{ on: 'prison', who: 'any' }, { type: 'skip_turn', n: 2 }, 'When anyone rolls prison, they miss their next 2 turns.', 'built_p_prison_any_x_skip_turn_2'],
+    [{ on: 'roll', who: 'any', faces: [3] }, { type: 'steal_ticket', n: 1 }, 'When anyone rolls a 3, I steal 1 escape ticket from them.', 'built_p_roll_any_3_steal_ticket_1'],
+    [{ on: 'roll', who: 'any', faces: [2] }, { type: 'steal_ticket', n: 1 }, 'When anyone rolls a 2, I steal 1 escape ticket from them.', 'built_p_roll_any_2_steal_ticket_1'],
+    [{ on: 'prison', who: 'any' }, { type: 'steal_ticket', n: 1 }, 'When anyone rolls prison, I steal 1 escape ticket from them.', 'built_p_prison_any_x_steal_ticket_1'],
+  ];
+  for (const [trigger, effect, text, id] of cases) {
+    const res = buildPersonalRule(trigger, effect);
+    assert.equal(res.ok, true, `${JSON.stringify(effect)}: ${res.error}`);
+    assert.equal(res.rule.text, text);
+    assert.equal(res.rule.id, id);
+    assert.equal(res.rule.kind, 'personal');
+    assert.equal(res.rule.built, true);
+    assert.equal(res.rule.category, 'sabotage', `${id} category`);
+    assert.equal(res.rule.letters, letterCount(text));
+    assert.equal(res.rule.letters, (text.match(/[A-Za-z]/g) || []).length);
+    // Digits in the card text never count as letters.
+    if (/\d/.test(text)) {
+      assert.ok(res.rule.letters < text.replace(/[^A-Za-z0-9]/g, '').length, `${id} digits excluded from letters`);
+    }
+  }
+  // Fails (only) on invalid input; never for any valid new effect.
+  const invalid = [
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat', n: 0 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat', n: 3 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat', n: 1.5 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat', n: '1' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat', n: 'all' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'retreat' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 0 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 3 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: -1 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 'ALL' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 'one' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: '1' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets', n: 1.5 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'skip_turn', n: 0 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'skip_turn', n: 3 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'skip_turn', n: 1.5 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'skip_turn', n: '1' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'skip_turn', n: 'all' }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'skip_turn' }],
+    // steal_ticket is who:'any' only, and exactly 1 ticket.
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'steal_ticket', n: 1 }],
+    [{ on: 'prison', who: 'self' }, { type: 'steal_ticket', n: 1 }],
+    [{ on: 'escape', who: 'self' }, { type: 'steal_ticket', n: 1 }],
+    [{ on: 'office', who: 'self' }, { type: 'steal_ticket', n: 1 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'steal_ticket', n: 2 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'steal_ticket', n: 0 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'steal_ticket', n: '1' }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'steal_ticket' }],
+    // Personal rules cannot take tickets from others.
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'lose_tickets_others', n: 1 }],
+    [{ on: 'roll', who: 'self', faces: [1] }, { type: 'lose_tickets_others', n: 1 }],
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'ticket_others', n: 1 }],
+    // Existing constraints still apply.
+    [{ on: 'roll', who: 'any', faces: [1] }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'prison', who: 'any' }, { type: 'ignore_prison', n: 2 }],
+  ];
+  for (const [t, e] of invalid) {
+    const res = buildPersonalRule(t, e);
+    assert.equal(res.ok, false, `expected rejection for ${JSON.stringify([t, e])}`);
+    assert.ok(typeof res.error === 'string' && res.error.length > 0);
+    assert.equal('rule' in res, false);
+  }
+});
+
+test('buildGroupRule: sabotage grammar — canonical texts, ids, categories, letters and strict validation', () => {
+  const cases = [
+    [{ on: 'roll', faces: [1] }, { type: 'retreat', n: 1 }, 'When anyone rolls a 1, they retreat 1 tile.', 'built_g_roll_any_1_retreat_1'],
+    [{ on: 'roll', faces: [2] }, { type: 'retreat', n: 1 }, 'When anyone rolls a 2, they retreat 1 tile.', 'built_g_roll_any_2_retreat_1'],
+    [{ on: 'roll', faces: [3] }, { type: 'retreat', n: 2 }, 'When anyone rolls a 3, they retreat 2 tiles.', 'built_g_roll_any_3_retreat_2'],
+    [{ on: 'roll', faces: [2] }, { type: 'lose_tickets', n: 'all' }, 'When anyone rolls a 2, they lose all their escape tickets.', 'built_g_roll_any_2_lose_tickets_all'],
+    [{ on: 'roll', faces: [3] }, { type: 'lose_tickets', n: 1 }, 'When anyone rolls a 3, they lose 1 escape ticket.', 'built_g_roll_any_3_lose_tickets_1'],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets', n: 2 }, 'When anyone rolls a 1, they lose 2 escape tickets.', 'built_g_roll_any_1_lose_tickets_2'],
+    [{ on: 'prison' }, { type: 'lose_tickets', n: 'all' }, 'When anyone rolls prison, they lose all their escape tickets.', 'built_g_prison_any_x_lose_tickets_all'],
+    [{ on: 'office' }, { type: 'lose_tickets', n: 1 }, 'When anyone lands on an office, they lose 1 escape ticket.', 'built_g_office_any_x_lose_tickets_1'],
+    [{ on: 'escape' }, { type: 'lose_tickets', n: 1 }, 'When anyone escapes prison, they lose 1 escape ticket.', 'built_g_escape_any_x_lose_tickets_1'],
+    [{ on: 'roll', faces: [1] }, { type: 'skip_turn', n: 1 }, 'When anyone rolls a 1, they miss their next turn.', 'built_g_roll_any_1_skip_turn_1'],
+    [{ on: 'prison' }, { type: 'skip_turn', n: 2 }, 'When anyone rolls prison, they miss their next 2 turns.', 'built_g_prison_any_x_skip_turn_2'],
+    [{ on: 'office' }, { type: 'skip_turn', n: 1 }, 'When anyone lands on an office, they miss their next turn.', 'built_g_office_any_x_skip_turn_1'],
+    [{ on: 'roll', faces: [2] }, { type: 'lose_tickets_others', n: 1 }, 'When anyone rolls a 2, everyone else loses 1 escape ticket.', 'built_g_roll_any_2_lose_tickets_others_1'],
+    [{ on: 'prison' }, { type: 'lose_tickets_others', n: 1 }, 'When anyone rolls prison, everyone else loses 1 escape ticket.', 'built_g_prison_any_x_lose_tickets_others_1'],
+  ];
+  for (const [trigger, effect, text, id] of cases) {
+    const res = buildGroupRule(trigger, effect);
+    assert.equal(res.ok, true, `${JSON.stringify(effect)}: ${res.error}`);
+    assert.equal(res.rule.text, text);
+    assert.equal(res.rule.id, id);
+    assert.equal(res.rule.kind, 'group');
+    assert.equal(res.rule.built, true);
+    assert.equal(res.rule.category, 'sabotage', `${id} category`);
+    assert.equal(res.rule.letters, letterCount(text));
+    assert.equal(res.rule.letters, (text.match(/[A-Za-z]/g) || []).length);
+    if (/\d/.test(text)) {
+      assert.ok(res.rule.letters < text.replace(/[^A-Za-z0-9]/g, '').length, `${id} digits excluded from letters`);
+    }
+    assert.equal(res.rule.trigger.who, 'any');
+  }
+  // Curated sabotage cards match builder canonical output.
+  const curated = [
+    ['g_any1_retreat1', { on: 'roll', faces: [1] }, { type: 'retreat', n: 1 }],
+    ['g_any2_lose_all', { on: 'roll', faces: [2] }, { type: 'lose_tickets', n: 'all' }],
+    ['g_any1_skip', { on: 'roll', faces: [1] }, { type: 'skip_turn', n: 1 }],
+    ['g_any2_others_lose1', { on: 'roll', faces: [2] }, { type: 'lose_tickets_others', n: 1 }],
+    ['g_any_prison_ignore2', { on: 'prison' }, { type: 'ignore_prison', n: 2 }],
+  ];
+  for (const [ruleId, trigger, effect] of curated) {
+    const res = buildGroupRule(trigger, effect);
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.rule.text, groupRule(ruleId).text);
+    assert.equal(res.rule.letters, groupRule(ruleId).letters);
+    assert.equal(res.rule.category, groupRule(ruleId).category);
+  }
+  const invalid = [
+    // steal_ticket is personal-only.
+    [{ on: 'roll', faces: [1] }, { type: 'steal_ticket', n: 1 }],
+    [{ on: 'prison' }, { type: 'steal_ticket', n: 1 }],
+    [{ on: 'escape' }, { type: 'steal_ticket', n: 1 }],
+    [{ on: 'office' }, { type: 'steal_ticket', n: 1 }],
+    // Parameter bounds stay strict.
+    [{ on: 'roll', faces: [1] }, { type: 'retreat', n: 0 }],
+    [{ on: 'roll', faces: [1] }, { type: 'retreat', n: 3 }],
+    [{ on: 'roll', faces: [1] }, { type: 'retreat', n: '1' }],
+    [{ on: 'roll', faces: [1] }, { type: 'retreat', n: 'all' }],
+    [{ on: 'roll', faces: [1] }, { type: 'retreat' }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets', n: 0 }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets', n: 3 }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets', n: 'ALL' }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets', n: '1' }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets', n: 1.5 }],
+    [{ on: 'roll', faces: [1] }, { type: 'skip_turn', n: 0 }],
+    [{ on: 'roll', faces: [1] }, { type: 'skip_turn', n: 3 }],
+    [{ on: 'roll', faces: [1] }, { type: 'skip_turn', n: '1' }],
+    [{ on: 'roll', faces: [1] }, { type: 'skip_turn', n: 'all' }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets_others', n: 0 }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets_others', n: 2 }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets_others', n: '1' }],
+    [{ on: 'roll', faces: [1] }, { type: 'lose_tickets_others' }],
+    [{ on: 'roll', faces: [1] }, { type: 'ignore_prison', n: 1 }],
+    [{ on: 'escape' }, { type: 'ignore_prison', n: 2 }],
+  ];
+  for (const [t, e] of invalid) {
+    const res = buildGroupRule(t, e);
+    assert.equal(res.ok, false, `expected rejection for ${JSON.stringify([t, e])}`);
+    assert.ok(typeof res.error === 'string' && res.error.length > 0);
+    assert.equal('rule' in res, false);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Built sabotage rules in play + richer card runtime + player_finished from/to
+// ---------------------------------------------------------------------------
+
+test('built sabotage rules in play: prep-built steal/skip and office-built lose_tickets_others/retreat/skip', () => {
+  // Prep-built steal_ticket (who:'any'): the owner steals from another roller.
+  {
+    const s = setup(8, { trackLength: 14 });
+    beginRound1(s, 2000);
+    const trigger = { on: 'roll', who: 'any', faces: [3] };
+    const effect = { type: 'steal_ticket', n: 1 };
+    const built = buildPersonalRule(trigger, effect);
+    assert.equal(built.ok, true, built.error);
+    assert.equal(built.rule.id, 'built_p_roll_any_3_steal_ticket_1');
+    assert.equal(built.rule.text, 'When anyone rolls a 3, I steal 1 escape ticket from them.');
+    assert.equal(built.rule.category, 'sabotage');
+    assert.equal(act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, 3000).ok, true);
+    assert.equal(s.players.p0.personalRuleId, built.rule.id);
+    for (const id of s.order.slice(1)) {
+      setHand(s, id, ['p_any_escape_move', ...s.players[id].hand.filter((x) => x !== 'p_any_escape_move')].slice(0, 4));
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_any_escape_move' }, 3000).ok, true);
+    }
+    assert.equal(s.step, 'turn');
+    assert.notEqual(s.currentId, 'p0'); // 42 letters > 33
+    const cur = s.players[s.currentId];
+    cur.pos = 1;
+    cur.tickets = 1;
+    s.diceQueue = ['3'];
+    assert.equal(act(s, cur.id, { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.pos, 4);
+    assert.equal(cur.tickets, 0);
+    assert.equal(s.players.p0.tickets, 1);
+    const ev = s.events.filter((e) => e.type === 'ticket_stolen').at(-1);
+    assert.equal(ev.fromId, cur.id);
+    assert.equal(ev.toId, 'p0');
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.kind, 'personal');
+    assert.equal(s.events.some((e) => e.type === 'ticket_gained' || e.type === 'tickets_lost'), false);
+    assert.equal(JSON.stringify(s.events).includes(built.rule.text), false);
+    assert.equal(JSON.stringify(publicView(s, { phase: 'playing' })).includes(built.rule.text), false);
+    const mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+    assert.equal(mine.you.personalRule.built, true);
+    assert.equal(mine.you.personalRule.category, 'sabotage');
+  }
+
+  // Prep-built skip_turn 2 (self): short rule starts the owner and skips their next two turns.
+  {
+    const s = setup(8, { trackLength: 14 });
+    beginRound1(s, 2000);
+    const trigger = { on: 'roll', who: 'self', faces: [1] };
+    const effect = { type: 'skip_turn', n: 2 };
+    const built = buildPersonalRule(trigger, effect);
+    assert.equal(built.ok, true, built.error);
+    assert.equal(built.rule.id, 'built_p_roll_self_1_skip_turn_2');
+    assert.equal(built.rule.text, 'When I roll a 1, miss my next 2 turns.');
+    assert.equal(built.rule.letters, letterCount(built.rule.text));
+    assert.equal(act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, 3000).ok, true);
+    for (const id of s.order.slice(1)) {
+      setHand(s, id, ['p_any_escape_move', ...s.players[id].hand.filter((x) => x !== 'p_any_escape_move')].slice(0, 4));
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_any_escape_move' }, 3000).ok, true);
+    }
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p0'); // short built rule (25 letters) < 33
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 1);
+    assert.equal(s.players.p0.skipTurns, 2);
+    const ev = s.events.filter((e) => e.type === 'turn_skip_set').at(-1);
+    assert.equal(ev.playerId, 'p0');
+    assert.equal(ev.amount, 2);
+    assert.equal(ev.turns, 2);
+    assert.equal(ev.kind, 'personal');
+    assert.equal(JSON.stringify(s.events).includes(built.rule.text), false);
+  }
+
+  function openOfficeAtTwo(s) {
+    beginRound1(s, 2000);
+    for (const p of Object.values(s.players)) {
+      setHand(s, p.id, ['p_own3_move', ...p.hand.filter((x) => x !== 'p_own3_move')].slice(0, 4));
+    }
+    for (const id of s.order) {
+      assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_own3_move' }, 3000).ok, true);
+    }
+    assert.equal(s.currentId, 'p0');
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.step, 'office');
+    assert.equal(s.pending.tile, 2);
+    assert.equal(s.pending.playerId, 'p0');
+  }
+
+  // Office-built lose_tickets_others: everyone except the roller loses 1 ticket.
+  {
+    const s = setup(8, { trackLength: 10 });
+    openOfficeAtTwo(s);
+    const trigger = { on: 'roll', who: 'any', faces: [2] };
+    const effect = { type: 'lose_tickets_others', n: 1 };
+    const res = act(s, 'p0', { type: 'office_choice', choice: 'group_rule', trigger, effect }, 6200);
+    assert.equal(res.ok, true, res.error);
+    const gid = s.groupRuleId;
+    assert.equal(gid, 'built_g_roll_any_2_lose_tickets_others_1');
+    assert.equal(s.customRules[gid].text, 'When anyone rolls a 2, everyone else loses 1 escape ticket.');
+    assert.equal(s.customRules[gid].category, 'sabotage');
+    const changed = s.events.filter((e) => e.type === 'group_rule_changed').at(-1);
+    assert.equal(changed.category, 'sabotage');
+    assert.equal(changed.built, true);
+    assert.equal(changed.ruleText, s.customRules[gid].text);
+    const p1 = s.players.p1;
+    p1.pos = 1;
+    p1.tickets = 1;
+    s.players.p0.tickets = 3;
+    s.players.p2.tickets = 2;
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p1', { type: 'roll' }, 7000).ok, true);
+    assert.equal(p1.pos, 3);
+    assert.equal(p1.tickets, 1, 'roller keeps their ticket');
+    assert.equal(s.players.p0.tickets, 2);
+    assert.equal(s.players.p2.tickets, 1);
+    const lost = s.events.filter((e) => e.type === 'tickets_lost');
+    assert.deepEqual(lost.map((e) => e.playerId), ['p0', 'p2']);
+    assert.equal(lost.every((e) => e.kind === 'group' && e.via === 'others' && e.sourceId === gid), true);
+  }
+
+  // Office-built retreat: the roller retreats after the die move.
+  {
+    const s = setup(8, { trackLength: 10 });
+    openOfficeAtTwo(s);
+    const trigger = { on: 'roll', who: 'any', faces: [2] };
+    const effect = { type: 'retreat', n: 1 };
+    const res = act(s, 'p0', { type: 'office_choice', choice: 'group_rule', trigger, effect }, 6200);
+    assert.equal(res.ok, true, res.error);
+    assert.equal(s.groupRuleId, 'built_g_roll_any_2_retreat_1');
+    assert.equal(s.customRules[s.groupRuleId].category, 'sabotage');
+    const p1 = s.players.p1;
+    p1.pos = 5;
+    s.diceQueue = ['2']; // die 5→7, retreat 1 → 6
+    assert.equal(act(s, 'p1', { type: 'roll' }, 7000).ok, true);
+    assert.equal(p1.pos, 6);
+    const ev = s.events.filter((e) => e.type === 'rule_retreat').at(-1);
+    assert.equal(ev.playerId, 'p1');
+    assert.equal(ev.from, 7);
+    assert.equal(ev.to, 6);
+    assert.equal(ev.amount, 1);
+    assert.equal(ev.kind, 'group');
+  }
+
+  // Office-built skip_turn 2: the roller misses their next 2 turns.
+  {
+    const s = setup(8, { trackLength: 10 });
+    openOfficeAtTwo(s);
+    const trigger = { on: 'roll', who: 'any', faces: [1] };
+    const effect = { type: 'skip_turn', n: 2 };
+    const res = act(s, 'p0', { type: 'office_choice', choice: 'group_rule', trigger, effect }, 6200);
+    assert.equal(res.ok, true, res.error);
+    assert.equal(s.groupRuleId, 'built_g_roll_any_1_skip_turn_2');
+    assert.equal(s.customRules[s.groupRuleId].text, 'When anyone rolls a 1, they miss their next 2 turns.');
+    const p1 = s.players.p1;
+    p1.pos = 3;
+    s.diceQueue = ['1']; // die 3→4 (not an office on the 10-tile track)
+    assert.equal(act(s, 'p1', { type: 'roll' }, 7000).ok, true);
+    assert.equal(p1.pos, 4);
+    assert.equal(p1.skipTurns, 2);
+    const ev = s.events.filter((e) => e.type === 'turn_skip_set').at(-1);
+    assert.equal(ev.playerId, 'p1');
+    assert.equal(ev.amount, 2);
+    assert.equal(ev.turns, 2);
+    assert.equal(ev.kind, 'group');
+    assert.equal(ev.sourceId, s.groupRuleId);
+    assert.equal(ev.sourceName, s.customRules[s.groupRuleId].text);
+  }
+});
+
+test('player_finished carries from/to for die and rule finishes; richer group ignore_prison 2 fires', () => {
+  // Die move finishes: from 9 → 10.
+  {
+    const s = setup(8, { trackLength: 10 });
+    startRace(s, rulesMap({}));
+    const p0 = s.players.p0;
+    p0.pos = 9;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.finished, true);
+    const fin = s.events.filter((e) => e.type === 'player_finished').at(-1);
+    assert.equal(fin.playerId, 'p0');
+    assert.equal(fin.playerName, p0.name);
+    assert.equal(fin.place, 1);
+    assert.equal(fin.from, 9);
+    assert.equal(fin.to, 10);
+    const dm = s.events.filter((e) => e.type === 'die_move').at(-1);
+    assert.equal(dm.from, 9);
+    assert.equal(dm.to, 10);
+    assert.ok(dm.id < fin.id);
+  }
+
+  // Rule move finishes after a die move: the finish event reports the rule-move tiles (9 → 10).
+  {
+    const s = setup(8, { trackLength: 10 });
+    startRace(s, rulesMap({ p0: 'p_own1_move' }));
+    assert.equal(s.currentId, 'p0');
+    const p0 = s.players.p0;
+    p0.pos = 8;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.finished, true);
+    const dm = s.events.filter((e) => e.type === 'die_move').at(-1);
+    assert.equal(dm.from, 8);
+    assert.equal(dm.to, 9);
+    const rm = s.events.filter((e) => e.type === 'rule_move').at(-1);
+    assert.equal(rm.from, 9);
+    assert.equal(rm.to, 10);
+    const fin = s.events.filter((e) => e.type === 'player_finished').at(-1);
+    assert.equal(fin.playerId, 'p0');
+    assert.equal(fin.from, 9);
+    assert.equal(fin.to, 10);
+    assert.ok(rm.id < fin.id);
+  }
+
+  // Bonus roll reaches the finish: from/to still point at the actual finishing move.
+  {
+    const s = setup(8, { trackLength: 10 });
+    startRace(s, rulesMap({ p0: 'p_own3_move' }));
+    const p0 = s.players.p0;
+    p0.pos = 1;
+    s.diceQueue = ['2', '3']; // die lands on office 3? track 10 offices [2,5,8]: pos 1 + 2 = 3 is not an office
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(p0.pos, 3);
+    assert.equal(s.step, 'turn');
+    // Force an office choice via a bonus-roll path: place on 7 (office 8 next) with a 1 → 8.
+    s.currentId = 'p0';
+    s.step = 'turn';
+    s.round += 1;
+    s.timer = { endsAt: 7000 + s.durations.turn, remainingMs: null, paused: false };
+    p0.pos = 7;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 7000).ok, true);
+    assert.equal(s.step, 'office');
+    assert.equal(s.pending.tile, 8);
+    p0.pos = 8;
+    s.players.p0.personalRuleId = 'p_escape_move'; // avoid p_own3_move on the bonus 3
+    s.diceQueue = ['3']; // bonus roll 8 → 10 (finish)
+    assert.equal(act(s, 'p0', { type: 'office_choice', choice: 'roll_again' }, 7100).ok, true);
+    assert.equal(p0.finished, true);
+    const fin = s.events.filter((e) => e.type === 'player_finished').at(-1);
+    assert.equal(fin.from, 8);
+    assert.equal(fin.to, 10);
+  }
+
+  // Curated g_any_prison_ignore2: prison face counts as a 2-tile move.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({}));
+    s.groupRuleId = 'g_any_prison_ignore2';
+    const cur = s.players.p0;
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(cur.inPrison, false);
+    assert.equal(cur.pos, 2);
+    assert.equal(s.events.some((e) => e.type === 'prison_blocked'), false);
+    assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any_prison_ignore2'));
+  }
 });

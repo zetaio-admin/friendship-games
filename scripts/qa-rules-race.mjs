@@ -140,6 +140,32 @@ try {
   await shot(pages[0], '04-phone-drawn-390');
   await shot(pages[6], '04-phone-drawn-320');
 
+  const clickHelpfulCard = async (page, selector = '[data-pick-rule]') => {
+    const ok = await page.evaluate((sel) => {
+      const cards = [...document.querySelectorAll(sel)];
+      if (!cards.length) return false;
+      const info = (el) => {
+        const cat = (el.querySelector('.rr-cat')?.textContent || '').toLowerCase();
+        const txt = (el.querySelector('.rr-rule-card-text')?.textContent || '').toLowerCase();
+        return { cat, txt, selected: el.classList.contains('is-selected') };
+      };
+      // Already have a helpful card selected? Keep it (clicking again would toggle it off).
+      if (cards.some((el) => info(el).selected && info(el).cat !== 'sabotage')) return true;
+      const pool = cards.filter((el) => !info(el).selected);
+      const list = pool.length ? pool : cards;
+      const score = (el) => {
+        const { cat, txt } = info(el);
+        if (cat !== 'sabotage') return 0;
+        // Prefer steal (self-harm no-op) over retreat/miss/lose if only sabotage is offered.
+        return 10 + (/retreat|miss|lose/.test(txt) ? 5 : 0) - (/steal/.test(txt) ? 2 : 0) + txt.length / 100;
+      };
+      list.sort((a, b) => score(a) - score(b));
+      list[0].click();
+      return true;
+    }, selector);
+    await sleep(80);
+    return ok;
+  };
   // Begin → prep draft
   await host.click('#begin-btn');
   await tv.waitForSelector('.rr-tv-grid .rr-track .rr-tile', { timeout: 9000 });
@@ -149,12 +175,17 @@ try {
   await shot(tvSm, '05-tv-prep-1366');
   await shot(pages[0], '05-phone-prep-390');
   await shot(pages[6], '05-phone-prep-320');
-  // select card on one phone to show selected state
-  await pages[0].click('[data-pick-rule]');
-  await sleep(150);
+  // select helpful card on one phone to show selected state
+  await clickHelpfulCard(pages[0]);
+  await sleep(120);
   await shot(pages[0], '05b-phone-prep-selected-390');
-  await pages[6].click('[data-pick-rule]');
-  await sleep(150);
+  await pages[6].click('[data-rule-mode="build"]');
+  await sleep(120);
+  await shot(pages[6], '05f-phone-rule-builder-320');
+  await pages[6].click('[data-rule-mode="card"]');
+  await sleep(80);
+  await clickHelpfulCard(pages[6]);
+  await sleep(120);
   await shot(pages[6], '05c-phone-prep-selected-320');
   // pick all
   for (let i = 0; i < 8; i++) {
@@ -170,31 +201,37 @@ try {
         throw new Error(`rule builder default preview mismatch: ${preview0}`);
       }
       await shot(p, '05d-phone-rule-builder-390');
+      // Sabotage blocks: lose tickets, miss a turn, steal, retreat.
+      const expectPreview = async (needle) => {
+        await sleep(100);
+        const pv = (await p.locator('.rr-build-sentence').textContent()) || '';
+        if (!pv.includes(needle)) throw new Error(`rule builder preview mismatch: wanted “${needle}”, got “${pv}”`);
+        return pv;
+      };
+      await p.click('[data-b-effect="lose_tickets:all"]');
+      await expectPreview('When I roll a 1, lose all my escape tickets.');
       await p.click('[data-b-who="any"]');
+      await expectPreview('When anyone rolls a 1, they lose all their escape tickets.');
+      await p.click('[data-b-effect="skip_turn:1"]');
+      await expectPreview('When anyone rolls a 1, they miss their next turn.');
+      await p.click('[data-b-effect="steal_ticket:1"]');
+      await expectPreview('When anyone rolls a 1, I steal 1 escape ticket from them.');
+      await p.click('[data-b-effect="retreat:1"]');
+      await expectPreview('When anyone rolls a 1, they retreat 1 tile.');
+      // Finish with the helpful ticket rule so the race stays brisk.
       await p.click('[data-b-effect="ticket:1"]');
-      await sleep(120);
-      const preview1 = (await p.locator('.rr-build-sentence').textContent()) || '';
-      if (!preview1.includes('When anyone rolls a 1, I gain 1 escape ticket.')) {
-        throw new Error(`rule builder preview mismatch: ${preview1}`);
-      }
+      await expectPreview('When anyone rolls a 1, I gain 1 escape ticket.');
       await shot(p, '05e-phone-rule-builder-selected-390');
       await p.click('#rr-confirm-rule');
-    } else if (i === 6) {
-      // 320px: check the builder fits, then pick from cards as usual.
-      await p.click('[data-rule-mode="build"]');
-      await sleep(140);
-      await shot(p, '05f-phone-rule-builder-320');
-      await p.click('[data-rule-mode="card"]');
-      await sleep(80);
-      if (!(await p.locator('.rr-rule-card.is-selected').count())) await p.click('[data-pick-rule]');
-      await p.click('#rr-confirm-rule');
     } else {
-      if (!(await p.locator('.rr-rule-card.is-selected').count())) await p.click('[data-pick-rule]');
+      await clickHelpfulCard(p);
       await p.click('#rr-confirm-rule');
     }
   }
   await tv.waitForSelector('.rr-tile.is-current-tile', { timeout: 9000 });
   await waitFor(async () => (await tv.locator('.rr-token').count()) === 8, 6000, '8 tokens');
+  const hudText = (await pages[0].locator('.rr-tile-hud').first().innerText().catch(() => '')) || '';
+  if (!/YOUR TILE/i.test(hudText)) throw new Error('phone tile-position HUD missing after prep: ' + hudText);
   await sleep(400);
   await shot(tv, '06-tv-race-start-1920');
   await shot(tvSm, '06-tv-race-start-1366');
@@ -204,10 +241,11 @@ try {
       const p = pages[i];
       const info = await p.evaluate(() => {
         const q = (s) => document.querySelector(s);
+        // In prison with a ticket: use the highlighted ticket-escape first.
+        if (q('#rr-escape-btn') && !q('#rr-escape-btn').disabled) return { kind: 'escape' };
         if (q('#rr-roll-btn') && !q('#rr-roll-btn').disabled) return { kind: 'roll' };
         if (q('[data-office-group]')) return { kind: 'office' };
         if (q('[data-office]')) return { kind: 'office-direct' };
-        if (q('#rr-escape-btn') && !q('#rr-escape-btn').disabled) return { kind: 'escape' };
         return null;
       });
       if (info) return { i, ...info };
@@ -232,7 +270,19 @@ try {
   let shotPrison = false;
   let shotMoved = false;
   let shotCenter = false;
+  let shotFinish = false;
+  let shotJailPhone = false;
   let shotWait = false;
+  const maybeShotFinishReveal = async () => {
+    if (shotFinish) return false;
+    const isFinish = await tv.evaluate(() => !!document.querySelector('.rr-tv-reveal.show .rr-finish-roll'));
+    if (!isFinish) return false;
+    await sleep(180);
+    await shot(tv, '15-tv-finish-reveal-1920');
+    await shot(tvSm, '15b-tv-finish-reveal-1366');
+    shotFinish = true;
+    return true;
+  };
   let choseGroupRule = false;
   let changeWindowsSeen = 0;
   let lastTvMode = 'play';
@@ -252,7 +302,7 @@ try {
     }
   };
   const startedAt = Date.now();
-  while (actions < 1600 && Date.now() - startedAt < 200000) {
+  while (actions < 2000 && Date.now() - startedAt < 240000) {
     const mode = await tvMode();
     if (mode === 'ended') break;
     if (mode === 'wait') {
@@ -306,7 +356,7 @@ try {
         }));
         if (!state.pick && !state.keep) continue;
         if (changeWindowsSeen === 1 && !swapped && state.pick) {
-          await page.evaluate(() => document.querySelector('[data-pick-rule]')?.click());
+          await clickHelpfulCard(page);
           await sleep(120);
           await page.evaluate(() => document.querySelector('#rr-change-confirm:not([disabled])')?.click());
           swapped = true;
@@ -324,11 +374,13 @@ try {
     const info = await findAction();
     if (!info) {
       // maybe waiting on reveal or animation
+      await maybeShotFinishReveal();
       await sleep(80);
       // click reveal skip if open
       await tv.evaluate(() => { const r = document.querySelector('.rr-tv-reveal.show'); if (r) r.click(); });
       continue;
     }
+    await maybeShotFinishReveal();
     const page = pages[info.i];
     const beforeSig = await tvSig();
     if (!shotMoved && actions >= 3) {
@@ -390,6 +442,10 @@ try {
         await waitFor(async () => (await tvSig()) !== beforeSig, 5000, 'tv after office choice');
       }
     } else if (info.kind === 'escape') {
+      if (!shotJailPhone) {
+        await shot(page, info.i === 6 ? '11b-phone-prison-ticket-320' : '11b-phone-prison-ticket-390');
+        shotJailPhone = true;
+      }
       await page.evaluate(() => document.querySelector('#rr-escape-btn')?.click());
     } else if (info.kind === 'roll') {
       await page.evaluate(() => document.querySelector('#rr-roll-btn')?.click());
@@ -403,13 +459,25 @@ try {
       const sig = await tvSig();
       if (sig !== beforeSig) break;
       const reveal = await tv.evaluate(() => !!document.querySelector('.rr-tv-reveal.show'));
-      if (reveal) { await sleep(150); await tv.evaluate(() => document.querySelector('.rr-tv-reveal.show')?.click()); }
+      if (reveal) { await maybeShotFinishReveal(); await sleep(150); await tv.evaluate(() => document.querySelector('.rr-tv-reveal.show')?.click()); }
       await sleep(35);
     }
     await sleep(40);
-    // finish an open reveal quickly
+    // finish an open reveal quickly (capturing the finish reveal with its die/roll first)
+    await maybeShotFinishReveal();
     const revealOpen = await tv.evaluate(() => !!document.querySelector('.rr-tv-reveal.show'));
     if (revealOpen) await tv.evaluate(() => document.querySelector('.rr-tv-reveal.show')?.click());
+    if (!shotJailPhone) {
+      for (let i = 0; i < pages.length; i++) {
+        const hasTicketEscape = await pages[i].evaluate(() => !!document.querySelector('#rr-escape-btn.rr-escape-primary'));
+        if (hasTicketEscape) {
+          await sleep(120);
+          await shot(pages[i], i === 6 ? '11b-phone-prison-ticket-320' : '11b-phone-prison-ticket-390');
+          shotJailPhone = true;
+          break;
+        }
+      }
+    }
     if (info.kind === 'roll' && !shotCenter) {
       await sleep(260);
       await tv.evaluate(() => document.querySelector('.rr-tv-reveal.show')?.click());
@@ -440,7 +508,7 @@ try {
       if (cur) await shot(pages[cur.i], '12d-phone-turn-mid-390');
     }
   }
-  log('actions', actions, '| change windows:', changeWindowsSeen, '| waiting-host shot:', shotWait);
+  log('actions', actions, '| change windows:', changeWindowsSeen, '| waiting-host shot:', shotWait, '| finish reveal shot:', shotFinish);
   if (!changeWindowsSeen) throw new Error('No rule-change window appeared in the QA race');
   if (!shotWait) throw new Error('No between-rounds waiting-for-host state appeared in the QA race');
   const ended = await tv.evaluate(() => !!document.querySelector('.rr-tv-result'));

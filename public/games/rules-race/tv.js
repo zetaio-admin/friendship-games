@@ -29,11 +29,18 @@ let layoutRaf = null;
 
 let eventsInit = false;
 let lastEventId = 0;
-let revealQueue = [];
-let queueRunning = false;
 let revealOpen = false;
 let revealWaitResolve = null;
 let revealWaitTimer = null;
+// Sequential action presenter: server views are the target state, while
+// `shownView` is replayed event-by-event so every roll shows first and each
+// consequence lands one at a time before the next player acts.
+let liveView = null;
+let shownView = null;
+let pendingEndView = null;
+let presentQueue = [];
+let presenting = false;
+let callout = null;
 
 let rulesOpen = false;
 let rulesIndex = 0;
@@ -121,8 +128,12 @@ function resetAll() {
   firstLayout = true;
   eventsInit = false;
   lastEventId = 0;
-  revealQueue = [];
-  queueRunning = false;
+  liveView = null;
+  shownView = null;
+  pendingEndView = null;
+  presentQueue = [];
+  presenting = false;
+  callout = null;
   revealOpen = false;
   if (revealWaitResolve) revealWaitResolve();
   revealWaitResolve = null;
@@ -176,6 +187,41 @@ function unmount() {
 // State updates
 // ---------------------------------------------------------------------------
 
+function cloneView(v) {
+  if (!v) return null;
+  try {
+    return JSON.parse(JSON.stringify(v));
+  } catch {
+    return v;
+  }
+}
+
+function takeFreshEvents(view) {
+  const events = view?.events || [];
+  const fresh = events.filter((e) => e.id > lastEventId);
+  if (fresh.length) lastEventId = Math.max(...fresh.map((e) => e.id));
+  return fresh;
+}
+
+function enterEnded(view, room) {
+  const res = view?.result;
+  const key = `${room?.code || ''}:${res?.endedAt || res?.round || 'ended'}`;
+  if (phase !== 'ended' || resultShownFor !== key) {
+    clearPresentation();
+    closeRules();
+    phase = 'ended';
+    liveView = view;
+    shownView = null;
+    if (res) {
+      renderResult(res, view);
+      if (resultShownFor !== key) {
+        resultShownFor = key;
+        sound?.playCelebrate?.();
+      }
+    }
+  }
+}
+
 function update(p) {
   if (!root) return;
   payload = p;
@@ -186,10 +232,12 @@ function update(p) {
 
   if (room.phase === 'dealing' || view.phase === 'dealing') {
     if (phase !== 'dealing') {
-      clearReveals();
+      clearPresentation();
       rulesOpen = false;
     }
     phase = 'dealing';
+    liveView = null;
+    shownView = null;
     skeletonKey = '';
     tokenEls = new Map();
     tileEls = new Map();
@@ -198,217 +246,406 @@ function update(p) {
     return;
   }
 
-  if (view.phase === 'ended' || room.phase === 'ended') {
-    const res = view.result;
-    const key = `${room.code}:${res?.endedAt || res?.round || 'ended'}`;
-    if (phase !== 'ended' || resultShownFor !== key) {
-      clearReveals();
-      closeRules();
-      phase = 'ended';
-      if (res) {
-        renderResult(res, view);
-        if (resultShownFor !== key) {
-          resultShownFor = key;
-          sound?.playCelebrate?.();
-        }
-      }
-    }
-    return;
-  }
-
-  // playing (prep / turn / office)
-  const events = view.events || [];
   if (phase !== 'playing') {
+    if (view.phase === 'ended' || room.phase === 'ended') {
+      enterEnded(view, room);
+      return;
+    }
     const fromDeal = phase === 'dealing';
     closeRules();
-    clearReveals();
+    clearPresentation();
     phase = 'playing';
     eventsInit = true;
-    lastEventId = events.reduce((m, e) => Math.max(m, e.id), 0);
+    lastEventId = (view.events || []).reduce((m, e) => Math.max(m, e.id), 0);
     lastSoundRoll = '';
     resultShownFor = '';
-    if (fromDeal) {
-      sound?.playRoundStart?.();
+    liveView = view;
+    shownView = cloneView(view);
+    if (fromDeal) sound?.playRoundStart?.();
+    renderGame(shownView);
+    scheduleLayout();
+    return;
+  }
+
+  // Race ended while we may still have queued actions to show sequentially.
+  if (view.phase === 'ended' || room.phase === 'ended') {
+    const fresh = takeFreshEvents(view);
+    liveView = view;
+    if (fresh.length || presenting || presentQueue.length) {
+      for (const ev of fresh) presentQueue.push(ev);
+      pendingEndView = view;
+      ensurePresenter();
+    } else {
+      enterEnded(view, room);
     }
+    return;
   }
-  if (!eventsInit) {
-    eventsInit = true;
-    lastEventId = events.reduce((m, e) => Math.max(m, e.id), 0);
-  }
-  const fresh = events.filter((e) => e.id > lastEventId);
+
+  const fresh = takeFreshEvents(view);
+  liveView = view;
+  if (!shownView) shownView = cloneView(view);
   if (fresh.length) {
-    lastEventId = Math.max(...fresh.map((e) => e.id));
-    for (const ev of fresh) handleFreshEvent(ev, view);
+    for (const ev of fresh) presentQueue.push(ev);
+    ensurePresenter();
+  } else if (!presenting) {
+    // Idle: sync with the authoritative view (timers, pending office choice, …).
+    shownView = liveView;
+    callout = null;
+    renderGame(shownView);
+    scheduleLayout();
   }
-  renderGame(view);
-  scheduleLayout();
 }
 
-/**
- * How long to hold a reveal so the table can first watch the roll land on the
- * board (big centre die + token move). Returns 0 when the last roll is old.
- */
-function revealDelayAfterRoll(view, minMs = 1200) {
-  const nowServer = Number.isFinite(payload?.serverNow) ? payload.serverNow : Date.now();
-  const events = view?.events || [];
-  let lastRollTs = null;
-  for (let i = events.length - 1; i >= 0; i--) {
-    if (events[i].type === 'roll' && Number.isFinite(events[i].ts)) {
-      lastRollTs = events[i].ts;
+// ---------------------------------------------------------------------------
+// Sequential action presenter (roll first → consequences one by one → next action)
+// ---------------------------------------------------------------------------
+
+function findViewPlayer(v, id) {
+  return (v?.players || []).find((p) => p.id === id) || null;
+}
+
+function applyEventToView(v, ev) {
+  if (!v) return;
+  if (!Array.isArray(v.events)) v.events = [];
+  v.events.push(ev);
+  switch (ev.type) {
+    case 'prep_started':
+      v.step = 'prep';
+      v.round = 1;
+      v.raceRound = 1;
+      break;
+    case 'rule_picked': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p) p.hasPicked = true;
       break;
     }
-  }
-  if (lastRollTs == null) return 0;
-  const age = Math.max(0, nowServer - lastRollTs);
-  return age < minMs ? Math.round(minMs - age) : 0;
-}
-
-function lastRollForPlayer(view, playerId) {
-  const events = view?.events || [];
-  for (let i = events.length - 1; i >= 0; i--) {
-    const ev = events[i];
-    if (ev.type === 'roll' && ev.playerId === playerId) return ev;
-  }
-  return null;
-}
-
-function handleFreshEvent(ev, view) {
-  const rollKey = ev.type === 'roll' ? `${ev.id}:${ev.playerId}:${ev.face}:${ev.extra ? 1 : 0}` : '';
-  if (ev.type === 'roll') {
-    if (rollKey !== lastSoundRoll) {
-      lastSoundRoll = rollKey;
-      rollPulse = { at: Date.now(), key: rollKey };
-      if (rollPulseTimer) clearTimeout(rollPulseTimer);
-      rollPulseTimer = setTimeout(() => {
-        rollPulse = null;
-        rollPulseTimer = null;
-        if (payload && phase === 'playing') renderGame(payload.view);
-      }, 900);
-      sound?.playDraw?.();
+    case 'race_started':
+      v.step = 'turn';
+      v.round = 1;
+      v.raceRound = 1;
+      v.awaitingNextRound = false;
+      v.awaitingRound = null;
+      break;
+    case 'turn_started': {
+      v.step = 'turn';
+      v.round = ev.round ?? v.round;
+      if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      v.currentPlayerId = ev.playerId;
+      v.currentPlayerName = ev.playerName;
+      v.pending = null;
+      v.awaitingNextRound = false;
+      v.awaitingRound = null;
+      for (const p of v.players || []) p.isCurrent = p.id === ev.playerId;
+      break;
     }
-    return;
+    case 'turn_skipped': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p) p.skipTurns = Math.max(0, Number.isFinite(ev.turnsLeft) ? ev.turnsLeft : (Number(p.skipTurns) || 1) - 1);
+      v.round = ev.round ?? v.round;
+      if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      break;
+    }
+    case 'roll': {
+      v.lastRoll = {
+        playerId: ev.playerId,
+        playerName: ev.playerName,
+        face: ev.face,
+        extra: !!ev.extra,
+        round: ev.round ?? v.round,
+      };
+      break;
+    }
+    case 'rule_fired': {
+      if (ev.kind === 'personal') {
+        const p = findViewPlayer(v, ev.ownerId);
+        if (p) p.ruleFiredCount = (Number(p.ruleFiredCount) || 0) + 1;
+      }
+      break;
+    }
+    case 'die_move':
+    case 'rule_move':
+    case 'rule_retreat': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p && Number.isFinite(ev.to)) p.pos = ev.to;
+      break;
+    }
+    case 'player_imprisoned': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p) p.inPrison = true;
+      break;
+    }
+    case 'prison_escape':
+    case 'prison_blocked': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p) p.inPrison = false;
+      break;
+    }
+    case 'ticket_gained': {
+      const amt = Number(ev.amount) || 0;
+      if (ev.playerId) {
+        const p = findViewPlayer(v, ev.playerId);
+        if (p) p.tickets = (Number(p.tickets) || 0) + amt;
+      } else if (ev.reason === 'others') {
+        for (const p of v.players || []) {
+          if (!p.finished && p.id !== ev.targetId) p.tickets = (Number(p.tickets) || 0) + amt;
+        }
+      }
+      break;
+    }
+    case 'tickets_lost': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p) p.tickets = Math.max(0, (Number(p.tickets) || 0) - (Number(ev.amount) || 0));
+      break;
+    }
+    case 'ticket_stolen': {
+      const from = findViewPlayer(v, ev.fromId);
+      const to = findViewPlayer(v, ev.toId);
+      const amt = Number(ev.amount) || 0;
+      if (from) from.tickets = Math.max(0, (Number(from.tickets) || 0) - amt);
+      if (to) to.tickets = (Number(to.tickets) || 0) + amt;
+      break;
+    }
+    case 'turn_skip_set': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p) p.skipTurns = Number.isFinite(ev.turns) ? ev.turns : (Number(p.skipTurns) || 0) + (Number(ev.amount) || 1);
+      break;
+    }
+    case 'office_landed': {
+      v.step = 'office';
+      v.currentPlayerId = ev.playerId;
+      v.currentPlayerName = ev.playerName;
+      v.pending = { type: 'office', playerId: ev.playerId, playerName: ev.playerName, tile: ev.tile };
+      for (const p of v.players || []) p.isCurrent = p.id === ev.playerId;
+      break;
+    }
+    case 'office_resolved':
+      v.pending = null;
+      break;
+    case 'group_rule_changed': {
+      v.groupRule = {
+        id: ev.ruleId,
+        text: ev.ruleText,
+        category: ev.category,
+        ...(ev.built ? { built: true } : {}),
+      };
+      break;
+    }
+    case 'player_finished': {
+      const p = findViewPlayer(v, ev.playerId);
+      if (p) {
+        p.finished = true;
+        p.inPrison = false;
+        p.pos = Number.isFinite(ev.to) ? ev.to : v.trackLength;
+        p.finishOrder = ev.place ?? p.finishOrder;
+      }
+      if (!Array.isArray(v.finishOrder)) v.finishOrder = [];
+      if (ev.playerId && !v.finishOrder.includes(ev.playerId)) v.finishOrder.push(ev.playerId);
+      break;
+    }
+    case 'round_completed':
+      v.step = 'wait';
+      v.awaitingNextRound = true;
+      v.awaitingRound = ev.nextRound;
+      v.pending = null;
+      break;
+    case 'rule_change_opened':
+      v.step = 'change';
+      v.changeAfterRound = ev.afterRound;
+      if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      v.awaitingNextRound = false;
+      v.awaitingRound = null;
+      v.pending = null;
+      break;
+    case 'rule_change_closed':
+      v.changeAfterRound = null;
+      if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      break;
+    default:
+      break;
   }
-  if (ev.type === 'player_imprisoned') {
+}
+
+function finishRevealHTML(v, ev) {
+  const rolls = (v.events || []).filter((e) => e.type === 'roll' && e.playerId === ev.playerId);
+  const rollEv = rolls[rolls.length - 1] || null;
+  const face = rollEv?.face ?? (v.lastRoll?.playerId === ev.playerId ? v.lastRoll.face : null);
+  let fromTile = Number.isFinite(ev.from) ? ev.from : null;
+  let toTile = Number.isFinite(ev.to) ? ev.to : v.trackLength;
+  if (fromTile == null) {
+    for (let i = (v.events || []).length - 1; i >= 0; i--) {
+      const e = v.events[i];
+      if (e === ev) continue;
+      if ((e.type === 'die_move' || e.type === 'rule_move') && e.playerId === ev.playerId) {
+        fromTile = e.from;
+        toTile = e.to;
+        break;
+      }
+    }
+  }
+  const faceLine = face != null ? `Rolled <b>${esc(faceLabel(face))}</b>${rollEv?.extra ? ' <em>· bonus roll</em>' : ''}` : '';
+  const tileLine = fromTile != null ? `from tile ${esc(fromTile)} → FINISH (tile ${esc(toTile)})` : `reached FINISH (tile ${esc(toTile)})`;
+  const extra =
+    face != null || fromTile != null
+      ? `<div class="rr-finish-roll">
+          ${face != null ? `<div class="rr-finish-die">${dieFaceHTML(face)}</div>` : ''}
+          <div class="rr-finish-what">
+            ${faceLine ? `<span class="rr-finish-face">${faceLine}</span>` : ''}
+            <span class="rr-finish-tile">${tileLine}</span>
+          </div>
+        </div>`
+      : '';
+  const remaining = (v.players || []).filter((p) => !p.finished).length;
+  return bigReveal({
+    tone: 'mint',
+    kicker: 'FINISH LINE',
+    title: `${String(ev.playerName || '').toUpperCase()} FINISHES`,
+    tag: `PLACE ${ev.place}`,
+    extra,
+    sub: remaining > 0 ? `${remaining} racer${remaining === 1 ? '' : 's'} still on the track.` : 'That is everyone — the race is over!',
+  });
+}
+
+function groupRuleRevealHTML(v, ev) {
+  return bigReveal({
+    tone: 'spot',
+    kicker: 'NEW GROUP RULE · APPLIES TO EVERYONE',
+    title: 'THE GROUP RULE HAS CHANGED',
+    extra: `<div class="rr-shout-rule">“${esc(ev.ruleText)}”</div>`,
+    sub: `Set by ${ev.byName} · in force for every player from the next roll`,
+    fx: 'shake',
+  });
+}
+
+function ensurePresenter() {
+  if (presenting) return;
+  presenting = true;
+  runPresenter()
+    .catch((err) => console.error('[rr-tv] presenter', err))
+    .finally(() => {
+      presenting = false;
+    });
+}
+
+async function runPresenter() {
+  while (root && phase === 'playing') {
+    if (!presentQueue.length) {
+      if (pendingEndView) {
+        const endView = pendingEndView;
+        pendingEndView = null;
+        enterEnded(endView, payload?.room || {});
+        return;
+      }
+      if (liveView) {
+        shownView = liveView;
+        callout = null;
+        renderGame(shownView);
+        scheduleLayout();
+      }
+      return;
+    }
+    const ev = presentQueue.shift();
+    if (!shownView) shownView = cloneView(liveView);
+    await presentEvent(shownView, ev);
+  }
+}
+
+async function presentEvent(v, ev) {
+  // Scale the pacing by how many future base rolls are already waiting in the
+  // queue. Normal play (humans) has none, so every step plays at full speed;
+  // when actions pile up (fast test-bench / QA runs) the sequence compresses
+  // while still showing roll → consequences → next action in order.
+  const queuedActions = presentQueue.filter((e) => e.type === 'roll' && !e.extra).length;
+  const scale = queuedActions >= 4 ? 0.08 : queuedActions >= 2 ? 0.25 : queuedActions === 1 ? 0.55 : 1;
+  const hold = (ms) => waitReveal(Math.max(45, Math.round(ms * scale)));
+  const line = eventTicker(ev);
+  if (line) callout = line;
+  applyEventToView(v, ev);
+
+  if (ev.type === 'roll') {
+    rollPulse = { at: Date.now(), key: `${ev.id}:${ev.playerId}:${ev.face}:${ev.extra ? 1 : 0}` };
+    sound?.playDraw?.();
+  } else if (ev.type === 'player_imprisoned') {
     sound?.playStinger?.(false);
-    return;
-  }
-  if (ev.type === 'prison_escape') {
+  } else if (ev.type === 'prison_escape' || ev.type === 'player_finished') {
     sound?.playCheckpoint?.();
-    return;
-  }
-  if (ev.type === 'office_landed') {
+  } else if (ev.type === 'office_landed') {
     sound?.playAlert?.();
+  } else if (ev.type === 'race_started') {
+    sound?.playRoundStart?.();
+  } else if (ev.type === 'rule_change_opened') {
+    sound?.playAlert?.();
+  } else if (ev.type === 'rule_change_closed' || ev.type === 'round_completed') {
+    sound?.playStinger?.(true);
+  }
+
+  renderGame(v);
+  scheduleLayout();
+
+  if (ev.type === 'roll') {
+    await hold(800);
+    rollPulse = null;
     return;
   }
   if (ev.type === 'group_rule_changed') {
-    // Loud group-rule shout: this affects everyone, so it gets a bigger,
-    // longer, flash-framed reveal and the loudest TV cues.
     sound?.playStageSlam?.();
     sound?.playAlert?.();
-    enqueueReveal(
-      bigReveal({
-        tone: 'spot',
-        kicker: 'NEW GROUP RULE · APPLIES TO EVERYONE',
-        title: 'THE GROUP RULE HAS CHANGED',
-        extra: `<div class="rr-shout-rule">“${esc(ev.ruleText)}”</div>`,
-        sub: `Set by ${ev.byName} · in force for every player from the next roll`,
-        fx: 'shake',
-      }),
-      { tone: 'spot', ms: 3300, loud: true, delayMs: revealDelayAfterRoll(view, 900) },
-    );
+    const ms = Math.max(650, Math.round(2600 * Math.max(scale, 0.3)));
+    showReveal(groupRuleRevealHTML(v, ev), 'spot', true);
+    await waitReveal(ms);
+    hideReveal();
+    renderGame(v);
+    scheduleLayout();
     return;
   }
   if (ev.type === 'player_finished') {
-    const remaining = (view?.players || []).filter((p) => !p.finished).length;
-    sound?.playCheckpoint?.();
-    const rollEv = lastRollForPlayer(view, ev.playerId);
-    const face = rollEv?.face ?? (view?.lastRoll?.playerId === ev.playerId ? view.lastRoll.face : null);
-    // The engine includes from/to on player_finished; fall back to the last move event when absent.
-    let fromTile = Number.isFinite(ev.from) ? ev.from : null;
-    let toTile = Number.isFinite(ev.to) ? ev.to : view?.trackLength;
-    if (fromTile == null && view?.events) {
-      for (let i = view.events.length - 1; i >= 0; i--) {
-        const e = view.events[i];
-        if (e.id >= ev.id) continue;
-        if ((e.type === 'die_move' || e.type === 'rule_move') && e.playerId === ev.playerId) {
-          fromTile = e.from;
-          toTile = e.to;
-          break;
-        }
-      }
-    }
-    const faceLine = face != null ? `Rolled <b>${esc(faceLabel(face))}</b>${rollEv?.extra ? ' <em>· bonus roll</em>' : ''}` : '';
-    const tileLine = fromTile != null ? `from tile ${esc(fromTile)} → FINISH (tile ${esc(toTile)})` : `reached FINISH (tile ${esc(toTile)})`;
-    const extra =
-      face != null || fromTile != null
-        ? `<div class="rr-finish-roll">
-            ${face != null ? `<div class="rr-finish-die">${dieFaceHTML(face)}</div>` : ''}
-            <div class="rr-finish-what">
-              ${faceLine ? `<span class="rr-finish-face">${faceLine}</span>` : ''}
-              <span class="rr-finish-tile">${tileLine}</span>
-            </div>
-          </div>`
-        : '';
-    enqueueReveal(
-      bigReveal({
-        tone: 'mint',
-        kicker: 'FINISH LINE',
-        title: `${String(ev.playerName || '').toUpperCase()} FINISHES`,
-        tag: `PLACE ${ev.place}`,
-        extra,
-        sub: remaining > 0 ? `${remaining} racer${remaining === 1 ? '' : 's'} still on the track.` : 'That is everyone — the race is over!',
-      }),
-      { tone: 'mint', ms: 1900, delayMs: revealDelayAfterRoll(view, 1300) },
-    );
+    const ms = Math.max(520, Math.round(1300 * Math.max(scale, 0.3)));
+    showReveal(finishRevealHTML(v, ev), 'mint', false);
+    await waitReveal(ms);
+    hideReveal();
+    renderGame(v);
+    scheduleLayout();
     return;
   }
-  if (ev.type === 'race_started') {
-    sound?.playRoundStart?.();
-    return;
-  }
-  if (ev.type === 'rule_change_opened') {
-    sound?.playAlert?.();
-    return;
-  }
-  if (ev.type === 'rule_change_closed' || ev.type === 'round_completed') {
-    sound?.playStinger?.(true);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Reveal queue
-// ---------------------------------------------------------------------------
-
-function enqueueReveal(html, { tone = 'spot', ms = 1600, loud = false, delayMs = 0 } = {}) {
-  revealQueue.push({ html, tone, ms, loud, delayMs: Math.max(0, Number(delayMs) || 0) });
-  if (!queueRunning) runRevealQueue();
-}
-
-async function runRevealQueue() {
-  if (queueRunning) return;
-  queueRunning = true;
-  try {
-    while (revealQueue.length && root && phase === 'playing') {
-      const item = revealQueue.shift();
-      // Let the roll/token action play on the board before covering it with a reveal.
-      if (item.delayMs > 0) {
-        await waitReveal(item.delayMs);
-        if (!root || phase !== 'playing') break;
-      }
-      showReveal(item.html, item.tone, item.loud);
-      await waitReveal(item.ms);
-      hideReveal();
-    }
-    if (!revealQueue.length) hideReveal();
-  } finally {
-    queueRunning = false;
-  }
-  if (root && payload) {
-    const room = payload.room;
-    const view = payload.view;
-    if (room?.phase === 'dealing' || view?.phase === 'dealing') renderDeal(room, view);
-    else if (view?.phase === 'ended' && view.result) renderResult(view.result, view);
-    else if (view) renderGame(view);
+  switch (ev.type) {
+    case 'turn_started':
+      await hold(140);
+      return;
+    case 'die_move':
+      await hold(550);
+      return;
+    case 'rule_move':
+    case 'rule_retreat':
+      await hold(600);
+      return;
+    case 'player_imprisoned':
+    case 'prison_blocked':
+    case 'turn_skipped':
+      await hold(480);
+      return;
+    case 'prison_escape':
+    case 'office_landed':
+      await hold(500);
+      return;
+    case 'office_resolved':
+    case 'tickets_lost':
+    case 'ticket_stolen':
+    case 'turn_skip_set':
+    case 'rule_fired':
+      await hold(380);
+      return;
+    case 'ticket_gained':
+      await hold(340);
+      return;
+    case 'race_started':
+      await hold(280);
+      return;
+    case 'rule_change_opened':
+    case 'rule_change_closed':
+    case 'round_completed':
+      await hold(280);
+      return;
+    default:
+      await hold(90);
   }
 }
 
@@ -448,10 +685,11 @@ function cancelReveal() {
   revealWaitTimer = null;
 }
 
-function clearReveals() {
-  revealQueue = [];
+function clearPresentation() {
+  presentQueue = [];
+  pendingEndView = null;
+  callout = null;
   cancelReveal();
-  queueRunning = false;
   hideReveal();
 }
 
@@ -654,8 +892,8 @@ function tokenTargetKey(p) {
 }
 
 function positionTokens() {
-  if (!tokenLayer || !stageEl || !payload?.view || phase !== 'playing') return;
-  const view = payload.view;
+  if (!tokenLayer || !stageEl || !(shownView || payload?.view) || phase !== 'playing') return;
+  const view = shownView || payload.view;
   const layerRect = tokenLayer.getBoundingClientRect();
   if (!layerRect.width || !layerRect.height) return;
   const groups = new Map();
@@ -866,6 +1104,14 @@ function renderGame(view) {
       text = cur.inPrison
         ? `${cur.name} is in the prison cell — roll for escape or spend a ticket`
         : `${cur.name} to roll — tile ${cur.pos} / ${view.trackLength}`;
+    }
+    if (callout && callout.text) {
+      text = callout.text;
+      const kickerEl = stageEl.querySelector('.rr-now-kicker');
+      if (kickerEl) kickerEl.textContent = callout.tag || 'NOW ON STAGE';
+    } else {
+      const kickerEl = stageEl.querySelector('.rr-now-kicker');
+      if (kickerEl) kickerEl.textContent = 'NOW ON STAGE';
     }
     nowText.textContent = text;
     ribbon.classList.toggle('is-paused', !!view.timer?.paused);

@@ -269,12 +269,54 @@ function update(p, skewMs) {
         {
           kicker: 'RULE CHANGE WINDOW',
           title: `Round ${ev.afterRound} complete — swap your rule?`,
-          text: 'Pick one of 4 fresh cards, or keep your current rule.',
+          text: 'Pick one of 4 fresh cards, build your own, or keep your current rule.',
           sub: 'Only you see your choice. Turn order stays the same.',
           tone: 'group',
         },
         2600,
       );
+    } else if (ev.type === 'prison_blocked' && ev.playerId === view.you?.id) {
+      queueAlert({
+        kicker: 'SAFE ON START',
+        title: 'PRISON ignored on tile 0',
+        sub: 'You cannot be sent to prison while still on START.',
+        tone: 'calm',
+      });
+    } else if (ev.type === 'rule_retreat' && ev.playerId === view.you?.id) {
+      queueAlert({
+        kicker: 'SABOTAGE',
+        title: `You retreat ${ev.amount} tile${ev.amount === 1 ? '' : 's'}`,
+        sub: `Back to tile ${ev.to}.`,
+        tone: 'calm',
+      });
+    } else if (ev.type === 'tickets_lost' && ev.playerId === view.you?.id) {
+      queueAlert({
+        kicker: 'SABOTAGE',
+        title: ev.all ? 'You lose all your escape tickets' : `You lose ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'}`,
+        sub: 'Watch your tickets in the tile bar above.',
+        tone: 'calm',
+      });
+    } else if (ev.type === 'ticket_stolen' && ev.fromId === view.you?.id) {
+      queueAlert({
+        kicker: 'SABOTAGE',
+        title: `${ev.toName} stole ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'}`,
+        sub: 'A personal rule triggered.',
+        tone: 'calm',
+      });
+    } else if (ev.type === 'turn_skip_set' && ev.playerId === view.you?.id) {
+      queueAlert({
+        kicker: 'SABOTAGE',
+        title: 'You will miss your next turn',
+        sub: ev.turns > 1 ? `${ev.turns} turns will be skipped.` : 'Your next turn is skipped.',
+        tone: 'calm',
+      });
+    } else if (ev.type === 'turn_skipped' && ev.playerId === view.you?.id) {
+      queueAlert({
+        kicker: 'TURN SKIPPED',
+        title: 'Your turn was skipped',
+        sub: ev.turnsLeft > 0 ? `${ev.turnsLeft} more skipped turn${ev.turnsLeft === 1 ? '' : 's'}.` : 'You will roll again next round.',
+        tone: 'calm',
+      });
     }
   }
 
@@ -590,6 +632,15 @@ function effectChoices(kind, on, who) {
     { type: 'ticket', n: 2, label: 'Gain 2 tickets' },
   ];
   if (kind === 'group') out.push({ type: 'ticket_others', n: 1, label: 'Everyone else +1 ticket' });
+  out.push(
+    { type: 'retreat', n: 1, label: 'Retreat 1' },
+    { type: 'retreat', n: 2, label: 'Retreat 2' },
+    { type: 'lose_tickets', n: 'all', label: 'Lose all tickets' },
+    { type: 'lose_tickets', n: 1, label: 'Lose 1 ticket' },
+    { type: 'skip_turn', n: 1, label: 'Miss next turn' },
+  );
+  if (kind === 'group') out.push({ type: 'lose_tickets_others', n: 1, label: 'Everyone else −1 ticket' });
+  if (kind === 'personal' && who === 'any') out.push({ type: 'steal_ticket', n: 1, label: 'Steal 1 ticket' });
   if (on === 'prison' && (kind === 'group' || who === 'self')) {
     out.push({ type: 'ignore_prison', n: 1, label: 'Treat as 1' });
     out.push({ type: 'ignore_prison', n: 2, label: 'Treat as 2' });
@@ -609,7 +660,7 @@ function normalizeBuildState(st, kind) {
   }
   const choices = effectChoices(kind, on, who);
   const cur = st.effect || {};
-  const eff = choices.find((c) => c.type === cur.type && c.n === Number(cur.n)) || choices[0];
+  const eff = choices.find((c) => c.type === cur.type && String(c.n) === String(cur.n)) || choices[0];
   st.who = who;
   st.on = on;
   st.faces = faces;
@@ -696,6 +747,49 @@ function builderPanelHTML(kind, st, prefix) {
 // Playing
 // ---------------------------------------------------------------------------
 
+/** Tile-position HUD: always visible above the scrolling body (tile first, then personal rule). */
+function tileHudHTML(you, v) {
+  const y = you || {};
+  const L = Math.max(1, Number(v?.trackLength) || 0);
+  const finished = !!y.finished;
+  const pos = finished ? L : Math.max(0, Math.min(L, Number(y.pos) || 0));
+  const pct = L ? Math.max(0, Math.min(100, (pos / L) * 100)) : 0;
+  const skip = Number(y.skipTurns) || 0;
+  const tickets = Number(y.tickets) || 0;
+  const bits = [];
+  if (finished) bits.push(`FINISHED${y.finishOrder ? ` #${y.finishOrder}` : ''}`);
+  else {
+    if (y.inPrison) bits.push('IN PRISON CELL');
+    if (skip > 0) bits.push(`MISSES ${skip} TURN${skip === 1 ? '' : 'S'}`);
+  }
+  const status = bits.join(' · ');
+  const tone = finished ? 'mint' : y.inPrison ? 'flame' : skip > 0 ? 'lime' : 'spot';
+  const offices = Array.isArray(v?.offices) ? v.offices : [];
+  const markers = offices
+    .filter((t) => Number(t) > 0 && Number(t) < L)
+    .map((t) => `<i class="rr-tile-marker is-office" style="left:${(Number(t) / L) * 100}%" title="Office tile ${t}"></i>`)
+    .join('');
+  return `<section class="rr-tile-hud tone-${tone}" aria-label="Your tile position: ${finished ? 'finished' : `tile ${pos} of ${L}`}">
+    <div class="rr-tile-hud-top">
+      <div class="rr-tile-hud-pos">
+        <span class="rr-tile-hud-k">YOUR TILE</span>
+        <span class="rr-tile-hud-num"><b>${finished ? '✓' : pos}</b><small>/ ${L}</small></span>
+      </div>
+      <div class="rr-tile-hud-side">
+        <span class="rr-hud-chip rr-hud-tickets${y.inPrison && !finished && tickets > 0 ? ' is-ready' : ''}" aria-label="${tickets} escape ticket${tickets === 1 ? '' : 's'}">
+          <span class="rr-hud-ticket-ico" aria-hidden="true">${ICONS.ticket}</span><b>${tickets}</b><small>TICKET${tickets === 1 ? '' : 'S'}</small>
+        </span>
+        ${status ? `<span class="rr-hud-chip rr-hud-state">${esc(status)}</span>` : ''}
+      </div>
+    </div>
+    <div class="rr-tile-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${L}" aria-valuenow="${pos}" aria-label="Track progress">
+      <span class="rr-tile-progress-fill" style="width:${pct}%"></span>
+      ${markers}
+      <i class="rr-tile-marker is-finish" style="left:calc(100% - 4px)" title="Finish"></i>
+    </div>
+  </section>`;
+}
+
 function renderPlaying() {
   const you = view.you || {};
   const prep = view.step === 'prep';
@@ -727,14 +821,15 @@ function renderPlaying() {
   let body = '';
   if (prep) body = renderPrep();
   else if (change) {
-    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderChangeHero(you)}${renderYouStrip(you)}`;
+    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderChangeHero(you)}`;
   } else if (wait) {
-    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderWaitHero(you)}${renderYouStrip(you)}`;
+    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderWaitHero(you)}`;
   } else {
-    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderRaceHero(you)}${renderYouStrip(you)}`;
+    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderRaceHero(you)}`;
   }
   return `<div class="rr-playing rr-step-${esc(view.step)}">
     ${renderHead(chip, stepChip)}
+    ${tileHudHTML(you, view)}
     <div class="rr-body">${body}</div>
   </div>`;
 }
@@ -929,28 +1024,36 @@ function renderRaceHero(you) {
 
   if (you.isYourTurn) {
     const prison = !!you.inPrison;
+    const ticketEscape = prison && !!you.canEscape;
     return `<section class="rr-hero rr-turn ${prison ? 'in-prison' : ''}">
-      <div class="rr-hero-kicker">YOUR TURN · TILE ${you.pos} / ${view.trackLength}${prison ? ' · IN PRISON' : ''}</div>
-      <h2 class="rr-hero-title">${prison ? 'Get out of prison' : 'Roll the die'}</h2>
+      <div class="rr-hero-kicker">YOUR TURN · TILE ${you.pos} / ${view.trackLength}${prison ? ' · IN PRISON CELL' : ''}</div>
+      <h2 class="rr-hero-title">${ticketEscape ? 'Use a ticket to escape' : prison ? 'Get out of prison' : 'Roll the die'}</h2>
       <p class="rr-hero-sub">${
-        prison
-          ? 'Numbers do nothing in prison. Roll for <b>ESCAPE PRISON</b> — or spend a ticket to walk out and roll immediately.'
-          : 'The die has 1 · 1 · 2 · 3 · PRISON · ESCAPE PRISON. Your personal rule can fire on the roll.'
+        ticketEscape
+          ? `You are in the prison cell (tile ${you.pos} saved). You hold <b>${you.tickets} escape ticket${you.tickets === 1 ? '' : 's'}</b> — spend one to walk out and roll immediately. Or roll for <b>ESCAPE PRISON</b>.`
+          : prison
+            ? 'Numbers do nothing in prison. Roll for <b>ESCAPE PRISON</b> — or spend a ticket to walk out and roll immediately.'
+            : 'The die has 1 · 1 · 2 · 3 · PRISON · ESCAPE PRISON. Your personal rule can fire on the roll.'
       }</p>
       <div class="rr-turn-actions">
-        <button type="button" class="btn primary big block rr-roll-btn" id="rr-roll-btn" ${busy ? 'disabled' : ''}>
-          <span class="rr-roll-ico" aria-hidden="true">${ICONS.die}</span>
-          <span>${prison ? 'ROLL TO ESCAPE' : 'ROLL THE DIE'}</span>
-        </button>
         ${
-          you.canEscape
-            ? `<button type="button" class="btn ghost block rr-escape-btn" id="rr-escape-btn" ${busy ? 'disabled' : ''}>
-                ${ICONS.ticket} Spend ticket &amp; roll <span class="rr-esc-count">(${you.tickets} held)</span>
+          ticketEscape
+            ? `<button type="button" class="btn primary big block rr-escape-btn rr-escape-primary" id="rr-escape-btn" ${busy ? 'disabled' : ''}>
+                <span class="rr-esc-ico" aria-hidden="true">${ICONS.ticket}</span>
+                <span>USE TICKET &amp; ROLL</span>
+                <span class="rr-esc-count">${you.tickets} held</span>
+              </button>
+              <button type="button" class="btn ghost block rr-roll-btn rr-roll-secondary" id="rr-roll-btn" ${busy ? 'disabled' : ''}>
+                <span class="rr-roll-ico" aria-hidden="true">${ICONS.die}</span>
+                <span>ROLL TO ESCAPE INSTEAD</span>
               </button>`
-            : ''
+            : `<button type="button" class="btn primary big block rr-roll-btn" id="rr-roll-btn" ${busy ? 'disabled' : ''}>
+                <span class="rr-roll-ico" aria-hidden="true">${ICONS.die}</span>
+                <span>${prison ? 'ROLL TO ESCAPE' : 'ROLL THE DIE'}</span>
+              </button>`
         }
       </div>
-      <p class="rr-prep-note">${prison && !you.canEscape ? 'No escape tickets — only the ESCAPE PRISON face frees you.' : 'If the clock runs out, the die rolls automatically.'}</p>
+      <p class="rr-prep-note">${prison && !you.canEscape ? 'No escape tickets — only the ESCAPE PRISON face frees you.' : ticketEscape ? 'Spending a ticket walks you out of prison, then you roll the die immediately.' : 'If the clock runs out, the die rolls automatically.'}</p>
     </section>`;
   }
 
@@ -971,19 +1074,6 @@ function renderRaceHero(you) {
     <p class="rr-hero-sub">${esc(waitingSub)}</p>
     ${lastRoll ? `<div class="rr-last-roll-line"><span class="rr-last-die">${dieFaceHTML(lastRoll.face)}</span><span>${esc(lastLine)}</span></div>` : ''}
   </section>`;
-}
-
-function renderYouStrip(you) {
-  const status = you.finished
-    ? `Finished · place ${you.finishOrder ?? '?'}`
-    : you.inPrison
-      ? 'In the prison cell'
-      : `Tile ${you.pos} / ${view.trackLength}`;
-  return `<div class="rr-you-strip">
-    <div class="rr-you-stat"><span>YOUR TILE</span><b>${you.finished ? '✓' : you.pos}</b></div>
-    <div class="rr-you-stat"><span>TICKETS</span><b class="rr-ticket-count"><span class="rr-ticket-ico" aria-hidden="true">${ICONS.ticket}</span>${you.tickets}</b></div>
-    <div class="rr-you-stat"><span>STATUS</span><b class="rr-you-status">${esc(status)}</b></div>
-  </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,8 +1214,8 @@ function bindPlaying() {
     root.querySelectorAll('[data-b-effect]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (busy) return;
-        const [type, n] = String(btn.dataset.bEffect || '').split(':');
-        buildState.effect = { type, n: Number(n) || 1 };
+        const [type, nRaw] = String(btn.dataset.bEffect || '').split(':');
+        buildState.effect = { type, n: nRaw === 'all' ? 'all' : Number(nRaw) || 1 };
         normalizeBuildState(buildState, 'personal');
         sfx('playTap');
         render();
@@ -1301,8 +1391,8 @@ function bindPlaying() {
   root.querySelectorAll('[data-gb-effect]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (busy) return;
-      const [type, n] = String(btn.dataset.gbEffect || '').split(':');
-      officeBuild.effect = { type, n: Number(n) || 1 };
+      const [type, nRaw] = String(btn.dataset.gbEffect || '').split(':');
+      officeBuild.effect = { type, n: nRaw === 'all' ? 'all' : Number(nRaw) || 1 };
       normalizeBuildState(officeBuild, 'group');
       sfx('playTap');
       render();

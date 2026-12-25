@@ -5,22 +5,39 @@ function pick(rng, arr) {
   return arr[Math.floor(rng() * arr.length)];
 }
 
+// Sabotage cards can slow a race to a crawl if a bot keeps shooting itself in
+// the foot. Bots prefer helpful cards (and a steal is fine — it only hurts the
+// bot when the bot steals from itself, which is a no-op); they only fall back
+// to harmful cards when every card in hand is a self-harming sabotage card.
+function isHarmfulCard(card) {
+  if (!card || card.category !== 'sabotage') return false;
+  const t = String(card.text || '').toLowerCase();
+  return /retreat|miss|lose/.test(t);
+}
+function pickRuleCard(hand) {
+  const helpful = hand.filter((c) => !isHarmfulCard(c));
+  const pool = helpful.length ? helpful : hand.filter((c) => /steal/i.test(String(c.text || '')));
+  const list = pool.length ? pool : hand;
+  return list.slice().sort((a, b) => a.letters - b.letters || a.id.localeCompare(b.id))[0];
+}
+
 export function actions(view, ctx = {}) {
   const rng = typeof ctx.rng === 'function' ? ctx.rng : Math.random;
   const you = view?.you;
   if (!view || !you || view.ended) return [];
 
   if (view.step === 'prep' && you.canPickRule && Array.isArray(you.hand) && you.hand.length) {
-    // Choose the shortest rule card to act earlier in the race.
-    const best = you.hand.slice().sort((a, b) => a.letters - b.letters || a.id.localeCompare(b.id))[0];
+    // Choose the shortest helpful rule card to act earlier in the race.
+    const best = pickRuleCard(you.hand);
     return { type: 'choose_personal_rule', ruleId: best.id };
   }
 
   if (view.step === 'change' && you.canChangeRule) {
     const hand = Array.isArray(you.hand) ? you.hand : [];
-    // Sometimes swap to one of the fresh cards, otherwise keep the current rule.
-    if (hand.length && rng() < 0.55) {
-      return { type: 'change_personal_rule', ruleId: pick(rng, hand).id };
+    const helpful = hand.filter((c) => !isHarmfulCard(c));
+    // Sometimes swap to one of the fresh helpful cards, otherwise keep the current rule.
+    if (helpful.length && rng() < 0.55) {
+      return { type: 'change_personal_rule', ruleId: pick(rng, helpful).id };
     }
     return { type: 'keep_personal_rule' };
   }
@@ -33,9 +50,10 @@ export function actions(view, ctx = {}) {
 
   if (view.step === 'office' && you.canChooseOffice) {
     const offered = you.officeOptions?.groupRules || [];
+    const helpfulOffered = offered.filter((g) => g.category !== 'sabotage');
     const roll = rng();
-    if (offered.length && roll < 0.35) {
-      const choice = pick(rng, offered);
+    if (helpfulOffered.length && roll < 0.35) {
+      const choice = pick(rng, helpfulOffered);
       return { type: 'office_choice', choice: 'group_rule', ruleId: choice.id };
     }
     if (roll < 0.8) return { type: 'office_choice', choice: 'ticket' };

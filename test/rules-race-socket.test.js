@@ -470,6 +470,14 @@ test('mixed sandbox (human + 8 bots): strict sequential turns, bots wait for the
       let rollCount = 0;
       for (const ev of view.events || []) {
         if (ev.type === 'player_finished') finished.add(ev.playerId);
+        if (ev.type === 'turn_skipped') {
+          // A skipped turn consumes that player's place in the order without a roll.
+          do {
+            cursor = (cursor + 1) % turnOrder.length;
+          } while (finished.has(turnOrder[cursor]));
+          assert.equal(ev.playerId, turnOrder[cursor], 'skipped turn follows the strict turn order');
+          continue;
+        }
         if (ev.type !== 'roll') continue;
         if (ev.extra) {
           // Bonus / escape roll: stays with the player whose turn it is.
@@ -521,8 +529,10 @@ test('mixed sandbox (human + 8 bots): strict sequential turns, bots wait for the
     let hs = host.last;
     assert.equal(hs.game.awaitingNextRound, true);
     validateSequential(tv.last.game.view);
-    const baseRollsR1 = (tv.last.game.view.events || []).filter((e) => e.type === 'roll' && !e.extra).length;
-    assert.equal(baseRollsR1, 9, 'one turn roll per active player in round 1');
+    const evR1 = tv.last.game.view.events || [];
+    const baseRollsR1 = evR1.filter((e) => e.type === 'roll' && !e.extra).length;
+    const skippedR1 = evR1.filter((e) => e.type === 'turn_skipped').length;
+    assert.equal(baseRollsR1 + skippedR1, 9, 'every active player acted in round 1 (rolled or skipped)');
     // At the host gate bots remain stopped.
     const evCountBefore = (tv.last.game.view.events || []).length;
     await sleep(450);

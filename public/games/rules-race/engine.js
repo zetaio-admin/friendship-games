@@ -31,6 +31,7 @@ import {
   groupRule,
   buildPersonalRule,
   buildGroupRule,
+  cardCategoryLabel,
   letterCount,
 } from './rules.js';
 
@@ -317,6 +318,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
       changeDone: false,
       turnLetters: null,
       ruleFiredCount: 0,
+      skipTurns: 0,
       finished: false,
       finishOrder: null,
       finishedAt: null,
@@ -388,16 +390,30 @@ function collectFirings(state, ctx) {
 }
 
 /**
+ * Who a sabotage-style effect hits: group rules always hit the roller; a
+ * personal rule with who:'any' hits the roller, a personal who:'self' rule
+ * hits its owner.
+ */
+function ruleTargetId(firing, ctx) {
+  if (firing.kind === 'group') return ctx.rollerId;
+  return firing.card.trigger?.who === 'any' ? ctx.rollerId : firing.owner.id;
+}
+
+/**
  * Fire every matching rule for an event (personal rules in registration order,
  * then the group rule). Emits public rule_fired events (personal rule text is
  * never public) and private notices for the owner. Returns the ordered list of
- * movement effects for the caller to apply at the right moment.
+ * movement effects for the caller to apply at the right moment, plus retreats
+ * that the caller applies after die resolution and positive rule moves.
  */
 function fireRules(state, ctx, now) {
   const firings = collectFirings(state, ctx);
   const moves = [];
+  const retreats = [];
   let ignorePrison = false;
   let ignorePrisonN = 0;
+  // Public group-rule source fields only — personal rule ids/texts stay secret.
+  const groupSource = (f) => (f.kind === 'group' ? { sourceId: f.card.id, sourceName: f.card.text } : {});
   for (const f of firings) {
     const eff = f.card.effect || {};
     if (f.kind === 'personal') {
@@ -459,9 +475,103 @@ function fireRules(state, ctx, now) {
         ignorePrison = true;
         ignorePrisonN = Math.max(ignorePrisonN, Number(eff.n) || 1);
       }
+    } else if (eff.type === 'retreat') {
+      retreats.push({ targetId: ruleTargetId(f, ctx), n: Number(eff.n) || 0, kind: f.kind });
+    } else if (eff.type === 'lose_tickets') {
+      const target = state.players[ruleTargetId(f, ctx)];
+      if (target && !target.finished && target.tickets > 0) {
+        const amount =
+          eff.n === 'all' ? target.tickets : Math.min(target.tickets, Math.max(0, Number(eff.n) || 0));
+        if (amount > 0) {
+          target.tickets -= amount;
+          emit(
+            state,
+            {
+              type: 'tickets_lost',
+              playerId: target.id,
+              playerName: target.name,
+              amount,
+              all: eff.n === 'all',
+              kind: f.kind,
+              ...groupSource(f),
+            },
+            now,
+          );
+        }
+      }
+    } else if (eff.type === 'lose_tickets_others') {
+      const n = Math.max(1, Number(eff.n) || 1);
+      for (const p of activePlayers(state)) {
+        if (p.id === ctx.rollerId) continue;
+        if (p.tickets <= 0) continue;
+        const amount = Math.min(p.tickets, n);
+        p.tickets -= amount;
+        emit(
+          state,
+          {
+            type: 'tickets_lost',
+            playerId: p.id,
+            playerName: p.name,
+            amount,
+            all: false,
+            kind: f.kind,
+            via: 'others',
+            ...groupSource(f),
+          },
+          now,
+        );
+      }
+    } else if (eff.type === 'skip_turn') {
+      const target = state.players[ruleTargetId(f, ctx)];
+      if (target && !target.finished) {
+        const amount = Math.max(1, Number(eff.n) || 1);
+        target.skipTurns = Math.min(6, (target.skipTurns || 0) + amount);
+        emit(
+          state,
+          {
+            type: 'turn_skip_set',
+            playerId: target.id,
+            playerName: target.name,
+            amount,
+            turns: target.skipTurns,
+            kind: f.kind,
+            ...groupSource(f),
+          },
+          now,
+        );
+      }
+    } else if (eff.type === 'steal_ticket') {
+      // Personal, who:'any' only: the owner steals from the roller.
+      const thief = f.owner;
+      const victim = state.players[ctx.rollerId];
+      if (
+        thief &&
+        !thief.finished &&
+        victim &&
+        !victim.finished &&
+        victim.id !== thief.id &&
+        victim.tickets > 0
+      ) {
+        const amount = Math.min(1, victim.tickets);
+        victim.tickets -= amount;
+        thief.tickets += amount;
+        emit(
+          state,
+          {
+            type: 'ticket_stolen',
+            fromId: victim.id,
+            fromName: victim.name,
+            toId: thief.id,
+            toName: thief.name,
+            amount,
+            kind: 'personal',
+          },
+          now,
+        );
+      }
     }
   }
-  return { moves, ignorePrison, ignorePrisonN, firings };
+  return { moves, retreats, ignorePrison, ignorePrisonN, firings };
 }
 
 function moveByDie(state, player, steps, now) {
@@ -471,7 +581,7 @@ function moveByDie(state, player, steps, now) {
   if (to !== from) {
     emit(state, { type: 'die_move', playerId: player.id, playerName: player.name, from, to }, now);
   }
-  if (player.pos >= state.trackLength) markFinished(state, player, now);
+  if (player.pos >= state.trackLength) markFinished(state, player, now, from, to);
   return { from, to };
 }
 
@@ -489,12 +599,39 @@ function applyMoveEffects(state, moves, now) {
     p.pos = to;
     moved.add(p.id);
     emit(state, { type: 'rule_move', playerId: p.id, playerName: p.name, from, to, amount: to - from, kind: m.kind }, now);
-    if (p.pos >= state.trackLength) markFinished(state, p, now);
+    if (p.pos >= state.trackLength) markFinished(state, p, now, from, to);
   }
   return moved;
 }
 
-function markFinished(state, player, now) {
+/**
+ * Apply rule retreats after die resolution and positive rule moves. Tokens
+ * move back up to `n` tiles (floor 0); finished / imprisoned targets are
+ * ignored, retreats never finish anyone and never open an office.
+ */
+function applyRetreatEffects(state, retreats, now) {
+  const moved = new Set();
+  for (const r of retreats || []) {
+    if (state.ended) break;
+    const p = state.players[r.targetId];
+    if (!p || p.finished || p.inPrison) continue;
+    const n = Number(r.n) || 0;
+    if (n <= 0) continue;
+    const from = p.pos;
+    const to = Math.max(0, from - n);
+    if (to === from) continue;
+    p.pos = to;
+    moved.add(p.id);
+    emit(
+      state,
+      { type: 'rule_retreat', playerId: p.id, playerName: p.name, from, to, amount: from - to, kind: r.kind },
+      now,
+    );
+  }
+  return moved;
+}
+
+function markFinished(state, player, now, from, to) {
   if (!player || player.finished) return;
   player.finished = true;
   player.pos = state.trackLength;
@@ -509,6 +646,8 @@ function markFinished(state, player, now) {
       playerId: player.id,
       playerName: player.name,
       place: player.finishOrder,
+      ...(Number.isFinite(from) ? { from } : {}),
+      ...(Number.isFinite(to) ? { to } : {}),
     },
     now,
   );
@@ -586,7 +725,7 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
   if (numeric != null) evCtx = { on: 'roll', face: numeric, rollerId: actor.id };
   else if (face === 'prison') evCtx = { on: 'prison', rollerId: actor.id };
   else if (face === 'escape' && wasInPrison) evCtx = { on: 'escape', rollerId: actor.id };
-  const ruleRes = evCtx ? fireRules(state, evCtx, now) : { moves: [], ignorePrison: false };
+  const ruleRes = evCtx ? fireRules(state, evCtx, now) : { moves: [], retreats: [], ignorePrison: false };
 
   let actualEscape = false;
   let dieMovedTo = null; // set only when the die face itself moved the actor
@@ -605,8 +744,13 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
         dieMovedTo = mv.to;
       }
     } else if (!actor.inPrison) {
-      actor.inPrison = true;
-      emit(state, { type: 'player_imprisoned', playerId: actor.id, playerName: actor.name }, now);
+      if (actor.pos > 0) {
+        actor.inPrison = true;
+        emit(state, { type: 'player_imprisoned', playerId: actor.id, playerName: actor.name }, now);
+      } else {
+        // START-tile safety: a racer still on tile 0 cannot be sent to prison.
+        emit(state, { type: 'prison_blocked', playerId: actor.id, playerName: actor.name, reason: 'start' }, now);
+      }
     }
   } else if (numeric != null) {
     if (!actor.inPrison && !actor.finished) {
@@ -623,10 +767,13 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
     state.offices.includes(dieMovedTo) &&
     state.offices.includes(actor.pos);
 
-  // Apply rule movement after the die movement. Any rule movement cancels the
-  // "landed on an office by die roll" benefit for that player.
+  // Apply rule movement after the die movement, then rule retreats. Any rule
+  // movement or retreat by the actor cancels the "landed on an office by die
+  // roll" benefit for that player.
   const moved = applyMoveEffects(state, ruleRes.moves, now);
   if (moved.has(actor.id)) dieLandedOffice = false;
+  const retreated = applyRetreatEffects(state, ruleRes.retreats, now);
+  if (retreated.has(actor.id)) dieLandedOffice = false;
   if (actor.inPrison || actor.finished) dieLandedOffice = false;
   if (actor.pos < 0 || !state.offices.includes(actor.pos)) dieLandedOffice = false;
 
@@ -636,6 +783,10 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
     if (offRes.moves.length) {
       const offMoved = applyMoveEffects(state, offRes.moves, now);
       if (offMoved.has(actor.id)) dieLandedOffice = false;
+    }
+    if (offRes.retreats?.length) {
+      const offRetreated = applyRetreatEffects(state, offRes.retreats, now);
+      if (offRetreated.has(actor.id)) dieLandedOffice = false;
     }
     if (!actor.finished && !actor.inPrison && state.offices.includes(actor.pos)) {
       emit(state, { type: 'office_landed', playerId: actor.id, playerName: actor.name, tile: actor.pos }, now);
@@ -662,33 +813,139 @@ function nextActiveAfter(state, fromId) {
   return null;
 }
 
+/**
+ * A full race round is done once every still-active player has finished or
+ * acted (taken a normal or a skipped turn) in it.
+ */
+function roundIsDone(state) {
+  return state.order.every((id) => {
+    const p = state.players[id];
+    return !p || p.finished || state.roundActed.includes(id);
+  });
+}
+
+/** How many turns belong to the current full round (finished racers who already acted still count). */
+function turnTotalFor(state) {
+  if (state.step !== 'turn' && state.step !== 'office') return 0;
+  return state.order.filter((id) => {
+    const p = state.players[id];
+    return p && (!p.finished || state.roundActed.includes(id));
+  }).length;
+}
+
+/**
+ * Explicit round vs turn counters:
+ *  - roundNumber: the host-started full round (every active racer takes one turn)
+ *  - nextRound: the round that starts next (same as roundNumber during a round)
+ *  - turnNumber / turnTotal: position of the current player's turn inside the round (0 when between turns)
+ */
+function roundTurnInfo(state) {
+  const activeStep = state.step === 'turn' || state.step === 'office';
+  const completed =
+    state.awaitingRound != null
+      ? state.awaitingRound - 1
+      : state.changeAfterRound != null
+        ? state.changeAfterRound
+        : state.raceRound || 1;
+  const roundNumber = state.step === 'wait' || state.step === 'change' ? Math.max(1, completed) : Math.max(1, state.raceRound || 1);
+  let nextRound;
+  if (state.awaitingRound != null) nextRound = state.awaitingRound;
+  else if (state.changeAfterRound != null) nextRound = state.changeAfterRound + 1;
+  else if (state.step === 'wait' || state.step === 'change') nextRound = roundNumber + 1;
+  else nextRound = roundNumber;
+  const turnTotal = activeStep ? turnTotalFor(state) : 0;
+  const turnNumber = activeStep ? Math.max(1, Math.min(turnTotal || 1, state.roundActed.length + 1)) : 0;
+  return { roundNumber, nextRound, turnNumber, turnTotal };
+}
+
+/**
+ * Shared round-completion logic: every 3rd complete round opens the rule-change
+ * window, otherwise the race stops at the host wait gate.
+ */
+function handleRoundDone(state, now = Date.now()) {
+  const completed = state.raceRound || 1;
+  if (completed % RULE_CHANGE_EVERY === 0) {
+    openChangeWindow(state, completed, now);
+    return 'change';
+  }
+  state.raceRound = completed + 1;
+  state.roundActed = [];
+  // Between full rounds the race waits for the host to start the next round.
+  enterRoundWait(state, completed, now);
+  return 'wait';
+}
+
 function advanceToNextTurn(state, now = Date.now()) {
   if (state.ended) return;
   if (!anyActive(state)) {
     endGame(state, now, 'all_finished');
     return;
   }
-  const nextId = nextActiveAfter(state, state.currentId);
-  if (!nextId) {
-    endGame(state, now, 'all_finished');
+  let fromId = state.currentId;
+  // Each skipped turn consumes one skipTurns charge, so this loop always terminates.
+  for (;;) {
+    const nextId = nextActiveAfter(state, fromId);
+    if (!nextId) {
+      endGame(state, now, 'all_finished');
+      return;
+    }
+    const nextPlayer = state.players[nextId];
+    if ((nextPlayer.skipTurns || 0) > 0) {
+      // Skipped turn: counts as acted for the round, burns one charge, and
+      // passes straight on without starting the player's roll timer.
+      nextPlayer.skipTurns -= 1;
+      state.round += 1;
+      state.currentId = nextId;
+      state.step = 'turn';
+      state.pending = null;
+      state.timer = { endsAt: null, remainingMs: null, paused: false };
+      state.roundMs = 0;
+      if (!state.roundActed.includes(nextId)) state.roundActed.push(nextId);
+      emit(
+        state,
+        {
+          type: 'turn_skipped',
+          round: state.round,
+          raceRound: state.raceRound,
+          turnNumber: state.roundActed.length,
+          turnTotal: turnTotalFor(state),
+          playerId: nextId,
+          playerName: nextPlayer.name,
+          turnsLeft: nextPlayer.skipTurns,
+        },
+        now,
+      );
+      if (!anyActive(state)) {
+        endGame(state, now, 'all_finished');
+        return;
+      }
+      if (roundIsDone(state)) {
+        handleRoundDone(state, now);
+        return;
+      }
+      fromId = nextId;
+      continue;
+    }
+    state.round += 1;
+    state.currentId = nextId;
+    state.step = 'turn';
+    state.pending = null;
+    setTurnTimer(state, now);
+    emit(
+      state,
+      {
+        type: 'turn_started',
+        round: state.round,
+        raceRound: state.raceRound,
+        turnNumber: state.roundActed.length + 1,
+        turnTotal: turnTotalFor(state),
+        playerId: nextId,
+        playerName: nextPlayer.name,
+      },
+      now,
+    );
     return;
   }
-  state.round += 1;
-  state.currentId = nextId;
-  state.step = 'turn';
-  state.pending = null;
-  setTurnTimer(state, now);
-  emit(
-    state,
-    {
-      type: 'turn_started',
-      round: state.round,
-      raceRound: state.raceRound,
-      playerId: nextId,
-      playerName: state.players[nextId].name,
-    },
-    now,
-  );
 }
 
 /** Draw 4 fresh cards for a rule-change window, excluding the player's current rule. */
@@ -794,20 +1051,8 @@ function completeTurn(state, now = Date.now()) {
     return;
   }
   // A full round completes once every still-active player has rolled (or finished).
-  const roundDone = state.order.every((id) => {
-    const p = state.players[id];
-    return !p || p.finished || state.roundActed.includes(id);
-  });
-  if (roundDone) {
-    const completed = state.raceRound || 1;
-    if (completed % RULE_CHANGE_EVERY === 0) {
-      openChangeWindow(state, completed, now);
-      return;
-    }
-    state.raceRound = completed + 1;
-    state.roundActed = [];
-    // Between full rounds the race waits for the host to start the next round.
-    enterRoundWait(state, completed, now);
+  if (roundIsDone(state)) {
+    handleRoundDone(state, now);
     return;
   }
   advanceToNextTurn(state, now);
@@ -856,7 +1101,15 @@ function startRace(state, now = Date.now()) {
   );
   emit(
     state,
-    { type: 'turn_started', round: 1, raceRound: 1, playerId: state.currentId, playerName: state.players[state.currentId].name },
+    {
+      type: 'turn_started',
+      round: 1,
+      raceRound: 1,
+      turnNumber: 1,
+      turnTotal: turnTotalFor(state),
+      playerId: state.currentId,
+      playerName: state.players[state.currentId].name,
+    },
     now,
   );
 }
@@ -962,9 +1215,11 @@ function actEscapeTicket(state, actor, now) {
   actor.tickets -= 1;
   actor.inPrison = false;
   emit(state, { type: 'prison_escape', playerId: actor.id, playerName: actor.name, via: 'ticket' }, now);
-  // Escaping triggers any escape rules (owners move; roller may move).
+  // Escaping triggers any escape rules (owners move; the roller may be
+  // moved or sabotaged). The prisoner is already free before moves/retreats.
   const escRes = fireRules(state, { on: 'escape', rollerId: actor.id }, now);
   applyMoveEffects(state, escRes.moves, now);
+  applyRetreatEffects(state, escRes.retreats, now);
   if (state.ended) return ok();
   if (actor.finished) {
     completeTurn(state, now);
@@ -1358,6 +1613,7 @@ function computeResult(state, reason) {
       finishOrder: p.finishOrder,
       inPrison: p.inPrison,
       tickets: p.tickets,
+      skipTurns: p.skipTurns || 0,
       letters: card?.letters ?? null,
       ruleId: p.personalRuleId,
       ruleText: card?.text || null,
@@ -1379,6 +1635,8 @@ function computeResult(state, reason) {
     subline: `${finishedCount} of ${n} finished a ${state.trackLength}-tile track${gcard ? ` · Group rule: “${gcard.text}”` : ' · No group rule set'}`,
     reason,
     round: state.round,
+    roundsPlayed: Math.max(1, state.raceRound || 1),
+    turns: state.round,
     trackLength: state.trackLength,
     offices: state.offices,
     groupRule: gcard
@@ -1439,6 +1697,7 @@ function publicPlayer(state, id) {
     pos: p.pos,
     inPrison: p.inPrison,
     tickets: p.tickets,
+    skipTurns: p.skipTurns || 0,
     finished: p.finished,
     finishOrder: p.finishOrder,
     hasPicked: p.hasPicked,
@@ -1462,6 +1721,7 @@ function turnOrderPublic(state) {
         (p.personalRuleId ? resolvePersonalRule(state, p.personalRuleId)?.letters ?? null : null),
       finished: p.finished,
       finishOrder: p.finishOrder,
+      skipTurns: p.skipTurns || 0,
     }));
 }
 
@@ -1482,6 +1742,40 @@ function publicFeed(state) {
       } else {
         lines.push({ tone: 'group', tag: 'GROUP RULE', text: `Group rule fired — ${ev.ruleText}` });
       }
+    } else if (ev.type === 'prison_blocked') {
+      lines.push({ tone: 'sky', tag: 'PRISON', text: `${ev.playerName} is safe on START — prison ignored` });
+    } else if (ev.type === 'rule_retreat') {
+      lines.push({
+        tone: 'flame',
+        tag: 'SABOTAGE',
+        text: `${ev.playerName} retreated ${ev.amount} tile${ev.amount === 1 ? '' : 's'} (${ev.from} → ${ev.to})`,
+      });
+    } else if (ev.type === 'tickets_lost') {
+      lines.push({
+        tone: 'flame',
+        tag: 'SABOTAGE',
+        text: ev.all
+          ? `${ev.playerName} lost all their escape tickets`
+          : `${ev.playerName} lost ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'}`,
+      });
+    } else if (ev.type === 'ticket_stolen') {
+      lines.push({
+        tone: 'flame',
+        tag: 'SABOTAGE',
+        text: `${ev.toName} stole ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'} from ${ev.fromName}`,
+      });
+    } else if (ev.type === 'turn_skip_set') {
+      lines.push({
+        tone: 'flame',
+        tag: 'SABOTAGE',
+        text: `${ev.playerName} will miss ${ev.turns > 1 ? `their next ${ev.turns} turns` : 'their next turn'}`,
+      });
+    } else if (ev.type === 'turn_skipped') {
+      lines.push({
+        tone: 'flame',
+        tag: 'SKIP',
+        text: `${ev.playerName} misses their turn${ev.turnsLeft > 0 ? ` (${ev.turnsLeft} more to skip)` : ''}`,
+      });
     } else if (ev.type === 'office_landed') {
       lines.push({ tone: 'office', tag: 'OFFICE', text: `${ev.playerName} landed on office tile ${ev.tile}` });
     } else if (ev.type === 'group_rule_changed') {
@@ -1543,27 +1837,31 @@ function hostSummary(state) {
   const gcard = state.groupRuleId ? resolveGroupRule(state, state.groupRuleId) : null;
   const activeCount = activePlayers(state).length;
   const changeDecided = state.order.map((id) => state.players[id]).filter((p) => p && !p.finished && p.changeDone).length;
+  const rti = roundTurnInfo(state);
+  const turnTag = rti.turnTotal > 0 ? `TURN ${rti.turnNumber}/${rti.turnTotal}` : null;
   const stepLabel =
     state.step === 'prep'
       ? 'CHOOSE PERSONAL RULES'
       : state.step === 'change'
-        ? `RULE CHANGE WINDOW · ${changeDecided}/${activeCount} DECIDED`
+        ? `ROUND ${rti.roundNumber} · RULE CHANGE WINDOW · ${changeDecided}/${activeCount} DECIDED`
         : state.step === 'wait'
-          ? `ROUND ${Math.max(1, (state.awaitingRound || 1) - 1)} COMPLETE · WAITING FOR HOST`
+          ? `ROUND ${rti.roundNumber} COMPLETE · START ROUND ${rti.nextRound} · WAITING FOR HOST`
           : state.step === 'office'
-          ? `OFFICE CHOICE · ${state.players[state.pending?.playerId]?.name || ''}`
+          ? `${turnTag ? `${turnTag} · ` : ''}OFFICE CHOICE · ${state.players[state.pending?.playerId]?.name || ''}`
           : state.step === 'turn'
-            ? `ROLL · ${cur?.name || ''}`
+            ? `${turnTag ? `${turnTag} · ` : ''}ROLL · ${cur?.name || ''}`
             : state.step === 'ended'
               ? 'GAME OVER'
               : 'GET READY';
   const ranked = rankPlayers(state).map((p, i) => {
     const status = p.finished ? `Finished ${ordinal(p.finishOrder)}` : `Tile ${p.pos}/${state.trackLength}`;
+    const skip = p.skipTurns || 0;
     return {
       rank: i + 1,
       name: p.name,
       right: p.finished ? 'FINISHED' : `TILE ${p.pos}`,
-      sub: `${status}${p.inPrison ? ' · in prison' : ''} · ${p.tickets} ticket${p.tickets === 1 ? '' : 's'} · ${p.ruleFiredCount || 0} rule fire${p.ruleFiredCount === 1 ? '' : 's'}`,
+      skipTurns: skip,
+      sub: `${status}${p.inPrison ? ' · in prison' : ''} · ${p.tickets} ticket${p.tickets === 1 ? '' : 's'} · ${p.ruleFiredCount || 0} rule fire${p.ruleFiredCount === 1 ? '' : 's'}${skip ? ` · skipping ${skip} turn${skip === 1 ? '' : 's'}` : ''}`,
     };
   });
   return {
@@ -1572,12 +1870,17 @@ function hostSummary(state) {
       state.step === 'prep'
         ? 'Players are choosing their secret personal rule on their phones. When the timer ends (or you force the step) the race starts in rule-letter order.'
         : state.step === 'change'
-          ? 'Every 3 complete rounds (all active players have rolled), players may swap their secret personal rule for one of 4 fresh cards — or keep it. The timer or Force keeps the current rule for anyone undecided; turn order does not change.'
+          ? `Round ${rti.roundNumber} is complete — every 3 complete rounds players may swap their secret personal rule for one of 4 fresh cards, build a new one, or keep it. The timer or Force keeps the current rule for anyone undecided; turn order does not change. The host starts Round ${rti.nextRound} once the window closes.`
           : state.step === 'office'
-            ? 'The player on the office chooses a benefit — escape ticket, bonus roll, or a new group rule. The timer or Force defaults to an escape ticket.'
-            : 'When the turn timer hits zero (or you force the step) the current player auto-rolls. Pause or resume the clock any time; the race ends when everyone reaches the finish tile.',
+            ? `Turn ${rti.turnNumber} of ${rti.turnTotal} in Round ${rti.roundNumber}: the player on the office chooses a benefit — escape ticket, bonus roll, or a new group rule. The timer or Force defaults to an escape ticket.`
+            : state.step === 'wait'
+              ? `Round ${rti.roundNumber} is complete — every racer has taken their turn. The TV and phones wait for you; start Round ${rti.nextRound} when everyone is ready.`
+              : state.step === 'turn'
+                ? `Turn ${rti.turnNumber} of ${rti.turnTotal} in Round ${rti.roundNumber}: ${cur?.name || 'the current racer'} rolls. When the turn timer hits zero (or you force the step) the current player auto-rolls. Every racer takes one turn per round, in order; the host starts the next round once the round is complete.`
+                : 'When the turn timer hits zero (or you force the step) the current player auto-rolls. Pause or resume the clock any time; the race ends when everyone reaches the finish tile.',
     stats: [
       { label: 'Track', value: `${state.trackLength} tiles` },
+      ...(rti.turnTotal > 0 ? [{ label: 'Turn', value: `${rti.turnNumber}/${rti.turnTotal}` }] : []),
       { label: state.step === 'change' ? 'Decided' : 'Current', value: state.step === 'change' ? `${changeDecided}/${activeCount}` : cur ? `${cur.name}` : '—' },
       { label: 'Finished', value: `${finished}/${n}` },
       { label: 'Group rule', value: gcard ? 'Active' : 'None' },
@@ -1621,11 +1924,16 @@ export function publicView(state, ctx = {}) {
         optionCount: state.pending.options?.groupRules?.length || 0,
       }
     : null;
+  const rti = roundTurnInfo(state);
   return {
     phase: state.ended ? 'ended' : 'playing',
     ended: state.ended,
     round: state.round,
     raceRound: state.raceRound || 1,
+    roundNumber: rti.roundNumber,
+    nextRound: rti.nextRound,
+    turnNumber: rti.turnNumber,
+    turnTotal: rti.turnTotal,
     ruleChangeEvery: RULE_CHANGE_EVERY,
     changeAfterRound: state.changeAfterRound ?? null,
     awaitingNextRound: !!state.awaitingNextRound,
@@ -1714,6 +2022,7 @@ export function playerView(state, playerId, ctx = {}) {
     pos: actor.pos,
     inPrison: actor.inPrison,
     tickets: actor.tickets,
+    skipTurns: actor.skipTurns || 0,
     finished: actor.finished,
     finishOrder: actor.finishOrder,
     ruleFiredCount: actor.ruleFiredCount || 0,
@@ -1759,11 +2068,16 @@ export function playerView(state, playerId, ctx = {}) {
       : null,
   };
 
+  const rti = roundTurnInfo(state);
   return {
     phase: ended ? 'ended' : 'playing',
     ended,
     round: state.round,
     raceRound: state.raceRound || 1,
+    roundNumber: rti.roundNumber,
+    nextRound: rti.nextRound,
+    turnNumber: rti.turnNumber,
+    turnTotal: rti.turnTotal,
     ruleChangeEvery: RULE_CHANGE_EVERY,
     changeAfterRound: state.changeAfterRound ?? null,
     awaitingNextRound: !!state.awaitingNextRound,
@@ -1889,6 +2203,7 @@ export {
   groupRule,
   buildPersonalRule,
   buildGroupRule,
+  cardCategoryLabel,
   letterCount,
 };
 
