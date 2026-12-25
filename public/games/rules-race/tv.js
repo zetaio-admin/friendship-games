@@ -304,6 +304,32 @@ function findViewPlayer(v, id) {
   return (v?.players || []).find((p) => p.id === id) || null;
 }
 
+/**
+ * Rules Race has two clocks: the host-started full ROUND and each racer's TURN
+ * inside it. Views carry explicit roundNumber/nextRound/turnNumber/turnTotal
+ * fields; this fills them in for replayed event views as well.
+ */
+function viewRoundMeta(v) {
+  if (!v) return { roundNumber: 1, nextRound: 1, turnNumber: 0, turnTotal: 0 };
+  const step = v.step;
+  let roundNumber = Number.isFinite(v.roundNumber) ? v.roundNumber : null;
+  let nextRound = Number.isFinite(v.nextRound) ? v.nextRound : null;
+  if (roundNumber == null) {
+    if (step === 'change') roundNumber = Math.max(1, v.changeAfterRound ?? v.raceRound ?? 1);
+    else if (step === 'wait') roundNumber = Math.max(1, (v.awaitingRound ?? 2) - 1);
+    else if (step === 'prep') roundNumber = 1;
+    else roundNumber = Math.max(1, v.raceRound || 1);
+  }
+  if (nextRound == null) {
+    if (step === 'wait' && v.awaitingRound != null) nextRound = v.awaitingRound;
+    else if (step === 'change') nextRound = roundNumber + 1;
+    else nextRound = roundNumber;
+  }
+  const turnNumber = Number.isFinite(v.turnNumber) ? v.turnNumber : 0;
+  const turnTotal = Number.isFinite(v.turnTotal) ? v.turnTotal : 0;
+  return { roundNumber, nextRound, turnNumber, turnTotal };
+}
+
 function applyEventToView(v, ev) {
   if (!v) return;
   if (!Array.isArray(v.events)) v.events = [];
@@ -313,6 +339,10 @@ function applyEventToView(v, ev) {
       v.step = 'prep';
       v.round = 1;
       v.raceRound = 1;
+      v.roundNumber = 1;
+      v.nextRound = 1;
+      v.turnNumber = 0;
+      v.turnTotal = 0;
       break;
     case 'rule_picked': {
       const p = findViewPlayer(v, ev.playerId);
@@ -323,6 +353,10 @@ function applyEventToView(v, ev) {
       v.step = 'turn';
       v.round = 1;
       v.raceRound = 1;
+      v.roundNumber = 1;
+      v.nextRound = 1;
+      v.turnNumber = 1;
+      v.turnTotal = (ev.turnOrder || []).length || 0;
       v.awaitingNextRound = false;
       v.awaitingRound = null;
       break;
@@ -330,6 +364,10 @@ function applyEventToView(v, ev) {
       v.step = 'turn';
       v.round = ev.round ?? v.round;
       if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      v.roundNumber = Math.max(1, ev.raceRound ?? v.raceRound ?? 1);
+      v.nextRound = v.roundNumber;
+      if (ev.turnNumber != null) v.turnNumber = ev.turnNumber;
+      if (ev.turnTotal != null) v.turnTotal = ev.turnTotal;
       v.currentPlayerId = ev.playerId;
       v.currentPlayerName = ev.playerName;
       v.pending = null;
@@ -343,6 +381,10 @@ function applyEventToView(v, ev) {
       if (p) p.skipTurns = Math.max(0, Number.isFinite(ev.turnsLeft) ? ev.turnsLeft : (Number(p.skipTurns) || 1) - 1);
       v.round = ev.round ?? v.round;
       if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      v.roundNumber = Math.max(1, ev.raceRound ?? v.raceRound ?? 1);
+      v.nextRound = v.roundNumber;
+      if (ev.turnNumber != null) v.turnNumber = ev.turnNumber;
+      if (ev.turnTotal != null) v.turnTotal = ev.turnTotal;
       break;
     }
     case 'roll': {
@@ -446,12 +488,20 @@ function applyEventToView(v, ev) {
       v.step = 'wait';
       v.awaitingNextRound = true;
       v.awaitingRound = ev.nextRound;
+      v.roundNumber = Math.max(1, ev.round ?? (ev.nextRound || 2) - 1);
+      v.nextRound = ev.nextRound ?? v.roundNumber + 1;
+      v.turnNumber = 0;
+      v.turnTotal = 0;
       v.pending = null;
       break;
     case 'rule_change_opened':
       v.step = 'change';
       v.changeAfterRound = ev.afterRound;
       if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      v.roundNumber = Math.max(1, ev.afterRound ?? v.raceRound ?? 1);
+      v.nextRound = v.roundNumber + 1;
+      v.turnNumber = 0;
+      v.turnTotal = 0;
       v.awaitingNextRound = false;
       v.awaitingRound = null;
       v.pending = null;
@@ -459,6 +509,12 @@ function applyEventToView(v, ev) {
     case 'rule_change_closed':
       v.changeAfterRound = null;
       if (ev.raceRound != null) v.raceRound = ev.raceRound;
+      if (ev.afterRound != null) {
+        v.roundNumber = Math.max(1, ev.afterRound);
+        v.nextRound = Math.max(1, ev.afterRound + 1);
+      }
+      v.turnNumber = 0;
+      v.turnTotal = 0;
       break;
     default:
       break;
@@ -751,7 +807,8 @@ function ensureSkeleton(view) {
         <div><div class="rr-brand-kicker">FRIENDSHIP GAMES · RULES RACE</div><div class="rr-brand-title">RULES RACE</div></div>
       </div>
       <div class="rr-tv-chips">
-        <span class="rr-chip rr-chip-turn" id="rr-turn-chip">TURN 1</span>
+        <span class="rr-chip rr-chip-round" id="rr-round-chip">ROUND 1</span>
+        <span class="rr-chip rr-chip-turn" id="rr-turn-chip">TURN 1/8</span>
         <span class="rr-chip rr-chip-clock" id="rr-clock" ${timerAttrs(view.timer, view.roundMs, skew)}>--:--</span>
         <span class="rr-chip rr-chip-fin" id="rr-fin-chip">0 FINISHED</span>
       </div>
@@ -969,20 +1026,21 @@ function scheduleLayout() {
 function centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCount, activeCount, rollAt }) {
   const players = view.players || [];
   const lr = view.lastRoll;
+  const meta = viewRoundMeta(view);
   const idleDie = `<div class="rr-center-die">${dieFaceHTML(null, 'is-idle')}</div>`;
   if (isPrep) {
     const picked = players.filter((p) => p.hasPicked).length;
     return `<div class="rr-center-idle">
       ${idleDie}
       <div class="rr-center-who">
-        <span class="rr-center-kicker">PERSONAL-RULE DRAFT</span>
+        <span class="rr-center-kicker">ROUND ${meta.roundNumber} · PERSONAL-RULE DRAFT</span>
         <b class="rr-center-title">PICK YOUR RULE</b>
         <span class="rr-center-result">${picked} / ${players.length} players picked</span>
       </div>
     </div>`;
   }
   if (isChange) {
-    const completed = Math.max(1, view.changeAfterRound ?? view.raceRound ?? 1);
+    const completed = meta.roundNumber;
     return `<div class="rr-center-idle">
       ${idleDie}
       <div class="rr-center-who">
@@ -993,13 +1051,13 @@ function centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCoun
     </div>`;
   }
   if (isWait) {
-    const completed = Math.max(1, (view.awaitingRound || 2) - 1);
+    const completed = meta.roundNumber;
     return `<div class="rr-center-idle">
       ${idleDie}
       <div class="rr-center-who">
         <span class="rr-center-kicker">ROUND ${completed} COMPLETE</span>
         <b class="rr-center-title">WAITING FOR HOST</b>
-        <span class="rr-center-result">Round ${view.awaitingRound || completed + 1} starts when the host says go</span>
+        <span class="rr-center-result">Every racer took their turn · host starts Round ${meta.nextRound}</span>
       </div>
     </div>`;
   }
@@ -1029,6 +1087,7 @@ function centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCoun
     return `<div class="rr-center-idle">
       ${idleDie}
       <div class="rr-center-who">
+        <span class="rr-center-kicker">ROUND ${meta.roundNumber} · TURN ${meta.turnNumber}/${meta.turnTotal}</span>
         <b class="rr-center-title">NOW TO ROLL${cur.inPrison ? ' · IN PRISON' : ''}</b>
         <div class="rr-center-player rr-center-player-next">
           <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
@@ -1063,9 +1122,16 @@ function renderGame(view) {
     ? (view.players || []).find((p) => p.id === view.currentPlayerId) || null
     : null;
   const pending = view.pending || null;
-  const completedRound = isWait ? Math.max(1, (view.awaitingRound || 1) - 1) : (view.raceRound || 1);
+  const roundMeta = viewRoundMeta(view);
+  const completedRound = roundMeta.roundNumber;
+  const nextRound = roundMeta.nextRound;
 
-  // Header chips
+  // Header chips: ROUND is the fixed host-started round; TURN shows which
+  // player's turn it is inside that round (plus stage states between turns).
+  const roundChip = stageEl.querySelector('#rr-round-chip');
+  if (roundChip) {
+    roundChip.textContent = `ROUND ${completedRound}`;
+  }
   const turnChip = stageEl.querySelector('#rr-turn-chip');
   if (turnChip) {
     turnChip.textContent = isPrep
@@ -1073,8 +1139,12 @@ function renderGame(view) {
       : isChange
         ? 'RULE CHANGE'
         : isWait
-          ? `ROUND ${completedRound} DONE`
-          : `TURN ${view.round}`;
+          ? 'HOST WAIT'
+          : roundMeta.turnNumber && roundMeta.turnTotal
+            ? `TURN ${roundMeta.turnNumber}/${roundMeta.turnTotal}${cur ? ` · ${cur.name}` : ''}`
+            : roundMeta.turnNumber
+              ? `TURN ${roundMeta.turnNumber}`
+              : 'TURN';
   }
   const finChip = stageEl.querySelector('#rr-fin-chip');
   if (finChip) finChip.textContent = `${(view.finishOrder || []).length} FINISHED`;
@@ -1090,20 +1160,21 @@ function renderGame(view) {
   const nowText = stageEl.querySelector('#rr-now-text');
   if (ribbon && nowText) {
     let text = '';
+    const turnText = roundMeta.turnNumber && roundMeta.turnTotal ? `Turn ${roundMeta.turnNumber} of ${roundMeta.turnTotal} · ` : '';
     if (view.timer?.paused) text = 'CLOCK PAUSED — waiting for the host';
     else if (isPrep) {
       const picked = (view.players || []).filter((p) => p.hasPicked).length;
-      text = `${picked}/${(view.players || []).length} players picked a secret personal rule — shorter rule acts first`;
+      text = `Round ${completedRound} · ${picked}/${(view.players || []).length} players picked a secret personal rule — shorter rule acts first`;
     } else if (isChange) {
-      text = `RULE CHANGE WINDOW · Round ${completedRound} complete — ${decidedCount}/${activeCount} players decided · swap or keep your secret rule`;
+      text = `Round ${completedRound} complete — rule-change window · ${decidedCount}/${activeCount} players decided · swap or keep your secret rule`;
     } else if (isWait) {
-      text = `Round ${completedRound} complete — waiting for the host to start Round ${view.awaitingRound || completedRound + 1}`;
+      text = `Round ${completedRound} complete — every racer took their turn · waiting for the host to start Round ${nextRound}`;
     } else if (isOffice && pending) {
-      text = `${pending.playerName} landed on office tile ${pending.tile} — choosing a benefit`;
+      text = `Round ${completedRound} · ${turnText}${pending.playerName} landed on office tile ${pending.tile} — choosing a benefit`;
     } else if (cur) {
       text = cur.inPrison
-        ? `${cur.name} is in the prison cell — roll for escape or spend a ticket`
-        : `${cur.name} to roll — tile ${cur.pos} / ${view.trackLength}`;
+        ? `Round ${completedRound} · ${turnText}${cur.name} is in the prison cell — roll for escape or spend a ticket`
+        : `Round ${completedRound} · ${turnText}${cur.name} to roll — tile ${cur.pos} / ${view.trackLength}`;
     }
     if (callout && callout.text) {
       text = callout.text;
@@ -1134,7 +1205,7 @@ function renderGame(view) {
     let meta = 'Pick your secret rule on your phone';
     let kicker = 'NOW ROLLING';
     if (isPrep) {
-      kicker = 'PREP';
+      kicker = `ROUND ${completedRound} · PREP`;
       whoName = 'Personal-rule draft';
       meta = 'Pick a card or build your own on the phone';
     } else if (isChange) {
@@ -1144,12 +1215,13 @@ function renderGame(view) {
     } else if (isWait) {
       kicker = 'WAITING FOR HOST';
       whoName = `Round ${completedRound} complete`;
-      meta = `Host starts Round ${view.awaitingRound || completedRound + 1}`;
+      meta = `Every racer took their turn · host starts Round ${nextRound}`;
     } else if (isOffice && pending) {
-      kicker = 'OFFICE CHOICE';
+      kicker = `ROUND ${completedRound} · TURN ${roundMeta.turnNumber}/${roundMeta.turnTotal} · OFFICE CHOICE`;
       whoName = `${pending.playerName} · OFFICE`;
       meta = `Choosing a benefit on tile ${pending.tile}`;
     } else if (cur) {
+      kicker = `ROUND ${completedRound} · TURN ${roundMeta.turnNumber}/${roundMeta.turnTotal} · NOW ROLLING`;
       whoName = cur.name;
       meta = `Tile ${cur.pos} / ${view.trackLength}${cur.inPrison ? ' · IN PRISON' : ''} · ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'}`;
     }
@@ -1277,7 +1349,7 @@ function renderResult(res, view) {
       ${winner ? confetti(40) : ''}
       <div class="rr-tv-result">
         <header class="rr-tv-res-head">
-          <div class="rr-tv-res-kicker">RULES RACE · GAME OVER · ${esc(res.round)} TURNS · ${esc(res.trackLength)} TILES</div>
+          <div class="rr-tv-res-kicker">RULES RACE · GAME OVER · ${esc(res.roundsPlayed ?? '—')} ROUND${(res.roundsPlayed ?? 1) === 1 ? '' : 'S'} · ${esc(res.turns ?? res.round)} TURNS · ${esc(res.trackLength)} TILES</div>
           <h1>${esc((winner?.name || 'WINNER').toUpperCase())} WINS</h1>
           <p class="rr-tv-res-sub">${esc(res.subline || '')}</p>
         </header>

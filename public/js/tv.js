@@ -493,7 +493,7 @@ function showWaiting() {
                 ? members
                     .map(
                       (m) =>
-                        `<span class="ltv-player"><i>${m.points}</i>${esc(m.name)}</span>`,
+                        `<span class="ltv-player"><i>${m.points}</i><b>${esc(m.name)}</b></span>`,
                     )
                     .join('')
                 : '<span class="ltv-waiting">Waiting for the first player to join…</span>'

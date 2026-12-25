@@ -1814,7 +1814,7 @@ function publicFeed(state) {
       lines.push({
         tone: 'round',
         tag: 'ROUND COMPLETE',
-        text: `Round ${ev.round} complete (every racer rolled) — waiting for host to start Round ${ev.nextRound}`,
+        text: `Round ${ev.round} complete (every racer took their turn) — waiting for host to start Round ${ev.nextRound}`,
       });
     } else if (ev.type === 'game_over') {
       lines.push({ tone: 'finish', tag: 'GAME OVER', text: `${ev.winnerName} wins Rules Race` });

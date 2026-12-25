@@ -1013,9 +1013,14 @@ export function createAppServer(options = {}) {
         gameId: room.gameId,
         title: mod.meta.title,
         phase: room.phase,
-        round: st?.round ?? 0,
+        // Rules Race distinguishes full rounds (host-started) from single
+        // turns; its publicView exposes roundNumber/turnNumber/turnTotal.
+        round: pub?.roundNumber ?? st?.round ?? 0,
+        turnNumber: pub?.turnNumber ?? 0,
+        turnTotal: pub?.turnTotal ?? 0,
+        currentPlayerName: pub?.currentPlayerName ?? null,
         awaitingNextRound: !!st?.awaitingNextRound,
-        nextRound: st?.awaitingRound ?? null,
+        nextRound: pub?.nextRound ?? st?.awaitingRound ?? null,
         timer: st?.timer ?? null,
         roundMs: st?.roundMs ?? null,
         totalPlayers: list.length,
@@ -1801,6 +1806,15 @@ export function createAppServer(options = {}) {
       .map((s) => {
         const room = s.gameCode ? rooms.get(s.gameCode) : null;
         const last = (s.history || []).slice(-1)[0] || null;
+        let activePub = null;
+        if (room?.gameState && room.phase !== 'briefing') {
+          const mod = getGame(room.gameId);
+          if (mod?.publicView) {
+            const list = [...room.players.values()];
+            const drawnCount = list.filter((p) => p.drawn).length;
+            activePub = mod.publicView(room.gameState, { phase: room.phase, drawnCount, totalPlayers: list.length, now: Date.now() });
+          }
+        }
         return {
           id: s.id,
           code: s.code,
@@ -1824,9 +1838,11 @@ export function createAppServer(options = {}) {
                 gameId: room.gameId,
                 title: getGame(room.gameId)?.meta.title || room.gameId,
                 phase: room.phase,
-                round: room.gameState?.round ?? 0,
+                round: activePub?.roundNumber ?? room.gameState?.round ?? 0,
+                turnNumber: activePub?.turnNumber ?? 0,
+                turnTotal: activePub?.turnTotal ?? 0,
                 awaitingNextRound: !!room.gameState?.awaitingNextRound,
-                nextRound: room.gameState?.awaitingRound ?? null,
+                nextRound: activePub?.nextRound ?? room.gameState?.awaitingRound ?? null,
               }
             : null,
           // Admin-only activity log for sandbox rooms (what each bot just did).

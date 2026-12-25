@@ -81,7 +81,8 @@
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
-.rr-chip-turn { border-color: var(--line-spot); color: var(--spot); }
+.rr-chip-round { border-color: var(--line-gold); color: var(--gold); font-weight: 800; }
+.rr-chip-turn { border-color: var(--line-mint); color: var(--mint); }
 .rr-chip-clock { min-width: 5.2rem; color: var(--paper); }
 .rr-chip-clock.urgent { color: var(--flame); border-color: var(--line-flame); }
 .rr-chip-clock.ended { opacity: 0.55; }
@@ -437,22 +438,34 @@
 }
 .rr-tile-ico { position: absolute; display: inline-flex; z-index: 2; }
 .rr-tile-ico svg { width: 100%; height: 100%; display: block; }
-/* Large, faint tile-kind watermarks behind the number/label + tokens. */
+/* Large, faint tile-kind watermarks behind the number/label + tokens.
+   Bold enough to read from across the room on a TV without competing with
+   the tile number/label or the racer tokens. */
 .rr-tile-watermark {
   inset: 0;
   margin: auto;
-  width: 72%;
-  height: 72%;
-  max-width: 5.2rem;
-  max-height: 5.2rem;
+  width: 84%;
+  height: 84%;
+  max-width: 6.2rem;
+  max-height: 6.2rem;
   align-items: center;
   justify-content: center;
   z-index: 0;
-  opacity: 0.15;
+  opacity: 0.32;
   pointer-events: none;
+  filter: drop-shadow(0 0 0.45rem rgba(0, 0, 0, 0.35));
 }
-.rr-tile-ico-office.rr-tile-watermark { color: var(--lime); }
-.rr-tile-ico-finish.rr-tile-watermark { color: var(--mint); opacity: 0.14; width: 78%; height: 78%; max-width: 5.8rem; max-height: 5.8rem; }
+.rr-tile-ico-office.rr-tile-watermark { color: var(--lime); opacity: 0.34; }
+.rr-tile-ico-finish.rr-tile-watermark {
+  color: var(--mint);
+  opacity: 0.34;
+  width: 88%;
+  height: 88%;
+  max-width: 6.8rem;
+  max-height: 6.8rem;
+}
+.rr-track[data-rows="6"] .rr-tile-watermark { max-width: 4.4rem; max-height: 4.4rem; }
+.rr-track[data-rows="6"] .rr-tile-ico-finish.rr-tile-watermark { max-width: 4.9rem; max-height: 4.9rem; }
 .rr-tile.is-start { border-color: var(--line-spot); background: linear-gradient(180deg, rgba(154, 140, 255, 0.2), var(--ink-3)); }
 .rr-tile.is-start .rr-tile-num { color: var(--spot); font-size: clamp(1.35rem, 1.6vw, 1.75rem); }
 .rr-tile.is-start .rr-tile-label { color: var(--spot); }

@@ -76,10 +76,13 @@ export function eventTicker(ev) {
       return { tag: 'PREP', tone: 'spot', text: `${ev.playerName} picked a personal rule (${ev.pickedCount}/${ev.totalPlayers}).` };
     case 'race_started': {
       const order = (ev.turnOrder || []).map((t) => t.name).join(' → ');
-      return { tag: 'RACE', tone: 'mint', text: `Race started — turn order: ${order}` };
+      return { tag: 'RACE', tone: 'mint', text: `Round 1 — race started. Turn order: ${order}` };
     }
-    case 'turn_started':
-      return { tag: 'TURN', tone: 'spot', text: `${ev.playerName}'s turn to roll.` };
+    case 'turn_started': {
+      const turnTag = ev.turnNumber && ev.turnTotal ? `TURN ${ev.turnNumber}/${ev.turnTotal}` : 'TURN';
+      const where = ev.raceRound != null && ev.turnNumber && ev.turnTotal ? ` — Round ${ev.raceRound}, Turn ${ev.turnNumber} of ${ev.turnTotal}` : '';
+      return { tag: turnTag, tone: 'spot', text: `${ev.playerName}'s turn to roll${where}.` };
+    }
     case 'roll':
       return {
         tag: ev.extra ? 'BONUS ROLL' : 'ROLL',
@@ -112,8 +115,10 @@ export function eventTicker(ev) {
       return { tag: 'SABOTAGE', tone: 'flame', text: `${ev.toName} stole ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'} from ${ev.fromName}.` };
     case 'turn_skip_set':
       return { tag: 'SABOTAGE', tone: 'flame', text: `${ev.playerName} will miss ${ev.turns > 1 ? `their next ${ev.turns} turns` : 'their next turn'}.` };
-    case 'turn_skipped':
-      return { tag: 'SKIP', tone: 'flame', text: `${ev.playerName} misses their turn${ev.turnsLeft > 0 ? ` (${ev.turnsLeft} more to skip)` : ''}.` };
+    case 'turn_skipped': {
+      const where = ev.raceRound != null && ev.turnNumber && ev.turnTotal ? ` (Round ${ev.raceRound} · Turn ${ev.turnNumber}/${ev.turnTotal})` : '';
+      return { tag: 'SKIP', tone: 'flame', text: `${ev.playerName} misses their turn${where}${ev.turnsLeft > 0 ? ` — ${ev.turnsLeft} more to skip` : ''}.` };
+    }
     case 'player_imprisoned':
       return { tag: 'PRISON', tone: 'flame', text: `${ev.playerName} was sent to the prison cell.` };
     case 'prison_escape':
@@ -139,7 +144,7 @@ export function eventTicker(ev) {
       return {
         tag: 'ROUND COMPLETE',
         tone: 'round',
-        text: `Round ${ev.round} complete — waiting for the host to start Round ${ev.nextRound}.`,
+        text: `Round ${ev.round} complete — every racer took their turn. Waiting for the host to start Round ${ev.nextRound}.`,
       };
     case 'rule_change_opened':
       return {
@@ -166,7 +171,7 @@ export function rulesSections() {
       heading: 'The idea',
       html: `<p>Everyone races a token along a tile track from <b>Start</b> to <b>Finish</b>. Before the race, each player secretly sets one <b>personal rule</b> — pick one of four cards or <b>build your own</b> from trigger + effect blocks. During the race, anyone who lands on an <b>office tile</b> can set a public <b>group rule</b> that applies to the whole table.</p>
         <p>When you reach the finish tile you are done and earn your placing. Finish order decides the game-night points.</p>
-        <p><b>Rounds:</b> every active player rolls once per round. When everyone has rolled, the race pauses and the <b>host starts the next round</b>.</p>`,
+        <p><b>Rounds vs turns:</b> the race runs in <b>rounds</b>. In each round every active racer takes one <b>turn</b>, one player at a time in the fixed turn order — your turn is when your phone says “Your turn” and the roll button is live; other racers take their turns before or after you. When every active racer has taken their turn, the round is complete and the race pauses for the <b>host</b>, who starts the next round.</p>`,
     },
     {
       heading: 'Prep: your secret personal rule',
@@ -181,7 +186,7 @@ export function rulesSections() {
     },
     {
       heading: 'Rule change windows — every 3 rounds',
-      html: `<p>After every <b>3 complete rounds</b> (each active player has rolled once per round), a <b>rule-change window</b> opens instead of the next round starting straight away.</p>
+      html: `<p>After every <b>3 complete rounds</b> (each active player has taken one turn per round), a <b>rule-change window</b> opens instead of the next round starting straight away.</p>
         <ul>
           <li>Every racing player gets <b>4 fresh personal rule cards</b> (never their current rule) on their phone — and may also <b>build a brand-new rule</b> from blocks.</li>
           <li>Secretly <b>swap</b> to one of the new cards, swap to a rule you built, or <b>keep</b> your current rule. The table only hears that the window happened — never who changed or what they picked.</li>
@@ -190,14 +195,14 @@ export function rulesSections() {
         </ul>`,
     },
     {
-      heading: 'The die & your turn',
+      heading: 'Turns, the die & your roll',
       html: `<p>The standard die has six faces: <b>1, 1, 2, 3, PRISON, ESCAPE PRISON</b>.</p>
         <ul>
           <li><b>1, 2 or 3</b> — move forward that many tiles.</li>
           <li><b>PRISON</b> — your token goes to the prison cell. Your place on the track is saved. <b>Safe on START:</b> while your token is still on tile 0 (START), a PRISON roll cannot send you to prison — it is ignored (the face still counts for rules that trigger on prison).</li>
           <li><b>ESCAPE PRISON</b> — if you are in prison, you are released and <b>roll again immediately</b>. If you are not in prison, nothing happens.</li>
           <li>Reaching or passing the <b>Finish</b> tile finishes you. Finished players are skipped and their personal rules stop firing.</li>
-          <li><b>Round gate:</b> a round ends after every active player has rolled once — then the host starts the next round (or a rule-change window opens first after Rounds 3, 6, 9…).</li>
+          <li><b>Turn vs round:</b> on your turn you roll the die (and choose any office benefit). When every active racer has taken their turn in a round, the round ends and the <b>host</b> starts the next round — or a rule-change window opens first after Rounds 3, 6, 9…</li>
         </ul>`,
     },
     {
@@ -244,8 +249,8 @@ export function rulesSections() {
     },
     {
       heading: 'Timers & host',
-      html: `<p>Turn timer: if you do not roll in time, the die rolls for you. Office choice timer: if you do not choose, you take an <b>escape ticket</b>. Draft timer: unpicked hands auto-pick their first card. Rule-change timer: undecided players keep their current rule.</p>
-        <p>Between rounds the race waits for the host to press <b>Start Round N</b>. The host can also pause/resume the clock, force the current step to resolve (including a rule-change window), or restart the game.</p>`,
+      html: `<p>The <b>turn timer</b> runs only during the current racer's turn: if you do not roll in time, the die rolls for you. Office choice timer: if you do not choose, you take an <b>escape ticket</b>. Draft timer: unpicked hands auto-pick their first card. Rule-change timer: undecided players keep their current rule.</p>
+        <p><b>Turns run automatically</b> one player at a time in the fixed order. The race only pauses for the host <b>between rounds</b>: press <b>Start Round N</b> to move to the next round. The host can also pause/resume the clock, force the current step to resolve (including a rule-change window), or restart the game.</p>`,
     },
   ];
 }
@@ -294,9 +299,9 @@ export function tvSlides() {
         </ul>`,
     },
     {
-      kicker: 'ROUNDS & RULE CHANGES',
-      title: 'Every 3 rounds you may swap your rule',
-      html: `<p class="rr-slide-lead">Every active player rolls once per round, then the race pauses for the host to start the next round. After <b>Rounds 3, 6 and 9…</b>, a <b>rule-change window</b> opens first.</p>
+      kicker: 'ROUNDS & TURNS',
+      title: 'Host-started rounds, one turn each',
+      html: `<p class="rr-slide-lead"><b>Rounds vs turns:</b> each round every active racer takes one <b>turn</b>, one player at a time in the fixed order. When everyone has taken their turn, the <b>round</b> is complete and the race pauses for the <b>host</b> to start the next round. After <b>Rounds 3, 6 and 9…</b>, a <b>rule-change window</b> opens first.</p>
         <ul class="rr-slide-list">
           <li>Each racing phone gets <b>4 fresh personal rule cards</b> — secretly swap to a card, build and swap to a new rule, or keep your current rule.</li>
           <li>Nobody learns who changed or what they picked. Finished players sit out; turn order never changes.</li>

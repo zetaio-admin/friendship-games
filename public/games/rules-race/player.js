@@ -481,6 +481,31 @@ function stageIndex() {
   return 2;
 }
 
+/**
+ * Rules Race keeps two clocks apart: the host-started full ROUND and the
+ * individual TURN a racer takes inside it. The server view exposes both.
+ */
+function roundTurnMeta(v) {
+  if (!v) return { roundNumber: 1, nextRound: 1, turnNumber: 0, turnTotal: 0 };
+  const step = v.step;
+  let roundNumber = Number.isFinite(v.roundNumber) ? v.roundNumber : null;
+  let nextRound = Number.isFinite(v.nextRound) ? v.nextRound : null;
+  if (roundNumber == null) {
+    if (step === 'change') roundNumber = Math.max(1, v.changeAfterRound ?? v.raceRound ?? 1);
+    else if (step === 'wait') roundNumber = Math.max(1, (v.awaitingRound ?? 2) - 1);
+    else if (step === 'prep') roundNumber = 1;
+    else roundNumber = Math.max(1, v.raceRound || 1);
+  }
+  if (nextRound == null) {
+    if (step === 'wait' && v.awaitingRound != null) nextRound = v.awaitingRound;
+    else if (step === 'change') nextRound = roundNumber + 1;
+    else nextRound = roundNumber;
+  }
+  const turnNumber = Number.isFinite(v.turnNumber) ? v.turnNumber : 0;
+  const turnTotal = Number.isFinite(v.turnTotal) ? v.turnTotal : 0;
+  return { roundNumber, nextRound, turnNumber, turnTotal };
+}
+
 function renderHead(chip, stepChip, idleClock = false) {
   const t = view.timer || {};
   const idx = stageIndex();
@@ -795,16 +820,11 @@ function renderPlaying() {
   const prep = view.step === 'prep';
   const change = view.step === 'change';
   const wait = view.step === 'wait';
-  const completed = wait || change ? Math.max(1, view.awaitingRound ? view.awaitingRound - 1 : (view.changeAfterRound ?? view.raceRound ?? 1)) : view.round;
-  const chip = prep
-    ? 'DRAFT'
-    : change
-      ? 'RULE CHANGE'
-      : wait
-        ? `ROUND ${completed} DONE`
-        : view.step === 'office'
-          ? 'OFFICE'
-          : `TURN ${view.round}`;
+  const meta = roundTurnMeta(view);
+  // The gold pill always shows the host-started ROUND; the step chip shows the
+  // individual TURN (or the current stage) inside that round.
+  const chip = `ROUND ${meta.roundNumber}`;
+  const showTurn = !prep && !change && !wait && meta.turnTotal > 0;
   const stepChip = prep
     ? 'PICK RULE'
     : change
@@ -813,11 +833,13 @@ function renderPlaying() {
         : 'DECIDED'
       : wait
         ? 'HOST WAIT'
-        : view.step === 'office'
-          ? 'BENEFIT'
-          : you.isYourTurn
-            ? 'YOUR ROLL'
-            : 'RACE';
+        : showTurn
+          ? `TURN ${meta.turnNumber}/${meta.turnTotal}`
+          : view.step === 'office'
+            ? 'BENEFIT'
+            : you.isYourTurn
+              ? 'YOUR ROLL'
+              : 'RACE';
   let body = '';
   if (prep) body = renderPrep();
   else if (change) {
@@ -835,13 +857,14 @@ function renderPlaying() {
 }
 
 function renderWaitHero() {
-  const completed = Math.max(1, (view.awaitingRound || 2) - 1);
-  const nextRound = view.awaitingRound || completed + 1;
+  const meta = roundTurnMeta(view);
+  const completed = meta.roundNumber;
+  const nextRound = meta.nextRound;
   return `<section class="rr-hero rr-waiting rr-round-wait">
     <div class="rr-hero-kicker">ROUND ${completed} COMPLETE</div>
     <h2 class="rr-hero-title">Waiting for the host…</h2>
-    <p class="rr-hero-sub">Every racer has rolled this round. The host will start <b>Round ${nextRound}</b> when everyone is ready.</p>
-    <p class="rr-prep-note">Need a moment? Use the break to plan your next roll — turns resume in the same order.</p>
+    <p class="rr-hero-sub">Every racer has taken their turn in Round ${completed}. The host starts <b>Round ${nextRound}</b> when everyone is ready.</p>
+    <p class="rr-prep-note">Rounds are started by the host. Inside a round, racers take their turns one at a time in the fixed turn order.</p>
   </section>`;
 }
 
@@ -956,6 +979,8 @@ function renderPrep() {
 
 function renderRaceHero(you) {
   const curName = view.currentPlayerName || 'the next player';
+  const meta = roundTurnMeta(view);
+  const turnText = meta.turnTotal > 0 ? `TURN ${meta.turnNumber}/${meta.turnTotal}` : '';
   const lastRoll = view.lastRoll;
   const lastLine = lastRoll
     ? `${lastRoll.playerName} rolled ${faceLabel(lastRoll.face)}${lastRoll.extra ? ' (bonus)' : ''}`
@@ -973,7 +998,7 @@ function renderRaceHero(you) {
     const groups = you.officeOptions.groupRules || [];
     const gb = officeBuild.open ? normalizeBuildState(officeBuild, 'group') : null;
     return `<section class="rr-hero rr-office">
-      <div class="rr-hero-kicker">OFFICE TILE ${esc(you.officeOptions.tile)} · YOUR CHOICE</div>
+      <div class="rr-hero-kicker">ROUND ${meta.roundNumber}${turnText ? ` · ${turnText}` : ''} · OFFICE TILE ${esc(you.officeOptions.tile)} · YOUR CHOICE</div>
       <h2 class="rr-hero-title">Choose one benefit</h2>
       <p class="rr-hero-sub">The die landed you on an office. Pick one:</p>
       <div class="rr-office-opts">
@@ -1026,7 +1051,7 @@ function renderRaceHero(you) {
     const prison = !!you.inPrison;
     const ticketEscape = prison && !!you.canEscape;
     return `<section class="rr-hero rr-turn ${prison ? 'in-prison' : ''}">
-      <div class="rr-hero-kicker">YOUR TURN · TILE ${you.pos} / ${view.trackLength}${prison ? ' · IN PRISON CELL' : ''}</div>
+      <div class="rr-hero-kicker">YOUR TURN${turnText ? ` · ${turnText}` : ''} · TILE ${you.pos} / ${view.trackLength}${prison ? ' · IN PRISON CELL' : ''}</div>
       <h2 class="rr-hero-title">${ticketEscape ? 'Use a ticket to escape' : prison ? 'Get out of prison' : 'Roll the die'}</h2>
       <p class="rr-hero-sub">${
         ticketEscape
@@ -1063,13 +1088,14 @@ function renderRaceHero(you) {
   const waitingTitle = pendingOther
     ? `Waiting for ${pendingOther.playerName}…`
     : `Waiting for ${curName} to roll…`;
+  const roundTurnLine = meta.turnTotal > 0 ? `Turn ${meta.turnNumber} of ${meta.turnTotal} in Round ${meta.roundNumber}. ` : `Round ${meta.roundNumber}. `;
   const waitingSub = pendingOther
-    ? `${pendingOther.playerName} landed on office tile ${pendingOther.tile} and is choosing a benefit.`
+    ? `${roundTurnLine}${pendingOther.playerName} landed on office tile ${pendingOther.tile} and is choosing a benefit.`
     : cur
-      ? `${cur.name} is at tile ${cur.pos}/${view.trackLength}${cur.inPrison ? ' and is in the prison cell' : ''}.`
-      : 'The race is in progress.';
+      ? `${roundTurnLine}${cur.name} is at tile ${cur.pos}/${view.trackLength}${cur.inPrison ? ' and is in the prison cell' : ''}.`
+      : `Round ${meta.roundNumber} is in progress.`;
   return `<section class="rr-hero rr-waiting">
-    <div class="rr-hero-kicker">${pendingOther ? 'OFFICE CHOICE' : 'NOT YOUR TURN'}</div>
+    <div class="rr-hero-kicker">${pendingOther ? 'OFFICE CHOICE' : 'NOT YOUR TURN'}${turnText ? ` · ${turnText}` : ''}</div>
     <h2 class="rr-hero-title">${esc(waitingTitle)}</h2>
     <p class="rr-hero-sub">${esc(waitingSub)}</p>
     ${lastRoll ? `<div class="rr-last-roll-line"><span class="rr-last-die">${dieFaceHTML(lastRoll.face)}</span><span>${esc(lastLine)}</span></div>` : ''}
@@ -1123,7 +1149,7 @@ function renderEnded() {
     ${renderHead('VERDICT', 'RACE OVER', true)}
     <div class="rr-end-body">
       <div class="rr-result-banner ${mine?.rank === 1 ? 'win' : ''}">
-        <div class="rr-result-kicker">GAME OVER · ${esc(res.round)} TURNS · ${esc(res.trackLength)} TILES</div>
+        <div class="rr-result-kicker">GAME OVER · ${esc(res.roundsPlayed ?? '—')} ROUND${(res.roundsPlayed ?? 1) === 1 ? '' : 'S'} · ${esc(res.turns ?? res.round)} TURNS · ${esc(res.trackLength)} TILES</div>
         <h1>${esc((winner?.name || 'WINNER').toUpperCase())} WINS</h1>
         <p>${esc(res.subline || '')}</p>
       </div>

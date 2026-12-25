@@ -135,6 +135,10 @@ h1 { font-family: var(--display); font-weight: 600; letter-spacing: 0.01em; }
 .live-round { display: flex; flex-direction: column; line-height: 1; }
 .live-round span { font-size: 10px; font-weight: 850; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); }
 .live-round b { font-family: var(--display); font-size: 38px; font-weight: 700; }
+.live-turn { display: flex; flex-direction: column; line-height: 1; }
+.live-turn span { font-size: 10px; font-weight: 850; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mint); }
+.live-turn b { font-family: var(--display); font-size: 38px; font-weight: 700; }
+.live-turn b small { font-family: var(--mono); font-size: 16px; font-weight: 700; color: var(--muted); vertical-align: baseline; }
 .live-timer { font-family: var(--mono); font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .live-timer.urgent { color: var(--red2); }
 .live-timer.ended { color: var(--muted); }

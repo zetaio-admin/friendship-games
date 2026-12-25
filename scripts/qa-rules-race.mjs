@@ -263,6 +263,30 @@ try {
   await shot(waitingPhone, `07b-phone-waiting-${(actInfo.i + 1) % 8 === 6 ? '320' : '390'}`);
   await shot(tv, '07-tv-turn-1920');
 
+  // Round vs turn differentiation: the fixed host-started round and the
+  // individual player's turn must be shown separately on TV, phone and host.
+  await waitFor(async () => (await tv.locator('#rr-round-chip').count()) > 0 && (await tv.locator('#rr-turn-chip').count()) > 0, 4000, 'TV round/turn chips');
+  const tvChips = await tv.evaluate(() => ({
+    round: document.querySelector('#rr-round-chip')?.textContent?.trim() || '',
+    turn: document.querySelector('#rr-turn-chip')?.textContent?.trim() || '',
+  }));
+  if (!/^ROUND 1$/.test(tvChips.round)) throw new Error(`TV round chip should read ROUND 1, got "${tvChips.round}"`);
+  if (!/^TURN \d+\/8(?: · .+)?$/.test(tvChips.turn)) throw new Error(`TV turn chip should read TURN n/8 · name, got "${tvChips.turn}"`);
+  for (const [label, page] of [['current', currentPhone], ['waiting', waitingPhone]]) {
+    const head = await page.evaluate(() => ({
+      round: document.querySelector('.rr-round')?.textContent?.trim() || '',
+      step: document.querySelector('.rr-step')?.textContent?.trim() || '',
+    }));
+    if (!/^ROUND 1$/.test(head.round)) throw new Error(`${label} phone round pill should read ROUND 1, got "${head.round}"`);
+    if (!/^TURN \d+\/8$/.test(head.step)) throw new Error(`${label} phone step chip should read TURN n/8, got "${head.step}"`);
+  }
+  await waitFor(async () => (await host.locator('.live-turn').count()) > 0, 5000, 'host round/turn readout');
+  const hostHead = (await host.locator('.live-head .eyebrow').first().textContent()).trim();
+  if (!/^ROUND 1 · TURN \d+\/8 · /.test(hostHead)) throw new Error(`host eyebrow should show ROUND 1 · TURN n/8, got "${hostHead}"`);
+  await shot(host, '07e-host-round-turn-1320');
+  const waitingHead = await waitingPhone.evaluate(() => document.querySelector('.rr-hero-kicker')?.textContent?.trim() || '');
+  if (!/NOT YOUR TURN|OFFICE CHOICE/.test(waitingHead)) throw new Error(`waiting phone hero should say NOT YOUR TURN, got "${waitingHead}"`);
+
   // Drive the race
   let actions = 0;
   let shotOffice = false;
@@ -307,6 +331,30 @@ try {
     if (mode === 'ended') break;
     if (mode === 'wait') {
       // Between-rounds gate: bots have stopped; admin/host must start the next round.
+      const waitChips = await tv.evaluate(() => ({
+        round: document.querySelector('#rr-round-chip')?.textContent?.trim() || '',
+        turn: document.querySelector('#rr-turn-chip')?.textContent?.trim() || '',
+      }));
+      const completedRound = Number((waitChips.round.match(/^ROUND (\d+)$/) || [])[1]);
+      if (!completedRound) throw new Error(`TV round chip should stay on the completed round while waiting, got "${waitChips.round}"`);
+      if (waitChips.turn !== 'HOST WAIT') throw new Error(`TV turn chip should read HOST WAIT between rounds, got "${waitChips.turn}"`);
+      if (completedRound === 1) {
+        await waitFor(async () => ((await host.locator('#start-round-btn').textContent()) || '').includes('Start Round 2'), 6000, 'host button says Start Round 2');
+        await waitFor(
+          async () => /ROUND 1 COMPLETE/.test((await host.locator('.live-head .eyebrow').first().textContent()) || ''),
+          5000,
+          'host eyebrow shows Round 1 complete',
+        );
+        const waitPhone = await pages[0].evaluate(() => ({
+          round: document.querySelector('.rr-round')?.textContent?.trim() || '',
+          step: document.querySelector('.rr-step')?.textContent?.trim() || '',
+          kicker: document.querySelector('.rr-hero-kicker')?.textContent?.trim() || '',
+        }));
+        if (waitPhone.round !== 'ROUND 1' || waitPhone.step !== 'HOST WAIT') {
+          throw new Error(`phone wait header should read ROUND 1 / HOST WAIT, got "${waitPhone.round}" / "${waitPhone.step}"`);
+        }
+        if (!/ROUND 1 COMPLETE/.test(waitPhone.kicker)) throw new Error(`phone wait hero should read ROUND 1 COMPLETE, got "${waitPhone.kicker}"`);
+      }
       if (!shotWait) {
         await sleep(300);
         await shot(tv, '13-tv-waiting-host-1920');
@@ -314,6 +362,7 @@ try {
         await dismissAlertsOn(pages[0]);
         await shot(pages[0], '13c-phone-waiting-host-390');
         await shot(pages[6], '13d-phone-waiting-host-320');
+        await shot(host, '13e-host-waiting-host-1320');
         shotWait = true;
       }
       lastTvMode = mode;
@@ -322,6 +371,16 @@ try {
       await startBtn.waitFor({ state: 'visible', timeout: 8000 });
       await startBtn.click();
       await waitFor(async () => (await tvMode()) !== 'wait', 8000, 'host starts next round');
+      await waitFor(
+        async () => (await tv.locator('#rr-round-chip').textContent())?.trim() === `ROUND ${completedRound + 1}`,
+        5000,
+        'TV shows the host-started round number',
+      );
+      await waitFor(
+        async () => /^TURN \d+\/\d+/.test((await tv.locator('#rr-turn-chip').textContent())?.trim() || ''),
+        5000,
+        'TV turns restart inside the new round',
+      );
       await sleep(120);
       continue;
     }

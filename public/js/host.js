@@ -870,7 +870,20 @@ function renderGamePanel(p, g) {
 function renderGenericLivePanel(p, g) {
   const paused = !!g.timer?.paused;
   const awaiting = !!g.awaitingNextRound;
+  const isRulesRace = g.gameId === 'rules-race';
   const nextRound = g.nextRound ?? g.round + 1;
+  const roundNo = g.round && g.round > 0 ? g.round : 1;
+  const turnNo = Number(g.turnNumber) || 0;
+  const turnTotal = Number(g.turnTotal) || 0;
+  const rawStep = String(g.host.stepLabel || '');
+  const stepText = rawStep.replace(/^ROUND \d+ · /, '');
+  const roundEyebrow = awaiting
+    ? isRulesRace
+      ? esc(rawStep || `ROUND ${roundNo} COMPLETE · WAITING FOR HOST`)
+      : 'ROUND RESULTS'
+    : isRulesRace
+      ? `ROUND ${roundNo}${stepText ? ` · ${esc(stepText)}` : ''}`
+      : `LIVE GAME · ${esc(rawStep)}`;
   const stats = (g.host.stats || [])
     .map((st) => `<div class="live-stat"><span>${esc(st.label)}</span><b>${esc(st.value)}</b></div>`)
     .join('');
@@ -887,12 +900,13 @@ function renderGenericLivePanel(p, g) {
   return `
     <section class="card">
       <div class="live-head">
-        <div><div class="eyebrow">${awaiting ? 'ROUND RESULTS' : `LIVE GAME · ${esc(g.host.stepLabel || '')}`}</div><h2>${esc(g.title)}</h2></div>
+        <div><div class="eyebrow">${roundEyebrow}</div><h2>${esc(g.title)}</h2></div>
         <span class="pill ${awaiting ? 'gold' : 'live'}">${awaiting ? 'Waiting for you' : paused ? 'Paused' : 'Playing'}</span>
       </div>
       <div class="live-panel">
         <div class="live-clock-row">
-          <div class="live-round"><span>${awaiting ? 'Next round' : 'Round'}</span><b>${awaiting ? nextRound : g.round}</b></div>
+          <div class="live-round"><span>${awaiting ? 'Next round' : 'Round'}</span><b>${awaiting ? nextRound : roundNo}</b></div>
+          ${isRulesRace && !awaiting && turnTotal ? `<div class="live-turn"><span>Turn</span><b>${turnNo || '—'}<small> / ${turnTotal}</small></b></div>` : ''}
           <div class="live-timer" ${timerAttrs(g.timer, g.roundMs, clockSkew)}>--:--</div>
         </div>
         <div class="live-stats">${stats}</div>
@@ -906,7 +920,7 @@ function renderGenericLivePanel(p, g) {
           <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
           <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
         </div>
-        <p class="hint" style="margin-top:0">${awaiting ? `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.` : esc(g.host.hint || 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.')}</p>
+        <p class="hint" style="margin-top:0">${awaiting ? (isRulesRace ? `Round ${roundNo} is complete — every racer has taken their turn. The TV and phones wait for you; start Round ${nextRound} when everyone is ready.` : `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.`) : esc(g.host.hint || 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.')}</p>
         <div>
           <div class="eyebrow" style="margin-bottom:6px">Announcements</div>
           <div class="feed">${feed || '<div class="feed-line">No announcements yet.</div>'}</div>
@@ -926,7 +940,7 @@ function renderGenericEndedPanel(p, g) {
     <section class="card">
       <div class="live-head">
         <div><div class="eyebrow">GAME OVER</div><h2>${esc(g.title)}</h2></div>
-        <span class="pill gold">Round ${res?.round ?? g.round}</span>
+        <span class="pill gold">${res?.roundsPlayed != null && res?.turns != null ? `Round ${res.roundsPlayed} · ${res.turns} turns` : `Round ${res?.round ?? g.round}`}</span>
       </div>
       <div class="live-panel">
         <div class="result-banner">
