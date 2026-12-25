@@ -12,6 +12,7 @@ import engine, {
   PENALTY,
   POINTS_PAYOUT,
   PICK_MS,
+  PICK_SECOND_CHOICES,
   GUESS_SECOND_CHOICES,
   createGame,
   beginRound1,
@@ -171,6 +172,10 @@ test('meta and word bank are valid', () => {
   assert.equal(engine.meta.minPlayers, MIN_PLAYERS);
   assert.equal(engine.meta.maxPlayers, MAX_PLAYERS);
   assert.ok(engine.meta.optionDefs.some((o) => o.key === 'clueSeconds' && o.default === 300));
+  const pickOpt = engine.meta.optionDefs.find((o) => o.key === 'pickSeconds');
+  assert.ok(pickOpt, 'pickSeconds option exists');
+  assert.equal(pickOpt.default, 20, 'pick timer defaults to 20s');
+  assert.deepEqual([...PICK_SECOND_CHOICES], [10, 15, 20, 30, 45, 60]);
   const guessOpt = engine.meta.optionDefs.find((o) => o.key === 'guessSeconds');
   assert.ok(guessOpt, 'guessSeconds option exists');
   assert.equal(guessOpt.default, 300, 'guess timer defaults to 5 minutes');
@@ -226,7 +231,7 @@ test('createGame enforces player bounds and options', () => {
   const players = makePlayers(8);
   const state = createGame({
     players,
-    options: { clueSeconds: 180, guessSeconds: 420, scorerInfo: { label: 'Fake' } },
+    options: { pickSeconds: 45, clueSeconds: 180, guessSeconds: 420, scorerInfo: { label: 'Fake' } },
     now: NOW,
     rng: mulberry32(7),
   });
@@ -236,13 +241,15 @@ test('createGame enforces player bounds and options', () => {
   assert.equal(state.options.clueSeconds, 180);
   assert.equal(state.durations.clue, 180000);
   assert.equal(state.durations.guess, 420000);
-  assert.equal(state.durations.pick, PICK_MS);
+  assert.equal(state.options.pickSeconds, 45);
+  assert.equal(state.durations.pick, 45000);
   assert.equal(state.scorer.label, 'Fake');
   assert.equal(state.setterOrder.length, 8);
   const draws = state.order.map((id) => state.players[id].draw).sort((a, b) => a - b);
   assert.deepEqual(draws, [1, 2, 3, 4, 5, 6, 7, 8]);
   // Invalid/legacy options fall back to defaults (5-minute clue clock; 5-minute minimum guessing).
-  const fallback = createGame({ players, options: { clueSeconds: 1, guessSeconds: 2, turns: 99 }, now: NOW });
+  const fallback = createGame({ players, options: { pickSeconds: 5, clueSeconds: 1, guessSeconds: 2, turns: 99 }, now: NOW });
+  assert.equal(fallback.durations.pick, PICK_MS);
   assert.equal(fallback.durations.clue, 300000);
   assert.equal(fallback.durations.guess, 300000);
   // Legacy sub-5-minute guess settings are no longer accepted.

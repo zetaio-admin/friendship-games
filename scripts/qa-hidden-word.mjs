@@ -288,6 +288,9 @@ async function main() {
     // ---------------- Host picks Hidden Word (clue timer 2 min, guess timer 5 min minimum) ----------------
     await host.waitForSelector('#game-select');
     await host.selectOption('#game-select', 'hidden-word');
+    await host.waitForSelector('[data-opt="pickSeconds"]', { timeout: 6000 });
+    await host.selectOption('[data-opt="pickSeconds"]', '30');
+    await sleep(200);
     await host.waitForSelector('[data-opt="clueSeconds"]', { timeout: 6000 });
     await host.selectOption('[data-opt="clueSeconds"]', '120');
     await sleep(250);

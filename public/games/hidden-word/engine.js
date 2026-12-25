@@ -7,7 +7,8 @@
 //   • Draw: every player draws a private setter order position (1..N).
 //   • Setter run: each setter receives an envelope of 5 "given words" (common
 //     nouns). They work through ALL 5 words, one word-round at a time, choosing
-//     the order from their remaining given words (20s pick; timeout picks one
+//     the order from their remaining given words (pick timer is host-configurable,
+//     default 20s; timeout picks one
 //     at random). A setter's run ends after they play all 5 words — or early if
 //     they fail a clue stage (see below); the next player in the draw order
 //     then becomes setter with a fresh envelope of 5 words. The game ends
@@ -54,7 +55,8 @@ export const MAX_CLUES_PER_STAGE = 20;
 export const THRESHOLD = 95; // fixed: a clue at/above this opens guessing
 export const STAGE_BANK = Object.freeze([0, 1, 2, 6]); // cumulative setter points after 0/1/2/3 failed stages
 export const PENALTY = 2; // setter loses 2 points on a 20-clue / timeout / forced clue failure
-export const PICK_MS = 20_000;
+export const PICK_SECOND_CHOICES = Object.freeze([10, 15, 20, 30, 45, 60]);
+export const PICK_MS = 20_000; // default pick timer (20s)
 export const EXTRA_ANSWER_COST = 1;
 export const MAX_EXTRA_PER_TURN = 1; // per guess phase
 export const CLUE_SECOND_CHOICES = Object.freeze([120, 180, 300, 420, 600]);
@@ -85,6 +87,20 @@ export const meta = {
   durationLabel: '30–60 min',
   accent: '#6a94ff',
   optionDefs: [
+    {
+      key: 'pickSeconds',
+      label: 'Pick timer (hidden word)',
+      type: 'select',
+      default: 20,
+      choices: [
+        { value: 10, label: '10 seconds' },
+        { value: 15, label: '15 seconds' },
+        { value: 20, label: '20 seconds (default)' },
+        { value: 30, label: '30 seconds' },
+        { value: 45, label: '45 seconds' },
+        { value: 60, label: '1 minute' },
+      ],
+    },
     {
       key: 'clueSeconds',
       label: 'Clue timer (per stage)',
@@ -241,6 +257,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
     throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
   }
+  const pickSeconds = PICK_SECOND_CHOICES.includes(Number(options.pickSeconds)) ? Number(options.pickSeconds) : PICK_MS / 1000;
   const clueSeconds = CLUE_SECOND_CHOICES.includes(Number(options.clueSeconds)) ? Number(options.clueSeconds) : 300;
   const guessSeconds = GUESS_SECOND_CHOICES.includes(Number(options.guessSeconds)) ? Number(options.guessSeconds) : MIN_GUESS_SECONDS;
   const draws = shuffle(
@@ -262,12 +279,12 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     stage: 1,
     roundMs: 0,
     durations: {
-      pick: PICK_MS,
+      pick: pickSeconds * 1000,
       clue: clueSeconds * 1000,
       guess: guessSeconds * 1000,
     },
     timer: { endsAt: null, remainingMs: null, paused: false },
-    options: { clueSeconds, guessSeconds },
+    options: { pickSeconds, clueSeconds, guessSeconds },
     threshold: THRESHOLD,
     wordsPerSetter: WORDS_PER_SETTER,
     scorer: options.scorerInfo || null,

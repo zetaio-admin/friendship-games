@@ -98,7 +98,7 @@ export const rulesSections = () => [
   },
   {
     heading: 'Timeouts & the host',
-    html: `<p>If the pick timer runs out, one of the setter&rsquo;s remaining given words is chosen at random. If the clue clock runs out, the clue stage fails (setter −2, next player starts). If the guess timer runs out, the guess phase resolves with whatever was locked in.</p>
+    html: `<p>The host sets the pick timer before the game (default 20 s). If it runs out, one of the setter&rsquo;s remaining given words is chosen at random. If the clue clock runs out, the clue stage fails (setter −2, next player starts). If the guess timer runs out, the guess phase resolves with whatever was locked in.</p>
       <p>The host can pause the clock, force the current step (forcing a clue stage counts as a failed stage), and starts each next word or setter run from the dashboard.</p>`,
   },
 ];
