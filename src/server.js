@@ -2046,6 +2046,33 @@ export function createAppServer(options = {}) {
     }),
   );
 
+  // Opens a test-bench room's host dashboard in a new tab. This is a real GET
+  // (used by an <a target="_blank"> button) so browsers never treat it as a
+  // pop-up: it sets the host cookie and redirects straight to /host.
+  api.get(
+    '/admin/test-host',
+    wrap(async (req, res) => {
+      const admin = await authAdmin(req);
+      if (!admin) {
+        res
+          .status(401)
+          .type('html')
+          .send('<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0a0c11;color:#f3f5f9;font:600 16px system-ui;display:grid;place-items:center;min-height:100vh"><div style="text-align:center"><p>Admin login required.</p><p><a style="color:#9a8cff" href="/admin#test-bench">Back to the admin test bench</a></p></div></body>');
+        return;
+      }
+      const session = await getSessionCached(String(req.query.sessionId || ''));
+      if (!session || !session.sandbox || session.status !== 'open') {
+        res
+          .status(404)
+          .type('html')
+          .send('<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0a0c11;color:#f3f5f9;font:600 16px system-ui;display:grid;place-items:center;min-height:100vh"><div style="text-align:center"><p>Test room not found or already closed.</p><p><a style="color:#9a8cff" href="/admin#test-bench">Back to the admin test bench</a></p></div></body>');
+        return;
+      }
+      setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
+      res.redirect(302, '/host');
+    }),
+  );
+
   api.get(
     '/admin/overview',
     wrap(async (req, res) => {
