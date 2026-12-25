@@ -548,9 +548,7 @@ function renderJoinCard(s, joinUrl, tvUrl) {
 
 function renderMembersCard(s, meta, g) {
   const gameActive = !!g;
-  const briefing = !!g && g.phase === 'briefing';
-  const midGame = !!g && !g.ended && !briefing;
-  const removeLocked = !!g && (g.ended || briefing);
+  const inPlay = !!g && !g.ended && g.phase !== 'briefing';
   const members = s.members;
   const n = members.length;
   return `
@@ -572,7 +570,7 @@ function renderMembersCard(s, meta, g) {
               <div class="m-sub">${m.gamesPlayed} game${m.gamesPlayed === 1 ? '' : 's'} · ${m.wins || 0} win${(m.wins || 0) === 1 ? '' : 's'} · ${m.globalPoints ?? 0} all-time</div>
             </div>
             <span class="m-pts">${m.points}</span>
-            <button class="btn small ghost" data-remove-member="${esc(m.id)}" ${removeLocked ? `disabled title="${briefing ? 'Start the game first, then you can exclude a player' : 'Finish the game first'}"` : ''} title="${midGame ? 'Exclude this player from the running game' : 'Remove from session'}">${midGame || briefing ? 'Exclude' : 'Remove'}</button>
+            <button class="btn small ghost" data-remove-member="${esc(m.id)}" title="${inPlay ? 'Remove this player from the game and the session' : 'Remove from session'}">Remove</button>
           </div>`,
                 )
                 .join('')
@@ -584,7 +582,7 @@ function renderMembersCard(s, meta, g) {
         </label>
         <button class="btn small ${gameActive ? '' : 'primary'}" id="save-points-btn" ${gameActive ? 'disabled' : ''}>Save</button>
       </div>
-      <p class="hint">Everyone starts their game night with this many points when they join. Changing it applies to players who join from now on; current players keep tonight’s scores. ${midGame ? '<b>Exclude</b> removes a player from the running game and the session immediately.' : briefing ? 'Start the game to exclude a player mid-play.' : ''}</p>
+      <p class="hint">Everyone starts their game night with this many points when they join. Changing it applies to players who join from now on; current players keep tonight’s scores. <b>Remove</b> takes a player out of the session immediately${inPlay ? ' — and out of the running game' : ''}.</p>
     </section>`;
 }
 
@@ -721,7 +719,7 @@ function renderGamePanel(p, g) {
         <p class="hint" style="margin-bottom:10px">Pre-game briefing on TV — players read the rules on their phones and the TV guide. Start the game when ready.</p>
         <div class="live-controls" style="margin-top:12px">
           <button class="btn primary big" id="start-dealing-btn">▶ Start game — open the draw</button>
-          <button class="btn ghost" id="finish-game-btn">Return everyone to the waiting room</button>
+          <button class="btn ghost" id="finish-game-btn">↩ Return to lobby</button>
         </div>
         <p class="hint">The card draw and Round 1 stay locked until you start the game. Players can read the full rules on their phone during the briefing and at any point in the game.</p>
       </section>`;
@@ -745,6 +743,7 @@ function renderGamePanel(p, g) {
         <div class="live-controls" style="margin-top:12px">
           ${g.allDrawn ? '' : '<button class="btn ghost" id="reveal-all-btn">Reveal remaining cards for everyone</button>'}
           <button class="btn primary ${g.allDrawn ? 'big' : ''}" id="begin-btn" ${g.allDrawn ? '' : 'disabled'}>${g.allDrawn ? 'Begin Round 1' : `Waiting for ${g.totalPlayers - g.drawnCount} player(s) to draw`}</button>
+          <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
         </div>
       </section>`;
   }
@@ -775,6 +774,7 @@ function renderGamePanel(p, g) {
           <div class="live-controls">
             <button class="btn primary big" id="start-round-btn">▶ Start Round ${nextRound}</button>
             <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
+            <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
           </div>
           <p class="hint" style="margin-top:0">Round ${Math.max(1, nextRound - 1)} is over — the TV and phones are paused until you start Round ${nextRound}.</p>
           <div>
@@ -805,6 +805,7 @@ function renderGamePanel(p, g) {
             <button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
             <button class="btn ghost" id="end-round-btn">⏭ End round now</button>
             <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
+            <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
           </div>
           <p class="hint" style="margin-top:0">When the clock hits zero (or you end the round early) the round resolves: cure result, virus spread, virus deaths, TV announcements — then the game waits for you to start the next round.</p>
           <div>
@@ -858,8 +859,8 @@ function renderGamePanel(p, g) {
             })
             .join('')}
         </div>
-        <button class="btn primary big block" id="finish-game-btn">Return everyone to the waiting room</button>
-        <p class="hint">The TV and phones show the final reveal until you return to the waiting room. Game-night totals are already updated.</p>
+        <button class="btn primary big block" id="finish-game-btn">↩ Return to lobby</button>
+        <p class="hint">The TV and phones show the final reveal until you return to the lobby. Game-night totals are already updated.</p>
       </div>
     </section>`;
 }
@@ -903,6 +904,7 @@ function renderGenericLivePanel(p, g) {
           <button class="btn ghost" id="end-round-btn">⏭ Force this step to resolve</button>`
           }
           <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
+          <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
         </div>
         <p class="hint" style="margin-top:0">${awaiting ? `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.` : esc(g.host.hint || 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.')}</p>
         <div>
@@ -943,8 +945,8 @@ function renderGenericEndedPanel(p, g) {
             })
             .join('')}
         </div>
-        <button class="btn primary big block" id="finish-game-btn">Return everyone to the waiting room</button>
-        <p class="hint">The TV and phones show the final reveal until you return to the waiting room. Game-night totals are already updated.</p>
+        <button class="btn primary big block" id="finish-game-btn">↩ Return to lobby</button>
+        <p class="hint">The TV and phones show the final reveal until you return to the lobby. Game-night totals are already updated.</p>
       </div>
     </section>`;
 }
@@ -1070,12 +1072,7 @@ function bindDashboard(p, joinUrl, tvUrl) {
     btn.addEventListener('click', async () => {
       const m = s.members.find((x) => x.id === btn.dataset.removeMember);
       if (!m) return;
-      const midGame = !!p.game && !p.game.ended && p.game.phase !== 'briefing';
-      if (midGame) {
-        await hostAct({ type: 'excludePlayer', userId: m.id }, { okMessage: `${m.name} was excluded from the game.` });
-      } else {
-        await hostAct({ type: 'removeMember', userId: m.id }, { okMessage: `${m.name} was removed.` });
-      }
+      await hostAct({ type: 'excludePlayer', userId: m.id }, { okMessage: `${m.name} was removed.` });
     });
   });
 
@@ -1159,13 +1156,14 @@ function bindDashboard(p, joinUrl, tvUrl) {
     });
   }
 
+  const returnToLobby = async () => {
+    const res = await hostAct({ type: 'returnToLobby' });
+    if (res.ok) toast('Everyone is back in the lobby.', 'ok');
+  };
   const finishBtn = document.getElementById('finish-game-btn');
-  if (finishBtn) {
-    finishBtn.addEventListener('click', async () => {
-      const res = await hostAct({ type: 'finishGame' });
-      if (res.ok) toast('Everyone is back in the waiting room.', 'ok');
-    });
-  }
+  if (finishBtn) finishBtn.addEventListener('click', returnToLobby);
+  const returnLobbyBtn = document.getElementById('return-lobby-btn');
+  if (returnLobbyBtn) returnLobbyBtn.addEventListener('click', returnToLobby);
 }
 
 document.addEventListener('click', (e) => {

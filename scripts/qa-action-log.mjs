@@ -278,12 +278,18 @@ async function main() {
     const beforeMembers = await host.locator('.member-row').count();
     assert.equal(beforeMembers, 8);
     const firstExclude = host.locator('.member-row [data-remove-member]').first();
-    assert.match((await firstExclude.innerText()).trim(), /exclude/i, 'mid-game member button is Exclude');
+    assert.match((await firstExclude.innerText()).trim(), /remove/i, 'mid-game member button is Remove');
     const deadBefore = await tv.locator('.circle-node.dead').count();
     await firstExclude.click();
-    await waitFor(async () => (await host.locator('.member-row').count()) === beforeMembers - 1, 8000, 'player excluded from game');
-    await waitFor(async () => (await tv.locator('.circle-node.dead').count()) > deadBefore, 8000, 'excluded player shown eliminated on TV');
-    log('host excluded a player; members now', beforeMembers - 1);
+    await waitFor(async () => (await host.locator('.member-row').count()) === beforeMembers - 1, 8000, 'player removed from game');
+    // The removed bot is shown eliminated on the TV circle — or the removal ended the
+    // game immediately (win condition), in which case the TV goes straight to the result.
+    await waitFor(
+      async () => (await tv.locator('.circle-node.dead').count()) > deadBefore || (await tv.locator('.tv-result').count()) > 0,
+      8000,
+      'removed player shown eliminated or game ended on TV',
+    );
+    log('host removed a player; members now', beforeMembers - 1);
 
     // ---------------- Admin test-bench hint mentions joining alongside bots ----------------
     const benchText = await admin.locator('.test-bench').innerText();

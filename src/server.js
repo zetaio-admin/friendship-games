@@ -1442,28 +1442,35 @@ export function createAppServer(options = {}) {
     }
 
     if (type === 'excludePlayer') {
-      // Remove a player from the session — and, if a game is in progress,
-      // exclude them from the live game state via the game's excludePlayer hook.
+      // Remove a player from the session at any time. During play the game's
+      // excludePlayer hook removes them from the live game state; before play
+      // (briefing/dealing) the room is rebuilt for the remaining members; once
+      // the game has ended only the session roster/points are updated.
       if (session.finalizedAt) return fail('The session has ended.');
       const userId = String(action.userId || '');
       if (!session.members.includes(userId)) return fail('That player is not in the session.');
       const user = await getUserCached(userId);
       const displayName = user?.name || 'Player';
       let room = null;
+      let rebuildGameId = null;
       if (session.gameCode) {
         room = await getLiveRoom(session.gameCode);
         if (!room) return fail('No game is running.');
-        if (room.gameState?.ended) return fail('The game has ended — finish the game first.');
-        if (room.phase === 'briefing') return fail('Finish the briefing and start the game before excluding a player.');
-        if (room.players.has(userId)) {
+        if (room.gameState?.ended) {
+          // Finished game: just remove them from the session roster below.
+        } else if (room.phase === 'briefing' || room.phase === 'dealing') {
+          // Not playing yet: rebuild the room with the remaining members so
+          // roles/cards/draw order never include the removed player.
+          rebuildGameId = room.gameId;
+        } else if (room.players.has(userId)) {
           const mod = getGame(room.gameId);
           if (!mod || typeof mod.excludePlayer !== 'function') {
-            return fail(`${mod?.meta?.title || 'This game'} does not support excluding a player mid-game — restart the game or wait until it ends.`);
+            return fail(`${mod?.meta?.title || 'This game'} does not support removing a player mid-game — return to the lobby or wait until it ends.`);
           }
           const res = await mod.excludePlayer(room.gameState, userId, Date.now(), actionCtx);
-          if (!res || !res.ok) return res && res.ok === false ? res : fail('Could not exclude that player.');
+          if (!res || !res.ok) return res && res.ok === false ? res : fail('Could not remove that player.');
           room.players.delete(userId);
-          recordHostAction(room, `excluded ${displayName} from the game`, 'host');
+          recordHostAction(room, `removed ${displayName} from the game`, 'host');
         }
       }
       session.members = (session.members || []).filter((id) => id !== userId);
@@ -1474,13 +1481,29 @@ export function createAppServer(options = {}) {
       }
       await saveSessionCached(session);
       invalidateCtx(session.id);
-      io.to(`user:${userId}`).emit('session:kicked', { message: `The host excluded you from "${session.name}".` });
+      io.to(`user:${userId}`).emit('session:kicked', { message: `The host removed you from "${session.name}".` });
       io.in(`user:${userId}`).socketsLeave(`user:${userId}`);
       if (user?.bot && session.sandbox) {
         await data.deleteUser(user).catch(() => {});
         dropUserCache(user.id);
       } else if (user) {
         dropUserCache(user.id);
+      }
+      if (rebuildGameId && room) {
+        await deleteRoom(room);
+        session.gameCode = null;
+        await saveSessionCached(session);
+        const mod = getGame(rebuildGameId);
+        const remaining = await sessionMembers(session);
+        if (mod && remaining.length >= mod.meta.minPlayers && remaining.length <= mod.meta.maxPlayers) {
+          const started = await startGameOnSession(session, rebuildGameId);
+          if (started.ok) {
+            await afterRoomMutation(started.room, session);
+            return ok();
+          }
+        }
+        await broadcastSession(session);
+        return ok();
       }
       if (room) await afterRoomMutation(room, session);
       else await broadcastSession(session);
@@ -1582,6 +1605,21 @@ export function createAppServer(options = {}) {
       if (room) await deleteRoom(room);
       session.gameCode = null;
       await saveSessionCached(session);
+      return ok();
+    }
+
+    if (type === 'returnToLobby') {
+      // Host control on every in-game panel: stop the current game (briefing,
+      // play or result), discard an unfinished game with no points/history, and
+      // send everyone back to the waiting room/lobby. A finished game keeps
+      // the points already settled.
+      if (session.finalizedAt) return fail('The session has ended — return to the lobby first.');
+      if (!session.gameCode) return fail('Everyone is already in the lobby.');
+      const room = await getLiveRoom(session.gameCode);
+      if (room) await deleteRoom(room);
+      session.gameCode = null;
+      await saveSessionCached(session);
+      invalidateCtx(session.id);
       return ok();
     }
 

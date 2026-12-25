@@ -336,10 +336,10 @@ async function main() {
     const victimPool = [
       [6, 7].filter((i) => !isCore(i) && i !== holderIdx),
       [6, 7].filter((i) => i !== officer && i !== holderIdx),
-      [6, 7].filter((i) => i !== officer),
+      [6, 7].filter((i) => i !== holderIdx),
       allIdx.filter((i) => !isCore(i) && i !== holderIdx),
       allIdx.filter((i) => i !== officer && i !== holderIdx),
-      allIdx.filter((i) => i !== officer),
+      allIdx.filter((i) => i !== holderIdx),
     ];
     const p320 = victimPool.find((c) => c.length)[0];
     const victimIs320 = p320 >= 6;
