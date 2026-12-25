@@ -549,7 +549,7 @@ function renderOverview() {
                           <span class="dr-actions">
                             ${!s.activeGame && !s.finalized ? `<button class="btn small primary" data-test-start="${esc(s.id)}">▶ Start game</button>` : ''}
                             ${awaiting ? `<button class="btn small primary" data-test-next="${esc(s.id)}">▶ Start round ${nextRound}</button>` : ''}
-                            <button class="btn small ghost" data-test-host="${esc(s.id)}">Host dashboard ↗</button>
+                            <button class="btn small ghost" data-test-host="${esc(s.id)}" title="Open the host dashboard in a new tab">Host dashboard ↗</button>
                             <a class="btn small ghost" href="/tv?code=${esc(s.code)}" target="_blank" rel="noopener">TV screen ↗</a>
                             <a class="btn small ghost" href="/play?session=${esc(s.code)}" target="_blank" rel="noopener">Phone join ↗</a>
                             <button class="btn small ghost" data-open-log="${esc(s.id)}">Activity log</button>
@@ -823,13 +823,29 @@ function bindOverview() {
     btn.addEventListener('click', async () => {
       if (busy) return;
       busy = true;
+      // Open the new tab synchronously inside the click gesture so pop-up
+      // blockers allow it; once the host cookie is set, send that tab to /host.
+      const hostTab = window.open('about:blank', '_blank');
+      if (hostTab) {
+        try {
+          hostTab.document.title = 'Opening host dashboard…';
+          hostTab.document.body.style.cssText = 'margin:0;background:#0a0c11;color:#f3f5f9;font:600 16px system-ui;display:grid;place-items:center;min-height:100vh';
+          hostTab.document.body.textContent = 'Opening host dashboard…';
+        } catch {}
+      }
       const res = await apiPost(base, '/admin/action', { type: 'testHostCookie', sessionId: btn.dataset.testHost });
       busy = false;
       if (!res.ok) {
+        try { if (hostTab && !hostTab.closed) hostTab.close(); } catch {}
         toast(res.error || 'Could not open the host dashboard.', 'error');
         return;
       }
-      window.location.href = '/host';
+      if (!hostTab || hostTab.closed) {
+        toast('Allow pop-ups to open the host dashboard in a new tab.', 'error');
+        return;
+      }
+      try { hostTab.opener = null; } catch {}
+      hostTab.location.href = '/host';
     });
   });
 

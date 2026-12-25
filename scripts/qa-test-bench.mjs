@@ -99,6 +99,22 @@ async function main() {
     const roomRow = admin.locator('.test-room-row').first();
     const code = (await roomRow.locator('.pill.blue').textContent()).trim();
     log('phase A room', code);
+
+    // "Host dashboard ↗" opens in a NEW tab (admin stays on the test bench) and
+    // has no opener left behind; it gets the test room's host cookie.
+    const [hostPopup] = await Promise.all([
+      adminCtx.waitForEvent('page', { timeout: 9000 }),
+      roomRow.locator('[data-test-host]').click(),
+    ]);
+    await hostPopup.waitForURL(/\/host(\?|$)/, { timeout: 12000 });
+    await hostPopup.waitForSelector('.dash-wrap', { timeout: 12000 });
+    assert.equal(new globalThis.URL(hostPopup.url()).pathname, '/host', 'host dashboard opens in a new tab');
+    assert.equal(await hostPopup.evaluate(() => window.opener === null), true, 'new host tab clears window.opener');
+    assert.match(admin.url(), /\/admin#test-bench$/, 'admin stays on the test bench tab');
+    assert.ok((await admin.locator('#test-form').count()) === 1, 'test bench form still intact on admin tab');
+    await hostPopup.close();
+    await sleep(250);
+    log('phase A: Host dashboard opened in a new tab; admin stayed on /admin#test-bench');
     // Overview re-renders (refresh button / 6s auto-refresh) must keep the bench form selections.
     assert.equal(await admin.locator('#test-game').inputValue(), 'remove-one', 'bench game selection survives refresh');
     assert.equal(await admin.locator('#test-bots').inputValue(), '8', 'bench bot count survives refresh');
