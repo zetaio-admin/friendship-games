@@ -252,6 +252,14 @@ async function main() {
     await shot(pages[0], '16-phone-play-selected');
     await pages[0].click('#ro-play-confirm');
     await pages[0].waitForSelector('.ro-panel.locked', { timeout: 6000 });
+    // Locked-in cards are hidden behind card backs so a peeking neighbour sees no numbers.
+    const playLockedCards = (await pages[0].locator('.ro-locked-cards').innerText()).trim();
+    if (playLockedCards !== '') throw new Error('Locked-in play cards should be hidden, saw: ' + playLockedCards);
+    if (/You played\s+\d/.test(await pages[0].locator('.ro-panel.locked').innerText())) {
+      throw new Error('Locked-in play panel still names the cards');
+    }
+    await sleep(150);
+    await shot(pages[0], '16b-phone-play-locked-hidden-390');
     // Another phone still selecting cannot see Ana's pair.
     const leak = await pages[1].evaluate(() => document.body.innerText.includes('Play 1 and 2 face down'));
     if (leak) throw new Error('Pending play leaked to another phone');
@@ -279,6 +287,14 @@ async function main() {
     // Ana keeps 1; everyone else keeps 3 (void) → Ana wins 1.
     await pages[0].click('[data-keep="1"]');
     await pages[0].click('#ro-keep-confirm');
+    await pages[0].waitForSelector('.ro-panel.locked', { timeout: 6000 });
+    const keepLockedCards = (await pages[0].locator('.ro-locked-cards').innerText()).trim();
+    if (keepLockedCards !== '') throw new Error('Locked-in kept card should be hidden, saw: ' + keepLockedCards);
+    if (/You kept\s+\d/.test(await pages[0].locator('.ro-panel.locked').innerText())) {
+      throw new Error('Locked-in keep panel still names the card');
+    }
+    await sleep(150);
+    await shot(pages[0], '19b-phone-keep-locked-hidden-390');
     for (let i = 1; i < pages.length; i++) {
       await pages[i].click('[data-keep="3"]');
       await pages[i].click('#ro-keep-confirm');

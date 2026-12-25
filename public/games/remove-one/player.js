@@ -24,6 +24,10 @@ let flashTimer = null;
 let lastDrawnCount = 0;
 
 const STAGES = ['Draw', 'Play 2', 'Keep 1', 'Result'];
+// Card-back lock for locked-in choices: the phone never shows a locked card's
+// number again, so a neighbour peeking at the screen learns nothing.
+const LOCK_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10.6" width="14" height="9.4" rx="2.4" fill="currentColor"/><path d="M8.2 10.6V8a3.8 3.8 0 0 1 7.6 0v2.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -225,17 +229,16 @@ function renderPlayStep() {
   const you = view.you;
   const n = view.totalPlayers;
   if (you.playSubmitted) {
-    const pair = you.played || [];
     const pct = Math.round((view.submittedCount / n) * 100);
     const choosing = view.waitingNames || [];
     return `<section class="ro-panel locked">
       <div class="eyebrow">STEP 1 OF 2 · LOCKED IN</div>
-      <div class="ro-locked-cards">
-        <div class="ro-mini"><span>${pair[0]}</span></div>
-        <div class="ro-mini"><span>${pair[1]}</span></div>
+      <div class="ro-locked-cards" role="img" aria-label="Your 2 locked-in cards are hidden">
+        <div class="ro-mini is-back"><span class="ro-back-ico">${LOCK_ICON}</span></div>
+        <div class="ro-mini is-back"><span class="ro-back-ico">${LOCK_ICON}</span></div>
       </div>
       <h2 class="ro-h2">Waiting for the table…</h2>
-      <p class="ro-sub">You played <b>${pair[0]}</b> and <b>${pair[1]}</b> face down.</p>
+      <p class="ro-sub">Your 2 cards are locked in face down — hidden on your phone so nobody peeking can see them.</p>
       <div class="ro-progress"><div class="ro-progress-bar" style="width:${pct}%"></div></div>
       <p class="ro-progress-text">${view.submittedCount} of ${n} locked in${choosing.length ? ` · choosing: ${esc(choosing.join(', '))}` : ''}</p>
     </section>`;
@@ -270,9 +273,11 @@ function renderKeepStep() {
     const choosing = view.waitingNames || [];
     return `<section class="ro-panel locked">
       <div class="eyebrow">STEP 2 OF 2 · KEPT</div>
-      <div class="ro-locked-cards"><div class="ro-mini kept"><span>${you.keepChoice}</span></div></div>
+      <div class="ro-locked-cards" role="img" aria-label="Your kept card is hidden">
+        <div class="ro-mini is-back"><span class="ro-back-ico">${LOCK_ICON}</span></div>
+      </div>
       <h2 class="ro-h2">Waiting for the table…</h2>
-      <p class="ro-sub">You kept <b>${you.keepChoice}</b>. Choices stay sealed until everyone picks.</p>
+      <p class="ro-sub">Your kept card is locked in and hidden on your phone. Choices stay sealed until everyone picks.</p>
       <div class="ro-progress"><div class="ro-progress-bar" style="width:${pct}%"></div></div>
       <p class="ro-progress-text">${view.submittedCount} of ${n} have kept${choosing.length ? ` · choosing: ${esc(choosing.join(', '))}` : ''}</p>
     </section>`;
