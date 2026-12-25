@@ -31,6 +31,9 @@ let lastEpoch = '';
 let connState = 'connecting'; // 'online' | 'connecting' | 'offline'
 let hadConnect = false;
 let manualReconnect = false;
+let offlineTimer = null;
+let offlineNotified = false;
+const OFFLINE_GRACE_MS = 2000; // fast auto-reconnect should not flash an error toast
 
 const params = new URLSearchParams(location.search);
 let form = {
@@ -120,15 +123,19 @@ function applyHostState(p) {
 function wireSocket() {
   socket.on('connect', () => {
     // Fresh connection: the server sends a fresh snapshot (possibly a new epoch).
+    if (offlineTimer) clearTimeout(offlineTimer);
+    offlineTimer = null;
     lastRev = -1;
     lastEpoch = '';
-    const wasDown = hadConnect && connState !== 'online';
+    const wasNotified = offlineNotified;
+    offlineNotified = false;
+    const wasDown = hadConnect && (connState !== 'online' || wasNotified);
     const wasManual = manualReconnect;
     hadConnect = true;
     manualReconnect = false;
     setConnState('online');
-    if (wasDown && screen === 'dashboard') toast(wasManual ? 'Reconnected — latest state loaded.' : 'Reconnected.', 'ok');
-    if (wasManual) resyncHostState(true);
+    if ((wasNotified || wasManual) && screen === 'dashboard') toast(wasManual ? 'Reconnected — latest state loaded.' : 'Reconnected.', 'ok');
+    if (wasManual || wasDown) resyncHostState(true);
   });
   socket.on('host:state', (p) => {
     if (!acceptState(p)) return;
@@ -153,11 +160,18 @@ function wireSocket() {
       setConnState('connecting');
       return;
     }
-    setConnState('offline');
-    if (screen === 'dashboard') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
+    setConnState('connecting');
+    if (offlineTimer) clearTimeout(offlineTimer);
+    offlineTimer = setTimeout(() => {
+      offlineTimer = null;
+      if (socket && socket.connected) return;
+      offlineNotified = true;
+      setConnState('offline');
+      if (screen === 'dashboard') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
+    }, OFFLINE_GRACE_MS);
   });
   socket.on('connect_error', () => {
-    setConnState('offline');
+    if (!hadConnect || offlineNotified) setConnState('offline');
     if (screen === 'loading') {
       createError = 'Cannot reach the game server. Retrying…';
       screen = 'create';
@@ -243,6 +257,9 @@ window.addEventListener('focus', () => resyncHostState());
 
 function reconnectSocket() {
   manualReconnect = true;
+  offlineNotified = false;
+  if (offlineTimer) clearTimeout(offlineTimer);
+  offlineTimer = null;
   lastRev = -1;
   lastEpoch = '';
   setConnState('connecting');
@@ -255,6 +272,9 @@ function reconnectSocket() {
 function manualReconnectNow() {
   if (!socket) return;
   manualReconnect = true;
+  offlineNotified = false;
+  if (offlineTimer) clearTimeout(offlineTimer);
+  offlineTimer = null;
   lastRev = -1;
   lastEpoch = '';
   setConnState('connecting');

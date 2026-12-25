@@ -1748,8 +1748,8 @@ test('admin test bench: Hidden Word bots pick words, clue, guess and pause at th
 test('websocket heartbeat uses the extended pingInterval/pingTimeout', async () => {
   const env = await startServer();
   try {
-    assert.equal(env.srv.io.engine.opts.pingInterval, 30000);
-    assert.equal(env.srv.io.engine.opts.pingTimeout, 60000);
+    assert.equal(env.srv.io.engine.opts.pingInterval, 25000);
+    assert.equal(env.srv.io.engine.opts.pingTimeout, 120000);
   } finally {
     await env.close();
   }

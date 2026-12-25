@@ -36,6 +36,9 @@ let stateSeq = 0;
 let connState = 'connecting'; // 'online' | 'connecting' | 'offline'
 let hadConnect = false;
 let manualReconnect = false;
+let offlineTimer = null;
+let offlineNotified = false;
+const OFFLINE_GRACE_MS = 2000; // fast auto-reconnect should not flash an error toast
 function resetRev() {
   lastRev = -1;
   lastEpoch = '';
@@ -154,6 +157,9 @@ function setConnState(next) {
 function manualReconnectNow() {
   if (!socket) return;
   manualReconnect = true;
+  offlineNotified = false;
+  if (offlineTimer) clearTimeout(offlineTimer);
+  offlineTimer = null;
   resetRev();
   setConnState('connecting');
   try { socket.disconnect(); } catch {}
@@ -162,17 +168,20 @@ function manualReconnectNow() {
 
 function wireSocket() {
   socket.on('connect', () => {
+    if (offlineTimer) clearTimeout(offlineTimer);
+    offlineTimer = null;
     resetRev();
-    const wasDown = hadConnect && connState !== 'online';
+    const wasNotified = offlineNotified;
+    offlineNotified = false;
     const wasManual = manualReconnect;
     hadConnect = true;
     manualReconnect = false;
     setConnState('online');
-    if (wasDown && screenKey !== 'landing') toast(wasManual ? 'Reconnected — latest state loaded.' : 'Reconnected.', 'ok');
+    if ((wasManual || wasNotified) && screenKey !== 'landing') toast(wasManual ? 'Reconnected — latest state loaded.' : 'Reconnected.', 'ok');
   });
   socket.on('connect_error', () => {
-    setConnState('offline');
-    if (screenKey === 'landing' && !landBusy) {
+    if (!hadConnect || offlineNotified) setConnState('offline');
+    if (screenKey === 'landing' && !landBusy && !hadConnect) {
       landError = 'Cannot reach the game server. Check your Wi-Fi and refresh the page.';
       renderLanding();
     }
@@ -182,8 +191,18 @@ function wireSocket() {
       setConnState('connecting');
       return;
     }
-    setConnState('offline');
-    if (screenKey !== 'landing') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
+    // Vercel rolls over WebSockets every few minutes and phones change
+    // networks; keep the pill in "connecting" and only flag offline if the
+    // fast automatic retry hasn't recovered within the grace window.
+    setConnState('connecting');
+    if (offlineTimer) clearTimeout(offlineTimer);
+    offlineTimer = setTimeout(() => {
+      offlineTimer = null;
+      if (socket && socket.connected) return;
+      offlineNotified = true;
+      setConnState('offline');
+      if (screenKey !== 'landing') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
+    }, OFFLINE_GRACE_MS);
   });
   if (socket.io && typeof socket.io.on === 'function') {
     socket.io.on('reconnect_attempt', () => setConnState('connecting'));
@@ -215,6 +234,9 @@ function reconnectSocket() {
   payload = null;
   resetRev();
   manualReconnect = true;
+  offlineNotified = false;
+  if (offlineTimer) clearTimeout(offlineTimer);
+  offlineTimer = null;
   setConnState('connecting');
   try { socket.disconnect(); } catch {}
   try { socket.connect(); } catch {}

@@ -48,6 +48,9 @@ function resetRev() {
 let connState = 'connecting'; // 'online' | 'connecting' | 'offline'
 let hadConnect = false;
 let manualReconnect = false;
+let offlineTimer = null;
+let offlineNotified = false;
+const OFFLINE_GRACE_MS = 2000; // fast auto-reconnect should not flash the offline pill
 // Returns true when the payload is stale and should be ignored. Payloads
 // without rev/epoch (older servers) pass straight through.
 function isStaleState(p) {
@@ -179,6 +182,9 @@ function toggleFullscreen() {
 
 function wireSocket() {
   socket.on('connect', () => {
+    if (offlineTimer) clearTimeout(offlineTimer);
+    offlineTimer = null;
+    offlineNotified = false;
     resetRev();
     hadConnect = true;
     manualReconnect = false;
@@ -190,10 +196,21 @@ function wireSocket() {
     detachToLanding(d?.reason || 'The session was closed.');
   });
   socket.on('disconnect', () => {
-    setConnState(manualReconnect ? 'connecting' : 'offline');
+    if (manualReconnect) {
+      setConnState('connecting');
+      return;
+    }
+    setConnState('connecting');
+    if (offlineTimer) clearTimeout(offlineTimer);
+    offlineTimer = setTimeout(() => {
+      offlineTimer = null;
+      if (socket && socket.connected) return;
+      offlineNotified = true;
+      setConnState('offline');
+    }, OFFLINE_GRACE_MS);
   });
   socket.on('connect_error', () => {
-    setConnState('offline');
+    if (!hadConnect || offlineNotified) setConnState('offline');
     if (currentScreen === 'landing') showLanding('Cannot reach the game server. Check the connection.');
   });
   if (socket.io && typeof socket.io.on === 'function') {
@@ -221,6 +238,9 @@ function setConnState(next) {
 function manualReconnectNow() {
   if (!socket) return;
   manualReconnect = true;
+  offlineNotified = false;
+  if (offlineTimer) clearTimeout(offlineTimer);
+  offlineTimer = null;
   resetRev();
   setConnState('connecting');
   try { socket.disconnect(); } catch {}
