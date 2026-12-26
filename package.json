@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "TV + phone party games platform (sessions, game-night points, host dashboard, admin). Games: The Virus Game, Rules Race, Remove One, Hidden Word and Gem Black Market (PWA + TV screen).",
+  "description": "TV + phone party games platform (sessions, game-night points, host dashboard, admin). Games: The Virus Game, Rules Race, Remove One, Hidden Word, Gem Black Market and Time Auction (PWA + TV screen).",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
@@ -15,6 +15,7 @@
     "qa:hidden-word": "node scripts/qa-hidden-word.mjs",
     "qa:rules-race": "node scripts/qa-rules-race.mjs",
     "qa:gem-black-market": "node scripts/qa-gem-black-market.mjs",
+    "qa:time-auction": "node scripts/qa-time-auction.mjs",
     "qa:redesign": "node scripts/qa-redesign.mjs",
     "qa:log": "node scripts/qa-action-log.mjs"
   },

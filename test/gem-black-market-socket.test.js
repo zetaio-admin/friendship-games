@@ -570,7 +570,7 @@ test('Gem Black Market over sockets: briefing → draw → private bid → swaps
     for (const row of res.players) {
       assert.notEqual(row.partnerId, row.id, 'manitto is never yourself');
       assert.equal(map.get(row.id), row.partnerId);
-      assert.equal(row.total, row.ownScore * row.partnerScore, 'final score = own × partner');
+      assert.equal(row.total + 0, row.ownScore * row.partnerScore + 0, 'final score = own × partner'); // normalize -0 from JSON
       assert.equal(row.detail.length > 0, true);
     }
     // Ranking order and payouts: +4, +2, +1, 0, 0, 0, −1, −2.

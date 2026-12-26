@@ -22,7 +22,6 @@ Games from S1–S3 that did **not** pass the filter: 8+ simultaneous players · 
 - **Wall Go** (3, then 2) — territory with walls; duel-sized.
 - **Equation Pyramid** (2) — buzzer equation building; 2 players.
 - **Heavy 13** (S3, 7 players) — three-pedestal sum-to-13 bust; ≤7.
-- **Russian Roulette** (S3, 6 players) — chamber inspection/spin/swap bidding; ≤6.
 - **Hits, Stay** (S3, 5 players) — 8-sided limit dice and −1 cards with betting; ≤5.
 - **Piggy Bank** (S3, 4 players) — black/white coin memory and suspicion; ≤4.
 - **Wall Go II** (S3, 3→2) — square vs. circle stones + wall breaking; duel-sized.

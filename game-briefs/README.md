@@ -29,11 +29,12 @@ The full list of excluded games and the reason for each is in [`_excluded.md`](.
 | 10 | [Unknown](./10-unknown.md) | S2 · Day 2 | 12 | A | Brief | M |
 | 11 | [Halloween Monster](./11-halloween-monster.md) | S2 · Day 3 | 11 | A | Brief | M–L |
 | 12 | [Auction Bingo](./12-auction-bingo.md) | S3 · Day 4 | 7 → 8–12 | B | Brief | S–M |
-| 13 | [Time Auction](./13-time-auction.md) | S2 · Death Room Day 2 | 6 → 8–12 | B | Brief | S–M |
+| 13 | [Time Auction](./13-time-auction.md) | S2 · Death Room Day 2 | 6 → 2+ | B→A | **Implemented** | — |
 | 14 | [Doubt and Bet](./14-doubt-and-bet.md) | S2 · Day 6 | 4 → 8+ | B | Brief | M |
 | 15 | [Equation High-Low](./15-equation-high-low.md) | S1 · Day 6 | 7 → 8+ | B | Brief | M |
 | 16 | [Gem Black Market](./16-gem-black-market.md) | S3 · Day 3 | 9 → 8+ | A | **Implemented** | — |
 | 17 | [Crooked Cops](./17-crooked-cops.md) | S2 · Day 1 | 14 | A | Brief | L |
+| 18 | [Russian Roulette](./18-russian-roulette.md) | S3 · Ep 5 (prison match) | 6 → 2+ | B | Brief | M |
 
 **Tier A** = played with 8+ players in the show. **Tier B** = TV + phones + points fit perfectly, but the show used fewer than 8 players; each brief includes the scaling tweak.
 
@@ -47,9 +48,10 @@ The full list of excluded games and the reason for each is in [`_excluded.md`](.
 5. **Rules Race** (M) — chaotic dice race; use a curated rule-card pool instead of the show's free-text rules.
 6. **Hidden Word** (S–M) — AI similarity word game; needs an embeddings API and two tables (or rotating setters) for 8+.
 7. **Zoo**, **Treasure Island**, **Unknown** (M–L, M, M) — auction/grid/board games.
-8. **Auction Bingo**, **Time Auction** (S–M) — cheap scalable fillers.
+8. **Auction Bingo** (S–M) — cheap scalable filler (Time Auction shipped ✅).
 9. **Halloween Monster**, **Doubt and Bet**, **Equation High-Low** (M–L) — medium-complexity.
 10. **Gem Black Market** (shipped ✅) and **Crooked Cops** (L) — heavy flagships for when the shelf wants depth.
+11. **Russian Roulette** (M) — S3 prison push-your-luck deduction; scales around a player-count chamber ring.
 
 ---
 
@@ -68,7 +70,7 @@ One folder per game: `public/games/<id>/` — `engine.js`, `player.js`, `player.
 - **Phone module**: `{ mount(root, ctx), update(payload, skewMs), unmount(), closeOverlays?(), showRules?(opts) }` with `ctx = { send(action), draw(), leave(), toast(msg, kind), haptic(pattern) }`. The shell handles join, waiting room, spectator mode and lobby transitions.
 - **TV module**: `{ mount(root, ctx), update({ room, view, serverNow }), unmount(), waitingSlides?({ memberCount }) }` with `ctx = { sound, apiBase, closeRoom }`. Public data only. Reuse `public/js/tv-sound.js` helpers where useful.
 - **Vercel**: no extra build step. Anything long-running (websockets, room timers) fits the existing single Function + Socket.IO setup; call external APIs (e.g. embeddings for Hidden Word) from engine/route code with env vars set in Vercel.
-- **Admin test bench (optional but recommended):** add `public/games/<id>/bot.js` exporting `actions(view, ctx)` where `view` is the player's private `playerView` (same as a phone — never hidden state) and `ctx = { round, rng? }`; return candidate actions in priority order (the platform trial-validates them with `handleAction`). Register the brain in `src/bots.js` (`getBot(id)` / `hasBot(id)`) and listGameMetas advertises `bots: true`, so the admin Game test bench can spin up a sandbox room with at least the game minimum number of auto-playing bots — no phones needed — and the host/TV can watch the game play itself. Both shipped games (`virus`, `remove-one`) include one as a reference.
+- **Admin test bench (optional but recommended):** add `public/games/<id>/bot.js` exporting `actions(view, ctx)` where `view` is the player's private `playerView` (same as a phone — never hidden state) and `ctx = { round, rng? }`; return candidate actions in priority order (the platform trial-validates them with `handleAction`). Register the brain in `src/bots.js` (`getBot(id)` / `hasBot(id)`) and listGameMetas advertises `bots: true`, so the admin Game test bench can spin up a sandbox room with at least the game minimum number of auto-playing bots — no phones needed — and the host/TV can watch the game play itself. Shipped games (Virus, Remove One, Hidden Word, Rules Race, Gem Black Market, Time Auction) all include one as a reference.
 
 ## Session model (how points fit a game night)
 

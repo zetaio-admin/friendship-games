@@ -30,11 +30,12 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 | 10 | [Unknown](./10-unknown.md) | S2 *Death Room* | Day 2 | Ep 3–4 ≈ | 12 | A | Brief | M |
 | 11 | [Halloween Monster](./11-halloween-monster.md) | S2 *Death Room* | Day 3 | Ep 5–6 ≈ | 11 | A | Brief | M–L |
 | 12 | [Auction Bingo](./12-auction-bingo.md) | S3 *Dead Again* | Day 4 | Ep 9 | 7 → 8–12 | B | Brief | S–M |
-| 13 | [Time Auction](./13-time-auction.md) | S2 *Death Room* | Day 2 (prison match) | Ep 3–4 ≈ | 6 → 8–12 | B | Brief | S–M |
+| 13 | [Time Auction](./13-time-auction.md) | S2 *Death Room* | Day 2 (prison match) | Ep 3–4 ≈ | 6 → 2+ (no upper limit) | B→A | **Implemented** | — |
 | 14 | [Doubt and Bet](./14-doubt-and-bet.md) | S2 *Death Room* | Day 6 | Ep 11–12 ≈ | 4 → 8+ | B | Brief | M |
 | 15 | [Equation High-Low](./15-equation-high-low.md) | S1 | Day 6 | Ep 11–12 | 7 → 8+ | B | Brief | M |
 | 16 | [Gem Black Market](./16-gem-black-market.md) | S3 *Dead Again* | Day 3 | Ep 7 | 9 | A | Brief | M–L |
 | 17 | [Crooked Cops](./17-crooked-cops.md) | S2 *Death Room* | Day 1 | Ep 1–2 ≈ | 14 | A | Brief | L |
+| 18 | [Russian Roulette](./18-russian-roulette.md) | S3 *Dead Again* (2026) | Prison match | Ep 5 | 6 → 2+ | B | Brief | M |
 
 **Tier A** = the show played it with 8+ players. **Tier B** = TV + phones + points fit perfectly, but the show used fewer than 8 players; every brief includes the scaling tweak.
 
@@ -44,6 +45,7 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 - **The Virus Game** — `public/games/virus/` (S1 Day 1, original platform game).
 - **Remove One** — `public/games/remove-one/` (S2 Day 1, 2+ players, game-night points, admin test bench bots).
 - **Hidden Word** — `public/games/hidden-word/` (S3 Day 5, Ep 11, 2+ players, AI similarity scoring with percentile calibration + keyless WordNet fallback; see below).
+- **Time Auction** — `public/games/time-auction/` (S2 Day 2, 2+ players, blind all-pay hold-to-bid time auctions; see the brief).
 
 ---
 
@@ -80,7 +82,7 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 | Ep 2 | Heavy 13 | prison match |
 | Ep 3 | hidden stage | — |
 | Ep 4 | **Mystery Exchange** | — |
-| Ep 5 | Russian Roulette | — |
+| Ep 5 | [Russian Roulette](./18-russian-roulette.md) | prison match |
 | Ep 6 | exiles | Piece Puzzle / Spot the Difference |
 | Ep 7 | **Gem Black Market** | Secret Code (exile) |
 | Ep 8 | Piggy Bank | Loop Fence (exile) |
@@ -95,7 +97,9 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 ## Why the three Tier-B scaling tweaks work
 - **Remove One** (show: 7): same rules with 2+ players — everyone plays every round; payout by final rank.
 - **Hidden Word** (show: 6): one shared table with **rotating setters**. Each turn one player is the setter and everyone else guesses; the setter order follows the pre-game draw. Turn count is configurable (3–12); after the setter order wraps (round 2+), all points double.
-- **Auction Bingo / Time Auction / Doubt and Bet / Equation High-Low**: see each brief for the specific tweak.
+- **Time Auction** (show: 6): unchanged for 2+ — budgets are independent and private, so the lot count and bid/reveal clocks are the only pacing limits.
+- **Russian Roulette** (show: 6): chambers = players, bullets = max(1, ceil(N/3)), trigger at ceil(N/2) exhausted players — 6 players reproduces the show's 6 chambers / 2 bullets / 3 exhausted threshold.
+- **Auction Bingo / Doubt and Bet / Equation High-Low**: see each brief for the specific tweak.
 
 ## Excluded
 Games that did **not** pass the filters (physical props, team-only, no individual points, <8 players without a clean scale, or not a game) are listed in [`_excluded.md`](./_excluded.md) with a one-line reason each.

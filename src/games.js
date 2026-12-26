@@ -6,6 +6,7 @@ import removeOne from '../public/games/remove-one/engine.js';
 import hiddenWord from '../public/games/hidden-word/engine.js';
 import rulesRace from '../public/games/rules-race/engine.js';
 import gemBlackMarket from '../public/games/gem-black-market/engine.js';
+import timeAuction from '../public/games/time-auction/engine.js';
 import { hasBot } from './bots.js';
 
 export const games = {
@@ -14,6 +15,7 @@ export const games = {
   [hiddenWord.meta.id]: hiddenWord,
   [rulesRace.meta.id]: rulesRace,
   [gemBlackMarket.meta.id]: gemBlackMarket,
+  [timeAuction.meta.id]: timeAuction,
 };
 
 export function getGame(id) {

@@ -1,0 +1,994 @@
+// Time Auction — phone UI ("Game Night Broadcast").
+// Stage-first: bid window = one big HOLD TO BID control; hold duration is
+// measured by the server (pointerdown → hold_start, release → hold_end).
+// Reveal shows every bid and clock; the final screen shows ranked points.
+import { renderRulesHTML, formatBid, formatClock, formatRemaining, dealBlurb } from './content.js';
+import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
+import { stageSteps } from '/js/shared/reveal.js';
+
+let root = null;
+let ctx = null;
+let payload = null;
+let view = null;
+let skew = 0;
+
+let tickTimer = null;
+let pendingLock = false;
+let drawing = false;
+let busy = false;
+let showSheet = false;
+let lastStepKey = '';
+
+// Hold-to-bid local state machine:
+//   idle → starting (pointer/key down, waiting for hold_start ack)
+//        → held (server is timing us) → releasing (hold_end sent) → idle
+let holdState = 'idle';
+let pointerHolding = false;
+let keyHolding = false;
+let holdStartedLocal = 0;
+let holdSeq = 0;
+let deferredRender = false;
+let listenersBound = false;
+
+const STAGES = ['Draw', 'Bid', 'Reveal', 'Result'];
+
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
+
+function mount(el, c) {
+  root = el;
+  ctx = c;
+  root.classList.add('ta-player');
+  resetState();
+  bindGlobalHoldListeners();
+  tickTimer = setInterval(tick, 100);
+}
+
+function resetState() {
+  payload = null;
+  view = null;
+  skew = 0;
+  drawing = false;
+  busy = false;
+  showSheet = false;
+  pendingLock = false;
+  lastStepKey = '';
+  holdState = 'idle';
+  pointerHolding = false;
+  keyHolding = false;
+  holdStartedLocal = 0;
+  holdSeq += 1;
+  deferredRender = false;
+  pendingLock = false;
+}
+
+function unmount() {
+  if (tickTimer) clearInterval(tickTimer);
+  tickTimer = null;
+  pendingLock = false;
+  unbindGlobalHoldListeners();
+  holdSeq += 1;
+  holdState = 'idle';
+  pointerHolding = false;
+  keyHolding = false;
+  closeOverlays();
+  root = null;
+  ctx = null;
+}
+
+function closeOverlays() {
+  document.querySelectorAll('.ta-rules-overlay').forEach((el) => el.remove());
+}
+
+function bindGlobalHoldListeners() {
+  if (listenersBound) return;
+  listenersBound = true;
+  window.addEventListener('pointerup', onPointerRelease, true);
+  window.addEventListener('pointercancel', onPointerRelease, true);
+  window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('pagehide', onWindowBlur);
+  window.addEventListener('keyup', onGlobalKeyUp, true);
+  document.addEventListener('visibilitychange', onVisibility);
+}
+
+function unbindGlobalHoldListeners() {
+  if (!listenersBound) return;
+  listenersBound = false;
+  window.removeEventListener('pointerup', onPointerRelease, true);
+  window.removeEventListener('pointercancel', onPointerRelease, true);
+  window.removeEventListener('blur', onWindowBlur);
+  window.removeEventListener('pagehide', onWindowBlur);
+  window.removeEventListener('keyup', onGlobalKeyUp, true);
+  document.removeEventListener('visibilitychange', onVisibility);
+}
+
+function onPointerRelease() {
+  releaseHoldPointer();
+}
+
+function onWindowBlur() {
+  releaseHoldPointer();
+}
+
+function onVisibility() {
+  if (document.hidden) releaseHoldPointer();
+}
+
+function onGlobalKeyUp(e) {
+  if (e.key === ' ' || e.key === 'Enter' || e.key === 'Spacebar') releaseHoldPointer();
+}
+
+function releaseHoldPointer() {
+  keyHolding = false;
+  if (!pointerHolding) return;
+  pointerHolding = false;
+  if (holdState === 'held') {
+    finishHold();
+  } else if (holdState === 'starting') {
+    // Wait for the hold_start ack; it will send hold_end because pointerHolding is false.
+    applyHoldUI();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function sfx(name, ...args) {
+  try {
+    if (ctx?.sound && typeof ctx.sound[name] === 'function') ctx.sound[name](...args);
+  } catch {}
+}
+
+function vibe(pattern) {
+  try {
+    if (ctx?.haptic) ctx.haptic(pattern);
+  } catch {}
+}
+
+function soundBtnHTML() {
+  const muted = !!ctx?.sound?.muted;
+  return `<button type="button" class="snd-btn" data-sound-toggle aria-pressed="${muted ? 'true' : 'false'}" aria-label="${muted ? 'Unmute sound' : 'Mute sound'}">${muted ? '🔇' : '🔊'}</button>`;
+}
+
+function isLocallyHolding() {
+  return holdState === 'starting' || holdState === 'held';
+}
+
+function modeOf() {
+  const v = view;
+  const you = v?.you;
+  if (!v || !you || v.phase !== 'playing' || v.step !== 'bidding') return 'waiting';
+  if (v.timer?.paused) return 'paused';
+  if (holdState === 'starting') return 'starting';
+  if (holdState === 'held') return 'held';
+  if (holdState === 'releasing') return 'releasing';
+  if (you.isHolding) return 'held';
+  if (pendingLock && !you.hasBidThisLot) return 'locking';
+  if (you.hasBidThisLot) return 'locked';
+  if ((you.remainingMs || 0) <= 0) return 'empty';
+  if (you.canHold) return 'ready';
+  return 'waiting';
+}
+
+function holdCopy(mode) {
+  const you = view?.you || {};
+  if (mode === 'ready') {
+    return { main: 'HOLD TO BID', sub: 'Press and hold — release to lock it in', active: true };
+  }
+  if (mode === 'starting' || mode === 'held') {
+    return { main: 'HOLDING…', sub: 'Release to lock your bid', active: true };
+  }
+  if (mode === 'releasing') {
+    return { main: 'LOCKING…', sub: 'Saving your bid', active: true };
+  }
+  if (mode === 'locking') {
+    return { main: 'BID LOCKED', sub: 'Saving your bid…', active: false };
+  }
+  if (mode === 'locked') {
+    const ms = Number.isFinite(you.myBidThisLotMs) ? you.myBidThisLotMs : 0;
+    return { main: 'BID LOCKED', sub: `You held for ${formatBid(ms)} — waiting for the window to close`, active: false };
+  }
+  if (mode === 'paused') {
+    return { main: 'PAUSED', sub: 'The host stopped the clock', active: false };
+  }
+  if (mode === 'empty') {
+    return { main: 'OUT OF TIME', sub: 'No budget left — you can still watch', active: false };
+  }
+  return { main: 'WAITING…', sub: 'Bidding is not open', active: false };
+}
+
+function holdButtonHTML(mode) {
+  const c = holdCopy(mode);
+  return `<button type="button" class="ta-hold mode-${esc(mode)}" id="ta-hold-btn" aria-label="${esc(c.main)}" aria-pressed="${mode === 'starting' || mode === 'held' || mode === 'releasing' ? 'true' : 'false'}" ${c.active ? '' : 'disabled'}>
+    <span class="ta-hold-ring" aria-hidden="true"></span>
+    <span class="ta-hold-main" id="ta-hold-main">${esc(c.main)}</span>
+    <span class="ta-hold-sub" id="ta-hold-sub">${esc(c.sub)}</span>
+    <span class="ta-hold-elapsed" id="ta-hold-elapsed" aria-hidden="true"></span>
+  </button>`;
+}
+
+function applyHoldUI() {
+  if (!root) return;
+  const btn = root.querySelector('#ta-hold-btn');
+  if (!btn) return;
+  const mode = modeOf();
+  const c = holdCopy(mode);
+  btn.className = `ta-hold mode-${mode}`;
+  btn.disabled = !c.active;
+  btn.setAttribute('aria-label', c.main);
+  btn.setAttribute(
+    'aria-pressed',
+    mode === 'starting' || mode === 'held' || mode === 'releasing' ? 'true' : 'false',
+  );
+  const main = btn.querySelector('#ta-hold-main');
+  const sub = btn.querySelector('#ta-hold-sub');
+  const el = btn.querySelector('#ta-hold-elapsed');
+  if (main) main.textContent = c.main;
+  if (sub) sub.textContent = c.sub;
+  if (el) el.textContent = isLocallyHolding() ? el.textContent : '';
+}
+
+// ---------------------------------------------------------------------------
+// Hold-to-bid flow
+// ---------------------------------------------------------------------------
+
+async function beginHold() {
+  if (!root || !view || view.phase !== 'playing' || view.step !== 'bidding') return;
+  if (holdState !== 'idle') return;
+  if (view.timer?.paused) return;
+  const you = view.you;
+  if (!you || !you.canHold) {
+    ctx?.toast?.('You cannot bid right now.', 'error');
+    return;
+  }
+  const seq = holdSeq;
+  holdState = 'starting';
+  pointerHolding = true;
+  holdStartedLocal = Date.now();
+  applyHoldUI();
+  sfx('playTap');
+  vibe(12);
+
+  let res;
+  try {
+    res = await ctx.send({ type: 'hold_start' });
+  } catch {
+    res = { ok: false, error: 'Could not start holding. Try again.' };
+  }
+  if (!root || seq !== holdSeq) return;
+  if (!res || !res.ok) {
+    if (holdState === 'starting' || holdState === 'held') {
+      holdState = 'idle';
+      pointerHolding = false;
+      keyHolding = false;
+    }
+    ctx?.toast?.(res?.error || 'Could not start holding. Try again.', 'error');
+    sfx('playLose');
+    render();
+    return;
+  }
+  if (holdState === 'idle' || holdState === 'releasing') return;
+  if (view?.you) {
+    if (!view.you.isHolding) {
+      view.you.isHolding = true;
+      view.you.holdingSince = Number.isFinite(res.holdingSince) ? res.holdingSince : holdStartedLocal + skew;
+      view.you.canHold = false;
+    }
+    if (Array.isArray(view.holding) && !view.holding.some((h) => h.id === view.you.id)) {
+      view.holding.push({ id: view.you.id, name: view.you.name });
+    }
+    if (Array.isArray(view.holdingNames) && !view.holdingNames.includes(view.you.name)) {
+      view.holdingNames.push(view.you.name);
+    }
+    view.holdingCount = Math.max(view.holdingCount || 0, view.holding ? view.holding.length : 1);
+  }
+  if (holdState === 'starting') holdState = 'held';
+  applyHoldUI();
+  patchLiveNote();
+  if (!pointerHolding) finishHold();
+}
+
+async function finishHold() {
+  if (holdState === 'releasing' || holdState === 'idle') return;
+  if (holdState === 'starting') holdState = 'held';
+  const seq = holdSeq;
+  holdState = 'releasing';
+  keyHolding = false;
+  applyHoldUI();
+  sfx('playSelect');
+  vibe(18);
+
+  let res;
+  try {
+    res = await ctx.send({ type: 'hold_end' });
+  } catch {
+    res = { ok: false, error: 'Could not lock your bid.' };
+  }
+  if (!root || seq !== holdSeq) return;
+  holdState = 'idle';
+  pointerHolding = false;
+
+  if (res && res.ok) {
+    // The action ack only says { ok: true }; the authoritative bid duration and
+    // remaining budget arrive in the player:state broadcast. If that broadcast
+    // has not landed yet, show a brief "saving" locked state until it does.
+    sfx('playLock');
+    vibe(22);
+    if (view && view.phase === 'playing' && view.step === 'bidding' && view.you) {
+      if (view.you.hasBidThisLot) {
+        pendingLock = false;
+      } else {
+        pendingLock = true;
+        view.you.isHolding = false;
+        view.you.canHold = false;
+        view.you.canEndHold = false;
+      }
+    }
+  } else {
+    pendingLock = false;
+    const msg = res?.error || 'Could not lock your bid.';
+    if (view?.you) {
+      view.you.isHolding = false;
+      view.you.canEndHold = false;
+      if (/already/i.test(msg)) view.you.hasBidThisLot = true;
+    }
+    if (view && view.step === 'bidding' && !/closed|revealed|ended|already/i.test(msg)) {
+      ctx?.toast?.(msg, 'error');
+      sfx('playLose');
+    }
+  }
+  render();
+}
+
+function abortLocalHold() {
+  holdSeq += 1;
+  holdState = 'idle';
+  pointerHolding = false;
+  keyHolding = false;
+}
+
+// ---------------------------------------------------------------------------
+// Update / step transitions
+// ---------------------------------------------------------------------------
+
+function tick() {
+  if (!root || !view) return;
+  tickCountdowns(root, skew);
+  if (view.phase !== 'playing' || !view.you) return;
+  const you = view.you;
+
+  const clockEl = root.querySelector('#ta-budget-clock');
+  if (clockEl) {
+    let rem = you.remainingMs;
+    if (isLocallyHolding()) {
+      const startServer = Number.isFinite(you.holdingSince) ? you.holdingSince : holdStartedLocal + skew;
+      const nowServer = Date.now() + skew;
+      rem = Math.max(0, rem - Math.max(0, nowServer - startServer));
+    }
+    const txt = formatClock(rem);
+    if (clockEl.textContent !== txt) clockEl.textContent = txt;
+    const fill = root.querySelector('#ta-budget-fill');
+    if (fill) {
+      const startMs = (view.options?.startSeconds || 600) * 1000;
+      const pct = Math.max(0, Math.min(100, (rem / startMs) * 100));
+      fill.style.width = `${pct.toFixed(1)}%`;
+      fill.classList.toggle('low', pct <= 15);
+    }
+  }
+
+  if (isLocallyHolding()) {
+    const startServer = Number.isFinite(you.holdingSince) ? you.holdingSince : holdStartedLocal + skew;
+    const elapsed = Math.max(0, Date.now() + skew - startServer);
+    root.querySelectorAll('.ta-hold-elapsed').forEach((el) => {
+      el.textContent = `${(elapsed / 1000).toFixed(1)}s`;
+    });
+  }
+  patchLiveNote();
+}
+
+function patchLiveNote() {
+  if (!root || !view || view.phase !== 'playing' || view.step !== 'bidding') return;
+  const el = root.querySelector('#ta-live-note');
+  if (!el || !view.you) return;
+  const holding = Math.max(view.holdingCount ?? 0, 0);
+  const placed = Math.max(view.placedCount ?? 0, 0);
+  const names = (view.holdingNames || []).filter((n) => n !== view.you.name);
+  let holdingTxt = `${holding} holding`;
+  if (names.length && names.length <= 3) holdingTxt += ` (${names.join(', ')})`;
+  const html = `<span class="ta-live-dot" aria-hidden="true"></span><span><b>${esc(holdingTxt)}</b> · ${placed} bid${placed === 1 ? '' : 's'} locked in</span>`;
+  if (el.innerHTML.trim() !== html) el.innerHTML = html;
+}
+
+function update(p, skewMs) {
+  if (!root) return;
+  payload = p;
+  skew = Number.isFinite(skewMs) ? skewMs : p.serverNow - Date.now();
+  const nextView = p.view;
+  if (!nextView) return;
+  view = nextView;
+  if (view.you?.hasBidThisLot) pendingLock = false;
+
+  const stepKey =
+    view.phase === 'dealing' ? 'dealing' : view.phase === 'ended' ? 'ended' : `${view.round}:${view.step}`;
+
+  if (stepKey !== lastStepKey) {
+    const prev = lastStepKey;
+    lastStepKey = stepKey;
+    holdSeq += 1;
+    holdState = 'idle';
+    pointerHolding = false;
+    keyHolding = false;
+    deferredRender = false;
+    showSheet = false;
+    pendingLock = false;
+    busy = false;
+    drawing = false;
+    onStepChange(prev, stepKey);
+    render();
+    return;
+  }
+
+  if (view.phase === 'dealing' || view.phase === 'ended') {
+    render();
+    return;
+  }
+
+  if (view.step === 'bidding' && view.you) {
+    // Host paused or the server already locked/closed our hold while the lot
+    // is still live — drop local pointer state and show the authoritative view.
+    if (holdState !== 'idle' && holdState !== 'releasing') {
+      if (view.timer?.paused) {
+        abortLocalHold();
+        render();
+        return;
+      }
+      if (holdState === 'held' && !view.you.isHolding && view.you.hasBidThisLot) {
+        abortLocalHold();
+        render();
+        return;
+      }
+    }
+    // A server-side hold exists, but no finger/key is down (refresh/reconnect).
+    if (holdState === 'idle' && !pointerHolding && view.you.isHolding) {
+      holdState = 'held';
+      finishHold();
+      return;
+    }
+    if (holdState === 'held' && view.you.isHolding && !pointerHolding) {
+      // Hold stayed active server-side with no local pointer (e.g. server broadcast
+      // arrived after a very fast release) — close it now.
+      finishHold();
+      return;
+    }
+    if (holdState === 'starting' && view.you.isHolding) {
+      holdState = 'held';
+      applyHoldUI();
+      if (!pointerHolding) finishHold();
+      return;
+    }
+    if (pointerHolding || holdState === 'starting' || holdState === 'held' || holdState === 'releasing') {
+      // Keep the button DOM node alive while a finger/key is down.
+      deferredRender = true;
+      return;
+    }
+  }
+
+  render();
+}
+
+function onStepChange(prev, next) {
+  if (!prev) {
+    if (next === 'dealing') sfx('playAlert');
+    return;
+  }
+  const kind = next.split(':')[1] || next;
+  if (kind === 'bidding') {
+    sfx('playRound');
+    vibe(12);
+  } else if (kind === 'reveal') {
+    const r = view.lastReveal;
+    const youWon = !!(r && r.winnerId && view.you && r.winnerId === view.you.id);
+    if (youWon) {
+      sfx('playWin');
+      vibe([30, 40, 70]);
+    } else if (r && r.noWinner) {
+      sfx('playAlert');
+    } else {
+      sfx('playReveal');
+      vibe(25);
+    }
+  } else if (kind === 'ended') {
+    const won = view.result?.winnerId === view.you?.id;
+    if (won) {
+      sfx('playWin');
+      vibe([40, 60, 90]);
+    } else {
+      sfx('playAlert');
+    }
+  } else if (next === 'dealing') {
+    sfx('playAlert');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Render
+// ---------------------------------------------------------------------------
+
+function render() {
+  if (!root || !view) return;
+  deferredRender = false;
+  if (view.phase === 'dealing') {
+    root.innerHTML = renderDealing();
+    bindCommon();
+    bindDealing();
+    return;
+  }
+  if (view.phase === 'ended') {
+    root.innerHTML = renderEnded();
+    bindCommon();
+    bindSheet();
+    return;
+  }
+  root.innerHTML = renderPlaying();
+  bindCommon();
+  bindPlaying();
+  bindSheet();
+  tick();
+}
+
+function stageIndex() {
+  if (view.phase === 'dealing') return 0;
+  if (view.phase === 'ended') return 3;
+  return view.step === 'bidding' ? 1 : 2;
+}
+
+function renderHead() {
+  const t = view.timer || {};
+  const pausd = !!t.paused;
+  const isLast = view.round >= view.totalRounds;
+  const clockLabel = pausd
+    ? 'PAUSED'
+    : view.step === 'bidding'
+      ? 'BID CLOSES'
+      : isLast
+        ? 'RESULT IN'
+        : 'NEXT LOT';
+  return `<header class="ta-head">
+    <h1 class="sr-only">Time Auction — lot ${view.round} of ${view.totalRounds}</h1>
+    <div class="ta-head-top">
+      <div class="ta-head-l">
+        <span class="ta-round">LOT ${view.round}<small> / ${view.totalRounds}</small></span>
+        <span class="ta-step step-${esc(view.step)}">${esc(view.stepLabel || view.step)}</span>
+      </div>
+      <div class="ta-head-r">
+        ${soundBtnHTML()}
+        <button type="button" class="ta-icon-btn" id="ta-rules-btn" aria-label="How to play" title="How to play">?</button>
+        <div class="ta-clock ${pausd ? 'paused' : ''}">
+          <div class="ta-clock-time" ${timerAttrs(t, view.roundMs, skew)}>--:--</div>
+          <div class="ta-clock-label">${clockLabel}</div>
+        </div>
+      </div>
+    </div>
+    <div class="ta-steps">${stageSteps(STAGES, stageIndex())}</div>
+  </header>`;
+}
+
+function renderBudgetStrip() {
+  const you = view.you;
+  const startMs = (view.options?.startSeconds || 600) * 1000;
+  const pct = Math.max(0, Math.min(100, (you.remainingMs / startMs) * 100));
+  return `<div class="ta-strip">
+      <div class="ta-budget">
+        <span class="lbl">YOUR TIME LEFT</span>
+        <b id="ta-budget-clock">${formatClock(you.remainingMs)}</b>
+      </div>
+      <div class="ta-strip-right">
+        <div class="ta-tokens"><span class="lbl">TOKENS</span><b>${you.tokens}</b></div>
+        <button type="button" class="ta-chip-btn" id="ta-history-btn">MY BIDS</button>
+      </div>
+    </div>
+    <div class="ta-budget-bar" aria-hidden="true"><i id="ta-budget-fill" style="width:${pct.toFixed(1)}%" class="${pct <= 15 ? 'low' : ''}"></i></div>`;
+}
+
+function renderLotCard() {
+  const lot = view.lot || { number: view.round, label: `Token ${view.round}`, variant: 0 };
+  return `<div class="ta-lot-card tone-${Number(lot.variant) || 0}">
+      <div class="ta-lot-meta"><span>LOT ${view.round} OF ${view.totalLots}</span><span>${esc(lot.label)}</span></div>
+      <div class="ta-token-coin" aria-hidden="true">
+        <span class="ta-coin-rim"></span>
+        <b>${lot.number}</b>
+        <small>TOKEN</small>
+      </div>
+    </div>`;
+}
+
+function renderLiveNote() {
+  const holding = Math.max(view.holdingCount ?? 0, 0);
+  const placed = Math.max(view.placedCount ?? 0, 0);
+  const you = view.you;
+  const names = (view.holdingNames || []).filter((n) => n !== you.name);
+  let holdingTxt = `${holding} holding`;
+  if (names.length && names.length <= 3) holdingTxt += ` (${names.join(', ')})`;
+  return `<div class="ta-live" id="ta-live-note">
+      <span class="ta-live-dot" aria-hidden="true"></span>
+      <span><b>${holdingTxt}</b> · ${placed} bid${placed === 1 ? '' : 's'} locked in</span>
+    </div>`;
+}
+
+function renderBidding() {
+  const you = view.you;
+  const mode = modeOf();
+  const locked = mode === 'locked';
+  const myBid = Number.isFinite(you.myBidThisLotMs) ? you.myBidThisLotMs : null;
+  const lockedCard = locked
+    ? `<div class="ta-locked-card">
+        <div class="eyebrow">BID LOCKED</div>
+        <div class="ta-locked-line"><b>${formatBid(myBid ?? 0)}</b><span>held</span></div>
+        <p>All-pay: those seconds are already gone, win or lose. Your bid is final for this lot.</p>
+      </div>`
+    : '';
+  const helper =
+    mode === 'ready'
+      ? `<p class="ta-hold-hint"><b>One hold per lot.</b> Release locks your bid in — every second you hold is spent.</p>`
+      : mode === 'empty'
+        ? `<p class="ta-pass-hint">You can still win nothing more, but you keep every token you already won.</p>`
+        : mode === 'paused'
+          ? `<p class="ta-pass-hint">The host paused the clock. Active holds were locked in at the pause moment.</p>`
+          : `<p class="ta-pass-hint">Don’t touch the button to pass — passing costs 0 time.</p>`;
+
+  return `<section class="ta-bid-panel" aria-label="Bid on ${esc(view.lot?.label || 'token')}">
+      ${renderLotCard()}
+      ${renderLiveNote()}
+      <div class="ta-hold-wrap">
+        ${holdButtonHTML(mode)}
+      </div>
+      ${helper}
+      ${lockedCard}
+    </section>`;
+}
+
+function renderReveal() {
+  const r = view.lastReveal;
+  const you = view.you;
+  if (!r) {
+    return `<section class="ta-reveal-panel"><div class="ta-reveal-empty">Revealing the lot…</div></section>`;
+  }
+  const won = !!r.winnerId;
+  const youWon = won && r.winnerId === you.id;
+  const youRow = (r.bids || []).find((b) => b.playerId === you.id);
+  const tieNote =
+    r.tieBreak === 'remaining'
+      ? 'Tied on hold length — the player with more time left wins.'
+      : r.tieBreak === 'draw'
+        ? 'Level on hold length and time left — the lower secret draw wins.'
+        : '';
+  const rows = (r.bids || [])
+    .map(
+      (b) => `<div class="ta-bid-row ${b.playerId === you.id ? 'you' : ''} ${b.isWinner ? 'win' : ''}">
+        <span class="rk" aria-hidden="true">${b.isWinner ? '★' : '·'}</span>
+        <span class="nm">${esc(b.name)}${b.playerId === you.id ? ' <em>you</em>' : ''}</span>
+        <span class="dur">${b.hasBid ? formatBid(b.durationMs) : '—'}</span>
+        <span class="rem">${formatRemaining(b.remainingMs)}</span>
+      </div>`,
+    )
+    .join('');
+  let outcome;
+  if (youWon) {
+    outcome = `<div class="ta-outcome win"><b>You won ${esc(r.label)}!</b><span>Your ${formatBid(r.winningDurationMs)} hold topped the lot. +1 token.</span></div>`;
+  } else if (youRow && youRow.hasBid) {
+    outcome = `<div class="ta-outcome lost"><b>Outbid.</b><span>Your ${formatBid(youRow.durationMs)} hold is spent — ${esc(r.winnerName || 'the table')} took the token.</span></div>`;
+  } else {
+    outcome = `<div class="ta-outcome pass"><b>You passed this lot.</b><span>${formatClock(you.remainingMs)} still on your clock.</span></div>`;
+  }
+  const headline = won
+    ? `<h2 class="ta-reveal-title"><span class="ta-reveal-crown" aria-hidden="true">★</span>${esc(r.winnerName)} wins ${esc(r.label)}</h2>
+       <p class="ta-reveal-sub">Winning hold <b>${formatBid(r.winningDurationMs)}</b></p>`
+    : `<h2 class="ta-reveal-title">Passed in</h2>
+       <p class="ta-reveal-sub">No positive bids — ${esc(r.label)} stays on the table.</p>`;
+  const nextLabel =
+    view.round >= view.totalRounds ? 'Final result coming up…' : `Next lot (${view.round + 1} of ${view.totalRounds}) starts automatically…`;
+  return `<section class="ta-reveal-panel ${youWon ? 'you-won' : ''}">
+      <div class="ta-reveal-hero tone-${Number(view.lot?.variant) || 0}">
+        <div class="ta-reveal-coin" aria-hidden="true"><b>${r.number}</b><small>TOKEN</small></div>
+        <div class="ta-reveal-copy">
+          <div class="eyebrow">LOT ${r.round} OF ${r.totalLots} · ${won ? 'TOKEN AWARDED' : 'PASSED IN'}</div>
+          ${headline}
+          ${tieNote ? `<p class="ta-reveal-tie">${esc(tieNote)}</p>` : ''}
+        </div>
+      </div>
+      ${outcome}
+      <div class="ta-bid-table">
+        <div class="ta-bid-head"><span></span><span>Player</span><span>Bid</span><span>Time left</span></div>
+        ${rows}
+      </div>
+      <div class="ta-next-line"><span class="pulse-dot" aria-hidden="true"></span>${nextLabel}</div>
+    </section>`;
+}
+
+function renderSheet() {
+  if (!showSheet) return '';
+  const you = view.you;
+  const bids = [...(you.bids || [])].reverse();
+  const bidRows = bids.length
+    ? bids
+        .map(
+          (b) => `<div class="ta-sheet-bid ${b.won ? 'won' : ''}">
+            <span class="lot">Lot ${b.lot}${b.won ? ' · ★ won' : ''}</span>
+            <b>${formatBid(b.durationMs)}</b>
+            <span class="left">${formatClock(b.remainingAfterMs)} left</span>
+          </div>`,
+        )
+        .join('')
+    : `<p class="ta-sheet-empty">No bids yet. During a lot, press and hold HOLD TO BID; release to lock.</p>`;
+  const standingRows = (view.standings || [])
+    .map(
+      (s) => `<div class="ta-sheet-row ${s.isYou ? 'you' : ''}">
+        <span class="rk">${s.rank}</span>
+        <span class="nm">${esc(s.name)}${s.isYou ? ' <em>you</em>' : ''}</span>
+        <span class="tk">${s.tokens}★</span>
+        ${Number.isFinite(s.remainingMs) ? `<span class="tm">${formatClock(s.remainingMs)}</span>` : ''}
+      </div>`,
+    )
+    .join('');
+  return `<div class="ta-sheet-backdrop" data-close-sheet="1">
+    <div class="ta-sheet" role="dialog" aria-modal="true" aria-label="My bids and token leaders">
+      <div class="ta-sheet-head">
+        <div><div class="eyebrow">${esc(you.name)}</div><h3>My bids</h3></div>
+        <button type="button" class="ta-icon-btn" data-close-sheet="1" aria-label="Close">✕</button>
+      </div>
+      <div class="ta-sheet-scroll">
+        <div class="ta-sheet-section">
+          <h4>Your bids · ${bids.length}</h4>
+          ${bidRows}
+        </div>
+        <div class="ta-sheet-section">
+          <h4>Token leaders</h4>
+          <div class="ta-sheet-stand">${standingRows}</div>
+        </div>
+        <p class="ta-sheet-note">Bids are all-pay. Ties go to remaining time, then your secret draw number${you.draw ? ` (#${you.draw})` : ''}.</p>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderPlaying() {
+  const body = view.step === 'bidding' ? renderBidding() : renderReveal();
+  return `<div class="ta-shell ta-step-${esc(view.step)}">
+    ${renderHead()}
+    ${view.timer?.paused ? '<div class="ta-banner paused"><b>PAUSED</b><span>The host stopped the clock.</span></div>' : ''}
+    <main class="ta-main">
+      ${renderBudgetStrip()}
+      ${body}
+    </main>
+    ${renderSheet()}
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Dealing — private tie-break draw
+// ---------------------------------------------------------------------------
+
+function renderDealing() {
+  const you = view.you;
+  const roomPlayers = payload?.room?.players || [];
+  const drawn = view.drawnCount ?? 0;
+  const total = view.totalPlayers ?? roomPlayers.length ?? 0;
+  const all = total > 0 && drawn >= total;
+  const waitingOn = roomPlayers.filter((p) => !p.drawn && !p.isYou).map((p) => p.name);
+  const bar = `<header class="ta-head deal-head">
+      <h1 class="sr-only">Time Auction — the draw</h1>
+      <div class="ta-head-top">
+        <div class="ta-head-l">
+          <span class="ta-round">LOT 0<small> / ${view.totalLots}</small></span>
+          <span class="ta-step step-deal">The draw</span>
+        </div>
+        <div class="ta-head-r">
+          ${soundBtnHTML()}
+          <button type="button" class="ta-icon-btn" id="ta-rules-btn" aria-label="How to play" title="How to play">?</button>
+        </div>
+      </div>
+      <div class="ta-steps">${stageSteps(STAGES, 0)}</div>
+    </header>`;
+
+  if (!view.drawn || !you) {
+    return `<div class="ta-deal">
+      ${bar}
+      <main class="ta-deal-body">
+        <div class="eyebrow">TIME AUCTION</div>
+        <h1 class="ta-deal-h1">THE <em>DRAW</em></h1>
+        <p class="ta-deal-p">${esc(dealBlurb())}</p>
+        <button type="button" class="ta-draw-card" id="ta-draw-btn" aria-label="Tap to draw your tie-break number">
+          <span class="ta-draw-q" aria-hidden="true">?</span>
+          <span class="ta-draw-t">TAP TO DRAW</span>
+          <span class="ta-draw-s">Only you will see it</span>
+        </button>
+        <div class="ta-deal-progress"><span class="pulse-dot" aria-hidden="true"></span>${drawn} of ${total} players have drawn</div>
+      </main>
+    </div>`;
+  }
+  return `<div class="ta-deal drawn">
+    ${bar}
+    <main class="ta-deal-body">
+      <div class="eyebrow">YOUR PRIVATE TIE-BREAK NUMBER</div>
+      <div class="ta-draw-reveal">
+        <b>${you.draw}</b>
+        <p>Lower draw wins if players finish level on tokens <em>and</em> remaining time. Keep it on this phone.</p>
+      </div>
+      <div class="ta-deal-progress">${all ? 'ALL DRAWN — WAITING FOR THE HOST TO BEGIN ROUND 1' : `${drawn} OF ${total} DRAWN · WAITING ON ${esc(waitingOn.join(', ')) || '…'}`}</div>
+    </main>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Final result
+// ---------------------------------------------------------------------------
+
+function renderEnded() {
+  const res = view.result;
+  const youId = view.you?.id;
+  const bar = `<header class="ta-head ended-head">
+      <h1 class="sr-only">Time Auction — final standings</h1>
+      <div class="ta-head-top">
+        <div class="ta-head-l">
+          <span class="ta-round">FINAL</span>
+          <span class="ta-step step-ended">Result</span>
+        </div>
+        <div class="ta-head-r">
+          ${soundBtnHTML()}
+          <button type="button" class="ta-icon-btn" id="ta-rules-btn" aria-label="How to play" title="How to play">?</button>
+        </div>
+      </div>
+      <div class="ta-steps">${stageSteps(STAGES, 3)}</div>
+    </header>`;
+  if (!res) {
+    return `<div class="ta-ended">${bar}<p class="muted" style="padding:18px">Game over.</p></div>`;
+  }
+  const youRow = res.players.find((p) => p.id === youId);
+  const delta = res.points[youId] || 0;
+  const rows = res.players
+    .map(
+      (p) => `<div class="ta-end-row ${p.id === youId ? 'you' : ''} ${p.rank === 1 ? 'champ' : ''}">
+        <span class="rk">${p.rank}</span>
+        <div class="who">
+          <b>${esc(p.name)}${p.id === youId ? ' <em>you</em>' : ''}</b>
+          <small>${p.tokens} token${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left</small>
+        </div>
+        <span class="tk">${p.tokens}★</span>
+        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}</span>
+      </div>`,
+    )
+    .join('');
+  return `<div class="ta-ended">
+    ${bar}
+    <main class="ta-end-body">
+      <div class="ta-end-banner">
+        <div class="eyebrow">TIME AUCTION · GAME OVER</div>
+        <h1>${esc(res.winnerName)} wins</h1>
+        <p>${esc(res.subline || '')}</p>
+      </div>
+      <div class="ta-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with <b>${youRow?.tokens ?? 0} token${(youRow?.tokens ?? 0) === 1 ? '' : 's'}</b> — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} game point${Math.abs(delta) === 1 ? '' : 's'}</span>.</div>
+      <section class="ta-end-card">
+        <div class="ta-end-head"><h3>Final standings</h3><span>${res.totalLots} lots · tokens → time → draw</span></div>
+        <div class="ta-end-list">${rows}</div>
+      </section>
+      <p class="ta-footnote">Waiting for the host to return everyone to the session lobby…</p>
+    </main>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Bindings
+// ---------------------------------------------------------------------------
+
+function bindCommon() {
+  const rbtn = root.querySelector('#ta-rules-btn');
+  if (rbtn) {
+    rbtn.addEventListener('click', () => {
+      sfx('playTap');
+      showRules();
+    });
+  }
+}
+
+function bindDealing() {
+  const btn = root.querySelector('#ta-draw-btn');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    if (drawing || busy) return;
+    busy = true;
+    drawing = true;
+    btn.disabled = true;
+    btn.classList.add('drawing');
+    sfx('playTap');
+    vibe(18);
+    const res = await ctx.draw();
+    busy = false;
+    drawing = false;
+    if (!res || !res.ok) {
+      ctx?.toast?.(res?.error || 'Could not draw your number. Try again.', 'error');
+      render();
+    } else {
+      sfx('playDraw');
+    }
+  });
+}
+
+function bindSheet() {
+  if (!showSheet) return;
+  root.querySelectorAll('[data-close-sheet]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      if (el.classList.contains('ta-sheet-backdrop') && e.target !== el) return;
+      showSheet = false;
+      sfx('playTap');
+      render();
+    });
+  });
+}
+
+function bindPlaying() {
+  const hbtn = root.querySelector('#ta-history-btn');
+  if (hbtn) {
+    hbtn.addEventListener('click', () => {
+      showSheet = true;
+      sfx('playTap');
+      render();
+    });
+  }
+
+  const btn = root.querySelector('#ta-hold-btn');
+  if (btn) {
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button != null && e.button !== 0) return;
+      e.preventDefault();
+      beginHold();
+    });
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    btn.addEventListener('click', (e) => e.preventDefault());
+    btn.addEventListener('keydown', (e) => {
+      if (e.key !== ' ' && e.key !== 'Enter' && e.key !== 'Spacebar') return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (keyHolding) return;
+      keyHolding = true;
+      beginHold();
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rules overlay
+// ---------------------------------------------------------------------------
+
+function showRules() {
+  closeOverlays();
+  const overlay = document.createElement('div');
+  overlay.className = 'ta-rules-overlay';
+  const playersCount = view?.totalPlayers ?? payload?.room?.playerCount;
+  overlay.innerHTML = `
+    <div class="ta-rules-panel" role="dialog" aria-modal="true" aria-label="Time Auction rules">
+      <header class="ta-rules-head">
+        <div><div class="eyebrow">TIME AUCTION</div><h2>Rules &amp; how to play</h2></div>
+        <button type="button" class="icon-btn" data-close-ta-rules="1" aria-label="Close rules">✕</button>
+      </header>
+      <div class="ta-rules-scroll">${renderRulesHTML({ playersCount })}</div>
+    </div>`;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target.closest('[data-close-ta-rules]')) overlay.remove();
+  });
+}
+
+// Full rules HTML for the phone pre-game briefing screen.
+export function briefingHTML({ playersCount } = {}) {
+  return renderRulesHTML({ playersCount });
+}
+
+export default {
+  mount,
+  update,
+  unmount,
+  closeOverlays,
+  showRules,
+};

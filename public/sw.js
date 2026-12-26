@@ -1,6 +1,6 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'dp-party-v37';
+const CACHE = 'dp-party-v38';
 const CORE = [
   '/',
   '/play',
@@ -57,6 +57,13 @@ const CORE = [
   '/games/gem-black-market/player.css',
   '/games/gem-black-market/tv.js',
   '/games/gem-black-market/tv.css',
+  '/games/time-auction/engine.js',
+  '/games/time-auction/content.js',
+  '/games/time-auction/bot.js',
+  '/games/time-auction/player.js',
+  '/games/time-auction/player.css',
+  '/games/time-auction/tv.js',
+  '/games/time-auction/tv.css',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
