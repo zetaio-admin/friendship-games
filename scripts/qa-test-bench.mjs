@@ -84,7 +84,7 @@ async function main() {
     await admin.waitForSelector('#test-form', { timeout: 9000 });
     // Every game with a bot brain is offered in the bench picker (Hidden Word included).
     const benchGameIds = await admin.locator('#test-game option').evaluateAll((els) => els.map((e) => e.value));
-    for (const id of ['virus', 'remove-one', 'hidden-word', 'rules-race']) {
+    for (const id of ['virus', 'remove-one', 'hidden-word', 'rules-race', 'gem-black-market']) {
       if (!benchGameIds.includes(id)) throw new Error(`Test bench game picker missing ${id}: ${benchGameIds.join(', ')}`);
     }
     await sleep(300);

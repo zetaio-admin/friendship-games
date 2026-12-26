@@ -32,7 +32,7 @@ The full list of excluded games and the reason for each is in [`_excluded.md`](.
 | 13 | [Time Auction](./13-time-auction.md) | S2 · Death Room Day 2 | 6 → 8–12 | B | Brief | S–M |
 | 14 | [Doubt and Bet](./14-doubt-and-bet.md) | S2 · Day 6 | 4 → 8+ | B | Brief | M |
 | 15 | [Equation High-Low](./15-equation-high-low.md) | S1 · Day 6 | 7 → 8+ | B | Brief | M |
-| 16 | [Gem Black Market](./16-gem-black-market.md) | S3 · Day 3 | 9 | A | Brief | M–L |
+| 16 | [Gem Black Market](./16-gem-black-market.md) | S3 · Day 3 | 9 → 8+ | A | **Implemented** | — |
 | 17 | [Crooked Cops](./17-crooked-cops.md) | S2 · Day 1 | 14 | A | Brief | L |
 
 **Tier A** = played with 8+ players in the show. **Tier B** = TV + phones + points fit perfectly, but the show used fewer than 8 players; each brief includes the scaling tweak.
@@ -49,7 +49,7 @@ The full list of excluded games and the reason for each is in [`_excluded.md`](.
 7. **Zoo**, **Treasure Island**, **Unknown** (M–L, M, M) — auction/grid/board games.
 8. **Auction Bingo**, **Time Auction** (S–M) — cheap scalable fillers.
 9. **Halloween Monster**, **Doubt and Bet**, **Equation High-Low** (M–L) — medium-complexity.
-10. **Gem Black Market**, **Crooked Cops** (L) — heavy flagships for when the shelf wants depth.
+10. **Gem Black Market** (shipped ✅) and **Crooked Cops** (L) — heavy flagships for when the shelf wants depth.
 
 ---
 

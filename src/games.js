@@ -5,6 +5,7 @@ import virus from '../public/games/virus/engine.js';
 import removeOne from '../public/games/remove-one/engine.js';
 import hiddenWord from '../public/games/hidden-word/engine.js';
 import rulesRace from '../public/games/rules-race/engine.js';
+import gemBlackMarket from '../public/games/gem-black-market/engine.js';
 import { hasBot } from './bots.js';
 
 export const games = {
@@ -12,6 +13,7 @@ export const games = {
   [removeOne.meta.id]: removeOne,
   [hiddenWord.meta.id]: hiddenWord,
   [rulesRace.meta.id]: rulesRace,
+  [gemBlackMarket.meta.id]: gemBlackMarket,
 };
 
 export function getGame(id) {
