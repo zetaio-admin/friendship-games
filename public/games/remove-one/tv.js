@@ -291,17 +291,23 @@ function progressBar(done, total) {
  */
 function pairsLayout(count) {
   const n = Math.max(1, Number(count) || 1);
-  const cols = n === 6 || n === 9 ? 3 : 4;
-  const rows = Math.max(1, Math.ceil(n / cols));
-  return { cols, rows };
+  if (n <= 4) return { cols: n, rows: 1 };
+  if (n <= 6) return { cols: 3, rows: 2 };
+  if (n <= 8) return { cols: 4, rows: 2 };
+  if (n === 9) return { cols: 3, rows: 3 };
+  if (n <= 12) return { cols: 4, rows: 3 };
+  // Larger tables (no upper limit): widen the grid gradually as players grow.
+  const cols = Math.max(4, Math.ceil(Math.sqrt(n * 1.5)));
+  return { cols, rows: Math.ceil(n / cols) };
 }
 
 function pairsGridHTML(played, extraClass = '') {
   const layout = pairsLayout((played || []).length);
+  const sizeClass = `rows-${Math.min(6, Math.max(1, layout.rows))}`;
   const pairs = (played || [])
     .map((r) => `<div class="ro-pair"><span class="nm">${esc(r.name)}</span><span class="cards"><i>${r.cards[0]}</i><i>${r.cards[1]}</i></span></div>`)
     .join('');
-  return `<div class="ro-pairs-grid ${extraClass}" data-cols="${layout.cols}" data-rows="${layout.rows}" style="--ro-pair-cols:${layout.cols};--ro-pair-rows:${layout.rows}">${pairs}</div>`;
+  return `<div class="ro-pairs-grid ${extraClass} ${sizeClass}" data-cols="${layout.cols}" data-rows="${layout.rows}" style="--ro-pair-cols:${layout.cols};--ro-pair-rows:${layout.rows}">${pairs}</div>`;
 }
 
 function centerPanel(v) {

@@ -822,13 +822,16 @@ function resultHTML(res) {
       </div>`;
     })
     .join('');
+  const totalTerrorists = res.win?.terrorists?.total ?? res.win?.terrorists?.dead?.length ?? 2;
   const reasonText =
     res.reason === 'cure'
       ? 'The cure was developed'
       : res.reason === 'terrorists_dead'
-        ? res.win?.terrorists?.total === 1
+        ? totalTerrorists === 1
           ? 'The Terrorist was eliminated'
-          : 'Both Terrorists were eliminated'
+          : totalTerrorists === 2
+            ? 'Both Terrorists were eliminated'
+            : `All ${totalTerrorists} Terrorists were eliminated`
         : res.reason === 'citizens_dead'
           ? 'All citizens were eliminated'
           : res.reason === 'round_limit'

@@ -96,10 +96,10 @@ function forceFullRound(state, now) {
 test('meta & option definitions', () => {
   assert.equal(meta.id, 'remove-one');
   assert.equal(meta.minPlayers, MIN_PLAYERS);
-  assert.equal(meta.maxPlayers, MAX_PLAYERS);
-  assert.equal(MIN_PLAYERS, 6);
-  assert.equal(MAX_PLAYERS, 12);
-  assert.equal(meta.playersLabel, '6–12 players');
+  assert.equal(meta.maxPlayers, null);
+  assert.equal(MIN_PLAYERS, 2);
+  assert.equal(MAX_PLAYERS, Infinity);
+  assert.equal(meta.playersLabel, '2+ players');
   const byKey = Object.fromEntries(meta.optionDefs.map((d) => [d.key, d]));
   assert.equal(byKey.cycles.default, 3);
   assert.deepEqual(
@@ -111,9 +111,9 @@ test('meta & option definitions', () => {
 });
 
 test('createGame validates player count and builds hands, draws and timers', () => {
-  assert.throws(() => createGame({ players: makePlayers(5) }), /between 6 and 12/);
-  assert.throws(() => createGame({ players: makePlayers(13), rng: rngFrom(1) }), /between 6 and 12/);
-  assert.equal(createGame({ players: makePlayers(6), rng: rngFrom(1) }).order.length, 6, '6 players accepted');
+  assert.throws(() => createGame({ players: makePlayers(1) }), /at least 2/);
+  assert.equal(createGame({ players: makePlayers(2), rng: rngFrom(1) }).order.length, 2, '2 players accepted');
+  assert.equal(createGame({ players: makePlayers(20), rng: rngFrom(1) }).order.length, 20, 'no upper limit');
 
   const { state, ids } = newGame({ n: 10, options: { cycles: 2, playSeconds: 120, keepSeconds: 60 } });
   assert.equal(state.totalRounds, 12);
@@ -725,6 +725,11 @@ test('payoutFor matches the published table', () => {
   assert.equal(payoutFor(1, 12), 4);
   assert.equal(payoutFor(11, 12), -1);
   assert.equal(payoutFor(12, 12), -2);
+  assert.equal(payoutFor(1, 2), 4);
+  assert.equal(payoutFor(2, 2), -2);
+  assert.equal(payoutFor(1, 20), 4);
+  assert.equal(payoutFor(19, 20), -1);
+  assert.equal(payoutFor(20, 20), -2);
 });
 
 test('12-player game: one cycle completes and every player gets a payout', () => {

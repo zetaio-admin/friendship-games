@@ -476,9 +476,12 @@ function showWaiting() {
 
   let status;
   if (!gs) status = 'Waiting for the host to pick a game…';
-  else if (members.length < gs.minPlayers) status = `Waiting for ${gs.minPlayers - members.length} more player${gs.minPlayers - members.length === 1 ? '' : 's'} — ${gs.title} needs ${gs.minPlayers}–${gs.maxPlayers} players`;
-  else if (members.length > gs.maxPlayers) status = `${members.length} players — over the ${gs.maxPlayers}-player limit. The host will trim the roster.`;
-  else status = `Roster ready! Waiting for the host to start ${gs.title}…`;
+  else {
+    const range = gs.maxPlayers != null ? `${gs.minPlayers}–${gs.maxPlayers}` : `${gs.minPlayers}+`;
+    if (members.length < gs.minPlayers) status = `Waiting for ${gs.minPlayers - members.length} more player${gs.minPlayers - members.length === 1 ? '' : 's'} — ${gs.title} needs ${range} players`;
+    else if (gs.maxPlayers != null && members.length > gs.maxPlayers) status = `${members.length} players — over the ${gs.maxPlayers}-player limit. The host will trim the roster.`;
+    else status = `Roster ready! Waiting for the host to start ${gs.title}…`;
+  }
 
   waitingEl.innerHTML = `
     <div class="tw-root">

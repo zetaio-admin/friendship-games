@@ -686,8 +686,9 @@ function renderDealing() {
 function renderDealTeammates() {
   if (!view.teammates?.length) return '';
   const isT = view.you.role === 'terrorist';
+  const many = view.teammates.length > 1;
   return `<div class="reveal-partner">
-    <span class="rp-label">${isT ? 'Your partner' : 'Your research partner'}</span>
+    <span class="rp-label">${isT ? (many ? 'Your partners' : 'Your partner') : (many ? 'Your research partners' : 'Your research partner')}</span>
     ${view.teammates
       .map((t) => `<span class="rp-chip"><b>#${t.number}</b> ${esc(t.name)}</span>`)
       .join('')}
@@ -787,7 +788,7 @@ function renderPlayTab() {
 
   const partner = view.teammates?.length
     ? `<div class="hero-partner">
-        <span class="hp-lbl">${isT ? 'PARTNER' : 'RESEARCH PARTNER'}</span>
+        <span class="hp-lbl">${isT ? (view.teammates.length > 1 ? 'PARTNERS' : 'PARTNER') : (view.teammates.length > 1 ? 'RESEARCH PARTNERS' : 'RESEARCH PARTNER')}</span>
         ${view.teammates
           .map(
             (t) => `<span class="hp-chip"><b>#${t.number}</b> ${esc(t.name)}${t.alive ? '' : ' · OUT'}${isT ? ` · <i class="${t.bulletAvailable ? 'ok' : 'off'}">BULLET</i> <i class="${t.antidoteAvailable ? 'ok' : 'off'}">ANTIDOTE</i>` : ''}</span>`,
@@ -1141,7 +1142,7 @@ function renderConfirmSheet(actionKey, targetId, role) {
         <div class="eyebrow">Confirm · can’t be undone</div>
         <h2>${esc(cfg.title)}</h2>
         <p class="confirm-body">${bodyHtml}</p>
-        ${warnPartner ? '<p class="warn-line">⚠ That is your partner! Shooting them removes your teammate.</p>' : ''}
+        ${warnPartner ? '<p class="warn-line">⚠ That is your teammate! Shooting them removes a teammate.</p>' : ''}
         <div class="confirm-actions">
           <button class="btn ghost" data-close-modal="1">Cancel</button>
           <button class="btn ${cfg.danger ? 'danger' : 'primary'}" id="confirm-btn" data-confirm="1">${esc(cfg.confirmLabel)}</button>
@@ -1228,11 +1229,16 @@ function renderResult() {
   const youId = view.you.id;
   const youRow = res.players.find((p) => p.id === youId);
   const yourPts = res.points[youId] || 0;
+  const totalTerrorists = res.win?.terrorists?.total ?? res.win?.terrorists?.dead?.length ?? 2;
   const reasonText =
     res.reason === 'cure'
       ? 'The cure was developed.'
       : res.reason === 'terrorists_dead'
-        ? (res.win?.terrorists?.total === 1 || view.result?.win?.terrorists?.total === 1) ? 'The Terrorist was eliminated.' : 'Both Terrorists were eliminated.'
+        ? totalTerrorists === 1
+          ? 'The Terrorist was eliminated.'
+          : totalTerrorists === 2
+            ? 'Both Terrorists were eliminated.'
+            : `All ${totalTerrorists} Terrorists were eliminated.`
         : res.reason === 'citizens_dead'
           ? 'All citizens were eliminated.'
           : res.reason === 'round_limit'

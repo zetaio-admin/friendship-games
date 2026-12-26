@@ -4,7 +4,7 @@ import {
   meta, createGame, beginRound1, handleAction, handleHostAction, onTimer, excludePlayer,
   describePlayerAction, publicView, playerView, officeTilesFor, rollDie,
   PERSONAL_RULES, GROUP_RULES, personalRule, groupRule, faceLabel, STANDARD_DIE,
-  MIN_PLAYERS, MAX_PLAYERS, TRACK_CHOICES, POINTS_PAYOUT,
+  MIN_PLAYERS, MAX_PLAYERS, TRACK_CHOICES, POINTS_PAYOUT, payoutFor,
   buildPersonalRule, buildGroupRule, resolvePersonalRule, resolveGroupRule, letterCount,
   cardCategoryLabel,
 } from '../public/games/rules-race/engine.js';
@@ -103,10 +103,10 @@ function startRace(state, rulesByPlayer = {}, pickOrder = null, now = 2000) {
 
 test('meta, rules pools and office layout', () => {
   assert.equal(meta.id, 'rules-race');
-  assert.equal(meta.minPlayers, 6);
-  assert.equal(meta.maxPlayers, 12);
-  assert.equal(MIN_PLAYERS, 6);
-  assert.equal(MAX_PLAYERS, 12);
+  assert.equal(meta.minPlayers, 2);
+  assert.equal(meta.maxPlayers, null);
+  assert.equal(MIN_PLAYERS, 2);
+  assert.equal(MAX_PLAYERS, Infinity);
   assert.ok(PERSONAL_RULES.length >= 32);
   assert.ok(GROUP_RULES.length >= 22);
   const pids = new Set(PERSONAL_RULES.map((r) => r.id));
@@ -131,9 +131,8 @@ test('meta, rules pools and office layout', () => {
 });
 
 test('createGame assigns private seats, 4-card hands and validates player count', () => {
-  assert.throws(() => createGame({ players: makePlayers(5), options: {} }));
-  assert.throws(() => createGame({ players: makePlayers(13), options: {} }));
-  for (const n of [6, 8, 10, 12]) {
+  assert.throws(() => createGame({ players: makePlayers(1), options: {} }));
+  for (const n of [2, 4, 6, 8, 12, 20]) {
     const s = setup(n);
     const players = Object.values(s.players);
     assert.equal(players.length, n);
@@ -780,6 +779,8 @@ test('finish order, payouts, final ranking and personal rule reveal', () => {
   assert.equal(res.players[0].team, 'champion');
   assert.equal(res.points[finishOrder[0]], POINTS_PAYOUT.first);
   assert.equal(res.points[finishOrder[7]], POINTS_PAYOUT.last);
+  assert.equal(payoutFor(1, 2), POINTS_PAYOUT.first);
+  assert.equal(payoutFor(2, 2), POINTS_PAYOUT.last);
   assert.ok(res.players.every((p) => p.ruleText && p.letters > 0));
   assert.equal(res.finishOrder.length, 8);
   // Result is public/private and reveals the personal rules only now

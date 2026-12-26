@@ -106,7 +106,7 @@ function actionLogRow(e) {
 
 function botOptions(min, max, pick) {
   const lo = Math.max(1, Number(min) || 1);
-  const hi = Math.max(lo, Number(max) || lo);
+  const hi = Math.max(lo, max != null ? (Number(max) || lo) : 12);
   const chosen = Math.min(hi, Math.max(lo, Number(pick) || lo));
   let out = '';
   for (let n = lo; n <= hi; n++) out += `<option value="${n}" ${n === chosen ? 'selected' : ''}>${n} bots</option>`;
@@ -500,13 +500,13 @@ function renderOverview() {
         'test-bench',
         `<section class="card test-bench">
           <div class="card-head"><h2>Game test bench</h2><span class="pill gold">No extra phones</span></div>
-          <p class="hint" style="margin-top:0;margin-bottom:10px">Bot-filled sandbox room. Press <b>Start game</b> on a room: bots draw and take their turns one at a time, and every round waits for you to press <b>Start round</b>. Open <b>Phone join</b> on one device to play alongside them — pick fewer bots than the game’s maximum when creating the room.</p>
+          <p class="hint" style="margin-top:0;margin-bottom:10px">Bot-filled sandbox room. Press <b>Start game</b> on a room: bots draw and take their turns one at a time, and every round waits for you to press <b>Start round</b>. Open <b>Phone join</b> on one device to play alongside them — pick fewer bots when creating the room if you want a phone seat too.</p>
           ${
             firstBench
               ? `<form id="test-form" class="inline-form" autocomplete="off">
                   <label class="field" style="min-width:150px">Game
                     <select id="test-game">
-                      ${benchGames.map((g) => `<option value="${esc(g.id)}" data-min="${g.minPlayers}" data-max="${g.maxPlayers}" ${benchSelGame && g.id === benchSelGame.id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}
+                      ${benchGames.map((g) => `<option value="${esc(g.id)}" data-min="${g.minPlayers}" data-max="${g.maxPlayers != null ? g.maxPlayers : ''}" ${benchSelGame && g.id === benchSelGame.id ? 'selected' : ''}>${esc(g.title)}</option>`).join('')}
                     </select>
                   </label>
                   <label class="field" style="max-width:120px">Bots
@@ -652,7 +652,7 @@ function renderOverview() {
           <div class="card-head"><h2>Games</h2><span class="muted small">available on this server</span></div>
           <div class="games-list">
             ${d.games
-              .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}–${g.maxPlayers} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`)
+              .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}${g.maxPlayers != null ? '–' + g.maxPlayers : '+'} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`)
               .join('')}
           </div>
           <p class="hint">Every game shares this server, the session system, and the global player points.</p>
@@ -778,7 +778,8 @@ function bindOverview() {
     testGameSel.addEventListener('change', () => {
       const opt = testGameSel.selectedOptions[0];
       const min = Number(opt?.dataset.min) || 1;
-      const max = Number(opt?.dataset.max) || min;
+      const rawMax = opt?.dataset.max;
+      const max = rawMax ? Number(rawMax) : null;
       benchForm.gameId = testGameSel.value;
       benchForm.bots = min;
       testBotsSel.innerHTML = botOptions(min, max, min);

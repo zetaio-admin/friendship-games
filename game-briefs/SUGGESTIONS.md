@@ -17,9 +17,9 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 
 | # | Game | Season | Day | Episode(s) | Show players → target | Tier | Status | Effort |
 |---|---|---|---|---|---:|---|---|---|
-| 00 | [The Virus Game](./00-virus-game.md) | S1 (2023) | Day 1 | Ep 1–2 | 12 → 6–12 | A | **Implemented** | — |
-| 01 | [Remove One](./01-remove-one.md) | S2 *Death Room* (2025) | Day 1 (prison match) | Ep 1–2 | 7 → 6–12 | B→A | **Implemented** | — |
-| 07 | [Hidden Word](./07-hidden-word.md) | S3 *Dead Again* (2026) | Day 5 | Ep 11 | 6 → 8+ (rotating setters) | B | **Implemented** | — |
+| 00 | [The Virus Game](./00-virus-game.md) | S1 (2023) | Day 1 | Ep 1–2 | 12 → 7+ | A | **Implemented** | — |
+| 01 | [Remove One](./01-remove-one.md) | S2 *Death Room* (2025) | Day 1 (prison match) | Ep 1–2 | 7 → 2+ | B→A | **Implemented** | — |
+| 07 | [Hidden Word](./07-hidden-word.md) | S3 *Dead Again* (2026) | Day 5 | Ep 11 | 6 → 2+ (rotating setters) | B | **Implemented** | — |
 | 02 | [Either Or](./02-either-or.md) | S3 *Dead Again* | Day 1 | Ep 1 | 16 | A | Brief | S–M |
 | 03 | [Secret Number](./03-secret-number.md) | S1 | Day 3 | Ep 5–6 | 11–12 | A | Brief | M |
 | 04 | [Mystery Exchange](./04-mystery-exchange.md) | S3 *Dead Again* | Day 2 | Ep 4 | 12 | A | Brief | M |
@@ -29,8 +29,8 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 | 09 | [Treasure Island](./09-treasure-island.md) | S2 *Death Room* | Day 4 | Ep 7–8 ≈ | 8 | A | Brief | M |
 | 10 | [Unknown](./10-unknown.md) | S2 *Death Room* | Day 2 | Ep 3–4 ≈ | 12 | A | Brief | M |
 | 11 | [Halloween Monster](./11-halloween-monster.md) | S2 *Death Room* | Day 3 | Ep 5–6 ≈ | 11 | A | Brief | M–L |
-| 12 | [Auction Bingo](./12-auction-bingo.md) | S3 *Dead Again* | Day 4 | Ep 9 | 7 → 6–12 | B | Brief | S–M |
-| 13 | [Time Auction](./13-time-auction.md) | S2 *Death Room* | Day 2 (prison match) | Ep 3–4 ≈ | 6 → 6–12 | B | Brief | S–M |
+| 12 | [Auction Bingo](./12-auction-bingo.md) | S3 *Dead Again* | Day 4 | Ep 9 | 7 → 8–12 | B | Brief | S–M |
+| 13 | [Time Auction](./13-time-auction.md) | S2 *Death Room* | Day 2 (prison match) | Ep 3–4 ≈ | 6 → 8–12 | B | Brief | S–M |
 | 14 | [Doubt and Bet](./14-doubt-and-bet.md) | S2 *Death Room* | Day 6 | Ep 11–12 ≈ | 4 → 8+ | B | Brief | M |
 | 15 | [Equation High-Low](./15-equation-high-low.md) | S1 | Day 6 | Ep 11–12 | 7 → 8+ | B | Brief | M |
 | 16 | [Gem Black Market](./16-gem-black-market.md) | S3 *Dead Again* | Day 3 | Ep 7 | 9 | A | Brief | M–L |
@@ -42,8 +42,8 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 
 ### Implemented in this repo
 - **The Virus Game** — `public/games/virus/` (S1 Day 1, original platform game).
-- **Remove One** — `public/games/remove-one/` (S2 Day 1, 6–12 players, game-night points, admin test bench bots).
-- **Hidden Word** — `public/games/hidden-word/` (S3 Day 5, Ep 11, 6–12 players, AI similarity scoring with percentile calibration + keyless WordNet fallback; see below).
+- **Remove One** — `public/games/remove-one/` (S2 Day 1, 2+ players, game-night points, admin test bench bots).
+- **Hidden Word** — `public/games/hidden-word/` (S3 Day 5, Ep 11, 2+ players, AI similarity scoring with percentile calibration + keyless WordNet fallback; see below).
 
 ---
 
@@ -93,7 +93,7 @@ Each row links to its brief in this folder; the excluded games and reasons are i
 ---
 
 ## Why the three Tier-B scaling tweaks work
-- **Remove One** (show: 7): same rules with 6–12 players — everyone plays every round; payout by final rank.
+- **Remove One** (show: 7): same rules with 2+ players — everyone plays every round; payout by final rank.
 - **Hidden Word** (show: 6): one shared table with **rotating setters**. Each turn one player is the setter and everyone else guesses; the setter order follows the pre-game draw. Turn count is configurable (3–12); after the setter order wraps (round 2+), all points double.
 - **Auction Bingo / Time Auction / Doubt and Bet / Equation High-Low**: see each brief for the specific tweak.
 

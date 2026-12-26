@@ -1,5 +1,5 @@
 // The Virus Game — pure rules engine (no I/O, no sockets, deterministic given inputs).
-// The Virus Game rules engine, adapted for 6–12 phone players.
+// The Virus Game rules engine, adapted for 7+ phone players (no upper limit).
 //
 // Terminology: rewards are called "points" (the show calls them Pieces).
 
@@ -27,8 +27,8 @@ export const ROLE_NAMES = Object.freeze({
   fanatic: 'Fanatic',
 });
 
-export const MIN_PLAYERS = 6;
-export const MAX_PLAYERS = 12;
+export const MIN_PLAYERS = 7;
+export const MAX_PLAYERS = Infinity;
 // Eight-player games end at the end of this round: any living Terrorist wins,
 // otherwise the Citizens win.
 export const EIGHT_PLAYER_ROUND_CAP = 7;
@@ -43,28 +43,29 @@ export const GUESS_WRONG_PENALTY = -1;
 export const SECRET_KEEPER_BONUS = 3;
 
 /**
- * Role composition by player count.
- *  - 6 players: 1 Terrorist, 1 Researcher, 1 Journalist, 1 Officer, 2 Ordinary Citizens, no Fanatic
- *  - 7 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 1 Ordinary Citizen, no Fanatic
- *  - 8 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 2 Ordinary Citizens, no Fanatic
- *  - 9–12 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, Fanatic + (n - 7) Ordinary Citizens
+ * Role composition by player count — scales with the table (no upper limit).
+ * Base at 8 players is the classic 2 Terrorists, 2 Researchers, 1 Journalist,
+ * 1 Officer and 2 Ordinary Citizens (one secret antibody holder). Above that:
+ *  - Terrorists:  1 extra per 6 players (max 2, +1 at 18, 24, 30…)
+ *  - Researchers: 1 extra per 5 players (2 at 8–14, 3 at 15–19, 4 at 20–24…); 1 at 7
+ *  - Journalists: 1 extra per 8 players (1 at 7–15, 2 at 16–23, 3 at 24…)
+ *  - Officers:    1 extra per 8 players (1 at 7–15, 2 at 16–23, 3 at 24…)
+ *  - Fanatics:    0 at 7–8; then 1 + 1 per extra 8 players from 9 (1 at 9–16, 2 at 17–24…)
+ *  - Ordinary Citizens fill the rest (always at least 2 so the antibody holder stays hidden).
  * One Ordinary Citizen is always the secret antibody holder.
  */
 export function roleTableFor(n) {
   n = Number(n);
-  if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
-    throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
+  if (!Number.isInteger(n) || n < MIN_PLAYERS) {
+    throw new Error(`Player count must be at least ${MIN_PLAYERS}.`);
   }
-  if (n === 6) {
-    return { terrorist: 1, citizen: 2, researcher: 1, journalist: 1, officer: 1, fanatic: 0 };
-  }
-  if (n === 7) {
-    return { terrorist: 2, citizen: 1, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
-  }
-  if (n === 8) {
-    return { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 };
-  }
-  return { terrorist: 2, citizen: n - 7, researcher: 2, journalist: 1, officer: 1, fanatic: 1 };
+  const terrorist = Math.max(2, Math.floor(n / 6));
+  const researcher = n === 7 ? 1 : Math.max(2, Math.floor(n / 5));
+  const journalist = Math.max(1, Math.floor(n / 8));
+  const officer = Math.max(1, Math.floor(n / 8));
+  const fanatic = n >= 9 ? Math.max(1, Math.floor((n - 1) / 8)) : 0;
+  const citizen = n - (terrorist + researcher + journalist + officer + fanatic);
+  return { terrorist, citizen, researcher, journalist, officer, fanatic };
 }
 
 export const meta = {
@@ -74,8 +75,8 @@ export const meta = {
   description:
     "Hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.",
   minPlayers: MIN_PLAYERS,
-  maxPlayers: MAX_PLAYERS,
-  playersLabel: '6–12 players',
+  maxPlayers: null,
+  playersLabel: '7+ players',
   durationLabel: '45–120 min',
   accent: '#e5484d',
   optionDefs: [
@@ -1048,7 +1049,9 @@ export function computeResult(state, { winner, reason, round }) {
         value,
         terrorists.length === 1
           ? `Personally killed the Terrorist by round ${secondKillRound}`
-          : `Personally killed both Terrorists by round ${secondKillRound}`,
+          : terrorists.length === 2
+            ? `Personally killed both Terrorists by round ${secondKillRound}`
+            : `Personally killed all ${terrorists.length} Terrorists by round ${secondKillRound}`,
       );
     }
   }

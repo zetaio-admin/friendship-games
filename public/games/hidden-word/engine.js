@@ -1,5 +1,5 @@
 // Hidden Word — rules engine (async: clues are scored by the similarity service).
-// Adapted from The Devil's Plan: Dead Again (Season 3, Day 5) for 6–12 players
+// Adapted from The Devil's Plan: Dead Again (Season 3, Day 5) for 2+ players (no upper limit)
 // on phones + a shared TV, with no eliminations: every player takes one setter
 // run and the final ranking pays out game-night points.
 //
@@ -46,8 +46,8 @@
 
 import { WORDS } from './words.js';
 
-export const MIN_PLAYERS = 6;
-export const MAX_PLAYERS = 12;
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = Infinity;
 export const ENVELOPE_SIZE = 5; // "5 given words" per setter run
 export const WORDS_PER_SETTER = ENVELOPE_SIZE;
 export const MAX_STAGES = 3;
@@ -82,8 +82,8 @@ export const meta = {
   description:
     'Each setter works through five given nouns. For every word they keep giving one-word clues until a clue scores 95% or more — then the table guesses. Fail three guesses and the setter banks 1 → 2 → 6; run out of 20 clues (or time) without hitting 95% and they lose 2 points as the next player steps up.',
   minPlayers: MIN_PLAYERS,
-  maxPlayers: MAX_PLAYERS,
-  playersLabel: '6–12 players',
+  maxPlayers: null,
+  playersLabel: '2+ players',
   durationLabel: '30–60 min',
   accent: '#6a94ff',
   optionDefs: [
@@ -186,6 +186,7 @@ function clampScore(n) {
 
 export function payoutFor(rank, totalPlayers) {
   if (rank === 1) return POINTS_PAYOUT.first;
+  if (totalPlayers === 2) return POINTS_PAYOUT.last;
   if (rank === 2) return POINTS_PAYOUT.second;
   if (rank === 3) return POINTS_PAYOUT.third;
   if (rank === totalPlayers) return POINTS_PAYOUT.last;
@@ -254,8 +255,8 @@ function pointsForTurn(turn, playerId) {
 
 export function createGame({ players, options = {}, now = Date.now(), rng = Math.random }) {
   const n = players.length;
-  if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
-    throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
+  if (!Number.isInteger(n) || n < MIN_PLAYERS) {
+    throw new Error(`Player count must be at least ${MIN_PLAYERS}.`);
   }
   const pickSeconds = PICK_SECOND_CHOICES.includes(Number(options.pickSeconds)) ? Number(options.pickSeconds) : PICK_MS / 1000;
   const clueSeconds = CLUE_SECOND_CHOICES.includes(Number(options.clueSeconds)) ? Number(options.clueSeconds) : 600;

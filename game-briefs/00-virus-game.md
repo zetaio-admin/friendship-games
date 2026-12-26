@@ -3,16 +3,16 @@
 | | |
 |---|---|
 | **Season** | The Devil's Plan S1 (2023), Day 1 main match |
-| **Players** | 12 in the show → **6–12** here |
+| **Players** | 12 in the show → **7+** here (no upper limit) |
 | **Status** | **Implemented** — the reference game module and the template for every other game |
 | **Files** | `public/games/virus/{engine,content,player,tv}.js`, `player.css`, `tv.css`; `test/virus-engine.test.js` |
-| **Players label / duration** | 6–12 players · 45–120 min |
+| **Players label / duration** | 7+ players · 45–120 min |
 
-## Party composition (6–12 players)
-- 6 players: 1 Terrorist, 1 Researcher, 1 Journalist, 1 Officer, 2 Ordinary Citizens (1 antibody holder), no Fanatic.
-- 7 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 1 Ordinary Citizen (antibody holder), no Fanatic.
+## Party composition (7+ players, no upper limit)
+- 7 players (minimum): 2 Terrorists, 1 Researcher, 1 Journalist, 1 Officer, 2 Ordinary Citizens (1 antibody holder), no Fanatic.
 - 8 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 2 Ordinary Citizens, no Fanatic.
 - 9–12 players: 2 Terrorists, 2 Researchers, 1 Journalist, 1 Officer, 1 Fanatic + (N − 7) Ordinary Citizens.
+- Scaling formula (any N ≥ 7): Terrorists = max(2, floor(N/6)); Researchers = N==7 ? 1 : max(2, floor(N/5)); Journalists = max(1, floor(N/8)); Officers = max(1, floor(N/8)); Fanatics = N ≥ 9 ? max(1, floor((N−1)/8)) : 0; Ordinary Citizens fill the rest (always ≥ 2 so the antibody holder stays hidden). Examples: 15 → 2T/3R/1J/1O/1F/7C; 16 → 2T/3R/2J/2O/1F/6C; 18 → 3T/3R/2J/2O/2F/6C; 24 → 4T/4R/3J/3O/2F/8C.
 
 ## Show rules (summary)
 - 12 players each hold a public number (1–N, 1 and N adjacent) and a secret role: Terrorists (2), Ordinary Citizens (one secretly carries antibodies), Researchers (2), Journalist, Officer, Fanatic.

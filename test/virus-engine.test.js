@@ -45,27 +45,40 @@ function seedByNumber(state, number, now = 1000) {
 
 // ---------------------------------------------------------------------------
 
-test('role tables: 6–12 players (6 has one Terrorist and one Researcher)', () => {
+test('role tables scale with player count (minimum 7, no maximum)', () => {
   const expected = {
-    6: { terrorist: 1, citizen: 2, researcher: 1, journalist: 1, officer: 1, fanatic: 0 },
-    7: { terrorist: 2, citizen: 1, researcher: 2, journalist: 1, officer: 1, fanatic: 0 },
+    7: { terrorist: 2, citizen: 2, researcher: 1, journalist: 1, officer: 1, fanatic: 0 },
     8: { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 0 },
     9: { terrorist: 2, citizen: 2, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
     10: { terrorist: 2, citizen: 3, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
     11: { terrorist: 2, citizen: 4, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
     12: { terrorist: 2, citizen: 5, researcher: 2, journalist: 1, officer: 1, fanatic: 1 },
+    15: { terrorist: 2, citizen: 7, researcher: 3, journalist: 1, officer: 1, fanatic: 1 },
+    16: { terrorist: 2, citizen: 6, researcher: 3, journalist: 2, officer: 2, fanatic: 1 },
+    17: { terrorist: 2, citizen: 6, researcher: 3, journalist: 2, officer: 2, fanatic: 2 },
+    18: { terrorist: 3, citizen: 6, researcher: 3, journalist: 2, officer: 2, fanatic: 2 },
+    24: { terrorist: 4, citizen: 8, researcher: 4, journalist: 3, officer: 3, fanatic: 2 },
+    25: { terrorist: 4, citizen: 7, researcher: 5, journalist: 3, officer: 3, fanatic: 3 },
+    40: { terrorist: 6, citizen: 12, researcher: 8, journalist: 5, officer: 5, fanatic: 4 },
   };
   for (const [n, table] of Object.entries(expected)) {
     const t = roleTableFor(Number(n));
-    assert.deepEqual(t, table);
+    assert.deepEqual(t, table, `role table for ${n}`);
     assert.equal(Object.values(t).reduce((a, b) => a + b, 0), Number(n));
   }
-  assert.throws(() => roleTableFor(5));
-  assert.throws(() => roleTableFor(13));
+  // No upper limit: every count from 7 to 60 scales with >=2 ordinary citizens.
+  for (let n = 7; n <= 60; n++) {
+    const t = roleTableFor(n);
+    assert.equal(Object.values(t).reduce((a, b) => a + b, 0), n, `sum for ${n}`);
+    assert.ok(t.citizen >= 2, `at least 2 ordinary citizens for ${n}`);
+    assert.ok(t.terrorist >= 2 && t.researcher >= 1 && t.journalist >= 1 && t.officer >= 1);
+  }
+  assert.throws(() => roleTableFor(6));
+  assert.throws(() => roleTableFor(0));
 });
 
-test('createGame assigns unique numbers, correct roles, and one secret antibody holder', () => {
-  for (const n of [6, 7, 8, 9, 10, 11, 12]) {
+test('createGame assigns unique numbers, correct roles, and one secret antibody holder (7+ players, no maximum)', () => {
+  for (const n of [7, 8, 9, 10, 11, 12, 16, 20]) {
     const state = createGame({ players: makePlayers(n), options: {}, now: 1 });
     const players = all(state);
     assert.equal(players.length, n);
@@ -84,6 +97,7 @@ test('createGame assigns unique numbers, correct roles, and one secret antibody 
       Array.from({ length: n }, (_, i) => i + 1),
     );
   }
+  assert.throws(() => createGame({ players: makePlayers(6), options: {}, now: 1 }), /at least 7/);
 });
 
 test('virus spreads outward two numbers per round with wrap-around and deaths two rounds later', () => {
@@ -526,8 +540,8 @@ test('scoring: officer and fanatic tables (direct computeResult)', () => {
   }
 });
 
-test('6–8 player games have no Fanatic; 9–12 have a Fanatic', () => {
-  for (const n of [6, 7, 8]) {
+test('7–8 player games have no Fanatic; 9–12 have one; larger tables scale up', () => {
+  for (const n of [7, 8]) {
     const s = createGame({ players: makePlayers(n), options: {}, now: 1 });
     assert.equal(byRole(s, 'fanatic').length, 0);
   }
@@ -535,29 +549,24 @@ test('6–8 player games have no Fanatic; 9–12 have a Fanatic', () => {
     const s = createGame({ players: makePlayers(n), options: {}, now: 1 });
     assert.equal(byRole(s, 'fanatic').length, 1);
   }
+  const s17 = createGame({ players: makePlayers(17), options: {}, now: 1 });
+  assert.equal(byRole(s17, 'fanatic').length, 2);
+  const s18 = createGame({ players: makePlayers(18), options: {}, now: 1 });
+  assert.equal(byRole(s18, 'terrorist').length, 3);
+  assert.equal(byRole(s18, 'officer').length, 2);
+  assert.equal(byRole(s18, 'journalist').length, 2);
 });
 
-test('6-player game: one Terrorist and one Researcher; Officer scores for shooting the lone Terrorist', () => {
-  const s = setup(6);
-  assert.equal(byRole(s, 'terrorist').length, 1);
+test('7-player game: 2 Terrorists, 1 Researcher, 2 citizens; the solo Researcher can run a mission', () => {
+  const s = setup(7);
+  assert.equal(byRole(s, 'terrorist').length, 2);
   assert.equal(byRole(s, 'researcher').length, 1);
   assert.equal(byRole(s, 'citizen').length, 2);
-  const terrorist = actorOfRole(s, 'terrorist');
-  const officer = actorOfRole(s, 'officer');
-  // The lone Researcher can run a mission alone.
   const researcher = byRole(s, 'researcher')[0];
-  const target = all(s).find((p) => p.alive && p.id !== researcher.id);
-  assert.equal(act(s, researcher, 'research', { targetId: target.id }, 900).ok, true);
-  // The lone Terrorist cannot guess another Terrorist (only themselves exist), normal guesses work.
-  // The Officer shoots the only Terrorist in round 1 → Citizens win immediately.
-  assert.equal(act(s, officer, 'shoot', { targetId: terrorist.id }, 1000).ok, true);
-  assert.equal(s.ended, true);
-  assert.equal(s.result.winner, 'citizens');
-  assert.equal(s.result.reason, 'terrorists_dead');
-  // Kill in round 1 → capped at 4 officer points + 3 Secret Keeper (nobody guessed) = 7.
-  assert.equal(s.result.points[officer.id], 7);
-  assert.equal(s.result.win.terrorists.total, 1);
-  assert.equal(s.result.win.terrorists.dead.length, 1);
+  const h = holder(s);
+  assert.equal(act(s, researcher, 'research', { targetId: h.id }, 900).ok, true);
+  advanceRound(s, 2000);
+  assert.equal(s.research.progress, 1, 'solo researcher made progress on the antibody holder');
 });
 
 test('action validation: roles, dead actors, per-round limits, self-targeting, once-per-game limits', () => {

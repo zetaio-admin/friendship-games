@@ -571,11 +571,13 @@ function renderMembersCard(s, meta, g) {
   const inPlay = !!g && !g.ended && g.phase !== 'briefing';
   const members = s.members;
   const n = members.length;
+  const limitLabel = meta ? (meta.maxPlayers != null ? `${meta.minPlayers}–${meta.maxPlayers}` : `${meta.minPlayers}+`) : '';
+  const ready = !!meta && n >= meta.minPlayers && (meta.maxPlayers == null || n <= meta.maxPlayers);
   return `
     <section class="card">
       <div class="card-head">
         <h2>Members</h2>
-        <span class="pill ${meta && n >= meta.minPlayers && n <= meta.maxPlayers ? 'live' : ''}">${n} joined${meta ? ` · needs ${meta.minPlayers}–${meta.maxPlayers}` : ''}</span>
+        <span class="pill ${ready ? 'live' : ''}">${n} joined${meta ? ` · needs ${limitLabel}` : ''}</span>
       </div>
       <div class="members-list">
         ${
@@ -608,6 +610,7 @@ function renderMembersCard(s, meta, g) {
 
 function renderSetupCard(p, s, games, selectedGameId, meta) {
   const n = s.members.length;
+  const limitLabel = meta ? (meta.maxPlayers != null ? `${meta.minPlayers}–${meta.maxPlayers}` : `${meta.minPlayers}+`) : '';
   const opts = (meta?.optionDefs || [])
     .map((def) => {
       if (def.type !== 'select') return '';
@@ -625,13 +628,13 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
     reason = 'No games registered.';
     canStart = false;
   } else if (n < meta.minPlayers) {
-    reason = `Waiting for ${meta.minPlayers - n} more member${meta.minPlayers - n === 1 ? '' : 's'} — ${meta.title} needs ${meta.minPlayers}–${meta.maxPlayers} players.`;
+    reason = `Waiting for ${meta.minPlayers - n} more member${meta.minPlayers - n === 1 ? '' : 's'} — ${meta.title} needs ${limitLabel} players.`;
     canStart = false;
-  } else if (n > meta.maxPlayers) {
+  } else if (meta.maxPlayers != null && n > meta.maxPlayers) {
     reason = `${n} members is over the ${meta.maxPlayers}-player limit for ${meta.title}. Remove ${n - meta.maxPlayers} member(s) first.`;
     canStart = false;
   } else {
-    reason = `${n} players ready — ${meta.title} supports ${meta.minPlayers}–${meta.maxPlayers}.`;
+    reason = `${n} players ready — ${meta.title} supports ${limitLabel}.`;
   }
   return `
     <section class="card">
@@ -639,7 +642,7 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
       <div class="setup-row">
         <label class="field">Game
           <select id="game-select">
-            ${games.map((gm) => `<option value="${esc(gm.id)}" ${gm.id === selectedGameId ? 'selected' : ''}>${esc(gm.title)} · ${esc(gm.playersLabel || gm.minPlayers + '–' + gm.maxPlayers + ' players')}</option>`).join('')}
+            ${games.map((gm) => `<option value="${esc(gm.id)}" ${gm.id === selectedGameId ? 'selected' : ''}>${esc(gm.title)} · ${esc(gm.playersLabel || (gm.maxPlayers != null ? gm.minPlayers + '–' + gm.maxPlayers : gm.minPlayers + '+') + ' players')}</option>`).join('')}
           </select>
         </label>
         ${opts}

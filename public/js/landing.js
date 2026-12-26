@@ -122,8 +122,9 @@ function shelfCard(game, index) {
   const metas = [];
   if (game.playersLabel) {
     metas.push(`<span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>${escHtml(game.playersLabel)}</span>`);
-  } else if (game.minPlayers && game.maxPlayers) {
-    metas.push(`<span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>${escHtml(game.minPlayers)}–${escHtml(game.maxPlayers)} players</span>`);
+  } else if (game.minPlayers) {
+    const range = game.maxPlayers != null ? `${escHtml(game.minPlayers)}–${escHtml(game.maxPlayers)}` : `${escHtml(game.minPlayers)}+`;
+    metas.push(`<span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>${range} players</span>`);
   }
   if (game.durationLabel) {
     metas.push(`<span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-clock" /></svg>${escHtml(game.durationLabel)}</span>`);

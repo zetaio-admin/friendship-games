@@ -1,5 +1,5 @@
 // Rules Race — pure rules engine (no I/O, deterministic given inputs).
-// Adapted from The Devil's Plan S1 Day 2 for 6–12 phone players + a shared TV.
+// Adapted from The Devil's Plan S1 Day 2 for 2+ phone players + a shared TV (no upper limit).
 //
 // Flow:
 //   • Dealing (platform draw): every player taps to draw a private seat / racer
@@ -35,8 +35,8 @@ import {
   letterCount,
 } from './rules.js';
 
-export const MIN_PLAYERS = 6;
-export const MAX_PLAYERS = 12;
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = Infinity;
 export const HAND_SIZE = 4;
 export const RULE_CHANGE_EVERY = 3; // full race rounds between personal-rule change windows
 export const OFFICE_COUNT = 3;
@@ -66,8 +66,8 @@ export const meta = {
   description:
     'Every player secretly picks a personal rule, then the table races along a tile track. Land on an office to grab an escape ticket, roll again, or rewrite the group rule everyone shares. Prison waits for unlucky rollers — tickets and the escape-prison face are your way out. First to finish wins big.',
   minPlayers: MIN_PLAYERS,
-  maxPlayers: MAX_PLAYERS,
-  playersLabel: '6–12 players',
+  maxPlayers: null,
+  playersLabel: '2+ players',
   durationLabel: '20–35 min',
   accent: '#9a8cff',
   optionDefs: [
@@ -198,6 +198,7 @@ export function officeTilesFor(trackLength) {
 
 export function payoutFor(rank, totalPlayers) {
   if (rank === 1) return POINTS_PAYOUT.first;
+  if (totalPlayers === 2) return POINTS_PAYOUT.last;
   if (rank === 2) return POINTS_PAYOUT.second;
   if (rank === 3) return POINTS_PAYOUT.third;
   if (rank === totalPlayers) return POINTS_PAYOUT.last;
@@ -247,8 +248,8 @@ export function resolveGroupRule(state, id) {
 
 export function createGame({ players, options = {}, now = Date.now(), rng = Math.random }) {
   const n = players.length;
-  if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) {
-    throw new Error(`Player count must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}.`);
+  if (!Number.isInteger(n) || n < MIN_PLAYERS) {
+    throw new Error(`Player count must be at least ${MIN_PLAYERS}.`);
   }
   const requestedTrack = Number(options.trackLength);
   const trackLength = TRACK_CHOICES.includes(requestedTrack) || LEGACY_TRACK_CHOICES.includes(requestedTrack) ? requestedTrack : 20;

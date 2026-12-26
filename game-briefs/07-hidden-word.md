@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Season** | The Devil's Plan: Dead Again S3 (2026), Day 5 main match |
-| **Players** | 6 in the show (5 survivors + a returning exile) → **8+ via tables or rotating setters** |
+| **Players** | 6 in the show (5 survivors + a returning exile) → **2+ via rotating setters (no upper limit)** |
 | **Tier** | B (show count < 8; scales naturally) |
 | **Priority** | 6 — one of the purest TV + phone fits in the whole franchise |
 | **Effort** | S–M (needs an embeddings API) |
@@ -51,7 +51,7 @@ An AI-judged word-association game: a setter hides one common noun and feeds rel
 
 Shipped as `public/games/hidden-word/` (`words.js`, `engine.js`, `content.js`, `player.js`, `player.css`, `tv.js`, `tv.css`) + `src/similarity.js`, registered in `src/games.js`.
 
-- **Players:** 6–12 with **rotating setters** (one shared table). The dealing phase draws a private setter position 1–N; setter order follows the draw. Every player takes one setter run with **5 given words** (an envelope of 5 common nouns) and works through all 5, one word-round at a time, choosing the order from their remaining given words. A setter's run ends after their 5th word — or early if they fail a clue stage; the next player in draw order then sets with a fresh envelope of 5. The game ends after every player's setter run (one pass, no round-2 multiplier).
+- **Players:** 2+ with **rotating setters** (one shared table). The dealing phase draws a private setter position 1–N; setter order follows the draw. Every player takes one setter run with **5 given words** (an envelope of 5 common nouns) and works through all 5, one word-round at a time, choosing the order from their remaining given words. A setter's run ends after their 5th word — or early if they fail a clue stage; the next player in draw order then sets with a fresh envelope of 5. The game ends after every player's setter run (one pass, no round-2 multiplier).
 - **Word flow (host-paced):** pick (configurable pick timer, default 40 s — 20/30/40/60/90/120 s; from remaining given words; timeout auto-picks) → clue stages (up to 3 stages per word) → guess (configurable, default 10 minutes / minimum 10 minutes — 10, 14 or 20 min; simultaneous lock-in; one extra slot purchasable for 1 point per guess phase) → result screen with the hidden word, answers, bank/penalty, waiting for the host's **Start next word** (or the next setter when a run ends).
 - **Clue stage rules (v2 user tweaks):** the setter **must keep giving clues until a clue reaches 95%** (fixed threshold; no stop button, no auto-revealed word). Each stage allows **20 clues** and an overall clue clock (default **10 minutes**, configurable 4/6/10/14/20 min). A clue ≥95% opens guessing immediately. If 20 clues pass without 95%, the clock runs out, or the host forces the clue stage, the stage **fails**: setter **−2 points**, setter run ends (remaining given words forfeited), next player starts (word revealed on result screen).
 - **Guess scoring & setter bank:** correct guessers **+1** (word ends; setter keeps any points already banked for that word). If nobody guesses correctly, the setter's bank for the word grows cumulatively by stage: **stage 1 → 1**, **stage 2 → previous ×2 = 2**, **stage 3 → previous ×3 = 6**. After stage 1 or 2 fails the **same word continues** into the next stage with a fresh clue stage (new 20-clue budget + clock); the setter must reach 95% again to reopen guessing. After stage 3 fails the setter has 6 and moves to their next given word. Final ranking pays 4/2/1/0…/−1/−2 minus 1 per extra answer bought.

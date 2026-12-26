@@ -16,20 +16,20 @@ The full list of excluded games and the reason for each is in [`_excluded.md`](.
 
 | # | Game | Season | Players (show → target) | Tier | Status | Effort |
 |---|---|---|---:|---|---|---|
-| 00 | [The Virus Game](./00-virus-game.md) | S1 · Day 1 | 12 → 6–12 | A | **Implemented** | — |
-| 01 | [Remove One](./01-remove-one.md) | S2 · Death Room Day 1 | 7 → 6–12 | B→A | **Implemented** | — |
+| 00 | [The Virus Game](./00-virus-game.md) | S1 · Day 1 | 12 → 7+ | A | **Implemented** | — |
+| 01 | [Remove One](./01-remove-one.md) | S2 · Death Room Day 1 | 7 → 2+ | B→A | **Implemented** | — |
 | 02 | [Either Or](./02-either-or.md) | S3 · Day 1 | 16 | A | Brief | S–M |
 | 03 | [Secret Number](./03-secret-number.md) | S1 · Day 3 | 11–12 | A | Brief | M |
 | 04 | [Mystery Exchange](./04-mystery-exchange.md) | S3 · Day 2 | 12 | A | Brief | M |
 | 05 | [Rules Race](./05-rules-race.md) | S1 · Day 2 | 12 | A | **Implemented** | — |
 | 06 | [Laying Grass](./06-laying-grass.md) | S1 · Day 5 (+ S3 variant) | 9 · 16 | A | Brief | M–L / M |
-| 07 | [Hidden Word](./07-hidden-word.md) | S3 · Day 5 (Ep 11) | 6 → 6–12 | B | **Implemented** | — |
+| 07 | [Hidden Word](./07-hidden-word.md) | S3 · Day 5 (Ep 11) | 6 → 2+ | B | **Implemented** | — |
 | 08 | [Zoo](./08-zoo.md) | S1 · Day 4 | 9 | A | Brief | M–L |
 | 09 | [Treasure Island](./09-treasure-island.md) | S2 · Day 4 | 8 | A | Brief | M |
 | 10 | [Unknown](./10-unknown.md) | S2 · Day 2 | 12 | A | Brief | M |
 | 11 | [Halloween Monster](./11-halloween-monster.md) | S2 · Day 3 | 11 | A | Brief | M–L |
-| 12 | [Auction Bingo](./12-auction-bingo.md) | S3 · Day 4 | 7 → 6–12 | B | Brief | S–M |
-| 13 | [Time Auction](./13-time-auction.md) | S2 · Death Room Day 2 | 6 → 6–12 | B | Brief | S–M |
+| 12 | [Auction Bingo](./12-auction-bingo.md) | S3 · Day 4 | 7 → 8–12 | B | Brief | S–M |
+| 13 | [Time Auction](./13-time-auction.md) | S2 · Death Room Day 2 | 6 → 8–12 | B | Brief | S–M |
 | 14 | [Doubt and Bet](./14-doubt-and-bet.md) | S2 · Day 6 | 4 → 8+ | B | Brief | M |
 | 15 | [Equation High-Low](./15-equation-high-low.md) | S1 · Day 6 | 7 → 8+ | B | Brief | M |
 | 16 | [Gem Black Market](./16-gem-black-market.md) | S3 · Day 3 | 9 | A | Brief | M–L |
@@ -68,7 +68,7 @@ One folder per game: `public/games/<id>/` — `engine.js`, `player.js`, `player.
 - **Phone module**: `{ mount(root, ctx), update(payload, skewMs), unmount(), closeOverlays?(), showRules?(opts) }` with `ctx = { send(action), draw(), leave(), toast(msg, kind), haptic(pattern) }`. The shell handles join, waiting room, spectator mode and lobby transitions.
 - **TV module**: `{ mount(root, ctx), update({ room, view, serverNow }), unmount(), waitingSlides?({ memberCount }) }` with `ctx = { sound, apiBase, closeRoom }`. Public data only. Reuse `public/js/tv-sound.js` helpers where useful.
 - **Vercel**: no extra build step. Anything long-running (websockets, room timers) fits the existing single Function + Socket.IO setup; call external APIs (e.g. embeddings for Hidden Word) from engine/route code with env vars set in Vercel.
-- **Admin test bench (optional but recommended):** add `public/games/<id>/bot.js` exporting `actions(view, ctx)` where `view` is the player's private `playerView` (same as a phone — never hidden state) and `ctx = { round, rng? }`; return candidate actions in priority order (the platform trial-validates them with `handleAction`). Register the brain in `src/bots.js` (`getBot(id)` / `hasBot(id)`) and listGameMetas advertises `bots: true`, so the admin Game test bench can spin up a sandbox room with 6–12 auto-playing bots — no phones needed — and the host/TV can watch the game play itself. Both shipped games (`virus`, `remove-one`) include one as a reference.
+- **Admin test bench (optional but recommended):** add `public/games/<id>/bot.js` exporting `actions(view, ctx)` where `view` is the player's private `playerView` (same as a phone — never hidden state) and `ctx = { round, rng? }`; return candidate actions in priority order (the platform trial-validates them with `handleAction`). Register the brain in `src/bots.js` (`getBot(id)` / `hasBot(id)`) and listGameMetas advertises `bots: true`, so the admin Game test bench can spin up a sandbox room with at least the game minimum number of auto-playing bots — no phones needed — and the host/TV can watch the game play itself. Both shipped games (`virus`, `remove-one`) include one as a reference.
 
 ## Session model (how points fit a game night)
 

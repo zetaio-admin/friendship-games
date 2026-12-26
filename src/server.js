@@ -1343,7 +1343,7 @@ export function createAppServer(options = {}) {
     if (members.length < mod.meta.minPlayers) {
       return fail(`Need at least ${mod.meta.minPlayers} members to start ${mod.meta.title} (currently ${members.length}).`);
     }
-    if (members.length > mod.meta.maxPlayers) {
+    if (mod.meta.maxPlayers != null && members.length > mod.meta.maxPlayers) {
       return fail(`Too many members for ${mod.meta.title} (max ${mod.meta.maxPlayers}). Remove ${members.length - mod.meta.maxPlayers} member(s) first.`);
     }
     const options = { ...(session.gameOptions || {}) };
@@ -1504,7 +1504,7 @@ export function createAppServer(options = {}) {
         await saveSessionCached(session);
         const mod = getGame(rebuildGameId);
         const remaining = await sessionMembers(session);
-        if (mod && remaining.length >= mod.meta.minPlayers && remaining.length <= mod.meta.maxPlayers) {
+        if (mod && remaining.length >= mod.meta.minPlayers && (mod.meta.maxPlayers == null || remaining.length <= mod.meta.maxPlayers)) {
           const started = await startGameOnSession(session, rebuildGameId);
           if (started.ok) {
             await afterRoomMutation(started.room, session);
@@ -1534,7 +1534,7 @@ export function createAppServer(options = {}) {
       if (members.length < mod.meta.minPlayers) {
         return fail(`Need at least ${mod.meta.minPlayers} members to restart ${mod.meta.title} (currently ${members.length}).`);
       }
-      if (members.length > mod.meta.maxPlayers) {
+      if (mod.meta.maxPlayers != null && members.length > mod.meta.maxPlayers) {
         return fail(`Too many members to restart ${mod.meta.title} (max ${mod.meta.maxPlayers}).`);
       }
       await deleteRoom(room);
@@ -2260,8 +2260,9 @@ export function createAppServer(options = {}) {
           return;
         }
         const bots = Math.trunc(Number(action.bots));
-        if (!Number.isFinite(bots) || bots < mod.meta.minPlayers || bots > mod.meta.maxPlayers) {
-          res.status(400).json({ ok: false, error: `Bot count must be between ${mod.meta.minPlayers} and ${mod.meta.maxPlayers} for ${mod.meta.title}.` });
+        if (!Number.isInteger(bots) || bots < mod.meta.minPlayers || (mod.meta.maxPlayers != null && bots > mod.meta.maxPlayers)) {
+          const range = mod.meta.maxPlayers == null ? `at least ${mod.meta.minPlayers}` : `between ${mod.meta.minPlayers} and ${mod.meta.maxPlayers}`;
+          res.status(400).json({ ok: false, error: `Bot count must be ${range} for ${mod.meta.title}.` });
           return;
         }
         const botSpeed = action.botSpeed === 'fast' ? 'fast' : 'normal';
@@ -2275,7 +2276,8 @@ export function createAppServer(options = {}) {
           botSpeed,
         });
         session.defaultGameId = gameId;
-        for (const nm of TEST_BOT_NAMES.slice(0, bots)) {
+        for (let bi = 0; bi < bots; bi++) {
+          const nm = TEST_BOT_NAMES[bi] || String(bi + 1);
           const bot = await data.createUser({ name: `Bot ${nm}`, points: session.startingPoints, bot: true });
           bot.sessionId = session.id;
           await saveUserCached(bot);

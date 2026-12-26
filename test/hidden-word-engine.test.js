@@ -170,7 +170,8 @@ async function failStageByGuess(state, ctx, clue, now = NOW + 4000) {
 test('meta and word bank are valid', () => {
   assert.equal(engine.meta.id, 'hidden-word');
   assert.equal(engine.meta.minPlayers, MIN_PLAYERS);
-  assert.equal(engine.meta.maxPlayers, MAX_PLAYERS);
+  assert.equal(engine.meta.maxPlayers, null);
+  assert.equal(MAX_PLAYERS, Infinity);
   assert.ok(engine.meta.optionDefs.some((o) => o.key === 'clueSeconds' && o.default === 600));
   const pickOpt = engine.meta.optionDefs.find((o) => o.key === 'pickSeconds');
   assert.ok(pickOpt, 'pickSeconds option exists');
@@ -214,6 +215,8 @@ test('scoring helpers and constants', () => {
   assert.equal(payoutFor(1, 12), 4);
   assert.equal(payoutFor(11, 12), -1);
   assert.equal(payoutFor(12, 12), -2);
+  assert.equal(payoutFor(1, 2), 4);
+  assert.equal(payoutFor(2, 2), -2);
   assert.equal(normalizeWord('  Ice-Cream! '), 'ice cream');
   assert.equal(wordsMatch('beach', 'beaches'), true);
   assert.equal(wordsMatch('cat', 'cats'), true);
@@ -226,10 +229,10 @@ test('scoring helpers and constants', () => {
 });
 
 test('createGame enforces player bounds and options', () => {
-  assert.throws(() => createGame({ players: makePlayers(5), now: NOW }), /between 6 and 12/);
-  assert.throws(() => createGame({ players: makePlayers(13), now: NOW }), /between 6 and 12/);
-  const six = createGame({ players: makePlayers(6), now: NOW, rng: mulberry32(7) });
-  assert.equal(six.order.length, 6, '6 players accepted');
+  assert.throws(() => createGame({ players: makePlayers(1), now: NOW }), /at least 2/);
+  const two = createGame({ players: makePlayers(2), now: NOW, rng: mulberry32(7) });
+  assert.equal(two.order.length, 2, '2 players accepted');
+  assert.equal(createGame({ players: makePlayers(20), now: NOW, rng: mulberry32(7) }).order.length, 20, 'no upper limit');
   const players = makePlayers(8);
   const state = createGame({
     players,
