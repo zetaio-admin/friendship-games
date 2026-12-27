@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Whisoo — TV + Phone Party Games for Game Night &amp; Teams</title>
+    <title>Friendship Games — TV + phone party games</title>
     <meta
       name="description"
-      content="Turn any TV into a live game show. Play 6 strategic party games in one room — The Virus Game, Remove One, Hidden Word, Rules Race, Time Auction & Gem Black Market. Zero downloads, zero subscriptions."
+      content="Friendship Games turns any room into a game night: the TV runs the rules, the clock and every reveal while everyone plays from their phone. The Virus Game and Remove One are on the shelf — more games land in the same room."
     />
     <meta name="theme-color" content="#0a0c11" />
     <meta name="color-scheme" content="dark" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Whisoo — TV + Phone Party Games for Game Night & Teams" />
-    <meta property="og:description" content="One TV, everyone's phone, 6 high-stakes strategy & social games in one room. No app install. No subscriptions. Only the host pays." />
+    <meta property="og:title" content="Friendship Games — TV + phone party games" />
+    <meta property="og:description" content="One TV, everyone's phone, a growing shelf of party games. Play The Virus Game and Remove One in the same game-night session, with the same scoreboard." />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -52,26 +52,24 @@
 
     <header class="site-header" id="site-header">
       <div class="container header-inner">
-        <a class="brand" href="/" aria-label="Whisoo — home">
+        <a class="brand" href="/" aria-label="Friendship Games — home">
           <span class="brand-mark"><svg class="ico" aria-hidden="true"><use href="#i-virus" /></svg></span>
-          <span class="brand-text"><b>Whisoo</b><em>Games</em></span>
+          <span class="brand-text"><b>Friendship</b><em>Games</em></span>
         </a>
 
         <nav class="site-nav" id="site-nav" aria-label="Primary">
-          <a href="#games">6 Games</a>
           <a href="#how">How it works</a>
-          <a href="#pricing" data-pricing-only hidden>Pricing</a>
-          <a href="#teams">For Teams</a>
+          <a href="#games">Games</a>
+          <a href="#roles">Roles</a>
+          <a href="#features">Features</a>
           <a href="#faq">FAQ</a>
-          <a class="nav-mobile-link" href="/play">Join a session</a>
-          <a class="nav-mobile-link" href="/host">Host dashboard</a>
+          <a class="nav-mobile-link" href="/host">Host a session</a>
+          <a class="nav-mobile-link" href="/tv">Open TV screen</a>
         </nav>
 
         <div class="header-actions">
-          <a class="btn btn-ghost btn-sm header-host" href="/host" data-pricing-off>Host a session</a>
-          <a class="btn btn-primary btn-sm" href="/play" data-pricing-off aria-label="Join a session">Join<span class="hide-xs">&nbsp;a session</span></a>
-          <a class="btn btn-ghost btn-sm header-host" href="/play" data-pricing-only hidden>Join a session</a>
-          <a class="btn btn-primary btn-sm" href="#pricing" data-pricing-only hidden aria-label="Get a Game Night Pass">Get a Pass</a>
+          <a class="btn btn-ghost btn-sm header-host" href="/host">Host a session</a>
+          <a class="btn btn-primary btn-sm" href="/play" aria-label="Join a session">Join<span class="hide-xs">&nbsp;a session</span></a>
           <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
             <svg class="ico ico-open" aria-hidden="true"><use href="#i-menu" /></svg>
             <svg class="ico ico-close" aria-hidden="true"><use href="#i-close" /></svg>
@@ -92,19 +90,14 @@
 
         <div class="container hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="eyebrow-dot"></span>Whisoo · Live TV + phone party games</p>
-            <h1 id="hero-title">Turn any TV into a live game show.<br /><em>Everyone plays on their phone.</em></h1>
-            <p class="hero-lead" data-pricing-off>
-              Six high-stakes strategy &amp; bluffing games in one room — <strong>The Virus Game</strong>, <strong>Remove One</strong>,
-              <strong>Hidden Word</strong>, <strong>Rules Race</strong>, <strong>Time Auction</strong> &amp; <strong>Gem Black Market</strong>.
-              Zero downloads. Zero accounts. Just a room full of friends, one TV, and everyone’s phone.
+            <p class="eyebrow"><span class="eyebrow-dot"></span>TV + phone party games</p>
+            <h1 id="hero-title">One TV.<br />Everyone’s phone.<br /><em>Game night, handled.</em></h1>
+            <p class="hero-lead">
+              Friendship Games turns a room full of friends into a game night. The big screen runs the rules, the clock and
+              every reveal; everyone else plays from their phone. Start with <strong>The Virus Game</strong> — new games
+              land in the same room, with the same points.
             </p>
-            <p class="hero-lead" data-pricing-only hidden>
-              Six high-stakes strategy &amp; bluffing games in one room — <strong>The Virus Game</strong>, <strong>Remove One</strong>,
-              <strong>Hidden Word</strong>, <strong>Rules Race</strong>, <strong>Time Auction</strong> &amp; <strong>Gem Black Market</strong>.
-              Zero downloads. Zero accounts. Only the host pays — friends always play free.
-            </p>
-            <div class="hero-ctas" data-pricing-off>
+            <div class="hero-ctas">
               <a class="btn btn-primary btn-lg" href="/play">
                 <svg class="ico" aria-hidden="true"><use href="#i-phone" /></svg>
                 Join a session
@@ -114,22 +107,10 @@
                 Host a session
               </a>
             </div>
-            <div class="hero-ctas" data-pricing-only hidden>
-              <a class="btn btn-primary btn-lg" href="#pricing">
-                <svg class="ico" aria-hidden="true"><use href="#i-keys" /></svg>
-                Get a Pass — $3
-              </a>
-              <a class="btn btn-ghost btn-lg" href="/play">
-                <svg class="ico" aria-hidden="true"><use href="#i-phone" /></svg>
-                Join a session
-              </a>
-            </div>
-            <p class="hero-sublink" data-pricing-only hidden>Already have a host key? <a href="/host">Open host dashboard →</a></p>
             <ul class="hero-facts" role="list">
-              <li><svg class="ico" aria-hidden="true"><use href="#i-spark" /></svg>6 games included</li>
-              <li><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>2–40 players</li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg>2+ players</li>
               <li><svg class="ico" aria-hidden="true"><use href="#i-tv" /></svg>No app install</li>
-              <li><svg class="ico" aria-hidden="true"><use href="#i-trophy" /></svg>Winner quote podium</li>
+              <li><svg class="ico" aria-hidden="true"><use href="#i-trophy" /></svg>Points across games</li>
             </ul>
           </div>
 
@@ -212,11 +193,11 @@
             </li>
             <li class="step-card" data-reveal>
               <div class="step-top"><span class="step-num">02</span><span class="step-ico"><svg class="ico" aria-hidden="true"><use href="#i-phone" /></svg></span></div>
-              <h3>Players scan &amp; lock in their Winning Phrase</h3>
-              <p>Scan the QR on the locked TV, type your name and secret Winning Phrase. Whoever tops tonight’s scoreboard gets their quote blasted across the final podium.</p>
+              <h3>Players scan and join</h3>
+              <p>Scan the QR on the TV, type a name, and wait in the session room. Your phone keeps your points across every game and every session.</p>
               <div class="step-mock mock-phone" aria-hidden="true">
-                <span class="mp-num">♛</span>
-                <div><b>You’re in, Maya!</b><small>“Told you I’d take the crown!”</small></div>
+                <span class="mp-num">#7</span>
+                <div><b>You’re in, Maya!</b><small>100 global points</small></div>
               </div>
             </li>
             <li class="step-card" data-reveal>
@@ -237,9 +218,9 @@
       <section class="section games" id="games" aria-labelledby="games-title">
         <div class="container">
           <header class="section-head" data-reveal>
-            <p class="eyebrow">6 playable games · 1 room</p>
-            <h2 id="games-title">One room. Six <em>mind-game</em> classics.</h2>
-            <p class="section-lead">Every game runs in the same session, on the same TV, with the same scoreboard and studio soundtrack. Switch games between rounds with one tap.</p>
+            <p class="eyebrow">The game shelf</p>
+            <h2 id="games-title">Pick tonight’s <em>game</em>.</h2>
+            <p class="section-lead">Every game on the shelf runs in the same session, on the same TV, with the same phone console and the same scoreboard. The Virus Game and Remove One are playable now — new titles appear right here as they’re added.</p>
           </header>
 
           <div class="shelf" id="game-shelf">
@@ -492,92 +473,6 @@
         </div>
       </section>
 
-      <!-- ============================ PRICING (toggled via PRICING_ENABLED=true) ============================ -->
-      <section class="section pricing" id="pricing" data-pricing-only hidden aria-labelledby="pricing-title">
-        <div class="container">
-          <header class="section-head" data-reveal>
-            <p class="eyebrow">Prepaid Game Night Passes · Zero subscriptions</p>
-            <h2 id="pricing-title">Only the host pays.<br /><em>Friends always play free.</em></h2>
-            <p class="section-lead">No accounts, no recurring charges, no cancellation traps. Buy a single-use host key, open your room in seconds, and play all 6 games all night.</p>
-          </header>
-
-          <div class="pricing-grid" id="pricing-grid">
-            <article class="price-card" data-plan="night" data-reveal>
-              <div class="pc-head">
-                <span class="pill">Single night</span>
-                <h3>Game Night Pass</h3>
-                <div class="pc-price"><b>$3</b><span>one-time · per night</span></div>
-                <p class="pc-desc">Everything you need for one unforgettable game night with friends or family.</p>
-              </div>
-              <ul class="pc-list" role="list">
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>1 single-use host session key</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>All 6 games in one room &amp; scoreboard</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Up to 12 players (friends join free)</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>12-hour session pass + TV pairing lock</li>
-              </ul>
-              <button class="btn btn-ghost btn-lg pc-cta" type="button" data-buy-plan="night">Get Game Night Pass</button>
-            </article>
-
-            <article class="price-card featured" data-plan="bundle" data-reveal>
-              <div class="pc-head">
-                <span class="pill gold">Most popular · save 33%</span>
-                <h3>5-Night Bundle</h3>
-                <div class="pc-price"><b>$10</b><span>one-time · $2 / night</span></div>
-                <p class="pc-desc">Five single-use host keys delivered instantly — use them whenever your group meets.</p>
-              </div>
-              <ul class="pc-list" role="list">
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>5 single-use host session keys</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Valid for 12 months — never auto-renews</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Up to 12 players per session</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Share spare keys with friends who host</li>
-              </ul>
-              <button class="btn btn-primary btn-lg pc-cta" type="button" data-buy-plan="bundle">Get 5-Night Bundle</button>
-            </article>
-
-            <article class="price-card" data-plan="party" data-reveal>
-              <div class="pc-head">
-                <span class="pill">Large groups &amp; offsites</span>
-                <h3>Party &amp; Team Pass</h3>
-                <div class="pc-price"><b>$9</b><span>one-time · 24 hours</span></div>
-                <p class="pc-desc">Built for house parties, birthdays, and remote or in-person company team socials.</p>
-              </div>
-              <ul class="pc-list" role="list">
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>1 high-capacity host session key</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Up to 40 players in the same session</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>24-hour pass for all-day offsites</li>
-                <li><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>TV pairing lock + host recovery PIN</li>
-              </ul>
-              <button class="btn btn-ghost btn-lg pc-cta" type="button" data-buy-plan="party">Get Party &amp; Team Pass</button>
-            </article>
-          </div>
-
-          <div class="pricing-trust" data-reveal>
-            <span><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Instant key delivery</span>
-            <span><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>No accounts or subscriptions</span>
-            <span><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Recovery PIN protects your session</span>
-            <span><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Private TV pairing lock</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============================ REMOTE TEAMS ============================ -->
-      <section class="section teams-section" id="teams" aria-label="For remote teams">
-        <div class="container">
-          <div class="teams-strip" data-reveal>
-            <div class="ts-copy">
-              <p class="eyebrow">Built for living rooms &amp; remote teams</p>
-              <h3>Run your next team social in 60 seconds.</h3>
-              <p>Share the locked TV browser tab on Zoom, Google Meet or Microsoft Teams while teammates play from their phones — zero IT approvals, zero downloads, and instant browser play.</p>
-            </div>
-            <div class="ts-actions">
-              <a class="btn btn-primary" href="/host" data-pricing-off>Host a team session →</a>
-              <a class="btn btn-primary" href="#pricing" data-buy-plan="party" data-pricing-only hidden>Book a Team Pass — $9</a>
-              <a class="btn btn-ghost" href="/play">Join a room</a>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- ============================ FAQ ============================ -->
       <section class="section faq" id="faq" aria-labelledby="faq-title">
         <div class="container narrow">
@@ -591,21 +486,9 @@
               <summary>Do players need to install an app?</summary>
               <div class="faq-body"><p>No. Players open the link in their phone’s browser, type a name, and they’re in. Over HTTPS it can be added to the home screen as an app if you want — but nothing needs to be installed.</p></div>
             </details>
-            <details data-pricing-only hidden data-reveal>
-              <summary>How does pricing work? Is there a subscription?</summary>
-              <div class="faq-body"><p><strong>Never a subscription.</strong> You buy a prepaid single-use host key (starting at $3 for a 12-hour Game Night Pass, or $10 for a 5-Night Bundle). Only the host needs a key — everyone else joins on their phone completely free.</p></div>
-            </details>
             <details data-reveal>
               <summary>How many players can play?</summary>
-              <div class="faq-body"><p>Each of our 6 games sets its own table size — from <strong>2+ players</strong> in Remove One, Hidden Word &amp; Time Auction up to <strong>7–40 players</strong> in The Virus Game, Rules Race &amp; Gem Black Market. Game Night Passes support up to 12 players and Party &amp; Team Passes support up to 40.</p></div>
-            </details>
-            <details data-reveal>
-              <summary>Can strangers guess our 4-letter code and hijack the TV?</summary>
-              <div class="faq-body"><p>No. Every session has a <strong>TV pairing lock</strong> — a TV can only connect via your private host TV link or after you click <strong>Approve TV</strong> with a 4-digit code on the host dashboard. Plus, brute-force 4-letter code attempts are rate-limited automatically.</p></div>
-            </details>
-            <details data-reveal>
-              <summary>What if I close my host browser mid-night?</summary>
-              <div class="faq-body"><p>Set an optional 4-digit <strong>Recovery PIN</strong> when creating your session. If your battery dies or you switch devices, open <code>/host</code>, click <strong>Use recovery PIN</strong>, and pick up right where you left off — no account needed.</p></div>
+              <div class="faq-body"><p>Every game sets its own player range. <strong>The Virus Game</strong> is built for <strong>8 to 12 players</strong>; the host dashboard shows who has joined and only lets the host start once the table fits the chosen game. If someone joins after a game has begun, they wait for the next round.</p></div>
             </details>
             <details data-reveal>
               <summary>Can we play more than one game in a night?</summary>
@@ -644,22 +527,17 @@
         <div class="container">
           <div class="cta-panel" data-reveal>
             <div class="cta-glow" aria-hidden="true"></div>
-            <p class="eyebrow">Ready for Friday night?</p>
-            <h2 id="cta-title">Gather your people.<br /><em>Run the whole night.</em></h2>
-            <p class="cta-lead" data-pricing-off>Grab a code from your host to join right now — or take the keys and run the whole night yourself.</p>
-            <p class="cta-lead" data-pricing-only hidden>Grab a $3 Game Night Pass with zero subscriptions — or join a friend’s live room right now.</p>
-            <div class="hero-ctas cta-center" data-pricing-off>
+            <p class="eyebrow">Your move</p>
+            <h2 id="cta-title">Gather your people.<br /><em>Pick a game.</em></h2>
+            <p class="cta-lead">Grab a code from your host — or take the keys and run the whole night yourself.</p>
+            <div class="hero-ctas cta-center">
               <a class="btn btn-primary btn-lg" href="/play"><svg class="ico" aria-hidden="true"><use href="#i-phone" /></svg>Join a session</a>
               <a class="btn btn-ghost btn-lg" href="/host"><svg class="ico" aria-hidden="true"><use href="#i-keys" /></svg>Host a session</a>
             </div>
-            <div class="hero-ctas cta-center" data-pricing-only hidden>
-              <a class="btn btn-primary btn-lg" href="#pricing"><svg class="ico" aria-hidden="true"><use href="#i-keys" /></svg>Get a Pass — $3</a>
-              <a class="btn btn-ghost btn-lg" href="/play"><svg class="ico" aria-hidden="true"><use href="#i-phone" /></svg>Join a session</a>
-            </div>
             <div class="cta-links">
-              <a href="/host"><svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>Host dashboard</a>
-              <span aria-hidden="true">·</span>
               <a href="/tv"><svg class="ico" aria-hidden="true"><use href="#i-tv" /></svg>Open the TV screen</a>
+              <span aria-hidden="true">·</span>
+              <a href="#how">How it works</a>
               <span aria-hidden="true">·</span>
               <a href="#faq">FAQ</a>
             </div>
@@ -671,11 +549,11 @@
     <footer class="site-footer">
       <div class="container footer-grid">
         <div class="footer-brand">
-          <a class="brand" href="/" aria-label="Whisoo — home">
+          <a class="brand" href="/" aria-label="Friendship Games — home">
             <span class="brand-mark"><svg class="ico" aria-hidden="true"><use href="#i-virus" /></svg></span>
-            <span class="brand-text"><b>Whisoo</b><em>Games</em></span>
+            <span class="brand-text"><b>Friendship</b><em>Games</em></span>
           </a>
-          <p>Live TV + phone strategy &amp; party games for living rooms and distributed teams. No downloads, no accounts, no subscriptions.</p>
+          <p>TV + phone party games for a room full of friends. First on the shelf: The Virus Game — with more on the way.</p>
         </div>
         <nav class="footer-col" aria-label="Play">
           <h3>Play</h3>
@@ -684,38 +562,23 @@
           <a href="/tv">TV screen</a>
         </nav>
         <nav class="footer-col" aria-label="Learn">
-          <h3>Explore</h3>
-          <a href="#games">All 6 games</a>
-          <a href="#pricing" data-pricing-only hidden>Passes &amp; pricing</a>
-          <a href="#teams">For teams</a>
+          <h3>Learn</h3>
+          <a href="#how">How it works</a>
+          <a href="#games">The game shelf</a>
+          <a href="#roles">Virus Game roles</a>
           <a href="#faq">FAQ</a>
         </nav>
         <nav class="footer-col" aria-label="Admin">
           <h3>Organise</h3>
           <a href="/admin">Admin console</a>
-          <a href="#how">How it works</a>
+          <a href="#features">Features</a>
         </nav>
       </div>
       <div class="container footer-bottom">
-        <span>© <span id="year">2026</span> Whisoo · Friendship Games. Made for game night.</span>
-        <span class="footer-note">No downloads · No accounts · No subscriptions.</span>
+        <span>© <span id="year">2026</span> Friendship Games. Made for game night.</span>
+        <span class="footer-note">No downloads · No accounts · Just a code and a room full of friends.</span>
       </div>
     </footer>
-
-    <div class="pass-modal" id="pass-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pass-modal-title">
-      <div class="pass-modal-card">
-        <div class="pm-top">
-          <span class="pill gold" id="pass-modal-badge">Prepaid pass</span>
-          <button type="button" class="pm-close" id="pass-modal-close" aria-label="Close">✕</button>
-        </div>
-        <h3 id="pass-modal-title">Game Night Pass</h3>
-        <p class="pm-copy" id="pass-modal-copy">Online checkout is being finalized. Already have a host key from Whisoo? Paste it straight into the host dashboard to open your room now.</p>
-        <div class="pm-actions">
-          <a class="btn btn-primary btn-lg" href="/host">Open Host Dashboard →</a>
-          <a class="btn btn-ghost" href="/play">Join a friend’s room</a>
-        </div>
-      </div>
-    </div>
 
     <script type="module" src="/js/landing.js"></script>
   </body>

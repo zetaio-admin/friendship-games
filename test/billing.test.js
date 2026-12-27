@@ -257,3 +257,21 @@ test('Gumroad Ping form-urlencoded webhook verifies secret + seller_id, maps per
     await env.close();
   }
 });
+
+test('host-based root routing serves marketing.html on whisoo.com and previous index.html on play.whisoo.com', async () => {
+  const env = await startEnv();
+  try {
+    const mkt = await fetch(env.url + '/', { headers: { 'X-Forwarded-Host': 'whisoo.com' }, redirect: 'manual' });
+    assert.equal(mkt.status, 200);
+    const mktHtml = await mkt.text();
+    assert.match(mktHtml, /Turn any TV into a live game show/i);
+
+    const playHome = await fetch(env.url + '/', { headers: { 'X-Forwarded-Host': 'play.whisoo.com' }, redirect: 'manual' });
+    assert.equal(playHome.status, 200);
+    const playHtml = await playHome.text();
+    assert.match(playHtml, /Friendship Games — TV \+ phone party games/i);
+    assert.doesNotMatch(playHtml, /Turn any TV into a live game show/i);
+  } finally {
+    await env.close();
+  }
+});

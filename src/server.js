@@ -3042,23 +3042,26 @@ export function createAppServer(options = {}) {
     for (const page of ['play', 'tv', 'host', 'admin']) {
       app.get(`/${page}`, (req, res) => res.sendFile(path.join(PUBLIC_DIR, `${page}.html`)));
     }
+    app.get('/marketing', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'marketing.html')));
+    app.get('/', (req, res) => {
+      // whisoo.com serves the conversion marketing page; play.whisoo.com
+      // (and localhost/LAN) keeps the Friendship Games app homepage.
+      const host = String(req.hostname || '').toLowerCase();
+      if (host === 'whisoo.com' || host === 'www.whisoo.com') {
+        res.sendFile(path.join(PUBLIC_DIR, 'marketing.html'));
+        return;
+      }
+      res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+    });
     app.use(
       express.static(PUBLIC_DIR, {
         etag: true,
+        index: false,
         setHeaders(res, filePath) {
           if (filePath.endsWith('sw.js') || filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
         },
       }),
     );
-    app.get('/', (req, res) => {
-      // On the dedicated play.* subdomain, take root visitors straight to /play
-      // while whisoo.com (and localhost) serve the marketing landing page.
-      if (/^play\./i.test(String(req.hostname || ''))) {
-        res.redirect(302, '/play');
-        return;
-      }
-      res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
-    });
   }
 
   // -------------------------------------------------------------------------
