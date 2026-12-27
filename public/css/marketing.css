@@ -599,6 +599,10 @@ svg {
 /* --- Sections -------------------------------------------------------------- */
 .section {
   padding: 4rem 0;
+  scroll-margin-top: 84px;
+}
+[id] {
+  scroll-margin-top: 84px;
 }
 .sec-head {
   text-align: center;

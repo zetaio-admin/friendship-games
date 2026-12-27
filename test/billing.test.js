@@ -286,6 +286,19 @@ test('host-based root routing serves marketing.html on whisoo.com and redirects 
     const err500 = await fetch(env.url + '/500.html');
     assert.equal(err500.status, 200);
     assert.match(await err500.text(), /Technical difficulties in the studio/);
+
+    // /join redirects cleanly to /play preserving query string; /privacy & /terms serve 200
+    const joinRedir = await fetch(env.url + '/join?session=GVWZ', { redirect: 'manual' });
+    assert.equal(joinRedir.status, 302);
+    assert.equal(joinRedir.headers.get('location'), '/play?session=GVWZ');
+
+    const priv = await fetch(env.url + '/privacy');
+    assert.equal(priv.status, 200);
+    assert.match(await priv.text(), /Privacy Policy/);
+
+    const terms = await fetch(env.url + '/terms');
+    assert.equal(terms.status, 200);
+    assert.match(await terms.text(), /Terms of Service/);
   } finally {
     await env.close();
   }

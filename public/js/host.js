@@ -431,7 +431,7 @@ function renderCreate() {
             : '<p class="hint" style="margin:6px 0 0">Switched devices mid-game? Resume your host dashboard using your session code and recovery PIN.</p>'
         }
       </div>
-      <p class="hint" style="text-align:center;margin-top:14px">Need a session creation key? Ask your Whisoo host or platform admin (<a href="/admin">/admin</a>).</p>
+      <p class="hint" style="text-align:center;margin-top:14px">Questions or need help with a pass? Email <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.</p>
     </div>`;
 
   const fKey = document.getElementById('f-key');

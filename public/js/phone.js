@@ -308,6 +308,7 @@ function renderLanding() {
       <header class="landing-brand">
         <div class="landing-bug">WHISOO</div>
         <h1>Join the room</h1>
+        <p class="landing-sub">Enter the code on the TV, your name, and a winning phrase for the final podium.</p>
       </header>
       <form id="join-form" class="join-card" autocomplete="off">
         <label class="field">Session code

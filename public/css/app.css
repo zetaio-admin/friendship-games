@@ -321,6 +321,14 @@ kbd {
   color: var(--paper);
   text-align: center;
 }
+.landing-sub {
+  margin: -4px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  text-align: center;
+  max-width: 22rem;
+  line-height: 1.45;
+}
 
 .join-card {
   background: var(--ink-2);

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Terms &amp; Refunds — Whisoo</title>
+    <meta name="theme-color" content="#080a10" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        --bg: #080a10;
+        --surface: #121726;
+        --line: rgba(255, 255, 255, 0.1);
+        --ink: #f4f6fb;
+        --muted: #9aa5ba;
+        --accent: #9a8cff;
+        --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+        --font-ui: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: var(--font-ui);
+        color: var(--ink);
+        background: radial-gradient(46rem 28rem at 20% -10%, rgba(154, 140, 255, 0.14), transparent 60%), var(--bg);
+        line-height: 1.65;
+        padding: 2rem 1rem 4rem;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        width: min(760px, 100%);
+        margin: 0 auto;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 2rem 1.85rem;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand { color: var(--ink); text-decoration: none; font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; }
+      .brand em { font-style: normal; color: var(--accent); margin-left: 2px; font-weight: 600; }
+      .back { color: var(--accent); text-decoration: none; font-weight: 700; font-size: 0.88rem; }
+      .back:hover { text-decoration: underline; }
+      h1 { margin: 0 0 0.35rem; font-family: var(--font-display); font-size: 2rem; line-height: 1.1; }
+      .updated { margin: 0 0 1.6rem; font-size: 0.85rem; color: var(--muted); }
+      h2 { margin: 1.6rem 0 0.5rem; font-family: var(--font-display); font-size: 1.2rem; color: var(--ink); }
+      p, li { color: var(--muted); font-size: 0.94rem; }
+      ul { padding-left: 1.25rem; }
+      a { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="top">
+        <a class="brand" href="/">Whisoo<em>Games</em></a>
+        <a class="back" href="/">← Back to Whisoo</a>
+      </div>
+      <h1>Terms of Service &amp; Refunds</h1>
+      <p class="updated">Last updated: December 28, 2026</p>
+
+      <h2>1. Prepaid Host Passes (No Subscriptions)</h2>
+      <p>Whisoo passes are one-time prepaid host keys — never recurring subscriptions. Each single-use host key opens one game-night session with the player limit and duration shown at purchase (for example, 12 hours / up to 12 players for a Game Night Pass, or 24 hours / up to 40 players for a Party &amp; Team Pass). Unused keys remain valid for the period listed on your pass (typically 6–12 months).</p>
+
+      <h2>2. Fair &amp; Friendly Refund Policy</h2>
+      <p>If a technical issue on our side interrupts your game night, or if you have an unused pass key you no longer need within 14 days of purchase, email <a href="mailto:hello@whisoo.com">hello@whisoo.com</a> with your order receipt and we will issue a fresh replacement key or a full refund — no hoops.</p>
+
+      <h2>3. Acceptable Use</h2>
+      <ul>
+        <li>Hosts are responsible for the player names and Winning Phrases displayed on their shared TV screen.</li>
+        <li>Do not attempt to brute-force room codes, disrupt live sessions, or abuse our endpoints.</li>
+      </ul>
+
+      <h2>4. Service Availability</h2>
+      <p>We work hard to keep Whisoo fast and reliable with automatic state persistence and reconnects, provided on an “as-is” basis without guarantee of uninterrupted uptime.</p>
+
+      <h2>5. Contact</h2>
+      <p>Questions, refunds, or team inquiries: <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.</p>
+    </main>
+  </body>
+</html>

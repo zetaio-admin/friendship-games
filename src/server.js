@@ -3039,9 +3039,13 @@ export function createAppServer(options = {}) {
   // -------------------------------------------------------------------------
 
   if (serveStatic) {
-    for (const page of ['play', 'tv', 'host', 'admin']) {
+    for (const page of ['play', 'tv', 'host', 'admin', 'privacy', 'terms']) {
       app.get(`/${page}`, (req, res) => res.sendFile(path.join(PUBLIC_DIR, `${page}.html`)));
     }
+    app.get('/join', (req, res) => {
+      const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+      res.redirect(302, `/play${qs}`);
+    });
     app.get('/marketing', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'marketing.html')));
     app.get('/', (req, res) => {
       // play.whisoo.com goes straight to /host (with Buy Passes & Join links);
