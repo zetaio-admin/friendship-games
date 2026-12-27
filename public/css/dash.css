@@ -324,6 +324,27 @@ h1 { font-family: var(--display); font-weight: 600; letter-spacing: 0.01em; }
 .cb-row span { color: var(--gold); font-weight: 800; min-width: 22px; }
 .cb-row code { font-family: var(--mono); font-size: 11px; word-break: break-all; }
 
+.host-pass-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  border-color: var(--line-gold);
+  background: radial-gradient(90% 140% at 100% 0%, rgba(154, 140, 255, 0.16), transparent 62%), linear-gradient(180deg, #131724, #0e1118);
+}
+.hpc-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+}
+.hpc-copy b { display: block; font-size: 14px; color: var(--txt); }
+.hpc-copy span { font-size: 12.5px; color: var(--muted); }
+.hpc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
 .final-rows { display: flex; flex-direction: column; gap: 6px; }
 .final-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 70px; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
 .final-row.champ { border-color: var(--line-gold); background: rgba(154, 140, 255, 0.1); }

@@ -9,9 +9,9 @@ One always-on Hetzner VPS running a single Node.js process + built-in SQLite (WA
 
 ## 1. Point your domains (Same Repo, $0 Extra)
 Create **A** records (and optional **AAAA** records) pointing:
-* `@` (`whisoo.com`) → Hetzner server IP (serves `public/marketing.html` — the Whisoo marketing landing page)
+* `@` (`whisoo.com`) → Hetzner server IP (serves `public/marketing.html` — the Whisoo conversion landing page)
 * `www` (`www.whisoo.com`) → Hetzner server IP (redirects to `https://whisoo.com`)
-* `play` (`play.whisoo.com`) → Hetzner server IP (serves `public/index.html` — the Friendship Games homepage + all `/play`, `/host`, `/tv`, `/admin` routes)
+* `play` (`play.whisoo.com`) → Hetzner server IP (redirects `/` to `/host` with a Buy Pass CTA + serves `/play`, `/host`, `/tv`, `/admin`)
 
 *(If using Cloudflare DNS, keep SSL mode on **Full (strict)** or use grey-cloud "DNS only" so Caddy provisions Let's Encrypt certs cleanly.)*
 

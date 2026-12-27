@@ -3044,14 +3044,14 @@ export function createAppServer(options = {}) {
     }
     app.get('/marketing', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'marketing.html')));
     app.get('/', (req, res) => {
-      // whisoo.com serves the conversion marketing page; play.whisoo.com
-      // (and localhost/LAN) keeps the Friendship Games app homepage.
+      // play.whisoo.com goes straight to /host (with Buy Passes & Join links);
+      // whisoo.com (and localhost) serve the conversion marketing landing page.
       const host = String(req.hostname || '').toLowerCase();
-      if (host === 'whisoo.com' || host === 'www.whisoo.com') {
-        res.sendFile(path.join(PUBLIC_DIR, 'marketing.html'));
+      if (/^play\./i.test(host)) {
+        res.redirect(302, '/host');
         return;
       }
-      res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+      res.sendFile(path.join(PUBLIC_DIR, 'marketing.html'));
     });
     app.use(
       express.static(PUBLIC_DIR, {

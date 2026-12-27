@@ -349,15 +349,33 @@ function render() {
 // Create session screen
 // ---------------------------------------------------------------------------
 
+function buyPassUrl() {
+  return /^play\.whisoo\.com$/i.test(location.hostname) ? 'https://whisoo.com/#pricing' : '/#pricing';
+}
+
 function renderCreate() {
-  document.title = 'Host — Friendship Games';
+  document.title = 'Host — Whisoo Games';
+  const passHref = buyPassUrl();
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
-        <div class="eyebrow">FRIENDSHIP GAMES · HOST DASHBOARD</div>
-        <h1>Create a <em>session</em></h1>
-        <p>One session is your game night: players join, everyone starts at the same points, and the host picks games on the fly.</p>
+        <div class="eyebrow">WHISOO · HOST DASHBOARD</div>
+        <h1>Host a <em>game night</em></h1>
+        <p>One session runs your whole night: players join on their phones, everyone shares one scoreboard, and you pick from 6 games on the fly.</p>
       </header>
+      <div class="card auth-card host-pass-cta">
+        <div class="hpc-copy">
+          <span class="pill gold">No subscriptions</span>
+          <div>
+            <b>Need a session creation key?</b>
+            <span>Grab a prepaid Game Night Pass (from $3) — friends always join free.</span>
+          </div>
+        </div>
+        <div class="hpc-actions">
+          <a class="btn primary small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass →</a>
+          <a class="btn ghost small" href="/play">Join as Player</a>
+        </div>
+      </div>
       <form id="create-form" class="card auth-card" autocomplete="off">
         <label class="field">Session creation key (UUID)
           <input id="f-key" class="mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${esc(form.creationKey)}" required>
