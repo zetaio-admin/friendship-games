@@ -78,6 +78,8 @@ sed "s/games\.example\.com/${DOMAIN}/g" /opt/friendship-games/deploy/hetzner/Cad
 cp /opt/friendship-games/deploy/hetzner/friendship-games.service /etc/systemd/system/friendship-games.service
 cp /opt/friendship-games/deploy/hetzner/friendship-games-backup.service /etc/systemd/system/friendship-games-backup.service
 cp /opt/friendship-games/deploy/hetzner/friendship-games-backup.timer /etc/systemd/system/friendship-games-backup.timer
+chmod +x /opt/friendship-games/deploy/hetzner/whisoo-ctl.sh
+ln -sf /opt/friendship-games/deploy/hetzner/whisoo-ctl.sh /usr/local/bin/whisoo
 mkdir -p /var/backups/friendship-games
 chmod 750 /var/backups/friendship-games
 

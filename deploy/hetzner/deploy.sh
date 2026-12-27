@@ -90,8 +90,23 @@ else
   sudo -u friendship git -C "$APP_DIR" checkout --detach "$TARGET"
 fi
 
-echo "==> 4/5 Installing production dependencies & syncing backup timer..."
+echo "==> 4/5 Installing production dependencies, syncing Caddyfile, backup timer & whisoo CLI..."
 sudo -u friendship npm --prefix "$APP_DIR" ci --omit=dev
+
+if [[ -f "$APP_DIR/deploy/hetzner/whisoo-ctl.sh" ]]; then
+  chmod +x "$APP_DIR/deploy/hetzner/whisoo-ctl.sh"
+  ln -sf "$APP_DIR/deploy/hetzner/whisoo-ctl.sh" /usr/local/bin/whisoo
+fi
+
+if [[ -f "$APP_DIR/deploy/hetzner/Caddyfile" ]] && ! cmp -s "$APP_DIR/deploy/hetzner/Caddyfile" /etc/caddy/Caddyfile 2>/dev/null; then
+  if caddy validate --config "$APP_DIR/deploy/hetzner/Caddyfile" --adapter caddyfile >/dev/null 2>&1; then
+    cp "$APP_DIR/deploy/hetzner/Caddyfile" /etc/caddy/Caddyfile
+    systemctl reload caddy || true
+    echo "==> Synced /etc/caddy/Caddyfile and reloaded Caddy."
+  else
+    echo "WARN: Repo Caddyfile failed validation — keeping existing /etc/caddy/Caddyfile."
+  fi
+fi
 
 if [[ -f "$APP_DIR/deploy/hetzner/friendship-games-backup.timer" ]]; then
   cp "$APP_DIR/deploy/hetzner/friendship-games-backup.service" /etc/systemd/system/friendship-games-backup.service

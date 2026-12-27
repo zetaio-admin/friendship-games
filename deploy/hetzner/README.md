@@ -58,10 +58,15 @@ systemctl list-timers friendship-games-backup.timer
 bash /opt/friendship-games/deploy/hetzner/restore.sh /var/backups/friendship-games/data-20261227-120000Z.db.gz
 ```
 
-## 5. Useful Commands
+## 5. `whisoo` CLI Shortcuts (auto-installed to `/usr/local/bin/whisoo`)
 ```bash
-journalctl -u friendship-games -f          # Live app logs
-journalctl -u friendship-games-backup -n 30 # Backup logs
-nano /etc/friendship-games/env             # Edit secrets/flags, then restart:
-systemctl restart friendship-games
+sudo whisoo status                  # Current release, health, Caddy & backup timer
+sudo whisoo deploy 1.0.0.abc1234    # Deploy tag (auto-backups DB + syncs Caddyfile)
+sudo whisoo rollback                # Instant rollback to previous release
+sudo whisoo backup                  # Manual WAL-safe SQLite + R2 backup
+sudo whisoo caddy-sync              # Validate & copy repo Caddyfile + reload Caddy
+sudo whisoo caddy-logs              # Check Caddy / Let's Encrypt cert logs
+sudo whisoo logs                    # Live app logs
+sudo whisoo env                     # Edit /etc/friendship-games/env
+sudo whisoo restart                 # Restart app + health check
 ```
