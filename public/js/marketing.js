@@ -227,9 +227,9 @@ const passBadge = document.getElementById('pass-modal-badge');
 const passCopy = document.getElementById('pass-modal-copy');
 
 const FALLBACK_LABELS = {
-  night: { name: 'Game Night Pass', badge: '$3 · One-time pass' },
-  bundle: { name: '5-Night Bundle', badge: '$10 · 5 host keys' },
-  party: { name: 'Party & Team Pass', badge: '$9 · Up to 40 players' },
+  night: { name: 'Game Night Pass', badge: '$5.99 · One-time pass' },
+  bundle: { name: '5-Night Bundle', badge: '€15.99 · 5 host keys' },
+  party: { name: 'Party & Team Pass', badge: '€12.99 · Up to 40 players' },
 };
 
 function closePassModal() {

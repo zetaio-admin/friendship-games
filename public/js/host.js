@@ -368,7 +368,7 @@ function renderCreate() {
           <span class="pill gold">No subscriptions</span>
           <div>
             <b>Need a session creation key?</b>
-            <span>Grab a prepaid Game Night Pass (from $3) — friends always join free.</span>
+            <span>Grab a prepaid Game Night Pass (from $5.99) — friends always join free.</span>
           </div>
         </div>
         <div class="hpc-actions">
