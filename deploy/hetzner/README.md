@@ -40,7 +40,7 @@ bash /opt/friendship-games/deploy/hetzner/setup.sh play.whisoo.com
    ```
 
 ## 4. Automated WAL-Safe Backups → Cloudflare R2 ($0/mo)
-`setup.sh` and `deploy.sh` automatically install `friendship-games-backup.timer`, which runs `deploy/hetzner/backup.sh` **every hour** (plus before every deploy):
+`setup.sh` and `deploy.sh` automatically install `friendship-games-backup.timer`, which runs `deploy/hetzner/backup.sh` **once daily at 04:00 UTC** (plus automatically before every deploy) — staying well inside Cloudflare R2's free tier (10 GB storage, 1M PUTs/month):
 * Runs SQLite `VACUUM INTO` via built-in `node:sqlite` (100% safe while live games are writing in WAL mode)
 * Verifies `PRAGMA integrity_check` on the snapshot
 * Compresses to `/var/backups/friendship-games/data-YYYYMMDD-HHMMSSZ.db.gz`

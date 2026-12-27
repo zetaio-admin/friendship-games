@@ -1,9 +1,9 @@
 [Unit]
-Description=Run Friendship Games (Whisoo) SQLite backup every hour
+Description=Run Friendship Games (Whisoo) SQLite backup once daily (plus pre-deploy)
 
 [Timer]
-OnCalendar=hourly
-RandomizedDelaySec=120
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=600
 Persistent=true
 
 [Install]
