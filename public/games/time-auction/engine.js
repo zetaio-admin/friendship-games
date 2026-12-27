@@ -11,12 +11,18 @@
 //      If a hold is still active when the window closes (or the host forces
 //      the close), it is closed at the deadline/force time.
 //   2. REVEAL: every bid duration and every player's remaining budget is shown.
-//      The longest positive bid wins the token. Ties on duration go to the
-//      player with more remaining time; a still-tied pair goes to the lower
+//      The longest positive bid wins the gemstone token. Ties on duration go to
+//      the player with more remaining time; a still-tied pair goes to the lower
 //      secret pre-game draw. If nobody bid more than 0, the lot is passed in.
 //   3. The next lot starts automatically after the reveal; after the final lot
-//      the ranking (tokens → remaining time → draw) pays out game-night points:
-//      1st +4, 2nd +2, 3rd +1, second-last −1, last −2 (2 players: 1st +4, last −2).
+//      the ranking (total gem value → remaining time → draw) pays out
+//      game-night points: 1st +4, 2nd +2, 3rd +1, second-last −1, last −2
+//      (2 players: 1st +4, last −2). Each token is a gemstone with a type
+//      multiplier and a karat value; value = type multiplier × karat.
+//   4. Every player privately sees the full set of tokens on auction during the
+//      draw, before any bidding starts — sorted like a catalogue, with no
+//      auction order revealed. Live public views never show who is holding,
+//      who has bid, or how long anyone has held.
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = Infinity;
@@ -46,15 +52,105 @@ export const POINTS_PAYOUT = Object.freeze({
   last: -2,
 });
 
+/** Gemstone token types. A token's value is `multiplier × karat`. */
+export const GEM_TYPE_ORDER = Object.freeze(['gold', 'ruby', 'emerald', 'sapphire', 'diamond']);
+export const GEM_TYPES = Object.freeze({
+  gold: Object.freeze({ type: 'gold', label: 'Gold', multiplier: 2 }),
+  ruby: Object.freeze({ type: 'ruby', label: 'Ruby', multiplier: 3 }),
+  emerald: Object.freeze({ type: 'emerald', label: 'Emerald', multiplier: 4 }),
+  sapphire: Object.freeze({ type: 'sapphire', label: 'Sapphire', multiplier: 5 }),
+  diamond: Object.freeze({ type: 'diamond', label: 'Diamond', multiplier: 6 }),
+});
+
+/** One gemstone token: `value = type multiplier × karat` (e.g. Diamond 2K = 6 × 2 = 12). */
+export function makeToken(type, karat) {
+  const meta = GEM_TYPES[type];
+  if (!meta) throw new Error(`Unknown gemstone type: ${type}`);
+  const k = Math.trunc(Number(karat));
+  if (!Number.isFinite(k) || k < 1) throw new Error('Token karat must be a positive whole number.');
+  return {
+    id: `${type}-${k}k`,
+    type,
+    karat: k,
+    multiplier: meta.multiplier,
+    value: meta.multiplier * k,
+    label: `${meta.label} ${k}K`,
+  };
+}
+
+/**
+ * The 19-token master catalogue (Gold ×2, Ruby ×3, Emerald ×4, Sapphire ×5,
+ * Diamond ×6; karats 1–6). Smaller auctions take an evenly spread subset of
+ * the catalogue; `createGame` shuffles the order so no one can infer which
+ * token comes up next from the catalogue.
+ */
+export const TOKEN_CATALOG = Object.freeze([
+  makeToken('gold', 2),
+  makeToken('gold', 3),
+  makeToken('gold', 4),
+  makeToken('gold', 5),
+  makeToken('gold', 6),
+  makeToken('ruby', 1),
+  makeToken('ruby', 2),
+  makeToken('ruby', 3),
+  makeToken('ruby', 4),
+  makeToken('ruby', 5),
+  makeToken('emerald', 1),
+  makeToken('emerald', 2),
+  makeToken('emerald', 3),
+  makeToken('emerald', 4),
+  makeToken('sapphire', 1),
+  makeToken('sapphire', 2),
+  makeToken('sapphire', 3),
+  makeToken('diamond', 1),
+  makeToken('diamond', 2),
+]);
+
+/** Evenly spread catalogue subset for an auction of `count` lots (1–19). */
+export function catalogFor(count) {
+  const n = Math.max(1, Math.min(TOKEN_CATALOG.length, Math.trunc(Number(count) || 0)));
+  if (n >= TOKEN_CATALOG.length) return TOKEN_CATALOG.map((t) => ({ ...t }));
+  if (n === 1) return [{ ...TOKEN_CATALOG[0] }];
+  const picked = [];
+  const used = new Set();
+  for (let i = 0; i < n; i++) {
+    let idx = Math.round((i * (TOKEN_CATALOG.length - 1)) / (n - 1));
+    while (used.has(idx)) idx = (idx + 1) % TOKEN_CATALOG.length;
+    used.add(idx);
+    picked.push({ ...TOKEN_CATALOG[idx] });
+  }
+  return picked;
+}
+
+/** Catalogue-sorted preview of every token in this auction (no auction order). */
+export function tokenPreviewList(state) {
+  const typeOrder = new Map(GEM_TYPE_ORDER.map((t, i) => [t, i]));
+  return (state?.lots || [])
+    .map((lot) => ({
+      id: lot.id,
+      type: lot.type,
+      karat: lot.karat,
+      multiplier: lot.multiplier,
+      value: lot.value,
+      label: lot.label,
+    }))
+    .sort(
+      (a, b) =>
+        (typeOrder.get(a.type) ?? 99) - (typeOrder.get(b.type) ?? 99) ||
+        a.karat - b.karat ||
+        a.value - b.value,
+    );
+}
+
 const ok = (extra = {}) => ({ ok: true, ...extra });
 const fail = (error) => ({ ok: false, error });
 
 export const meta = {
   id: 'time-auction',
   title: 'Time Auction',
-  tagline: 'Hold to bid. Spend your clock. Win the token.',
+  tagline: 'Hold to bid. Spend your clock. Win the gems.',
   description:
-    'Everyone starts with a private clock. Each lot is a blind all-pay auction: hold the button to bid, the longest hold wins the token, and every second you spend is gone whether you win or lose. Outlast the table across a run of lots for the highest token count.',
+    'Everyone starts with a private clock. Each lot is a blind all-pay auction for a gemstone token with a type × karat value: hold the button to bid, the longest hold wins the gem, and every second you spend is gone whether you win or lose. Study the full set of tokens before the first bid, then finish with the highest total gem value.',
   minPlayers: MIN_PLAYERS,
   maxPlayers: null,
   playersLabel: '2+ players',
@@ -191,18 +287,21 @@ export function formatClock(ms) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function freshLots(count) {
-  return Array.from({ length: count }, (_, i) => ({
-    id: `token-${i + 1}`,
-    number: i + 1,
-    label: `Token ${i + 1}`,
-    variant: i % 5,
-  }));
+function freshLots(count, rng = Math.random) {
+  // Catalogue order is display-only; the auction order is shuffled and secret.
+  return shuffle(catalogFor(count), rng);
+}
+
+function tokenValueOf(player) {
+  return Number(player?.tokenValue) || 0;
 }
 
 function rankedPlayers(state) {
   return allPlayers(state).sort(
-    (a, b) => b.tokens - a.tokens || b.remainingMs - a.remainingMs || a.draw - b.draw,
+    (a, b) =>
+      tokenValueOf(b) - tokenValueOf(a) ||
+      b.remainingMs - a.remainingMs ||
+      a.draw - b.draw,
   );
 }
 
@@ -210,7 +309,7 @@ function standingsPlayers(state, showTimes) {
   const orderIndex = new Map(state.order.map((id, i) => [id, i]));
   return allPlayers(state).sort(
     (a, b) =>
-      b.tokens - a.tokens ||
+      tokenValueOf(b) - tokenValueOf(a) ||
       (showTimes ? b.remainingMs - a.remainingMs : 0) ||
       (showTimes ? a.draw - b.draw : 0) ||
       orderIndex.get(a.id) - orderIndex.get(b.id),
@@ -231,7 +330,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     Array.from({ length: n }, (_, i) => i + 1),
     rng,
   );
-  const lots = freshLots(opts.lots);
+  const lots = freshLots(opts.lots, rng);
 
   const state = {
     gameId: 'time-auction',
@@ -277,9 +376,11 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
       remainingMs: opts.startMs,
       spentMs: 0,
       tokens: 0,
+      tokenValue: 0,
       holdingSince: null,
       bids: [],
       lotsWon: [],
+      wonTokens: [],
     };
     state.order.push(pl.id);
   });
@@ -302,6 +403,7 @@ function startBidding(state, lotIndex, now) {
   state.timer = { endsAt: now + state.options.bidWindowMs, remainingMs: null, paused: false };
   for (const p of allPlayers(state)) p.holdingSince = null;
 
+  const lot = state.lots[lotIndex];
   pushEvent(
     state,
     {
@@ -309,7 +411,8 @@ function startBidding(state, lotIndex, now) {
       round: state.round,
       lotIndex,
       totalLots: state.lots.length,
-      label: state.lots[lotIndex].label,
+      label: lot.label,
+      token: { id: lot.id, type: lot.type, karat: lot.karat, multiplier: lot.multiplier, value: lot.value, label: lot.label },
       endsAt: state.timer.endsAt,
     },
     now,
@@ -347,18 +450,8 @@ function closeHold(state, player, endAt, now, { silent = false } = {}) {
     at: effectiveEnd,
   });
 
-  if (!silent) {
-    pushEvent(
-      state,
-      {
-        type: 'bid_locked',
-        round: state.round,
-        playerId: player.id,
-        playerName: player.name,
-      },
-      now,
-    );
-  }
+  // Live holds and locked bids are private progress — no public event is
+  // emitted, so neither the TV nor other phones can track who is holding.
   return rec;
 }
 
@@ -404,10 +497,21 @@ function resolveLot(state, now) {
     }
   }
 
+  const lot = state.lots[state.lotIndex];
+  const token = {
+    id: lot.id,
+    type: lot.type,
+    karat: lot.karat,
+    multiplier: lot.multiplier,
+    value: lot.value,
+    label: lot.label,
+  };
   const winner = best ? best.player : null;
   if (winner) {
     winner.tokens += 1;
+    winner.tokenValue = tokenValueOf(winner) + lot.value;
     winner.lotsWon.push(state.round);
+    winner.wonTokens.push({ lot: state.round, ...token });
     const lastBid = winner.bids[winner.bids.length - 1];
     if (lastBid && lastBid.lot === state.round) lastBid.won = true;
   }
@@ -434,11 +538,13 @@ function resolveLot(state, now) {
     lotIndex: state.lotIndex,
     totalLots: total,
     number: state.round,
-    label: state.lots[state.lotIndex].label,
+    label: lot.label,
+    token,
     bids: bidRows,
     winnerId: winner ? winner.id : null,
     winnerName: winner ? winner.name : null,
     winningDurationMs: best ? best.durationMs : 0,
+    winningValue: winner ? lot.value : 0,
     noWinner: !winner,
     tieBreak,
     resolvedAt: closeAt,
@@ -485,35 +591,37 @@ function endGame(state, now) {
     const rank = i + 1;
     const delta = payoutFor(rank, n);
     points[p.id] = delta;
-    const tokensLabel = `${p.tokens} token${p.tokens === 1 ? '' : 's'}`;
+    const tokensLabel = `${p.tokens} gem${p.tokens === 1 ? '' : 's'}`;
     return {
       id: p.id,
       name: p.name,
       rank,
       draw: p.draw,
       tokens: p.tokens,
+      tokenValue: tokenValueOf(p),
       remainingMs: p.remainingMs,
       spentMs: p.spentMs,
       lotsWon: [...p.lotsWon],
+      wonTokens: (p.wonTokens || []).map((t) => ({ ...t })),
       points: delta,
-      detail: `${tokensLabel} · ${formatClock(p.remainingMs)} left · ${formatBid(p.spentMs)} spent`,
+      detail: `${tokenValueOf(p)} pts from ${tokensLabel} · ${formatClock(p.remainingMs)} left · ${formatBid(p.spentMs)} spent`,
       team: rank === 1 ? 'champion' : null,
     };
   });
   const top = players[0];
   const second = players[1] || null;
 
-  let reason = 'most_tokens';
-  if (second && second.tokens === top.tokens) {
+  let reason = 'highest_value';
+  if (second && second.tokenValue === top.tokenValue) {
     if (top.remainingMs > second.remainingMs) reason = 'time_tiebreak';
     else reason = 'draw_tiebreak';
   }
 
   const tieNote =
     reason === 'time_tiebreak'
-      ? ' — tied on tokens, wins on remaining time'
+      ? ' — tied on gem value, wins on remaining time'
       : reason === 'draw_tiebreak'
-        ? ' — tied on tokens and time, wins on the draw'
+        ? ' — tied on gem value and time, wins on the draw'
         : '';
 
   state.result = {
@@ -522,7 +630,7 @@ function endGame(state, now) {
     winnerName: top.name,
     winnerLabel: `${top.name} wins Time Auction`,
     headline: `${top.name} wins Time Auction`,
-    subline: `${top.tokens} token${top.tokens === 1 ? '' : 's'} after ${state.lots.length} lots${tieNote}`,
+    subline: `${top.tokenValue} gem value from ${top.tokens} token${top.tokens === 1 ? '' : 's'} after ${state.lots.length} lots${tieNote}`,
     reason,
     round: state.round,
     totalRounds: state.lots.length,
@@ -539,6 +647,7 @@ function endGame(state, now) {
       winnerId: top.id,
       winnerName: top.name,
       tokens: top.tokens,
+      tokenValue: top.tokenValue,
     },
     now,
   );
@@ -622,16 +731,6 @@ export function handleAction(state, playerId, action, now = Date.now()) {
     if (state.lotBids[actor.id]) return fail('You already placed your bid for this lot.');
     if (actor.remainingMs <= 0) return fail('You are out of time — no budget left to bid.');
     actor.holdingSince = now;
-    pushEvent(
-      state,
-      {
-        type: 'hold_started',
-        round: state.round,
-        playerId: actor.id,
-        playerName: actor.name,
-      },
-      now,
-    );
     return ok({ holdingSince: now });
   }
 
@@ -667,6 +766,7 @@ export function excludePlayer(state, playerId, now = Date.now()) {
       state.lastReveal.winnerId = null;
       state.lastReveal.winnerName = null;
       state.lastReveal.winningDurationMs = 0;
+      state.lastReveal.winningValue = 0;
       state.lastReveal.noWinner = true;
       state.lastReveal.tieBreak = null;
     }
@@ -682,26 +782,18 @@ export function excludePlayer(state, playerId, now = Date.now()) {
 function lotSummary(state) {
   const lot = state.lots[state.lotIndex] ?? state.lots[0] ?? null;
   if (!lot) return null;
+  const number = state.round || 1;
   return {
     id: lot.id,
-    number: lot.number,
-    index: lot.number,
+    number,
+    index: number,
     total: state.lots.length,
     label: lot.label,
-    variant: lot.variant,
+    type: lot.type,
+    karat: lot.karat,
+    multiplier: lot.multiplier,
+    value: lot.value,
   };
-}
-
-function currentHolding(state) {
-  return allPlayers(state)
-    .filter((p) => p.holdingSince != null)
-    .map((p) => ({ id: p.id, name: p.name }));
-}
-
-function currentPlaced(state) {
-  return allPlayers(state)
-    .filter((p) => !!state.lotBids[p.id])
-    .map((p) => ({ id: p.id, name: p.name }));
 }
 
 function publicPlayers(state, showTimes) {
@@ -709,8 +801,7 @@ function publicPlayers(state, showTimes) {
     id: p.id,
     name: p.name,
     tokens: p.tokens,
-    isHolding: p.holdingSince != null,
-    placed: !!state.lotBids[p.id],
+    tokenValue: tokenValueOf(p),
     ...(showTimes ? { remainingMs: p.remainingMs } : {}),
   }));
 }
@@ -721,6 +812,7 @@ function publicStandings(state, showTimes) {
     id: p.id,
     name: p.name,
     tokens: p.tokens,
+    tokenValue: tokenValueOf(p),
     ...(showTimes ? { remainingMs: p.remainingMs } : {}),
   }));
 }
@@ -742,20 +834,22 @@ function hostFeed(state) {
         : r.tieBreak === 'draw'
           ? ' · draw tie-break'
           : '';
+      const val = r.token?.value != null ? ` (${r.token.value} pts)` : '';
       lines.push({
         tone: 'gold',
-        text: `Lot ${r.round}/${total}: ${r.winnerName} wins ${r.label} with ${formatBid(r.winningDurationMs)}${tie}`,
+        text: `Lot ${r.round}/${total}: ${r.winnerName} wins ${r.label}${val} with ${formatBid(r.winningDurationMs)}${tie}`,
       });
     } else {
       lines.push({ tone: 'round', text: `Lot ${r.round}/${total}: passed in — no positive bids` });
     }
   }
   if (!state.ended && state.step === 'bidding') {
-    const holding = currentHolding(state).length;
-    const placed = currentPlaced(state).length;
+    const lot = state.lots[state.lotIndex];
     lines.push({
       tone: 'round',
-      text: `Lot ${state.round}/${total} open — ${holding} holding, ${placed} bid${placed === 1 ? '' : 's'} locked in.`,
+      text: lot
+        ? `Lot ${state.round}/${total} open — bidding window open for ${lot.label} (${lot.value} pts).`
+        : `Lot ${state.round}/${total} open — bidding window open.`,
     });
   }
   if (!lines.length) {
@@ -770,11 +864,10 @@ function hostFeed(state) {
 function hostSummary(state) {
   const showTimes = isRevealOrEnded(state);
   const total = state.lots.length;
-  const holding = currentHolding(state);
-  const placed = currentPlaced(state);
   const ranked = standingsPlayers(state, showTimes);
   const leader = ranked[0] || null;
   const reveal = state.step === 'reveal' ? state.lastReveal : null;
+  const curLot = state.lots[state.lotIndex] || null;
   let label = stepLabel(state);
   if (!state.ended && state.step === 'bidding') label = `BIDDING · LOT ${state.round}/${total}`;
   else if (!state.ended && state.step === 'reveal') {
@@ -793,18 +886,17 @@ function hostSummary(state) {
     stats: [
       { label: 'Lot', value: `${Math.max(1, state.round)} / ${total}` },
       { label: 'Phase', value: state.step === 'bidding' ? 'Bidding' : state.step === 'reveal' ? 'Reveal' : '—' },
-      { label: 'Holding', value: String(holding.length) },
-      { label: 'Bids in', value: `${placed.length} / ${state.order.length}` },
-      { label: 'Token leader', value: leader ? `${leader.name} (${leader.tokens})` : '—' },
+      { label: 'Token', value: curLot ? `${curLot.label} · ${curLot.value} pts` : '—' },
+      { label: 'Value leader', value: leader ? `${leader.name} (${tokenValueOf(leader)} pts)` : '—' },
     ],
     feed: hostFeed(state),
     roster: ranked.map((p, i) => ({
       rank: i + 1,
       name: p.name,
-      right: String(p.tokens),
+      right: `${tokenValueOf(p)} pts`,
       sub: showTimes
-        ? `${p.tokens} token${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left`
-        : `${p.tokens} token${p.tokens === 1 ? '' : 's'} · time hidden`,
+        ? `${p.tokens} gem${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left`
+        : `${p.tokens} gem${p.tokens === 1 ? '' : 's'} · time hidden`,
     })),
   };
 }
@@ -833,12 +925,15 @@ export function publicView(state, ctx = {}) {
         bidWindowSeconds: state.options.bidWindowSeconds,
         revealSeconds: state.options.revealSeconds,
       },
+      biddingOpen: false,
       drawnCount: ctx.drawnCount ?? 0,
       totalPlayers: ctx.totalPlayers ?? state.order.length,
       players: [],
       standings: [],
       events: [],
       lastReveal: null,
+      totalTokensAwarded: 0,
+      totalValueAwarded: 0,
       host: {
         hint: 'Everyone taps the paddle on their phone to draw a private tie-break number. Once every phone has drawn, begin Round 1.',
       },
@@ -847,8 +942,6 @@ export function publicView(state, ctx = {}) {
 
   const ended = state.ended;
   const showTimes = isRevealOrEnded(state);
-  const holding = currentHolding(state);
-  const placed = currentPlaced(state);
   const reveal = state.step === 'reveal' || ended ? state.lastReveal : null;
 
   return {
@@ -872,14 +965,10 @@ export function publicView(state, ctx = {}) {
       bidWindowSeconds: state.options.bidWindowSeconds,
       revealSeconds: state.options.revealSeconds,
     },
-    holding,
-    placed,
-    holdingNames: holding.map((h) => h.name),
-    placedNames: placed.map((p) => p.name),
-    holdingCount: holding.length,
-    placedCount: placed.length,
+    biddingOpen: !ended && state.step === 'bidding' && !state.timer?.paused,
     totalPlayers: state.order.length,
     totalTokensAwarded: allPlayers(state).reduce((sum, p) => sum + p.tokens, 0),
+    totalValueAwarded: allPlayers(state).reduce((sum, p) => sum + tokenValueOf(p), 0),
     players: publicPlayers(state, showTimes),
     standings: publicStandings(state, showTimes),
     lastReveal: reveal,
@@ -915,9 +1004,11 @@ export function playerView(state, playerId, ctx = {}) {
         bidWindowSeconds: state.options.bidWindowSeconds,
         revealSeconds: state.options.revealSeconds,
       },
+      biddingOpen: false,
       drawn: !!ctx.drawn,
       drawnCount: ctx.drawnCount ?? 0,
       totalPlayers: ctx.totalPlayers ?? state.order.length,
+      tokenPreview: tokenPreviewList(state),
       you: null,
     };
     if (ctx.drawn) {
@@ -928,6 +1019,7 @@ export function playerView(state, playerId, ctx = {}) {
         tiebreakNumber: actor.draw,
         remainingMs: actor.remainingMs,
         tokens: actor.tokens,
+        tokenValue: tokenValueOf(actor),
       };
     }
     return view;
@@ -935,8 +1027,6 @@ export function playerView(state, playerId, ctx = {}) {
 
   const ended = state.ended;
   const showTimes = isRevealOrEnded(state);
-  const holding = currentHolding(state);
-  const placed = currentPlaced(state);
   const reveal = state.step === 'reveal' || ended ? state.lastReveal : null;
   const now = Number.isFinite(ctx.now) ? ctx.now : Date.now();
   const t = state.timer;
@@ -964,6 +1054,7 @@ export function playerView(state, playerId, ctx = {}) {
     remainingMs: actor.remainingMs,
     spentMs: actor.spentMs,
     tokens: actor.tokens,
+    tokenValue: tokenValueOf(actor),
     isHolding: actor.holdingSince != null,
     holdingSince: actor.holdingSince,
     hasBidThisLot: !!bidForThisLot,
@@ -977,6 +1068,7 @@ export function playerView(state, playerId, ctx = {}) {
       won: actor.lotsWon.includes(b.lot),
     })),
     lotsWon: [...actor.lotsWon],
+    wonTokens: (actor.wonTokens || []).map((t) => ({ ...t })),
   };
 
   const markYou = (rows) => rows.map((r) => ({ ...r, isYou: r.id === playerId }));
@@ -1002,14 +1094,11 @@ export function playerView(state, playerId, ctx = {}) {
       bidWindowSeconds: state.options.bidWindowSeconds,
       revealSeconds: state.options.revealSeconds,
     },
-    holding,
-    placed,
-    holdingNames: holding.map((h) => h.name),
-    placedNames: placed.map((p) => p.name),
-    holdingCount: holding.length,
-    placedCount: placed.length,
+    biddingOpen: !ended && state.step === 'bidding' && !state.timer?.paused,
     totalPlayers: state.order.length,
     totalTokensAwarded: allPlayers(state).reduce((sum, p) => sum + p.tokens, 0),
+    totalValueAwarded: allPlayers(state).reduce((sum, p) => sum + tokenValueOf(p), 0),
+    tokenPreview: tokenPreviewList(state),
     players: markYou(publicPlayers(state, showTimes)),
     standings: markYou(publicStandings(state, showTimes)),
     lastReveal: reveal,

@@ -1,7 +1,9 @@
 // Browser QA for Time Auction + the game-night session flow (system Chrome via playwright-core):
 // landing shelf → admin key → host creates session → TV → 4 phones → host picks Time Auction →
-// briefing → draw → live hold-to-bid (privacy, lock, pause/resume, force-close active hold) →
-// reveal → remaining lots → final result + score settlement → back to lobby.
+// briefing → private draw + private full token catalogue → gemstone-value lots →
+// green BIDDING WINDOW OPEN light with participants only (no live hold/bid status) →
+// blind holds (no elapsed timer, frozen budget clock, lock) → pause/resume/force-close →
+// reveals → remaining lots → highest-gem-value final result + settlement → back to lobby.
 // Screenshots go to ./qa/time-auction.
 // Usage: node scripts/qa-time-auction.mjs
 process.env.ADMIN_KEY = 'qa-admin-key';
@@ -172,8 +174,9 @@ async function main() {
     const pages = [];
     const contexts = [];
     for (const name of NAMES) {
+      const small = name === 'Dee';
       const ctx = await browser.newContext({
-        viewport: { width: 390, height: 844 },
+        viewport: small ? { width: 320, height: 568 } : { width: 390, height: 844 },
         deviceScaleFactor: 2,
         isMobile: true,
         hasTouch: true,
@@ -184,6 +187,8 @@ async function main() {
       await page.goto(`${URL}/play?session=${code}`);
       await page.waitForSelector('#name-input');
       await page.fill('#name-input', name);
+      // Some revisions of the platform ask for a winning phrase on join.
+      if (await page.locator('#phrase-input').count()) await page.fill('#phrase-input', 'Time is mine');
       await page.click('#join-btn');
       await page.waitForSelector('.waiting-room', { timeout: 9000 });
       pages.push(page);
@@ -223,6 +228,10 @@ async function main() {
     if (!/one hold per lot/i.test(briefTxt) || !/all-pay/i.test(briefTxt)) {
       throw new Error('Phone briefing missing core rules copy');
     }
+    if (!/gemstone/i.test(briefTxt) || !/type multiplier × karat/i.test(briefTxt) || !/auction order stays hidden/i.test(briefTxt)) {
+      throw new Error('Phone briefing missing gemstone value / hidden auction order copy');
+    }
+    if (!/never shows who is holding/i.test(briefTxt)) throw new Error('Phone briefing missing no-live-holding privacy copy');
     await sleep(350);
     await shot(pages[0], '04-phone-briefing');
     await shot(tv, '05-tv-briefing');
@@ -244,8 +253,42 @@ async function main() {
     }
     await waitFor(async () => (await tv.locator('.ta-dt-card.drawn').count()) === 4, 6000, 'tv 4 drawn');
     await waitFor(async () => !(await host.locator('#begin-btn').isDisabled()), 7000, 'begin enabled');
+    // Before ANY bidding: every phone privately shows the full set of tokens on auction.
+    const expectedTokens = getRoom().gameState.lots.map((t) => ({ id: t.id, label: t.label, value: t.value }));
+    for (let i = 0; i < pages.length; i++) {
+      await pages[i].waitForSelector('.ta-deal .ta-token-preview .ta-token-chip', { timeout: 6000 });
+      const info = await pages[i].evaluate(() => ({
+        labels: [...document.querySelectorAll('.ta-deal .ta-token-preview .ta-token-chip-txt b')].map((el) => el.textContent.trim()),
+        values: [...document.querySelectorAll('.ta-deal .ta-token-preview .ta-token-chip-val')].map((el) => el.textContent.trim()),
+        formulas: [...document.querySelectorAll('.ta-deal .ta-token-preview .ta-token-chip-txt small')].map((el) => el.textContent.trim()),
+        icons: document.querySelectorAll('.ta-deal .ta-token-preview .ta-token-chip svg.ta-gem-ico').length,
+        title: document.querySelector('.ta-deal .ta-token-preview')?.innerText || '',
+      }));
+      if (info.labels.length !== expectedTokens.length) {
+        throw new Error(`phone ${NAMES[i]} preview should list all ${expectedTokens.length} tokens, got ${info.labels.length}`);
+      }
+      if (info.icons !== expectedTokens.length) throw new Error(`phone ${NAMES[i]} preview missing gemstone pictures`);
+      if (info.labels.slice().sort().join('|') !== expectedTokens.map((t) => t.label).sort().join('|')) {
+        throw new Error(`phone ${NAMES[i]} preview token set mismatch: ${info.labels.join(', ')}`);
+      }
+      if (!info.values.every((v) => /^\d+ pts?$/.test(v))) throw new Error(`phone ${NAMES[i]} preview missing token values`);
+      if (!info.formulas.every((f) => /× \d+K = \d+ pts/.test(f))) throw new Error(`phone ${NAMES[i]} preview missing type × karat formula`);
+      if (!/ONLY YOU SEE THIS/i.test(info.title) || !/auction order is hidden/i.test(info.title)) {
+        throw new Error(`phone ${NAMES[i]} preview missing private/hidden-order copy`);
+      }
+      // The catalogue order is stable and must NOT reveal the shuffled auction order.
+      const auctionOrderLabels = expectedTokens.map((t) => t.label);
+      if (info.labels.join('|') === auctionOrderLabels.join('|')) {
+        throw new Error('phone preview exposed the auction order');
+      }
+    }
+    const tvsPreview = await tv.locator('#ta-tv-stage').innerText();
+    for (const t of expectedTokens) {
+      if (tvsPreview.includes(`${t.value} pts`)) throw new Error('TV leaked the private token catalogue before the lot opened');
+    }
     await sleep(350);
     await shot(pages[0], '08-phone-draw-revealed');
+    await shot(pages[3], '08b-phone-draw-preview-320', { fullPage: true });
     await shot(tv, '09-tv-draw-all');
     // TV must never expose anyone's private tie-break number.
     if (drawNums.some((n) => !/^[1-9]$/.test(n))) throw new Error('Unexpected draw number on phone: ' + drawNums.join(','));
@@ -257,7 +300,32 @@ async function main() {
     // ---------------- Lot 1: one real hold + natural 15s deadline; paused reveal screenshots ----------------
     await waitRoom((r) => r.gameState.round === 1 && r.gameState.step === 'bidding', 6000, 'lot 1 bidding');
     for (const p of pages) await p.waitForSelector('.ta-bid-panel', { timeout: 9000 });
-    // Fast real hold immediately; no screenshots until the clock is frozen.
+    const lot1 = getRoom().gameState.lots[0];
+    await tv.waitForSelector('.ta-window-light.is-open', { timeout: 5000 });
+    await pages[0].waitForSelector('.ta-window-state.is-open', { timeout: 5000 });
+    const tvOpen = await tv.locator('.ta-tv-dash').innerText();
+    if (!/BIDDING WINDOW OPEN/i.test(tvOpen)) throw new Error('TV missing the green bidding-window-open light');
+    if (!/PARTICIPANTS/i.test(tvOpen)) throw new Error('TV participants table missing');
+    if (!tvOpen.toLowerCase().includes(lot1.label.toLowerCase()) || !new RegExp(`${lot1.value}\\s*pts`, 'i').test(tvOpen)) {
+      throw new Error(`TV lot card missing gemstone value: expected ${lot1.label} / ${lot1.value} pts`);
+    }
+    if (!(await tv.locator('.ta-hold-tile.participant').count())) throw new Error('TV should list participants during bidding');
+    if ((await tv.locator('.ta-hold-tile.holding, .ta-hold-tile.placed').count()) > 0) {
+      throw new Error('TV must not show per-player holding/placed tiles');
+    }
+    if (/\bholding now\b|\bbids in\b|\bbid in\b/i.test(tvOpen)) throw new Error('TV leaked live holding/bid-in progress copy');
+    if (!(await tv.locator('.ta-tv-lot-card .ta-gem-hero').count())) throw new Error('TV lot card missing gemstone picture');
+    if (!(await pages[0].locator('.ta-lot-gem .ta-gem-lot').count())) throw new Error('Phone lot card missing gemstone picture');
+    const phoneOpenTxt = await pages[0].locator('.ta-bid-panel').innerText();
+    if (!/BIDDING WINDOW OPEN/i.test(phoneOpenTxt)) throw new Error('Phone missing green bidding-window state');
+    if (!phoneOpenTxt.toLowerCase().includes(lot1.label.toLowerCase()) || !new RegExp(`${lot1.value}\\s*pts`, 'i').test(phoneOpenTxt)) {
+      throw new Error('Phone lot card missing gemstone label/value');
+    }
+    if (!/\d+ × \d+K = \d+ pts/.test(phoneOpenTxt)) throw new Error('Phone lot card missing type × karat formula');
+    if (await pages[0].locator('#ta-live-note').count()) throw new Error('Phone still renders the removed live holding note');
+    if (await pages[0].locator('#ta-hold-elapsed').count()) throw new Error('Phone still renders the removed live hold elapsed timer');
+
+    // Fast real hold immediately (before screenshots can eat into the 15s window).
     await holdButton(pages[0], 900);
     await waitRoom(
       (r) =>
@@ -268,11 +336,30 @@ async function main() {
       4000,
       'lot 1: Ana locked and nobody holding',
     );
+    // The TV/phone bidding view is identical before and after a bid — capture it now.
+    await sleep(200);
+    await shot(tv, '10-tv-bidding-open-1920');
+    await shot(pages[1], '11-phone-bidding-open-390');
+    await shot(pages[3], '11b-phone-bidding-open-320');
+
+    // The tokens sheet can be re-opened during play with the same private catalogue.
+    await pages[2].click('#ta-history-btn');
+    await pages[2].waitForSelector('.ta-sheet .ta-token-preview .ta-token-chip', { timeout: 5000 });
+    const sheetTokens = await pages[2].locator('.ta-sheet .ta-token-preview .ta-token-chip').count();
+    if (sheetTokens !== expectedTokens.length) throw new Error('Tokens sheet should list all auction tokens');
+    await pages[2].click('.ta-sheet [data-close-sheet="1"]');
+    await sleep(150);
+
     const tvLiveTxt = await tv.locator('.ta-tv-dash').innerText();
     if (/\b\d\.\d+s\b/.test(tvLiveTxt)) throw new Error('TV leaked a live bid duration');
-    if (!/1\s*\/\s*4 bids in/i.test(tvLiveTxt)) throw new Error('TV did not show 1/4 bids in');
+    if (/1\s*\/\s*4 bids in|bids in/i.test(tvLiveTxt)) throw new Error('TV still shows live bid counts');
+    if ((await tv.locator('.ta-hold-tile.holding, .ta-hold-tile.placed').count()) > 0) {
+      throw new Error('TV revealed Ana holding/placed after her bid');
+    }
+    if (!(await tv.locator('.ta-window-light.is-open').count())) throw new Error('Green bidding light should stay open for the whole window');
     const oppLiveTxt = await pages[1].locator('.ta-bid-panel').innerText();
     if (/\b0\.\d+s\b/.test(oppLiveTxt)) throw new Error('Opponent phone leaked Ana bid duration');
+    if (/holding|bid locked/i.test(oppLiveTxt)) throw new Error('Opponent phone leaked live holding progress');
 
     // Let the 15s bid window expire naturally: Ana's auto-closed hold wins lot 1.
     await waitRoom(
@@ -286,15 +373,26 @@ async function main() {
     await waitRoom((r) => r.gameState.round === 1 && r.gameState.step === 'reveal' && r.gameState.timer?.paused === true, 5000, 'lot 1 reveal paused');
     await sleep(300);
     const tvRevealTxt = await tv.locator('.ta-tv-stage-panel.step-reveal').innerText();
-    if (!/ana wins token 1/i.test(tvRevealTxt)) throw new Error('Wrong lot 1 winner on TV: ' + tvRevealTxt.slice(0, 220));
+    if (!tvRevealTxt.toLowerCase().includes(`ana wins ${lot1.label}`.toLowerCase())) {
+      throw new Error(`Wrong lot 1 winner on TV: expected Ana wins ${lot1.label}: ` + tvRevealTxt.slice(0, 220));
+    }
+    if (!new RegExp(`\\+?${lot1.value}\\s*pts`, 'i').test(tvRevealTxt)) {
+      throw new Error('TV reveal missing the gemstone value');
+    }
+    if (!tvRevealTxt.includes(`${lot1.multiplier} × ${lot1.karat}K`)) throw new Error('TV reveal missing the type × karat formula');
+    if (!(await tv.locator('.ta-tv-reveal-hero .ta-gem-hero').count())) throw new Error('TV reveal missing the gemstone picture');
     if (!/\b\d+\.\d+s\b/.test(tvRevealTxt)) throw new Error('TV reveal missing bid durations');
     if (!/no bid/i.test(tvRevealTxt)) throw new Error('TV reveal missing passed player row');
     const phone0Reveal = await pages[0].locator('.ta-reveal-panel').innerText();
-    if (!/You won Token 1/i.test(phone0Reveal)) throw new Error('Phone reveal missing win outcome: ' + phone0Reveal.slice(0, 180));
+    if (!phone0Reveal.toLowerCase().includes(`you won ${lot1.label}`.toLowerCase())) throw new Error('Phone reveal missing win outcome: ' + phone0Reveal.slice(0, 180));
+    if (!new RegExp(`\\+?${lot1.value}\\s*pts`, 'i').test(phone0Reveal)) throw new Error('Phone reveal missing won gem value');
+    if (!(await pages[0].locator('.ta-reveal-gem-coin .ta-gem-lot').count())) throw new Error('Phone reveal missing gemstone picture');
     const tvRailTxt = await tv.locator('.ta-tv-rail').innerText();
     if (!/TIME LEFT/i.test(tvRailTxt)) throw new Error('TV rail did not reveal remaining times');
     if (!/Ben/i.test(tvRailTxt)) throw new Error('TV rail missing players');
     if (!/\d:\d\d\.\d/.test(tvRailTxt)) throw new Error('TV rail missing precise remaining clocks at reveal');
+    if (!/Gem value leaders/i.test(tvRailTxt)) throw new Error('TV rail should be labelled gem value leaders');
+    if (!tvRailTxt.includes(String(lot1.value))) throw new Error('TV rail missing Ana’s gem value');
     await shot(tv, '19-tv-lot1-reveal');
     await shot(pages[0], '20-phone-lot1-reveal');
     await shot(pages[1], '21-phone-lot1-reveal-passed');
@@ -306,8 +404,10 @@ async function main() {
     for (const p of pages) await p.waitForSelector('.ta-bid-panel', { timeout: 6000 });
     const lot2Head = await pages[0].locator('.ta-round').innerText();
     if (!/LOT 2/i.test(lot2Head)) throw new Error('Expected LOT 2, got ' + lot2Head);
-    const anaTokens = (await pages[0].locator('.ta-tokens b').textContent()).trim();
-    if (anaTokens !== '1') throw new Error('Ana token count not reflected on phone: ' + anaTokens);
+    const anaValue = (await pages[0].locator('.ta-tokens b').textContent()).trim();
+    if (anaValue !== String(lot1.value)) throw new Error(`Ana gem value not reflected on phone: expected ${lot1.value}, got ${anaValue}`);
+    const anaGemCount = (await pages[0].locator('.ta-tokens small').textContent()).trim();
+    if (!/^1 gem$/i.test(anaGemCount)) throw new Error('Ana gem count not reflected on phone: ' + anaGemCount);
 
     // ---------------- Lot 2: pause/resume, locked-bid UI, force-close active hold ----------------
     await host.click('#pause-btn');
@@ -329,7 +429,11 @@ async function main() {
     if (anaLockedClock === '0:00') throw new Error('Budget clock reset to 0:00 after a small bid');
     const lockedDurMatch = anaLockedTxt.match(/(\d+\.\d+)s/);
     if (!lockedDurMatch || Number(lockedDurMatch[1]) < 0.4) throw new Error('Locked bid duration looks wrong: ' + anaLockedTxt.slice(0, 200));
-    await waitFor(async () => (await tv.locator('.ta-hold-tile.placed').count()) >= 1, 5000, 'tv Ana placed');
+    await waitRoom((r) => Object.keys(r.gameState.lotBids || {}).length === 1, 4000, 'Ana bid locked server-side');
+    if ((await tv.locator('.ta-hold-tile.placed, .ta-hold-tile.holding').count()) > 0) {
+      throw new Error('TV must not mark Ana as placed/holding after she locks a bid');
+    }
+    if (!/BIDDING WINDOW OPEN/i.test(await tv.locator('.ta-tv-dash').innerText())) throw new Error('TV green window light missing after a bid locks');
     const oppTxt = await pages[1].locator('.ta-bid-panel').innerText();
     if (/\b0\.[5-9]s\b/.test(oppTxt)) throw new Error('Opponent phone leaked Ana bid duration');
     await shot(pages[0], '15-phone-bid-locked');
@@ -343,13 +447,21 @@ async function main() {
       timeout: 4000,
     });
     await sleep(900);
-    if ((await tv.locator('.ta-hold-tile.holding').count()) < 1) throw new Error('TV did not show Ben holding');
+    if ((await tv.locator('.ta-hold-tile.holding, .ta-hold-tile.placed').count()) > 0) {
+      throw new Error('TV revealed Ben holding while the window was still open');
+    }
+    if (!/BIDDING WINDOW OPEN/i.test(await tv.locator('.ta-tv-dash').innerText())) throw new Error('TV green window light went out early');
+    const benHeldTxt = await pages[1].locator('.ta-bid-panel').innerText();
+    if (/\b\d+\.\d+s\b/.test(benHeldTxt)) throw new Error('Phone shows an elapsed hold duration while holding');
+    const lot2 = getRoom().gameState.lots[1];
     if (getRoom().gameState.step === 'bidding') await host.click('#end-round-btn');
     await waitRoom((r) => r.gameState.round === 2 && r.gameState.step === 'reveal', 5000, 'force close → lot 2 reveal');
     await pages[1].mouse.up().catch(() => {});
     for (const p of pages) await p.waitForSelector('.ta-reveal-panel', { timeout: 5000 });
     const l2 = await tv.locator('.ta-tv-stage-panel.step-reveal').innerText();
-    if (!/ben wins token 2/i.test(l2)) throw new Error('Force-closed active hold should win lot 2 for Ben: ' + l2.slice(0, 220));
+    if (!l2.toLowerCase().includes(`ben wins ${lot2.label}`.toLowerCase())) {
+      throw new Error(`Force-closed active hold should win lot 2 (${lot2.label}) for Ben: ` + l2.slice(0, 220));
+    }
     // Let the 3s reveal auto-advance → lot 3.
     await waitRoom((r) => r.gameState.round === 3 && r.gameState.step === 'bidding', 9000, 'lot 3 auto-start');
     log('lot 2 pause/resume/lock/force-active OK');
@@ -364,17 +476,27 @@ async function main() {
       timeout: 4000,
     });
     await sleep(350);
-    if ((await tv.locator('.ta-hold-tile.holding').count()) < 1) throw new Error('TV did not show Ana holding on lot 3');
-    const holdNote = await pages[0].locator('#ta-live-note').innerText();
-    if (!/1 holding/i.test(holdNote)) throw new Error('Phone live note did not update to 1 holding: ' + holdNote);
-    const holdElapsed = (await pages[0].locator('#ta-hold-elapsed').textContent()).trim();
-    if (!/^0\.\d+s$/.test(holdElapsed)) throw new Error('Hold elapsed timer missing: ' + holdElapsed);
+    if ((await tv.locator('.ta-hold-tile.holding, .ta-hold-tile.placed').count()) > 0) {
+      throw new Error('TV revealed Ana holding on lot 3');
+    }
+    if (!/BIDDING WINDOW OPEN/i.test(await tv.locator('.ta-tv-dash').innerText())) throw new Error('TV green window light missing on lot 3');
+    if (await pages[0].locator('#ta-live-note').count()) throw new Error('Phone live holding note should be removed');
+    if (await pages[0].locator('#ta-hold-elapsed').count()) throw new Error('Phone hold elapsed timer should be removed');
+    const budgetDuringHold = (await pages[0].locator('#ta-budget-clock').textContent()).trim();
+    await sleep(450);
+    const budgetAfterWait = (await pages[0].locator('#ta-budget-clock').textContent()).trim();
+    if (budgetDuringHold !== budgetAfterWait) throw new Error('Budget clock ticked while holding — it should stay frozen until the bid locks');
+    const anaHeldTxt = await pages[0].locator('.ta-bid-panel').innerText();
+    if (/\b\d+\.\d+s\b/.test(anaHeldTxt)) throw new Error('Phone shows an elapsed hold duration while holding');
+    const lot3 = getRoom().gameState.lots[2];
     if (getRoom().gameState.step === 'bidding') await host.click('#end-round-btn');
     await waitRoom((r) => r.gameState.round === 3 && r.gameState.step === 'reveal', 5000, 'lot 3 force reveal');
     await pages[0].mouse.up().catch(() => {});
     for (const p of pages) await p.waitForSelector('.ta-reveal-panel', { timeout: 5000 });
     const l3 = await tv.locator('.ta-tv-stage-panel.step-reveal').innerText();
-    if (!/ana wins token 3/i.test(l3)) throw new Error('Expected Ana to win lot 3: ' + l3.slice(0, 200));
+    if (!l3.toLowerCase().includes(`ana wins ${lot3.label}`.toLowerCase())) {
+      throw new Error(`Expected Ana to win lot 3 (${lot3.label}): ` + l3.slice(0, 200));
+    }
     await waitRoom((r) => r.gameState.round === 4 && r.gameState.step === 'bidding', 9000, 'lot 4 auto-start');
     log('lot 3 holding state + force active OK');
 
@@ -433,20 +555,32 @@ async function main() {
 
     const room = getRoom();
     const res = room.gameState.result;
-    log('result', res.winnerName, 'tokens', res.players.map((p) => `${p.name}:${p.tokens}(${p.points})`).join(' '));
+    log('result', res.winnerName, 'values', res.players.map((p) => `${p.name}:${p.tokenValue}pts/${p.tokens}g(${p.points})`).join(' '));
     if (res.players.length !== 4) throw new Error('Expected 4 result rows');
     if ('champion' !== res.winner) throw new Error('Result winner field should be champion');
     const winnerRow = res.players.find((p) => p.id === res.winnerId);
-    if (!winnerRow || winnerRow.tokens !== Math.max(...res.players.map((p) => p.tokens))) {
-      throw new Error('Winner does not have the most tokens');
+    const maxValue = Math.max(...res.players.map((p) => p.tokenValue));
+    if (!winnerRow || winnerRow.tokenValue !== maxValue) {
+      throw new Error('Winner does not have the highest gem value');
+    }
+    for (const p of res.players) {
+      const sum = (p.wonTokens || []).reduce((a, t) => a + t.value, 0);
+      if (p.tokenValue !== sum) throw new Error(`${p.name} tokenValue ${p.tokenValue} != wonTokens sum ${sum}`);
+      if ((p.wonTokens || []).length !== p.tokens) throw new Error(`${p.name} token count mismatch`);
     }
     if (!res.players.every((p) => Number.isFinite(res.points[p.id]))) throw new Error('Missing payout points');
     const tvFinalTxt = await tv.locator('.ta-tv-result').innerText();
     if (!/wins!/i.test(tvFinalTxt)) throw new Error('TV final board missing winner');
+    if (!new RegExp(`${maxValue}\\s*PTS`, 'i').test(tvFinalTxt)) throw new Error('TV final board missing gem value for the winner');
+    if (!/gem value/i.test(tvFinalTxt)) throw new Error('TV final board missing gem value copy');
     const anaEndTxt = await pages[0].locator('.ta-ended').innerText();
     if (!/Final standings/i.test(anaEndTxt) || !/You finished/i.test(anaEndTxt)) {
       throw new Error('Phone end screen missing standings/placement');
     }
+    if (!/gem value/i.test(anaEndTxt)) throw new Error('Phone end screen missing gem value copy');
+    // 320px phone (Dee) end screen has no horizontal overflow.
+    const deeOverflow = await pages[3].evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (deeOverflow > 2) throw new Error('320px phone has horizontal overflow: ' + deeOverflow + 'px');
     const anaId = Object.values(room.gameState.players).find((p) => p.name === 'Ana').id;
     const expectedAna = 20 + res.points[anaId];
     log('Ana delta', res.points[anaId], '→ expected tonight total', expectedAna);

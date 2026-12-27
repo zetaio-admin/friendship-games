@@ -2,7 +2,17 @@
 // Stage-first: bid window = one big HOLD TO BID control; hold duration is
 // measured by the server (pointerdown → hold_start, release → hold_end).
 // Reveal shows every bid and clock; the final screen shows ranked points.
-import { renderRulesHTML, formatBid, formatClock, formatRemaining, dealBlurb } from './content.js';
+import {
+  renderRulesHTML,
+  formatBid,
+  formatClock,
+  formatRemaining,
+  dealBlurb,
+  gemIcon,
+  tokenFormula,
+  tokenValueText,
+  GEM_COLORS,
+} from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps } from '/js/shared/reveal.js';
 
@@ -205,7 +215,6 @@ function holdButtonHTML(mode) {
     <span class="ta-hold-ring" aria-hidden="true"></span>
     <span class="ta-hold-main" id="ta-hold-main">${esc(c.main)}</span>
     <span class="ta-hold-sub" id="ta-hold-sub">${esc(c.sub)}</span>
-    <span class="ta-hold-elapsed" id="ta-hold-elapsed" aria-hidden="true"></span>
   </button>`;
 }
 
@@ -224,10 +233,8 @@ function applyHoldUI() {
   );
   const main = btn.querySelector('#ta-hold-main');
   const sub = btn.querySelector('#ta-hold-sub');
-  const el = btn.querySelector('#ta-hold-elapsed');
   if (main) main.textContent = c.main;
   if (sub) sub.textContent = c.sub;
-  if (el) el.textContent = isLocallyHolding() ? el.textContent : '';
 }
 
 // ---------------------------------------------------------------------------
@@ -276,17 +283,9 @@ async function beginHold() {
       view.you.holdingSince = Number.isFinite(res.holdingSince) ? res.holdingSince : holdStartedLocal + skew;
       view.you.canHold = false;
     }
-    if (Array.isArray(view.holding) && !view.holding.some((h) => h.id === view.you.id)) {
-      view.holding.push({ id: view.you.id, name: view.you.name });
-    }
-    if (Array.isArray(view.holdingNames) && !view.holdingNames.includes(view.you.name)) {
-      view.holdingNames.push(view.you.name);
-    }
-    view.holdingCount = Math.max(view.holdingCount || 0, view.holding ? view.holding.length : 1);
   }
   if (holdState === 'starting') holdState = 'held';
   applyHoldUI();
-  patchLiveNote();
   if (!pointerHolding) finishHold();
 }
 
@@ -358,47 +357,21 @@ function tick() {
   tickCountdowns(root, skew);
   if (view.phase !== 'playing' || !view.you) return;
   const you = view.you;
-
+  // The budget clock only moves when a hold is committed (release / deadline /
+  // host pause) — a live countdown during the hold would let a player measure
+  // how long to hold. No elapsed timer is shown while holding either.
   const clockEl = root.querySelector('#ta-budget-clock');
   if (clockEl) {
-    let rem = you.remainingMs;
-    if (isLocallyHolding()) {
-      const startServer = Number.isFinite(you.holdingSince) ? you.holdingSince : holdStartedLocal + skew;
-      const nowServer = Date.now() + skew;
-      rem = Math.max(0, rem - Math.max(0, nowServer - startServer));
-    }
-    const txt = formatClock(rem);
+    const txt = formatClock(you.remainingMs);
     if (clockEl.textContent !== txt) clockEl.textContent = txt;
     const fill = root.querySelector('#ta-budget-fill');
     if (fill) {
       const startMs = (view.options?.startSeconds || 600) * 1000;
-      const pct = Math.max(0, Math.min(100, (rem / startMs) * 100));
+      const pct = Math.max(0, Math.min(100, (you.remainingMs / startMs) * 100));
       fill.style.width = `${pct.toFixed(1)}%`;
       fill.classList.toggle('low', pct <= 15);
     }
   }
-
-  if (isLocallyHolding()) {
-    const startServer = Number.isFinite(you.holdingSince) ? you.holdingSince : holdStartedLocal + skew;
-    const elapsed = Math.max(0, Date.now() + skew - startServer);
-    root.querySelectorAll('.ta-hold-elapsed').forEach((el) => {
-      el.textContent = `${(elapsed / 1000).toFixed(1)}s`;
-    });
-  }
-  patchLiveNote();
-}
-
-function patchLiveNote() {
-  if (!root || !view || view.phase !== 'playing' || view.step !== 'bidding') return;
-  const el = root.querySelector('#ta-live-note');
-  if (!el || !view.you) return;
-  const holding = Math.max(view.holdingCount ?? 0, 0);
-  const placed = Math.max(view.placedCount ?? 0, 0);
-  const names = (view.holdingNames || []).filter((n) => n !== view.you.name);
-  let holdingTxt = `${holding} holding`;
-  if (names.length && names.length <= 3) holdingTxt += ` (${names.join(', ')})`;
-  const html = `<span class="ta-live-dot" aria-hidden="true"></span><span><b>${esc(holdingTxt)}</b> · ${placed} bid${placed === 1 ? '' : 's'} locked in</span>`;
-  if (el.innerHTML.trim() !== html) el.innerHTML = html;
 }
 
 function update(p, skewMs) {
@@ -585,36 +558,80 @@ function renderBudgetStrip() {
         <b id="ta-budget-clock">${formatClock(you.remainingMs)}</b>
       </div>
       <div class="ta-strip-right">
-        <div class="ta-tokens"><span class="lbl">TOKENS</span><b>${you.tokens}</b></div>
-        <button type="button" class="ta-chip-btn" id="ta-history-btn">MY BIDS</button>
+        <div class="ta-tokens"><span class="lbl">VALUE</span><b>${you.tokenValue ?? 0}</b><small>${you.tokens ?? 0} gem${(you.tokens ?? 0) === 1 ? '' : 's'}</small></div>
+        <button type="button" class="ta-chip-btn" id="ta-history-btn">TOKENS</button>
       </div>
     </div>
     <div class="ta-budget-bar" aria-hidden="true"><i id="ta-budget-fill" style="width:${pct.toFixed(1)}%" class="${pct <= 15 ? 'low' : ''}"></i></div>`;
 }
 
+function gemVars(type) {
+  const c = GEM_COLORS[type] || GEM_COLORS.diamond;
+  return `--tone:${c.main};--tone-hi:${c.light};--tone-ink:${c.dark};`;
+}
+
 function renderLotCard() {
-  const lot = view.lot || { number: view.round, label: `Token ${view.round}`, variant: 0 };
-  return `<div class="ta-lot-card tone-${Number(lot.variant) || 0}">
-      <div class="ta-lot-meta"><span>LOT ${view.round} OF ${view.totalLots}</span><span>${esc(lot.label)}</span></div>
-      <div class="ta-token-coin" aria-hidden="true">
-        <span class="ta-coin-rim"></span>
-        <b>${lot.number}</b>
-        <small>TOKEN</small>
+  const lot = view.lot || {
+    number: view.round,
+    label: 'Gemstone',
+    type: 'diamond',
+    karat: 1,
+    multiplier: 6,
+    value: 6,
+  };
+  const type = lot.type || 'diamond';
+  return `<div class="ta-lot-card ta-lot-gem" style="${gemVars(type)}">
+      <div class="ta-lot-meta"><span>LOT ${view.round} OF ${view.totalLots}</span><span>GEMSTONE TOKEN</span></div>
+      <div class="ta-lot-gem-row">
+        <div class="ta-token-coin ta-token-gem" aria-hidden="true">
+          <span class="ta-coin-rim"></span>
+          ${gemIcon(type, 'ta-gem-lot')}
+        </div>
+        <div class="ta-lot-gem-copy">
+          <div class="ta-lot-kicker">ON THE BLOCK</div>
+          <h2 class="ta-lot-gem-name">${esc(lot.label)}</h2>
+          <div class="ta-lot-gem-value"><b>${esc(tokenValueText(lot.value))}</b><span>${esc(tokenFormula(lot))}</span></div>
+        </div>
       </div>
     </div>`;
 }
 
-function renderLiveNote() {
-  const holding = Math.max(view.holdingCount ?? 0, 0);
-  const placed = Math.max(view.placedCount ?? 0, 0);
-  const you = view.you;
-  const names = (view.holdingNames || []).filter((n) => n !== you.name);
-  let holdingTxt = `${holding} holding`;
-  if (names.length && names.length <= 3) holdingTxt += ` (${names.join(', ')})`;
-  return `<div class="ta-live" id="ta-live-note">
-      <span class="ta-live-dot" aria-hidden="true"></span>
-      <span><b>${holdingTxt}</b> · ${placed} bid${placed === 1 ? '' : 's'} locked in</span>
+function renderWindowState() {
+  const paused = !!view.timer?.paused;
+  const open = view.biddingOpen !== false && !paused;
+  return `<div class="ta-window-state ${open ? 'is-open' : paused ? 'is-paused' : ''}" id="ta-window-state" role="status" aria-live="polite">
+      <span class="ta-window-lamp" aria-hidden="true"><i></i></span>
+      <div class="ta-window-copy">
+        <b>${open ? 'BIDDING WINDOW OPEN' : paused ? 'BIDDING PAUSED' : 'BIDDING CLOSED'}</b>
+        <span>${open ? 'Hold the button — release to lock your bid' : paused ? 'The host paused the clock' : 'Wait for the next lot'}</span>
+      </div>
     </div>`;
+}
+
+function renderTokenPreview() {
+  const tokens = Array.isArray(view?.tokenPreview) ? view.tokenPreview : [];
+  if (!tokens.length) return '';
+  const rows = tokens
+    .map((t) => {
+      const type = t.type || 'diamond';
+      const c = GEM_COLORS[type] || GEM_COLORS.diamond;
+      return `<div class="ta-token-chip" style="--gem:${c.main};--gem-hi:${c.light};--gem-dark:${c.dark};">
+          <span class="ta-token-chip-ico" aria-hidden="true">${gemIcon(type, 'ta-gem-chip')}</span>
+          <span class="ta-token-chip-txt">
+            <span class="ta-token-chip-top"><b>${esc(t.label)}</b><span class="ta-token-chip-val">${esc(tokenValueText(t.value))}</span></span>
+            <small>${esc(tokenFormula(t))}</small>
+          </span>
+        </div>`;
+    })
+    .join('');
+  return `<section class="ta-token-preview" aria-label="All gemstone tokens on auction">
+      <div class="ta-token-preview-head">
+        <div><div class="eyebrow">PRIVATE · ONLY YOU SEE THIS</div><h3>Tokens on auction</h3></div>
+        <span class="ta-token-count">${tokens.length} GEMS</span>
+      </div>
+      <p class="ta-token-preview-sub">Every gemstone coming up this game — <b>the auction order is hidden</b>. Value = type × karat.</p>
+      <div class="ta-token-grid">${rows}</div>
+    </section>`;
 }
 
 function renderBidding() {
@@ -638,9 +655,9 @@ function renderBidding() {
           ? `<p class="ta-pass-hint">The host paused the clock. Active holds were locked in at the pause moment.</p>`
           : `<p class="ta-pass-hint">Don’t touch the button to pass — passing costs 0 time.</p>`;
 
-  return `<section class="ta-bid-panel" aria-label="Bid on ${esc(view.lot?.label || 'token')}">
+  return `<section class="ta-bid-panel" aria-label="Bid on ${esc(view.lot?.label || 'gemstone')}">
       ${renderLotCard()}
-      ${renderLiveNote()}
+      ${renderWindowState()}
       <div class="ta-hold-wrap">
         ${holdButtonHTML(mode)}
       </div>
@@ -655,6 +672,9 @@ function renderReveal() {
   if (!r) {
     return `<section class="ta-reveal-panel"><div class="ta-reveal-empty">Revealing the lot…</div></section>`;
   }
+  const token = r.token || view.lot || { type: 'diamond', karat: 1, multiplier: 6, value: 6, label: 'Gemstone' };
+  const type = token.type || 'diamond';
+  const valTxt = tokenValueText(r.winningValue ?? token.value ?? 0);
   const won = !!r.winnerId;
   const youWon = won && r.winnerId === you.id;
   const youRow = (r.bids || []).find((b) => b.playerId === you.id);
@@ -676,24 +696,24 @@ function renderReveal() {
     .join('');
   let outcome;
   if (youWon) {
-    outcome = `<div class="ta-outcome win"><b>You won ${esc(r.label)}!</b><span>Your ${formatBid(r.winningDurationMs)} hold topped the lot. +1 token.</span></div>`;
+    outcome = `<div class="ta-outcome win"><b>You won ${esc(r.label)} — +${esc(valTxt)}!</b><span>Your ${formatBid(r.winningDurationMs)} hold topped the lot. ${esc(tokenFormula(token))} added to your gem value.</span></div>`;
   } else if (youRow && youRow.hasBid) {
-    outcome = `<div class="ta-outcome lost"><b>Outbid.</b><span>Your ${formatBid(youRow.durationMs)} hold is spent — ${esc(r.winnerName || 'the table')} took the token.</span></div>`;
+    outcome = `<div class="ta-outcome lost"><b>Outbid.</b><span>Your ${formatBid(youRow.durationMs)} hold is spent — ${esc(r.winnerName || 'the table')} took ${esc(r.label)} (${esc(valTxt)}).</span></div>`;
   } else {
     outcome = `<div class="ta-outcome pass"><b>You passed this lot.</b><span>${formatClock(you.remainingMs)} still on your clock.</span></div>`;
   }
   const headline = won
-    ? `<h2 class="ta-reveal-title"><span class="ta-reveal-crown" aria-hidden="true">★</span>${esc(r.winnerName)} wins ${esc(r.label)}</h2>
-       <p class="ta-reveal-sub">Winning hold <b>${formatBid(r.winningDurationMs)}</b></p>`
+    ? `<h2 class="ta-reveal-title"><span class="ta-reveal-crown" aria-hidden="true">★</span>${esc(r.winnerName)} wins ${esc(r.label)} <em class="ta-reveal-val">+${esc(valTxt)}</em></h2>
+       <p class="ta-reveal-sub">${esc(tokenFormula(token))} · winning hold <b>${formatBid(r.winningDurationMs)}</b></p>`
     : `<h2 class="ta-reveal-title">Passed in</h2>
-       <p class="ta-reveal-sub">No positive bids — ${esc(r.label)} stays on the table.</p>`;
+       <p class="ta-reveal-sub">No positive bids — ${esc(r.label)} (${esc(tokenValueText(token.value))}) stays on the table.</p>`;
   const nextLabel =
     view.round >= view.totalRounds ? 'Final result coming up…' : `Next lot (${view.round + 1} of ${view.totalRounds}) starts automatically…`;
   return `<section class="ta-reveal-panel ${youWon ? 'you-won' : ''}">
-      <div class="ta-reveal-hero tone-${Number(view.lot?.variant) || 0}">
-        <div class="ta-reveal-coin" aria-hidden="true"><b>${r.number}</b><small>TOKEN</small></div>
+      <div class="ta-reveal-hero ta-reveal-gem" style="${gemVars(type)}">
+        <div class="ta-reveal-coin ta-reveal-gem-coin" aria-hidden="true"><span class="ta-coin-rim"></span>${gemIcon(type, 'ta-gem-lot')}</div>
         <div class="ta-reveal-copy">
-          <div class="eyebrow">LOT ${r.round} OF ${r.totalLots} · ${won ? 'TOKEN AWARDED' : 'PASSED IN'}</div>
+          <div class="eyebrow">LOT ${r.round} OF ${r.totalLots} · ${esc(r.label)} · ${esc(tokenValueText(token.value))} · ${won ? 'TOKEN AWARDED' : 'PASSED IN'}</div>
           ${headline}
           ${tieNote ? `<p class="ta-reveal-tie">${esc(tieNote)}</p>` : ''}
         </div>
@@ -727,27 +747,30 @@ function renderSheet() {
       (s) => `<div class="ta-sheet-row ${s.isYou ? 'you' : ''}">
         <span class="rk">${s.rank}</span>
         <span class="nm">${esc(s.name)}${s.isYou ? ' <em>you</em>' : ''}</span>
-        <span class="tk">${s.tokens}★</span>
+        <span class="tk">${s.tokenValue ?? 0} <small>PTS</small></span>
         ${Number.isFinite(s.remainingMs) ? `<span class="tm">${formatClock(s.remainingMs)}</span>` : ''}
       </div>`,
     )
     .join('');
   return `<div class="ta-sheet-backdrop" data-close-sheet="1">
-    <div class="ta-sheet" role="dialog" aria-modal="true" aria-label="My bids and token leaders">
+    <div class="ta-sheet" role="dialog" aria-modal="true" aria-label="Tokens on auction, my bids and leaders">
       <div class="ta-sheet-head">
-        <div><div class="eyebrow">${esc(you.name)}</div><h3>My bids</h3></div>
+        <div><div class="eyebrow">${esc(you.name)}</div><h3>Tokens &amp; my bids</h3></div>
         <button type="button" class="ta-icon-btn" data-close-sheet="1" aria-label="Close">✕</button>
       </div>
       <div class="ta-sheet-scroll">
+        <div class="ta-sheet-section ta-sheet-tokens">
+          ${renderTokenPreview()}
+        </div>
         <div class="ta-sheet-section">
           <h4>Your bids · ${bids.length}</h4>
           ${bidRows}
         </div>
         <div class="ta-sheet-section">
-          <h4>Token leaders</h4>
+          <h4>Gem value leaders</h4>
           <div class="ta-sheet-stand">${standingRows}</div>
         </div>
-        <p class="ta-sheet-note">Bids are all-pay. Ties go to remaining time, then your secret draw number${you.draw ? ` (#${you.draw})` : ''}.</p>
+        <p class="ta-sheet-note">Bids are all-pay. Ties go to remaining time, then your secret draw number${you.draw ? ` (#${you.draw})` : ''}. Highest total gem value wins.</p>
       </div>
     </div>
   </div>`;
@@ -805,6 +828,7 @@ function renderDealing() {
           <span class="ta-draw-s">Only you will see it</span>
         </button>
         <div class="ta-deal-progress"><span class="pulse-dot" aria-hidden="true"></span>${drawn} of ${total} players have drawn</div>
+        ${renderTokenPreview()}
       </main>
     </div>`;
   }
@@ -814,9 +838,10 @@ function renderDealing() {
       <div class="eyebrow">YOUR PRIVATE TIE-BREAK NUMBER</div>
       <div class="ta-draw-reveal">
         <b>${you.draw}</b>
-        <p>Lower draw wins if players finish level on tokens <em>and</em> remaining time. Keep it on this phone.</p>
+        <p>Lower draw wins if players finish level on gem value <em>and</em> remaining time. Keep it on this phone.</p>
       </div>
       <div class="ta-deal-progress">${all ? 'ALL DRAWN — WAITING FOR THE HOST TO BEGIN ROUND 1' : `${drawn} OF ${total} DRAWN · WAITING ON ${esc(waitingOn.join(', ')) || '…'}`}</div>
+      ${renderTokenPreview()}
     </main>
   </div>`;
 }
@@ -853,9 +878,9 @@ function renderEnded() {
         <span class="rk">${p.rank}</span>
         <div class="who">
           <b>${esc(p.name)}${p.id === youId ? ' <em>you</em>' : ''}</b>
-          <small>${p.tokens} token${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left</small>
+          <small>${p.tokenValue ?? 0} gem value · ${p.tokens} gem${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left</small>
         </div>
-        <span class="tk">${p.tokens}★</span>
+        <span class="tk">${p.tokenValue ?? 0}<small>PTS</small></span>
         <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}</span>
       </div>`,
     )
@@ -868,9 +893,9 @@ function renderEnded() {
         <h1>${esc(res.winnerName)} wins</h1>
         <p>${esc(res.subline || '')}</p>
       </div>
-      <div class="ta-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with <b>${youRow?.tokens ?? 0} token${(youRow?.tokens ?? 0) === 1 ? '' : 's'}</b> — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} game point${Math.abs(delta) === 1 ? '' : 's'}</span>.</div>
+      <div class="ta-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with <b>${youRow?.tokenValue ?? 0} gem value</b> from ${youRow?.tokens ?? 0} gem${(youRow?.tokens ?? 0) === 1 ? '' : 's'} — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} game point${Math.abs(delta) === 1 ? '' : 's'}</span>.</div>
       <section class="ta-end-card">
-        <div class="ta-end-head"><h3>Final standings</h3><span>${res.totalLots} lots · tokens → time → draw</span></div>
+        <div class="ta-end-head"><h3>Final standings</h3><span>${res.totalLots} lots · value → time → draw</span></div>
         <div class="ta-end-list">${rows}</div>
       </section>
       <p class="ta-footnote">Waiting for the host to return everyone to the session lobby…</p>

@@ -1540,3 +1540,703 @@
     font-size: 88px;
   }
 }
+
+/* ==========================================================================
+   GEMSTONE TOKENS, PRIVATE PREVIEW, GREEN WINDOW LIGHT & BLIND HOLD
+   ========================================================================== */
+
+.ta-gem-ico {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  flex: none;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.35));
+}
+
+/* Budget strip: gem value + count */
+.ta-tokens small {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ta-strip-right {
+  gap: 7px;
+}
+.ta-chip-btn {
+  padding: 0 9px;
+}
+
+/* Lot card with a gemstone picture + type × karat value */
+.ta-lot-card.ta-lot-gem {
+  align-items: stretch;
+  padding: 11px 13px 13px;
+  gap: 8px;
+}
+.ta-lot-gem-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ta-token-coin.ta-token-gem {
+  width: 92px;
+  height: 92px;
+  padding: 8px;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.4), transparent 46%),
+    radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--tone) 55%, #0c1018), #0a0d15 76%);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--line));
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--tone) 16%, transparent),
+    0 12px 26px rgba(0, 0, 0, 0.42),
+    inset 0 0 18px rgba(0, 0, 0, 0.35);
+}
+.ta-token-coin.ta-token-gem .ta-coin-rim,
+.ta-reveal-coin.ta-reveal-gem-coin .ta-coin-rim {
+  opacity: 0.22;
+}
+.ta-gem-lot {
+  width: 72%;
+  height: 72%;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.5));
+}
+.ta-lot-gem-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ta-lot-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--tone-hi);
+}
+.ta-lot-gem-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(26px, 8vw, 34px);
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--paper);
+  overflow-wrap: anywhere;
+}
+.ta-lot-gem-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 3px;
+}
+.ta-lot-gem-value b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--tone-hi);
+  white-space: nowrap;
+}
+.ta-lot-gem-value span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Green bidding-window indicator (general light; no hold/bid progress) */
+.ta-window-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--ink-2);
+  min-width: 0;
+}
+.ta-window-lamp {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 36% 30%, #4b5563, #1f2937 70%);
+  border: 2px solid #374151;
+}
+.ta-window-lamp i {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #4b5563;
+}
+.ta-window-state.is-open {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: linear-gradient(100deg, rgba(52, 211, 153, 0.16), rgba(52, 211, 153, 0.02) 66%), var(--ink-2);
+  box-shadow: 0 0 22px rgba(52, 211, 153, 0.14);
+}
+.ta-window-state.is-open .ta-window-lamp {
+  background: radial-gradient(circle at 36% 30%, #86efac, #10b981 58%, #065f46);
+  border-color: #34d399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.16), 0 0 18px rgba(52, 211, 153, 0.55);
+  animation: ta-window-glow-phone 1.5s ease-in-out infinite;
+}
+.ta-window-state.is-open .ta-window-lamp i {
+  background: #d1fae5;
+  box-shadow: 0 0 10px #a7f3d0;
+}
+.ta-window-state.is-paused {
+  border-color: var(--ta-amber-line);
+  background: var(--ta-amber-soft);
+}
+.ta-window-state.is-paused .ta-window-lamp {
+  background: radial-gradient(circle at 36% 30%, #fde68a, #f59e0b 60%, #78350f);
+  border-color: var(--ta-amber);
+}
+.ta-window-state.is-paused .ta-window-lamp i {
+  background: #fef3c7;
+}
+@keyframes ta-window-glow-phone {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.16), 0 0 16px rgba(52, 211, 153, 0.42); }
+  50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0.22), 0 0 26px rgba(52, 211, 153, 0.72); }
+}
+.ta-window-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ta-window-copy b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--paper);
+  line-height: 1.1;
+}
+.ta-window-state.is-open .ta-window-copy b {
+  color: #6ee7b7;
+}
+.ta-window-state.is-paused .ta-window-copy b {
+  color: var(--ta-amber-hi);
+}
+.ta-window-copy span {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+/* Active hold button = green light (blind: no elapsed clock, budget frozen) */
+.ta-hold.mode-ready {
+  background: linear-gradient(155deg, #a7f3d0 0%, #34d399 46%, #059669 100%);
+  color: #032218;
+  border-color: #a7f3d0;
+  animation: ta-window-breathe-phone 2.2s ease-in-out infinite;
+}
+.ta-hold.mode-ready .ta-hold-ring {
+  border-color: rgba(3, 34, 24, 0.3);
+}
+@keyframes ta-window-breathe-phone {
+  0%, 100% { box-shadow: 0 20px 46px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 0 0 rgba(52, 211, 153, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.45); }
+  50% { box-shadow: 0 20px 46px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 0 11px rgba(52, 211, 153, 0), inset 0 2px 0 rgba(255, 255, 255, 0.45); }
+}
+.ta-hold.mode-starting,
+.ta-hold.mode-held,
+.ta-hold.mode-releasing {
+  background: linear-gradient(155deg, #d1fae5 0%, #6ee7b7 42%, #10b981 100%);
+  color: #032218;
+  border-color: #d1fae5;
+  box-shadow:
+    0 0 0 6px rgba(52, 211, 153, 0.22),
+    0 0 44px rgba(52, 211, 153, 0.45),
+    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+  animation: ta-window-hold-glow-phone 0.8s ease-in-out infinite alternate;
+}
+.ta-hold.mode-held .ta-hold-ring,
+.ta-hold.mode-starting .ta-hold-ring,
+.ta-hold.mode-releasing .ta-hold-ring {
+  border-color: rgba(3, 34, 24, 0.38);
+}
+@keyframes ta-window-hold-glow-phone {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.08); }
+}
+
+/* Private token catalogue */
+.ta-token-preview {
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--ink-2);
+  text-align: left;
+  min-width: 0;
+}
+.ta-token-preview-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ta-token-preview-head h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 21px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--paper);
+}
+.ta-token-count {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--mint);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+.ta-token-preview-sub {
+  margin: 6px 0 9px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.ta-token-preview-sub b {
+  color: var(--paper-2);
+}
+.ta-token-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.ta-token-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 8px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--gem) 34%, var(--line));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--gem) 12%, transparent), transparent 62%),
+    var(--ink);
+}
+.ta-token-chip-ico {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gem) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gem) 32%, transparent);
+}
+.ta-gem-chip {
+  width: 19px;
+  height: 19px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.4));
+}
+.ta-token-chip-txt {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.15;
+}
+.ta-token-chip-txt b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ta-token-chip-txt small {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ta-token-chip-val {
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 11px;
+  color: var(--gem-hi);
+  white-space: nowrap;
+}
+.ta-deal .ta-token-preview {
+  width: 100%;
+  margin-top: 14px;
+}
+.ta-sheet-tokens {
+  padding: 0;
+}
+.ta-sheet-tokens .ta-token-preview {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+/* Reveal gem hero */
+.ta-reveal-hero.ta-reveal-gem {
+  align-items: center;
+}
+.ta-reveal-coin.ta-reveal-gem-coin {
+  width: 96px;
+  height: 96px;
+  padding: 10px;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.4), transparent 46%),
+    radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--tone) 55%, #0c1018), #0a0d15 76%);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--line));
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--tone) 16%, transparent),
+    0 12px 26px rgba(0, 0, 0, 0.42),
+    inset 0 0 18px rgba(0, 0, 0, 0.35);
+}
+.ta-reveal-title {
+  overflow-wrap: anywhere;
+}
+.ta-reveal-val {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--line));
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.52em;
+  font-style: normal;
+  vertical-align: middle;
+  color: var(--tone-hi);
+  white-space: nowrap;
+}
+
+/* Value column in sheet & ended rows */
+.ta-sheet-row .tk {
+  white-space: nowrap;
+}
+.ta-sheet-row .tk small,
+.ta-end-row .tk small {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-left: 2px;
+  color: var(--muted);
+}
+.ta-end-row .tk {
+  white-space: nowrap;
+  min-width: 2.6rem;
+  text-align: right;
+}
+
+@media (max-width: 340px) {
+  .ta-token-grid {
+    gap: 5px;
+  }
+  .ta-token-chip {
+    gap: 5px;
+    padding: 6px 6px;
+  }
+  .ta-token-chip-ico {
+    width: 22px;
+    height: 22px;
+  }
+  .ta-gem-chip {
+    width: 16px;
+    height: 16px;
+  }
+  .ta-token-chip-txt b {
+    font-size: 11.5px;
+  }
+  .ta-token-chip-txt small {
+    font-size: 8px;
+  }
+  .ta-token-chip-val {
+    font-size: 10px;
+  }
+  .ta-token-coin.ta-token-gem,
+  .ta-reveal-coin.ta-reveal-gem-coin {
+    width: 78px;
+    height: 78px;
+  }
+  .ta-window-copy b {
+    font-size: 13px;
+  }
+  .ta-window-copy span {
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ta-window-state.is-open .ta-window-lamp,
+  .ta-hold.mode-ready,
+  .ta-hold.mode-starting,
+  .ta-hold.mode-held,
+  .ta-hold.mode-releasing {
+    animation: none !important;
+  }
+}
+
+/* Refined token catalogue chips: full names + formula + value, never truncated */
+.ta-token-chip {
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+}
+.ta-token-chip-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.ta-token-chip-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.ta-token-chip-txt b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--paper);
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ta-token-chip-val {
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 10px;
+  color: var(--gem-hi);
+  white-space: nowrap;
+}
+.ta-token-chip-txt small {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  line-height: 1.25;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+@media (max-width: 360px) {
+  .ta-token-grid {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .ta-token-chip-txt b {
+    font-size: 13px;
+  }
+  .ta-token-chip-val {
+    font-size: 11.5px;
+  }
+  .ta-token-chip-txt small {
+    font-size: 9.5px;
+  }
+  .ta-token-chip-ico {
+    width: 28px;
+    height: 28px;
+  }
+  .ta-gem-chip {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* 320–340px: compact header, strip and hold button so nothing clips */
+@media (max-width: 360px) {
+  .ta-head-top {
+    gap: 6px;
+  }
+  .ta-head-r {
+    gap: 5px;
+  }
+  .ta-head-r .ta-icon-btn,
+  .ta-head-r .snd-btn {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+  }
+  .ta-head-r .ta-clock-time {
+    font-size: 24px;
+  }
+  .ta-head-r .ta-clock-label {
+    font-size: 8px;
+  }
+  .ta-step {
+    display: none;
+  }
+  .ta-budget {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .ta-budget .lbl {
+    font-size: 8px;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .ta-budget b {
+    font-size: 25px;
+  }
+  .ta-tokens .lbl {
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+  .ta-tokens b {
+    font-size: 19px;
+  }
+  .ta-tokens small {
+    font-size: 8px;
+  }
+  .ta-strip {
+    padding: 8px 8px 8px 9px;
+    gap: 5px;
+  }
+  .ta-strip-right {
+    gap: 5px;
+  }
+  .ta-chip-btn {
+    min-height: 38px;
+    padding: 0 7px;
+    font-size: 9px;
+  }
+  .ta-hold {
+    padding: 18px 10px 26px;
+    min-height: 190px;
+  }
+  .ta-hold-main {
+    font-size: clamp(27px, 9.2vw, 40px);
+  }
+  .ta-hold-sub {
+    font-size: 12px;
+    max-width: 94%;
+  }
+  .ta-window-state {
+    padding: 7px 9px;
+    gap: 8px;
+  }
+  .ta-window-lamp {
+    width: 26px;
+    height: 26px;
+  }
+  .ta-window-lamp i {
+    width: 10px;
+    height: 10px;
+  }
+  .ta-window-copy b {
+    font-size: 12.5px;
+  }
+  .ta-window-copy span {
+    font-size: 9.5px;
+  }
+}
+
+/* Final mobile tuning: single-column readable token catalogue + fit at 320px */
+.ta-token-grid {
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+.ta-token-chip {
+  padding: 7px 10px;
+  gap: 8px;
+}
+.ta-token-chip-ico {
+  width: 28px;
+  height: 28px;
+}
+.ta-gem-chip {
+  width: 20px;
+  height: 20px;
+}
+.ta-token-chip-txt b {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.ta-token-chip-val {
+  font-size: 12px;
+}
+.ta-token-chip-txt small {
+  font-size: 9.5px;
+}
+
+@media (max-width: 360px) {
+  .ta-budget {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    flex-wrap: nowrap;
+  }
+  .ta-budget .lbl {
+    font-size: 8px;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+  .ta-budget b {
+    font-size: 24px;
+  }
+  .ta-tokens {
+    gap: 3px;
+  }
+  .ta-tokens .lbl {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  .ta-tokens b {
+    font-size: 18px;
+  }
+  .ta-tokens small {
+    font-size: 8px;
+  }
+  .ta-strip {
+    padding: 7px 8px 7px 10px;
+    gap: 5px;
+  }
+  .ta-chip-btn {
+    min-height: 36px;
+    padding: 0 7px;
+    font-size: 8.5px;
+  }
+  .ta-hold {
+    padding: 16px 8px 24px;
+    min-height: 180px;
+  }
+  .ta-hold-main {
+    font-size: clamp(24px, 8.6vw, 36px);
+  }
+  .ta-hold-sub {
+    font-size: 11px;
+    max-width: 100%;
+  }
+}

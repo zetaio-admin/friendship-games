@@ -20,6 +20,12 @@ import {
   payoutFor,
   formatBid,
   formatClock,
+  makeToken,
+  catalogFor,
+  tokenPreviewList,
+  GEM_TYPES,
+  GEM_TYPE_ORDER,
+  TOKEN_CATALOG,
   DEFAULTS,
   MIN_PLAYERS,
   MAX_PLAYERS,
@@ -154,6 +160,207 @@ test('player deal view hides the draw until drawn; public dealing view leaks no 
 });
 
 // ---------------------------------------------------------------------------
+// Gemstone tokens, values & private preview
+// ---------------------------------------------------------------------------
+
+test('gemstone tokens: type multipliers, karat values and scaled catalogues', () => {
+  assert.deepEqual([...GEM_TYPE_ORDER], ['gold', 'ruby', 'emerald', 'sapphire', 'diamond']);
+  assert.equal(GEM_TYPES.gold.multiplier, 2);
+  assert.equal(GEM_TYPES.ruby.multiplier, 3);
+  assert.equal(GEM_TYPES.emerald.multiplier, 4);
+  assert.equal(GEM_TYPES.sapphire.multiplier, 5);
+  assert.equal(GEM_TYPES.diamond.multiplier, 6);
+  assert.equal(TOKEN_CATALOG.length, 19);
+  for (const token of TOKEN_CATALOG) {
+    assert.equal(token.value, GEM_TYPES[token.type].multiplier * token.karat);
+    assert.equal(token.multiplier, GEM_TYPES[token.type].multiplier);
+    assert.equal(token.label, `${GEM_TYPES[token.type].label} ${token.karat}K`);
+  }
+  assert.equal(new Set(TOKEN_CATALOG.map((t) => t.id)).size, 19);
+  assert.deepEqual(makeToken('diamond', 2), {
+    id: 'diamond-2k',
+    type: 'diamond',
+    karat: 2,
+    multiplier: 6,
+    value: 12,
+    label: 'Diamond 2K',
+  });
+  assert.equal(makeToken('gold', 6).value, 12);
+  assert.throws(() => makeToken('unobtainium', 1), /Unknown gemstone/);
+  assert.throws(() => makeToken('gold', 0), /karat/);
+
+  for (const [count, expectedMult] of [[9, 9], [13, 13], [19, 19]]) {
+    const { state } = newGame({ n: 3, options: { lots: count } });
+    assert.equal(state.lots.length, count);
+    assert.equal(catalogFor(count).length, count);
+    assert.equal(new Set(state.lots.map((t) => t.id)).size, count, `unique token ids for ${count} lots`);
+    for (const lot of state.lots) {
+      assert.equal(lot.value, GEM_TYPES[lot.type].multiplier * lot.karat);
+      assert.equal(lot.value, lot.multiplier * lot.karat);
+      assert.ok(lot.value > 0);
+      assert.equal('number' in lot, false, 'auction order number is not baked into the token');
+      assert.equal('order' in lot, false);
+    }
+    assert.equal(state.lots.every((t) => TOKEN_CATALOG.some((c) => c.id === t.id)), true);
+    assert.equal(expectedMult, count);
+  }
+  // Every option choice still produces distinct token ids.
+  for (const count of [9, 13, 19]) {
+    const selected = catalogFor(count);
+    assert.equal(new Set(selected.map((t) => t.id)).size, count);
+  }
+});
+
+test('deal view exposes the full token catalogue privately, sorted without auction order', () => {
+  const { state, now } = newGame({ n: 3, options: { lots: 9 }, start: false, seed: 7 });
+  const preview = tokenPreviewList(state);
+  const order = new Map(GEM_TYPE_ORDER.map((t, i) => [t, i]));
+  assert.equal(preview.length, 9);
+  // Catalogue-style sorting (type order → karat asc), never the shuffled auction order.
+  for (let i = 1; i < preview.length; i++) {
+    const a = preview[i - 1];
+    const b = preview[i];
+    assert.ok(
+      order.get(a.type) < order.get(b.type) ||
+        (order.get(a.type) === order.get(b.type) && a.karat <= b.karat),
+      'preview is sorted by gem type then karat',
+    );
+  }
+  for (const t of preview) {
+    assert.equal('number' in t, false);
+    assert.equal('order' in t, false);
+    assert.equal('lot' in t, false);
+    assert.equal(t.value, t.multiplier * t.karat);
+  }
+  assert.deepEqual(
+    preview.map((t) => t.id).sort(),
+    state.lots.map((t) => t.id).sort(),
+    'same set of tokens as the auction',
+  );
+
+  // The shuffled auction order is not the catalogue order for this seed.
+  assert.notDeepEqual(
+    state.lots.map((t) => t.id),
+    preview.map((t) => t.id),
+    'auction order must not match the preview order',
+  );
+
+  // Private to each phone before ANY bidding starts; public/TV never sees the preview.
+  const p1 = playerView(state, 'p1', { phase: 'dealing', drawn: false, drawnCount: 0, totalPlayers: 3, now });
+  const p2 = playerView(state, 'p2', { phase: 'dealing', drawn: true, drawnCount: 1, totalPlayers: 3, now });
+  assert.deepEqual(p1.tokenPreview, preview);
+  assert.deepEqual(p2.tokenPreview, preview);
+  assert.equal(p1.you, null);
+  assert.equal(p2.you.tokenValue, 0);
+  const pub = publicView(state, { phase: 'dealing', drawnCount: 1, totalPlayers: 3, now });
+  assert.equal('tokenPreview' in pub, false);
+  assert.equal(JSON.stringify(pub).includes('tokenPreview'), false);
+  assert.equal(JSON.stringify(pub).includes('diamond-2k'), false);
+
+  // Still available privately during the whole game, and no order fields leak.
+  beginRound1(state, now);
+  const live1 = playerView(state, 'p1', { now: now + 100 });
+  assert.deepEqual(live1.tokenPreview, preview);
+  const livePub = publicView(state, { now: now + 100 });
+  assert.equal('tokenPreview' in livePub, false);
+  assert.equal(JSON.stringify(livePub.events).includes('tokenPreview'), false);
+  // lot exposes ONLY the current token, with its computed value.
+  assert.equal(livePub.lot.id, state.lots[0].id);
+  assert.equal(livePub.lot.value, state.lots[0].value);
+  assert.equal(livePub.lot.label, state.lots[0].label);
+  assert.equal('nextLot' in livePub, false);
+});
+
+test('winning a lot adds the gem value; reveal carries the token details', () => {
+  const { state, now } = newGame({ n: 3, options: { lots: 9 } });
+  const first = state.lots[0];
+  hold(state, 'p1', now + 1000, now + 2500); // 1.5s
+  hold(state, 'p2', now + 1000, now + 1800); // 0.8s
+  onTimer(state, state.timer.endsAt);
+  assert.equal(state.step, 'reveal');
+  assert.equal(state.lastReveal.winnerId, 'p1');
+  assert.equal(state.lastReveal.label, first.label);
+  assert.deepEqual(state.lastReveal.token, {
+    id: first.id,
+    type: first.type,
+    karat: first.karat,
+    multiplier: first.multiplier,
+    value: first.value,
+    label: first.label,
+  });
+  assert.equal(state.lastReveal.winningValue, first.value);
+  assert.equal(state.players.p1.tokens, 1);
+  assert.equal(state.players.p1.tokenValue, first.value);
+  assert.equal(state.players.p1.wonTokens.length, 1);
+  assert.equal(state.players.p1.wonTokens[0].value, first.value);
+  assert.equal(state.players.p1.wonTokens[0].lot, 1);
+  assert.equal(state.players.p2.tokens, 0);
+  assert.equal(state.players.p2.tokenValue, 0);
+
+  const pub = publicView(state, { now: now + 10_000 });
+  assert.equal(pub.players.find((p) => p.id === 'p1').tokenValue, first.value);
+  assert.equal(pub.totalValueAwarded, first.value);
+  assert.equal(pub.standings[0].id, 'p1');
+  assert.equal(pub.standings[0].tokenValue, first.value);
+  const own = playerView(state, 'p1', { now: now + 10_000 });
+  assert.equal(own.you.tokenValue, first.value);
+  assert.equal(own.you.wonTokens[0].label, first.label);
+  // Finish the game via the remaining lots: result carries value + tokens.
+  for (let i = 0; i < 30 && !state.ended; i++) onTimer(state, state.timer.endsAt);
+  assert.equal(state.ended, true);
+  const row = state.result.players.find((p) => p.id === 'p1');
+  assert.equal(row.tokenValue, first.value);
+  assert.equal(row.tokens, 1);
+  assert.equal(row.wonTokens[0].value, first.value);
+});
+
+test('players who do not act never show up as holding or placed in any public payload', () => {
+  const { state, now } = newGame({ n: 4 });
+  // p2 starts holding, p1 locks a bid.
+  hold(state, 'p1', now + 1000, now + 2200);
+  hold(state, 'p2', now + 1500, null);
+  const pub = publicView(state, { now: now + 2000 });
+  assert.equal(pub.step, 'bidding');
+  assert.equal(pub.biddingOpen, true);
+  for (const key of ['holding', 'placed', 'holdingNames', 'placedNames', 'holdingCount', 'placedCount']) {
+    assert.equal(key in pub, false, `publicView must not expose ${key}`);
+  }
+  for (const row of pub.players) {
+    assert.deepEqual(Object.keys(row).sort(), ['id', 'name', 'tokenValue', 'tokens']);
+  }
+  assert.equal(JSON.stringify(pub.host).includes('holding'), false);
+  assert.equal(JSON.stringify(pub.host).includes('bid locked'), false);
+  assert.equal(JSON.stringify(pub.host).includes('Bids in'), false);
+  for (const id of ['p3', 'p4']) {
+    const v = playerView(state, id, { now: now + 2000 });
+    for (const key of ['holding', 'placed', 'holdingNames', 'placedNames', 'holdingCount', 'placedCount']) {
+      assert.equal(key in v, false, `playerView ${id} must not expose ${key}`);
+    }
+    for (const row of v.players) {
+      assert.equal('isHolding' in row, false);
+      assert.equal('placed' in row, false);
+    }
+    assert.equal(JSON.stringify(v.events).includes('hold'), false);
+    assert.equal(JSON.stringify(v.events).includes('bid_locked'), false);
+  }
+  // p1's own view knows their bid; p2's own view knows they hold; others don't.
+  const p1 = playerView(state, 'p1', { now: now + 2000 });
+  assert.equal(p1.you.hasBidThisLot, true);
+  assert.equal(p1.you.isHolding, false);
+  const p2 = playerView(state, 'p2', { now: now + 2000 });
+  assert.equal(p2.you.isHolding, true);
+  assert.equal(p2.you.hasBidThisLot, false);
+  const p3 = playerView(state, 'p3', { now: now + 2000 });
+  assert.equal(p3.you.isHolding, false);
+  assert.equal(p3.you.hasBidThisLot, false);
+  assert.equal(p3.you.myBidThisLotMs, null);
+  // While paused, the general green window closes.
+  handleHostAction(state, { type: 'pause' }, now + 2500);
+  assert.equal(publicView(state, { now: now + 2600 }).biddingOpen, false);
+  assert.equal(playerView(state, 'p3', { now: now + 2600 }).biddingOpen, false);
+});
+
+// ---------------------------------------------------------------------------
 // Hold state machine & all-pay budgets
 // ---------------------------------------------------------------------------
 
@@ -165,10 +372,19 @@ test('hold_start/hold_end measures server duration and deducts immediately', () 
   assert.equal(playerView(state, 'p1', { now: now + 1500 }).you.isHolding, true);
   assert.equal(playerView(state, 'p1', { now: now + 1500 }).you.canEndHold, true);
   assert.equal(playerView(state, 'p2', { now: now + 1500 }).you.isHolding, false);
-  // Public sees the holding name but no amount.
+  // Public/opponent views never reveal who is holding or has bid — not even via events.
   let pub = publicView(state, { now: now + 1500 });
-  assert.deepEqual(pub.holdingNames, ['P1']);
-  assert.equal(pub.players[0].isHolding, true);
+  assert.equal('holding' in pub, false);
+  assert.equal('placed' in pub, false);
+  assert.equal('holdingNames' in pub, false);
+  assert.equal('placedNames' in pub, false);
+  assert.equal('holdingCount' in pub, false);
+  assert.equal('placedCount' in pub, false);
+  assert.equal('isHolding' in pub.players[0], false);
+  assert.equal('placed' in pub.players[0], false);
+  assert.equal(pub.events.some((e) => e.type === 'hold_started' || e.type === 'bid_locked'), false);
+  assert.equal(JSON.stringify(pub.events).includes('P1'), false);
+  assert.equal(JSON.stringify(pub.events).includes('P2'), false);
 
   // Double start is rejected.
   assert.equal(handleAction(state, 'p1', { type: 'hold_start' }, now + 1600).ok, false);
@@ -189,13 +405,21 @@ test('hold_start/hold_end measures server duration and deducts immediately', () 
   assert.equal(handleAction(state, 'p1', { type: 'hold_start' }, now + 2700).ok, false, 'only one bid per lot');
   assert.equal(handleAction(state, 'p2', { type: 'hold_end' }, now + 2700).ok, false, 'not holding');
 
-  // One completed bid is visible as placed (still no amount).
+  // A completed bid is still invisible to the public/other phones.
   pub = publicView(state, { now: now + 2700 });
-  assert.equal(pub.placedCount, 1);
-  assert.deepEqual(pub.placedNames, ['P1']);
-  assert.equal(pub.players[0].placed, true);
+  assert.equal('placedCount' in pub, false);
+  assert.equal('placed' in pub, false);
+  assert.equal('placed' in pub.players[0], false);
   assert.equal('durationMs' in pub.players[0], false);
   assert.equal('remainingMs' in pub.players[0], false);
+  const opp = playerView(state, 'p2', { now: now + 2700 });
+  assert.equal('placed' in opp.players[0], false);
+  assert.equal('isHolding' in opp.players[0], false);
+  assert.equal(JSON.stringify(opp.events).includes('P1'), false);
+  // But the owner's private view knows their own bid is locked in.
+  const own = playerView(state, 'p1', { now: now + 2700 });
+  assert.equal(own.you.hasBidThisLot, true);
+  assert.equal(own.you.myBidThisLotMs, 1500);
 });
 
 test('bids are clamped to remaining budget and zero budget blocks bidding', () => {
@@ -513,19 +737,42 @@ test('during bidding, public and opponent views hide live budgets and bid amount
   }
   assert.equal(pub.lastReveal, null);
   // No budget or bid duration anywhere in public rows/host/events during live bidding.
-  const pubLive = JSON.stringify({ players: pub.players, standings: pub.standings, events: pub.events, host: pub.host, holding: pub.holding, placed: pub.placed });
+  const pubLive = JSON.stringify({ players: pub.players, standings: pub.standings, events: pub.events, host: pub.host });
   assert.equal(pubLive.includes('remainingMs'), false);
   assert.equal(pubLive.includes('durationMs'), false);
   assert.equal(pubLive.includes('holdingSince'), false);
   assert.equal(pubLive.includes('597'), false);
-  assert.deepEqual(pub.holdingNames, ['P2']);
-  assert.deepEqual(pub.placedNames, ['P1']);
+  // Live holding/bid progress is absent from public data, views and events.
+  assert.equal('holding' in pub, false);
+  assert.equal('placed' in pub, false);
+  assert.equal('holdingNames' in pub, false);
+  assert.equal('placedNames' in pub, false);
+  assert.equal(pub.events.some((e) => e.type === 'hold_started' || e.type === 'bid_locked'), false);
+  assert.equal(JSON.stringify(pub.events).includes('P2'), false);
+  assert.equal(JSON.stringify(pub.events).includes('P1'), false);
+  for (const row of pub.players) {
+    assert.equal('isHolding' in row, false);
+    assert.equal('placed' in row, false);
+  }
+  // Host panel is public-safe too: no live hold/bid counters.
+  assert.equal(pub.host.stats.some((st) => /holding|bids in/i.test(st.label)), false);
+  assert.equal(/holding/i.test(pub.host.feed.map((f) => f.text).join(' ')), false);
 
   // Opponent view (p3) must not contain p1's remaining budget or bid amount.
   const opp = playerView(state, 'p3', { now: now + 3000 });
   for (const row of opp.players) {
     assert.equal('remainingMs' in row, false, `opponent player row ${row.id}`);
+    assert.equal('isHolding' in row, false, `opponent player row ${row.id} leaks holding state`);
+    assert.equal('placed' in row, false, `opponent player row ${row.id} leaks placed state`);
   }
+  assert.equal('holding' in opp, false);
+  assert.equal('holdingNames' in opp, false);
+  assert.equal('holdingCount' in opp, false);
+  assert.equal('placed' in opp, false);
+  assert.equal('placedNames' in opp, false);
+  assert.equal('placedCount' in opp, false);
+  assert.equal(JSON.stringify(opp.events).includes('P1'), false);
+  assert.equal(JSON.stringify(opp.events).includes('P2'), false);
   for (const row of opp.standings) {
     assert.equal('remainingMs' in row, false, `opponent standing row ${row.id}`);
   }
@@ -591,20 +838,23 @@ test('payout table for 2, 3, 4, 5 and 6 players', () => {
   assert.equal(POINTS_PAYOUT.last, -2);
 });
 
-test('final ranking: tokens → remaining time → draw, with points and champion fields', () => {
+test('final ranking: gem value → remaining time → draw, with points and champion fields', () => {
   const players = makePlayers(3);
   const state = createGame({ players, options: { lots: 9 }, now: 1_000_000, rng: rngFrom(3) });
   state.players.p1.draw = 3;
   state.players.p2.draw = 1;
   state.players.p3.draw = 2;
-  // p1 wins 2 lots spending 3000 each; p2 wins 2 lots spending 1000 each.
+  // p1 wins 2 lots worth 20 total spending 3000 each; p2 wins 2 lots worth 20 total spending 1000 each.
   state.players.p1.tokens = 2;
+  state.players.p1.tokenValue = 20;
   state.players.p1.remainingMs = 594_000;
   state.players.p1.spentMs = 6000;
   state.players.p2.tokens = 2;
+  state.players.p2.tokenValue = 20;
   state.players.p2.remainingMs = 598_000;
   state.players.p2.spentMs = 2000;
   state.players.p3.tokens = 0;
+  state.players.p3.tokenValue = 0;
   state.players.p3.remainingMs = 600_000;
   state.round = 9;
   state.lotIndex = 8;
@@ -627,10 +877,10 @@ test('final ranking: tokens → remaining time → draw, with points and champio
   assert.equal(res.round, 9);
   assert.equal(res.totalLots, 9);
   assert.equal(res.players.length, 3);
-  assert.deepEqual(res.players.map((p) => [p.id, p.rank, p.tokens, p.points]), [
-    ['p2', 1, 2, 4],
-    ['p1', 2, 2, 2],
-    ['p3', 3, 0, 1],
+  assert.deepEqual(res.players.map((p) => [p.id, p.rank, p.tokens, p.tokenValue, p.points]), [
+    ['p2', 1, 2, 20, 4],
+    ['p1', 2, 2, 20, 2],
+    ['p3', 3, 0, 0, 1],
   ]);
   assert.equal(res.players[0].team, 'champion');
   assert.equal(res.players[1].team, null);
@@ -638,13 +888,15 @@ test('final ranking: tokens → remaining time → draw, with points and champio
   assert.deepEqual(res.points, { p2: 4, p1: 2, p3: 1 });
 });
 
-test('equal tokens and equal remaining time fall back to the draw (reason draw_tiebreak)', () => {
+test('equal gem value and equal remaining time fall back to the draw (reason draw_tiebreak)', () => {
   const players = makePlayers(2);
   const state = createGame({ players, options: { lots: 9 }, now: 1_000_000, rng: rngFrom(5) });
   state.players.p1.draw = 2;
   state.players.p2.draw = 1;
   state.players.p1.tokens = 1;
+  state.players.p1.tokenValue = 12;
   state.players.p2.tokens = 1;
+  state.players.p2.tokenValue = 12;
   state.players.p1.remainingMs = 599_000;
   state.players.p1.spentMs = 1000;
   state.players.p2.remainingMs = 599_000;
@@ -661,7 +913,7 @@ test('equal tokens and equal remaining time fall back to the draw (reason draw_t
   assert.equal(state.result.reason, 'draw_tiebreak');
   assert.deepEqual(state.result.points, { p2: 4, p1: -2 });
   assert.equal(state.result.players[1].points, -2);
-  assert.equal(state.result.players[1].detail.includes('token'), true);
+  assert.equal(state.result.players[1].detail.includes('12 pts'), true);
 });
 
 // ---------------------------------------------------------------------------
@@ -723,17 +975,18 @@ test('full 9-lot game via timers: token wins accumulate and payout settles', () 
   assert.equal(handleAction(state, 'p1', { type: 'hold_start' }, t + 999_999).ok, false);
 });
 
-test('2-player game: winner +4, loser -2; tie on tokens uses time then draw', () => {
-  // Time tie-break: p1 wins lot1 with 3000, p2 wins lot2 with 1000 → p2 wins on time.
+test('2-player game: winner +4, loser -2; the higher-valued gem wins (then remaining time)', () => {
   const { state, now } = newGame({ n: 2, options: { lots: 9 } });
   let deadline = state.timer.endsAt;
   hold(state, 'p1', now + 500, now + 3500); // 3000
   onTimer(state, deadline);
+  const v1 = state.lastReveal.token.value;
   onTimer(state, state.timer.endsAt); // lot 2 bidding
   assert.equal(state.round, 2);
   deadline = state.timer.endsAt;
   hold(state, 'p2', deadline - 5000, deadline - 4000); // 1000
   onTimer(state, deadline);
+  const v2 = state.lastReveal.token.value;
   onTimer(state, state.timer.endsAt); // lot 3 bidding
   // Pass every remaining lot.
   for (let lot = 3; lot <= 9; lot++) {
@@ -744,9 +997,44 @@ test('2-player game: winner +4, loser -2; tie on tokens uses time then draw', ()
   assert.equal(state.ended, true);
   assert.equal(state.players.p1.tokens, 1);
   assert.equal(state.players.p2.tokens, 1);
-  assert.equal(state.result.winnerId, 'p2');
-  assert.equal(state.result.reason, 'time_tiebreak');
-  assert.deepEqual(state.result.points, { p2: 4, p1: -2 });
+  assert.equal(state.players.p1.tokenValue, v1);
+  assert.equal(state.players.p2.tokenValue, v2);
+  const expectedWinner = v1 > v2 ? 'p1' : v2 > v1 ? 'p2' : 'p2'; // equal value → p2 has more time left
+  assert.equal(state.result.winnerId, expectedWinner);
+  if (v1 === v2) assert.equal(state.result.reason, 'time_tiebreak');
+  else assert.equal(state.result.reason, 'highest_value');
+  assert.deepEqual(state.result.points, expectedWinner === 'p1' ? { p1: 4, p2: -2 } : { p2: 4, p1: -2 });
+});
+
+test('final ranking: a single high-value gem outranks several smaller gems', () => {
+  const { state, now } = newGame({ n: 3, options: { lots: 9 } });
+  // p1 won one big Diamond (24 value); p2 won three small gems (12 value total).
+  state.players.p1.tokens = 1;
+  state.players.p1.tokenValue = 24;
+  state.players.p1.remainingMs = 590_000;
+  state.players.p2.tokens = 3;
+  state.players.p2.tokenValue = 12;
+  state.players.p2.remainingMs = 598_000;
+  state.players.p3.tokens = 0;
+  state.players.p3.tokenValue = 0;
+  state.players.p3.remainingMs = 600_000;
+  state.round = 9;
+  state.lotIndex = 8;
+  state.step = 'bidding';
+  state.timer = { endsAt: now + 10_000, remainingMs: null, paused: false };
+  state.roundMs = 10_000;
+  assert.equal(handleHostAction(state, { type: 'endRound' }, now + 10_000).ok, true);
+  assert.equal(handleHostAction(state, { type: 'endRound' }, now + 11_000).ok, true);
+  assert.equal(state.ended, true);
+  const res = state.result;
+  assert.equal(res.winnerId, 'p1');
+  assert.equal(res.reason, 'highest_value');
+  assert.deepEqual(res.players.map((p) => [p.id, p.rank, p.tokens, p.tokenValue, p.points]), [
+    ['p1', 1, 1, 24, 4],
+    ['p2', 2, 3, 12, 2],
+    ['p3', 3, 0, 0, 1],
+  ]);
+  assert.match(res.subline, /24 gem value from 1 token/);
 });
 
 // ---------------------------------------------------------------------------
