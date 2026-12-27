@@ -234,7 +234,7 @@ export async function sendPassEmail({ to, plan, keys, hostBaseUrl, env = process
     .join('');
   const html = `
     <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#0a0c11;color:#f3f5f9;border-radius:14px">
-      <p style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#9a8cff;margin:0 0 8px">WHISOO · FRIENDSHIP GAMES</p>
+      <p style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#9a8cff;margin:0 0 8px">WHISOO</p>
       <h1 style="margin:0 0 12px;font-size:24px">Your ${plan.name} is ready</h1>
       <p style="color:#a7b0c2;line-height:1.5">Click any single-use host link below to open your game night session. Each key works once${plan.maxPlayers ? ` for up to ${plan.maxPlayers} players` : ''}${plan.sessionHours ? ` (${plan.sessionHours} hours)` : ''}.</p>
       <ul style="padding-left:20px;margin:16px 0">${linksHtml}</ul>

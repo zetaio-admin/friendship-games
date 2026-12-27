@@ -111,7 +111,7 @@ function shelfMoreCard() {
     <div class="shelf-top"><span class="shelf-num">Next on the shelf</span><span class="pill pill-soon">In the lab</span></div>
     <h3>More games on the way</h3>
     <p class="shelf-tag">Same room, same TV, same points.</p>
-    <p class="shelf-desc">Friendship Games is a platform, not a single title. New games plug into sessions, phones, the TV stage and global points — when they’re added, they show up right here.</p>
+    <p class="shelf-desc">Whisoo is a platform, not a single title. New games plug into sessions, phones, the TV stage and global points — when they’re added, they show up right here.</p>
     <div class="shelf-foot"><span class="shelf-meta"><svg class="ico" aria-hidden="true"><use href="#i-spark" /></svg>Built to grow</span></div>
   </article>`;
 }

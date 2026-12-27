@@ -398,7 +398,7 @@ function showPairingPending(info) {
     <div class="tv-landing">
       <div class="tl-inner">
         <header class="tl-head">
-          <div class="tl-bug">FRIENDSHIP GAMES · TV PAIRING LOCK</div>
+          <div class="tl-bug">WHISOO · TV PAIRING LOCK</div>
           <h1 class="tl-title"><span>APPROVE</span><em>THIS TV</em></h1>
           <p class="tl-sub">Session <b>${esc(info.code)}</b> is protected by TV pairing lock. Confirm this code on the host dashboard to connect.</p>
         </header>
@@ -438,7 +438,7 @@ function showLanding(message = '') {
     <div class="tv-landing">
       <div class="tl-inner">
         <header class="tl-head">
-          <div class="tl-bug">FRIENDSHIP GAMES · THE BIG SCREEN</div>
+          <div class="tl-bug">WHISOO · THE BIG SCREEN</div>
           <h1 class="tl-title"><span>GAME NIGHT</span><em>IS LIVE</em></h1>
           <p class="tl-sub">This TV runs the room — the join code, the rules, the clock and every reveal. Connect it to tonight’s session.</p>
         </header>
@@ -576,7 +576,7 @@ function showFinal(p) {
     <div class="tv-final">
       ${confetti(48)}
       <header class="tvf-head">
-        <div class="eyebrow">FRIENDSHIP GAMES · ${esc(s.name)} · SESSION ${esc(s.code)}</div>
+        <div class="eyebrow">WHISOO · ${esc(s.name)} · SESSION ${esc(s.code)}</div>
         <h1 class="tvf-title">FINAL STANDINGS</h1>
       </header>
       <section class="tvf-hero">
@@ -654,7 +654,7 @@ function showWaiting() {
         <div class="ltv-brand">
           <span class="ltv-emblem" aria-hidden="true">☠</span>
           <div>
-            <div class="eyebrow">FRIENDSHIP GAMES · LIVE FROM ${esc(s.name)}</div>
+            <div class="eyebrow">WHISOO · LIVE FROM ${esc(s.name)}</div>
             <h1>${esc(s.name)}</h1>
           </div>
         </div>

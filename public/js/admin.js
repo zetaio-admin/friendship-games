@@ -323,7 +323,7 @@ document.addEventListener('keydown', (e) => {
 
 function render() {
   if (view === 'loading') {
-    app.innerHTML = `<div class="auth-wrap"><div class="auth-head"><div class="eyebrow">FRIENDSHIP GAMES</div><h1>Loading…</h1></div></div>`;
+    app.innerHTML = `<div class="auth-wrap"><div class="auth-head"><div class="eyebrow">WHISOO</div><h1>Loading…</h1></div></div>`;
     return;
   }
   if (view === 'login') renderLogin();
@@ -334,7 +334,7 @@ function renderLogin() {
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
-        <div class="eyebrow">FRIENDSHIP GAMES · ADMIN</div>
+        <div class="eyebrow">WHISOO · ADMIN</div>
         <h1>Admin <em>console</em></h1>
         <p>Generate session creation keys, manage sessions, and adjust global player points.</p>
       </header>

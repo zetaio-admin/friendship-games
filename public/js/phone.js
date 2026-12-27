@@ -306,7 +306,7 @@ function renderLanding() {
   app.innerHTML = `
     <main class="landing">
       <header class="landing-brand">
-        <div class="landing-bug">FRIENDSHIP GAMES</div>
+        <div class="landing-bug">WHISOO</div>
         <h1>Join the room</h1>
       </header>
       <form id="join-form" class="join-card" autocomplete="off">
@@ -419,7 +419,7 @@ function renderWaiting() {
   app.innerHTML = `
     <div class="lobby-screen waiting-room" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}" data-game="${esc(gs?.gameId || '')}">
       <header class="topbar">
-        <div class="brand-mini">FRIENDSHIP GAMES</div>
+        <div class="brand-mini">WHISOO</div>
         <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main waiting-main">
@@ -569,7 +569,7 @@ function renderFinal() {
   app.innerHTML = `
     <div class="lobby-screen waiting-room final-screen" data-you="${esc(you.name || '')}" data-points="${esc(String(pts))}">
       <header class="topbar">
-        <div class="brand-mini">FRIENDSHIP GAMES</div>
+        <div class="brand-mini">WHISOO</div>
         <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main final-main">
@@ -593,7 +593,7 @@ function renderSpectator() {
   app.innerHTML = `
     <div class="lobby-screen waiting-room spectator-screen" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}">
       <header class="topbar">
-        <div class="brand-mini">FRIENDSHIP GAMES</div>
+        <div class="brand-mini">WHISOO</div>
         <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main spectator-main">
@@ -635,7 +635,7 @@ async function renderBriefing(p, seq) {
   app.innerHTML = `
     <div class="briefing-screen" data-briefing-game="${esc(gameId)}" data-room="${esc(code)}">
       <header class="topbar">
-        <div class="brand-mini">FRIENDSHIP GAMES</div>
+        <div class="brand-mini">WHISOO</div>
         <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(code)}</b></div></div>
       </header>
       <main class="lobby-main briefing-main">

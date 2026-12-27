@@ -804,7 +804,7 @@ function ensureSkeleton(view) {
     <header class="rr-tv-top">
       <div class="rr-tv-brand">
         <span class="rr-brand-mark" aria-hidden="true">${RACER_ICON}</span>
-        <div><div class="rr-brand-kicker">FRIENDSHIP GAMES · RULES RACE</div><div class="rr-brand-title">RULES RACE</div></div>
+        <div><div class="rr-brand-kicker">WHISOO · RULES RACE</div><div class="rr-brand-title">RULES RACE</div></div>
       </div>
       <div class="rr-tv-chips">
         <span class="rr-chip rr-chip-round" id="rr-round-chip">ROUND 1</span>

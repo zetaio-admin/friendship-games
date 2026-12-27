@@ -1,19 +1,22 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'dp-party-v39';
+const CACHE = 'whisoo-v40';
 const CORE = [
   '/',
   '/play',
   '/tv',
   '/host',
   '/admin',
+  '/icons/whisoo.svg',
   '/css/kit.css',
   '/css/app.css',
   '/css/landing.css',
+  '/css/marketing.css',
   '/css/tv.css',
   '/css/dash.css',
   '/js/phone.js',
   '/js/landing.js',
+  '/js/marketing.js',
   '/js/tv.js',
   '/js/host.js',
   '/js/admin.js',
