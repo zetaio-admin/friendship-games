@@ -592,11 +592,12 @@
 .hw-result-word b {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: clamp(3rem, 6.4vw, 4.4rem);
-  line-height: 0.86;
+  font-size: clamp(2.1rem, 3.8vw, 3.1rem);
+  line-height: 1;
   letter-spacing: 0.01em;
   color: var(--on-paper);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 .hw-result-word p { margin: 0; font-size: 0.82rem; font-weight: 700; color: #3f4757; line-height: 1.35; }
 .hw-result-word p b { font-family: inherit; font-size: inherit; letter-spacing: 0; color: #0f1219; }

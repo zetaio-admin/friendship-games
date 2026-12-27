@@ -723,6 +723,13 @@ export function createAppServer(options = {}) {
       endedAt: now,
       entries: (room.actionLog || []).slice(-ACTION_LOG_MAX),
     };
+    // Remember played hidden words per session so repeat games don't deal duplicates.
+    if (Array.isArray(room.gameState?.hiddenUsed) && room.gameState.hiddenUsed.length) {
+      if (!session.usedWords || typeof session.usedWords !== 'object') session.usedWords = {};
+      const prev = Array.isArray(session.usedWords[room.gameId]) ? session.usedWords[room.gameId] : [];
+      const merged = [...new Set([...prev, ...room.gameState.hiddenUsed])];
+      session.usedWords[room.gameId] = merged.length > 1500 ? merged.slice(-1500) : merged;
+    }
     room.settled = true;
     await saveSessionCached(session);
   }
@@ -1419,6 +1426,9 @@ export function createAppServer(options = {}) {
     // (Hidden Word shows it on the TV/phone); never persisted into session options.
     const createOptions = { ...options };
     if (similarity && typeof similarity.describe === 'function') createOptions.scorerInfo = similarity.describe();
+    if (Array.isArray(session.usedWords?.[gameId]) && session.usedWords[gameId].length) {
+      createOptions.usedWords = session.usedWords[gameId];
+    }
     const state = await mod.createGame({ players: members.map((u) => ({ id: u.id, name: u.name })), options: createOptions, now });
     const code = await newRoomCode();
     const room = {

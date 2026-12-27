@@ -2,7 +2,7 @@
 # your Hetzner server's IP). Caddy provisions and renews HTTPS certificates
 # automatically and proxies HTTP + WebSockets natively.
 
-games.example.com {
+play.whisoo.com {
 	encode zstd gzip
 
 	reverse_proxy 127.0.0.1:3000 {

@@ -47,14 +47,17 @@
  *
  * Secrets are never logged or returned by describe().
  */
-import { WORDS } from '../public/games/hidden-word/words.js';
+import { CALIBRATION_ANCHORS } from '../public/games/hidden-word/words.js';
 
-export const REFERENCE_WORDS = WORDS;
+// Decoupled calibration anchors: ~240 balanced single-word nouns across 20
+// everyday domains — completely independent of the 3,000+ playable WORD_BANK.
+export const REFERENCE_WORDS = CALIBRATION_ANCHORS;
 
 const DEFAULT_GATEWAY_BASE = 'https://ai-gateway.vercel.sh/v1';
 const DEFAULT_GATEWAY_MODEL = 'openai/text-embedding-3-small';
 const DEFAULT_OPENAI_BASE = 'https://api.openai.com/v1';
 const DEFAULT_OPENAI_MODEL = 'text-embedding-3-small';
+const DEFAULT_BATCH_SIZE = 96; // safe for OpenAI (2048), Voyage (1000), and Gemini (100)
 const DATAMUSE_URL = 'https://api.datamuse.com/words';
 
 // WordNet-fallback calibration constants (documented in the header).
@@ -122,6 +125,42 @@ export function percentileScore(raw, refScores) {
   if (!refScores || refScores.length === 0) return 0;
   const below = lowerBound(refScores, raw);
   return clamp((below / refScores.length) * 100, 0, 100);
+}
+
+/** Standard normal CDF Φ(z) via Abramowitz & Stegun erf approximation (max err < 1.5e-7). */
+function normalCdf(z) {
+  const sign = z < 0 ? -1 : 1;
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const poly =
+    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t);
+  const erf = 1 - poly * Math.exp(-x * x);
+  return 0.5 * (1 + sign * erf);
+}
+
+/**
+ * Smooth Z-score calibration against a balanced anchor distribution:
+ *   z = (raw - mean) / std  →  Φ(z) * 100
+ * Eliminates finite-sample step jumps and category crowding while preserving
+ * the intuitive percentile scale (z = +1.645σ ≈ 95.0%).
+ */
+export function zScorePercent(raw, refScores) {
+  if (!refScores || refScores.length < 2) return percentileScore(raw, refScores);
+  let sum = 0;
+  for (let i = 0; i < refScores.length; i++) sum += refScores[i];
+  const mean = sum / refScores.length;
+  let sq = 0;
+  for (let i = 0; i < refScores.length; i++) {
+    const d = refScores[i] - mean;
+    sq += d * d;
+  }
+  const std = Math.sqrt(sq / (refScores.length - 1));
+  if (!Number.isFinite(std) || std < 1e-6) return percentileScore(raw, refScores);
+  return clamp(normalCdf((raw - mean) / std) * 100, 0, 100);
+}
+
+function roundVec(vec) {
+  return Array.isArray(vec) ? vec.map((v) => Math.round(v * 1e5) / 1e5) : vec;
 }
 
 /** Character-level fallback similarity, capped at 60 (can't pass 95 alone). */
@@ -218,11 +257,14 @@ function resolveProvider(env) {
  */
 export function createSimilarity(opts = {}) {
   const env = opts.env || process.env;
+  const store = opts.store || null;
+  const persistVectors = !!store && opts.persistVectors !== false;
   const fetchImpl = opts.fetchImpl || globalThis.fetch;
   const logger = opts.logger || console;
   const refWords = (opts.referenceWords || REFERENCE_WORDS).map((w) => normalizeTerm(w)).filter(Boolean);
   const refWordsUnique = [...new Set(refWords)];
   const maxCache = opts.maxCache || 6000;
+  const batchSize = Math.max(1, Math.min(512, Math.trunc(Number(opts.batchSize || env.HIDDEN_WORD_EMBEDDINGS_BATCH_SIZE) || DEFAULT_BATCH_SIZE)));
   const cooldownMs = Number(env.HIDDEN_WORD_PROVIDER_COOLDOWN_MS) || 60000;
 
   const resolved = resolveProvider(env);
@@ -230,8 +272,8 @@ export function createSimilarity(opts = {}) {
   const forcedWordnet = resolved.mode === 'wordnet';
   const forcedLexical = resolved.mode === 'lexical';
 
-  // Vector cache (memory only — warm Fluid Compute instances reuse it;
-  // cold instances simply re-embed the reference vocabulary once).
+  // Vector cache (memory + optional persistent KV/SQLite backing via opts.store
+  // so anchors and previously played words require 0 API calls across restarts).
   const vecCache = new Map(); // `${model}|${text}` -> number[]
   const inflight = new Map(); // `${model}|${text}` -> Promise<number[]>
   let refCache = null; // { model, words, matrix: number[][], promise? }
@@ -243,7 +285,10 @@ export function createSimilarity(opts = {}) {
   const RELATED_TTL_MS = 6 * 60 * 60 * 1000;
   const RELATED_FAIL_TTL_MS = 60 * 1000;
 
+  const modelSlug = () => encodeURIComponent(String(provider?.model || 'none')).slice(0, 80);
   const vecKey = (text) => `${provider?.model || 'none'}|${text}`;
+  const storeAnchorKey = () => `dp:hwvec:anchors:${modelSlug()}`;
+  const storeWordKey = (text) => `dp:hwvec:w:${modelSlug()}:${text}`;
 
   function trimVecCache() {
     while (vecCache.size > maxCache) {
@@ -252,7 +297,7 @@ export function createSimilarity(opts = {}) {
     }
   }
 
-  async function embedBatch(texts) {
+  async function embedChunk(texts) {
     if (!provider) throw new Error('No embeddings provider configured');
     const res = await fetchImpl(provider.endpoint, {
       method: 'POST',
@@ -288,23 +333,58 @@ export function createSimilarity(opts = {}) {
     return out;
   }
 
+  /** Chunk large batches so providers with smaller caps (e.g. Gemini 100/batch) always succeed. */
+  async function embedBatch(texts) {
+    if (!texts || texts.length === 0) return [];
+    if (texts.length <= batchSize) return embedChunk(texts);
+    const out = [];
+    for (let i = 0; i < texts.length; i += batchSize) {
+      const chunk = texts.slice(i, i + batchSize);
+      const vecs = await embedChunk(chunk);
+      for (const v of vecs) out.push(v);
+    }
+    return out;
+  }
+
   async function ensureWords(words) {
-    const missing = [];
+    const needLookup = [];
     for (const raw of words) {
       const text = normalizeTerm(raw);
       if (!text) continue;
       const key = vecKey(text);
-      if (!vecCache.has(key) && !inflight.has(key) && !missing.includes(text)) missing.push(text);
+      if (!vecCache.has(key) && !inflight.has(key) && !needLookup.includes(text)) needLookup.push(text);
+    }
+    // Check persistent store (SQLite/KV) before spending an API call.
+    const missing = [];
+    if (needLookup.length > 0 && persistVectors && typeof store.getMany === 'function') {
+      try {
+        const stored = await store.getMany(needLookup.map((t) => storeWordKey(t)));
+        needLookup.forEach((text, i) => {
+          const vec = stored?.[i];
+          if (Array.isArray(vec) && vec.length > 0) vecCache.set(vecKey(text), vec);
+          else missing.push(text);
+        });
+        trimVecCache();
+      } catch {
+        missing.push(...needLookup);
+      }
+    } else {
+      missing.push(...needLookup);
     }
     if (missing.length > 0) {
       const pending = embedBatch(missing);
       for (const text of missing) inflight.set(vecKey(text), pending);
       try {
         const vectors = await pending;
+        const toSave = [];
         missing.forEach((text, i) => {
           if (!vecCache.has(vecKey(text))) vecCache.set(vecKey(text), vectors[i]);
+          if (persistVectors && typeof store.set === 'function') toSave.push([text, vectors[i]]);
         });
         trimVecCache();
+        if (toSave.length > 0) {
+          await Promise.all(toSave.map(([t, v]) => store.set(storeWordKey(t), roundVec(v)).catch(() => {})));
+        }
       } finally {
         for (const text of missing) inflight.delete(vecKey(text));
       }
@@ -317,8 +397,7 @@ export function createSimilarity(opts = {}) {
       if (!vecCache.has(key)) {
         const p = inflight.get(key);
         if (p) {
-          const vec = await p;
-          if (!vecCache.has(key)) vecCache.set(key, vec);
+          await p;
         }
       }
     }
@@ -333,14 +412,37 @@ export function createSimilarity(opts = {}) {
 
   async function ensureReference() {
     if (!provider) throw new Error('No embeddings provider configured');
-    if (refCache && refCache.model === provider.model) return refCache;
+    if (refCache && refCache.model === provider.model && refCache.matrix) return refCache;
     if (!refCache || refCache.model !== provider.model || refCache.promise == null) {
       const words = refWordsUnique.slice();
-      const promise = embedBatch(words).then((matrix) => {
-        const entry = { model: provider.model, words, matrix };
-        refCache = entry;
-        return entry;
-      });
+      const promise = (async () => {
+        // Load persisted anchor matrix from SQLite/KV if it matches this exact model & anchor list.
+        if (persistVectors && typeof store.get === 'function') {
+          try {
+            const saved = await store.get(storeAnchorKey());
+            if (
+              saved &&
+              saved.model === provider.model &&
+              Array.isArray(saved.words) &&
+              Array.isArray(saved.matrix) &&
+              saved.words.length === words.length &&
+              saved.matrix.length === words.length &&
+              saved.words.every((w, i) => w === words[i])
+            ) {
+              return { model: provider.model, words, matrix: saved.matrix };
+            }
+          } catch {
+            /* fall through to fresh embed */
+          }
+        }
+        const matrix = await embedBatch(words);
+        if (persistVectors && typeof store.set === 'function') {
+          await store
+            .set(storeAnchorKey(), { model: provider.model, words, matrix: matrix.map(roundVec) })
+            .catch(() => {});
+        }
+        return { model: provider.model, words, matrix };
+      })();
       // Store the in-flight promise so concurrent callers share one request,
       // but never cache a rejected promise.
       const holder = { model: provider.model, words: null, matrix: null, promise };
@@ -354,7 +456,7 @@ export function createSimilarity(opts = {}) {
         throw err;
       }
     }
-    return refCache;
+    return refCache.promise;
   }
 
   function scoreWithReference(targetText, clueText, targetVec, clueVec, entry) {
@@ -364,6 +466,11 @@ export function createSimilarity(opts = {}) {
       const w = entry.words[i];
       if (w === targetText || w === clueText) continue;
       refScores.push(cosine(entry.matrix[i], targetVec));
+    }
+    // Use smooth Z-score Gaussian CDF on full balanced anchor sets (30+ words);
+    // keep exact rank percentile for tiny synthetic reference sets.
+    if (refScores.length >= 30) {
+      return round1(clamp(zScorePercent(raw, refScores), 0, 99.9));
     }
     refScores.sort((a, b) => a - b);
     const pct = percentileScore(raw, refScores);
@@ -424,7 +531,8 @@ export function createSimilarity(opts = {}) {
       }
     }
     if (!best) return null;
-    const pct = round1(clamp(percentileScore(bestRaw, refScores), 0, 99.9));
+    const rawPct = refScores.length >= 30 ? zScorePercent(bestRaw, refScores) : percentileScore(bestRaw, refScores);
+    const pct = round1(clamp(rawPct, 0, 99.9));
     return { word: best.w, score: pct, mode: 'embeddings' };
   }
 
@@ -478,8 +586,10 @@ export function createSimilarity(opts = {}) {
     const clueText = normalizeTerm(clue);
     if (!targetText || !clueText) return { score: 0, mode: 'lexical' };
     const clueHead = clueText.split(' ')[0];
-    const targetHead = targetText.split(' ')[0];
-    const [forward, reverse] = await Promise.all([relatedWords(targetHead), relatedWords(clueText)]);
+    const targetParts = targetText.split(' ');
+    const targetTail = targetParts[targetParts.length - 1];
+    // Query full multi-word target first (Datamuse supports ml=rain+boot).
+    const [forward, reverse] = await Promise.all([relatedWords(targetText), relatedWords(clueText)]);
     let best = null;
     if (forward) {
       const rank = forward.indexOf(clueText);
@@ -490,7 +600,7 @@ export function createSimilarity(opts = {}) {
       }
     }
     if (reverse) {
-      const rank = reverse.indexOf(targetHead);
+      const rank = reverse.indexOf(targetText) >= 0 ? reverse.indexOf(targetText) : reverse.indexOf(targetTail);
       if (rank >= 0) {
         const score = wordnetReverseScore(rank);
         if (!best || score > best.score) best = { score, mode: 'wordnet', relation: 'reverse' };

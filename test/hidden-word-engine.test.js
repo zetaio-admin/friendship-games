@@ -30,7 +30,7 @@ import engine, {
   normalizeWord,
   validClueShape,
 } from '../public/games/hidden-word/engine.js';
-import { WORDS } from '../public/games/hidden-word/words.js';
+import { WORDS, CALIBRATION_ANCHORS } from '../public/games/hidden-word/words.js';
 
 // Deterministic RNG so draws/envelopes are reproducible.
 function mulberry32(seed) {
@@ -185,9 +185,26 @@ test('meta and word bank are valid', () => {
   assert.deepEqual([...GUESS_SECOND_CHOICES], [600, 840, 1200]);
   assert.equal(engine.meta.optionDefs.some((o) => o.key === 'turns' || o.key === 'threshold'), false);
   assert.equal(new Set(WORDS).size, WORDS.length);
-  assert.ok(WORDS.length >= 300, `word bank should have 300+ words, got ${WORDS.length}`);
-  assert.equal(WORDS.length, 503, 'curated everyday word pool');
-  for (const w of WORDS) assert.match(w, /^[a-z]+$/, `bad word ${w}`);
+  assert.ok(WORDS.length >= 5000, `expanded word bank should have 5000+ words, got ${WORDS.length}`);
+  assert.ok(WORDS.includes('rain boot'), 'word bank includes 2-word common nouns');
+  assert.ok(WORDS.includes('alarm clock'), 'word bank includes everyday 2-word nouns');
+  assert.ok(WORDS.some((w) => !w.includes(' ')) && WORDS.some((w) => w.includes(' ')), 'mix of 1-word and 2-word nouns');
+  const seenFlat = new Set();
+  for (const w of WORDS) {
+    assert.match(w, /^[a-z]+( [a-z]+)?$/, `bad word ${w}`);
+    assert.ok(w.length <= 24, `word too long: ${w}`);
+    const flat = w.replace(/ /g, '');
+    assert.equal(seenFlat.has(flat), false, `duplicate collapsed form for ${w}`);
+    seenFlat.add(flat);
+  }
+  assert.equal(CALIBRATION_ANCHORS.length, 500, 'balanced 500-word calibration anchor set');
+  assert.equal(new Set(CALIBRATION_ANCHORS).size, CALIBRATION_ANCHORS.length);
+  for (const a of CALIBRATION_ANCHORS) assert.match(a, /^[a-z]+$/, `bad anchor ${a}`);
+  assert.equal(wordsMatch('rain boot', 'rain boots'), true);
+  assert.equal(wordsMatch('rain boot', 'rainboot'), true);
+  assert.equal(wordsMatch('rain boot', 'rainboots'), true);
+  assert.equal(wordsMatch('rain boot', 'rain-boot'), true);
+  assert.equal(wordsMatch('rain boot', 'puddle'), false);
   // Rare / trick / archaic words were pruned from the everyday pool.
   for (const rare of ['newt', 'gecko', 'salamander', 'pomegranate', 'papaya', 'zucchini', 'pistachio', 'hazelnut', 'brooch', 'atlas', 'sleet', 'prairie', 'marsh', 'glacier', 'centipede']) {
     assert.equal(WORDS.includes(rare), false, `rare or trick word should not be in the pool: ${rare}`);
@@ -1193,4 +1210,40 @@ test('host excludePlayer: removes a guesser and skips an excluded current setter
   assert.equal(state.ended, false);
   assert.equal(state.turn.setterId, nextSetterBefore, 'next setter starts a fresh word');
   assert.equal(state.step, 'pick');
+});
+
+test('2-word hidden phrases: blocks component words as clues, accepts spaced/collapsed guesses, honors usedWords', async () => {
+  const { state, ctx } = setupGame({ n: 3, scoreMap: { puddle: 96.4 } });
+  beginRound1(state, NOW + 1);
+  // Put a 2-word common noun into the setter's envelope to verify full flow.
+  state.run.words[0] = 'rain boot';
+  state.run.remaining[0] = 'rain boot';
+  state.turn.envelope[0] = 'rain boot';
+
+  assert.equal((await pick(state, ctx, 'rain boot')).ok, true);
+  assert.equal(state.turn.hiddenWord, 'rain boot');
+
+  // Cannot use either component word (or its plural) as a clue.
+  assert.equal((await sendClue(state, ctx, 'rain')).ok, false);
+  assert.equal((await sendClue(state, ctx, 'boots')).ok, false);
+  assert.equal((await sendClue(state, ctx, 'heavy rain')).ok, false);
+
+  // Genuine clue works and opens guessing.
+  const hit = await sendClue(state, ctx, 'puddle');
+  assert.equal(hit.ok, true, hit.error);
+  assert.equal(state.step, 'guess');
+
+  // Guessers win with either collapsed "rainboot" or plural "rain boots".
+  const gs = guessers(state);
+  await submitAll(state, ctx, { [gs[0]]: 'rainboot', [gs[1]]: 'rain boots' });
+  assert.equal(state.step, 'result');
+  assert.deepEqual(state.turn.correctIds.sort(), gs.slice().sort());
+
+  // No-repeat: passing prior usedWords moves them to the tail of the shuffled bank.
+  const used = WORDS.slice(0, 50);
+  const { state: s2 } = setupGame({ n: 3, options: { usedWords: used }, seed: 99 });
+  beginRound1(s2, NOW + 1);
+  for (const w of s2.turn.envelope) {
+    assert.equal(used.includes(w), false, `fresh envelope must avoid prior usedWord "${w}"`);
+  }
 });

@@ -159,7 +159,7 @@ function displayWord(raw) {
     .slice(0, 40);
 }
 
-/** Lenient equality for guesses: exact or simple plural (s / es). */
+/** Lenient equality for guesses: exact, simple plural (s / es), or collapsed compound ("rainboot" == "rain boot"). */
 export function wordsMatch(a, b) {
   const na = normalizeWord(a);
   const nb = normalizeWord(b);
@@ -167,6 +167,9 @@ export function wordsMatch(a, b) {
   if (na === nb) return true;
   if (na + 's' === nb || nb + 's' === na) return true;
   if (na + 'es' === nb || nb + 'es' === na) return true;
+  const fa = na.replace(/ /g, '');
+  const fb = nb.replace(/ /g, '');
+  if (fa === fb || fa + 's' === fb || fb + 's' === fa || fa + 'es' === fb || fb + 'es' === fa) return true;
   return false;
 }
 
@@ -265,7 +268,18 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     Array.from({ length: n }, (_, i) => i + 1),
     rng,
   );
-  const bank = shuffle([...new Set(WORDS.map(normalizeWord).filter(Boolean))], rng);
+  const allWords = [...new Set(WORDS.map(normalizeWord).filter(Boolean))];
+  const priorUsed = new Set(
+    (Array.isArray(options.usedWords) ? options.usedWords : []).map(normalizeWord).filter(Boolean),
+  );
+  // Deal fresh words first; keep previously played session words at the tail so
+  // repeat game nights don't repeat hidden words until the full bank cycles.
+  const freshWords = priorUsed.size ? allWords.filter((w) => !priorUsed.has(w)) : allWords;
+  const recycleWords = priorUsed.size ? allWords.filter((w) => priorUsed.has(w)) : [];
+  const fullDeck = [...shuffle(freshWords, rng), ...shuffle(recycleWords, rng)];
+  // Keep only the slice this game could ever draw (up to 2× max envelopes) so
+  // persisted room snapshots stay compact even with a 10,000-word bank.
+  const bank = fullDeck.slice(0, Math.min(fullDeck.length, Math.max(200, n * WORDS_PER_SETTER * 2)));
   const seed = Math.floor(rng() * 0xffffffff) >>> 0;
 
   const state = {
@@ -822,8 +836,15 @@ async function actClue(state, actor, action, now, ctx) {
   const norm = normalizeWord(raw);
   if (!norm) return fail('Type a clue word.');
   if (wordsMatch(norm, turn.hiddenWord)) return fail("You can't say the hidden word.");
-  if (norm.split(' ').some((tok) => wordsMatch(tok, turn.hiddenWord))) {
+  const clueTokens = norm.split(' ');
+  if (clueTokens.some((tok) => wordsMatch(tok, turn.hiddenWord))) {
     return fail("Your clue can't contain the hidden word.");
+  }
+  const hiddenTokens = normalizeWord(turn.hiddenWord)
+    .split(' ')
+    .filter((t) => t.length >= 3);
+  if (hiddenTokens.length > 1 && clueTokens.some((ct) => hiddenTokens.some((ht) => wordsMatch(ct, ht)))) {
+    return fail("Your clue can't use a word from the hidden phrase.");
   }
   if (turn.clues.some((c) => normalizeWord(c.word) === norm)) return fail('You already gave that clue.');
 

@@ -23,6 +23,10 @@ function validClue(w, hidden, used) {
   if (clean === hidden) return false;
   if (used.has(clean)) return false;
   if (/^[a-z][a-z'-]*$/.test(clean) === false) return false;
+  const hiddenTokens = hidden.split(' ').filter((t) => t.length >= 3);
+  if (hiddenTokens.length > 1 && hiddenTokens.some((ht) => clean === ht || clean === ht + 's' || ht === clean + 's')) {
+    return false;
+  }
   return true;
 }
 

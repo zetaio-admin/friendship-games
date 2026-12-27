@@ -1,12 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   createSimilarity,
   cosine,
   percentileScore,
+  zScorePercent,
   lexicalScore,
   normalizeTerm,
+  REFERENCE_WORDS,
 } from '../src/similarity.js';
+import { SqliteStore } from '../src/core/store.js';
+import { WORDS, CALIBRATION_ANCHORS } from '../public/games/hidden-word/words.js';
 
 // ---------------------------------------------------------------------------
 // Fake embedding provider: a tiny hand-built vector space.
@@ -402,4 +409,89 @@ test('score handles empty/missing input safely', async () => {
   assert.equal(await sim.closest('', []), null);
   await sim.prepare('');
   await sim.prepare(null);
+});
+
+test('decoupled architecture: anchors separate from playable pool, zScorePercent, batch chunking, SQLite vector cache', async () => {
+  // Calibration anchors stay fixed & balanced regardless of playable bank size.
+  assert.equal(REFERENCE_WORDS.length, CALIBRATION_ANCHORS.length);
+  assert.equal(REFERENCE_WORDS.length, 500);
+  assert.ok(WORDS.length >= 5000 && WORDS.length >= REFERENCE_WORDS.length * 10);
+
+  // zScorePercent maps z=0 → ~50% and z=+1.645σ → ~95.0%.
+  const dist = [];
+  for (let i = -20; i <= 20; i++) dist.push(0.3 + i * 0.005); // mean=0.30, std≈0.06
+  const mean = 0.3;
+  const std = Math.sqrt(dist.reduce((s, v) => s + (v - mean) ** 2, 0) / (dist.length - 1));
+  assert.ok(Math.abs(zScorePercent(mean, dist) - 50) < 0.2);
+  assert.ok(Math.abs(zScorePercent(mean + 1.64485 * std, dist) - 95) < 0.2);
+  assert.ok(zScorePercent(mean + 2.5 * std, dist) > 99);
+  assert.ok(zScorePercent(mean - 1.5 * std, dist) < 10);
+
+  // Batch chunking splits large anchor sets (e.g. Gemini 100/batch limit).
+  const batchSizes = [];
+  const fetchChunked = async (url, init) => {
+    const body = JSON.parse(init.body);
+    batchSizes.push(body.input.length);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: body.input.map((t, index) => ({
+          index,
+          embedding: VECTORS[normalizeTerm(t)] || [0.1, 0.2, 0.97],
+        })),
+      }),
+    };
+  };
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fg-sim-'));
+  const dbPath = path.join(dir, 'sim.db');
+  const store1 = new SqliteStore({ path: dbPath });
+  let firstScore = 0;
+  try {
+    const sim1 = createSimilarity({
+      store: store1,
+      env: { OPENAI_API_KEY: 'sk-test', HIDDEN_WORD_EMBEDDINGS_MODEL: 'text-embedding-3-large' },
+      fetchImpl: fetchChunked,
+      referenceWords: REF_WORDS, // 7 words
+      batchSize: 3, // forces chunks of 3, 3, 1
+      logger: { warn: () => {} },
+    });
+    const res1 = await sim1.score('rain boot', 'puddle');
+    assert.equal(res1.mode, 'embeddings');
+    assert.equal(res1.model, 'text-embedding-3-large');
+    firstScore = res1.score;
+    // Anchors split into [3, 3, 1], plus 1 call for ['rain boot', 'puddle'] (2).
+    assert.deepEqual(batchSizes, [3, 3, 1, 2]);
+  } finally {
+    store1.close();
+  }
+
+  // Brand-new server + similarity instance against the same SQLite DB:
+  // 0 API calls needed for anchors OR previously embedded words!
+  const callsAfterRestart = [];
+  const store2 = new SqliteStore({ path: dbPath });
+  try {
+    const sim2 = createSimilarity({
+      store: store2,
+      env: { OPENAI_API_KEY: 'sk-test', HIDDEN_WORD_EMBEDDINGS_MODEL: 'text-embedding-3-large' },
+      fetchImpl: async (url, init) => {
+        callsAfterRestart.push(JSON.parse(init.body).input);
+        return fetchChunked(url, init);
+      },
+      referenceWords: REF_WORDS,
+      batchSize: 3,
+      logger: { warn: () => {} },
+    });
+    const res2 = await sim2.score('rain boot', 'puddle');
+    assert.equal(res2.score, firstScore);
+    assert.equal(callsAfterRestart.length, 0, 'zero API calls after restart for cached anchors + words');
+
+    // A brand-new clue word embeds ONLY that 1 word (anchors + target still cached).
+    await sim2.score('rain boot', 'umbrella');
+    assert.deepEqual(callsAfterRestart, [['umbrella']]);
+  } finally {
+    store2.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
