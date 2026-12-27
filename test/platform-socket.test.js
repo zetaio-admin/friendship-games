@@ -1744,14 +1744,14 @@ test('admin test bench: Hidden Word bots pick words, clue, guess and pause at th
 });
 
 // ---------------------------------------------------------------------------
-// Longer websocket heartbeat (defaults: pingInterval 25s + pingTimeout 20s)
+// Prompt websocket heartbeat (detects dead/half-open sockets in ~25s)
 // ---------------------------------------------------------------------------
 
-test('websocket heartbeat uses the extended pingInterval/pingTimeout', async () => {
+test('websocket heartbeat uses prompt pingInterval/pingTimeout', async () => {
   const env = await startServer();
   try {
-    assert.equal(env.srv.io.engine.opts.pingInterval, 25000);
-    assert.equal(env.srv.io.engine.opts.pingTimeout, 300000);
+    assert.equal(env.srv.io.engine.opts.pingInterval, 10000);
+    assert.equal(env.srv.io.engine.opts.pingTimeout, 15000);
   } finally {
     await env.close();
   }

@@ -137,6 +137,7 @@ function quickTestOptions(mod) {
 
 export function createAppServer(options = {}) {
   const basePath = String(options.basePath || '').replace(/\/+$/, '');
+  const ownsStore = !options.store;
   const store = options.store || createStoreFromEnv();
   const data = new Data(store);
   const serveStatic = options.serveStatic !== false;
@@ -158,15 +159,12 @@ export function createAppServer(options = {}) {
     path: `${basePath}/socket.io`,
     serveClient: false,
     cors: options.cors,
-    // Socket.IO defaults are pingInterval 25s + pingTimeout 20s (a socket is
-    // dropped after ~45s of missed heartbeats). Hold phone connections through
-    // screen locks / flaky Wi-Fi: keepalive every 25s and wait up to 300s for a
-    // pong (~325s of grace before the server drops the socket). Note: Vercel
-    // still terminates the whole Function at its max duration (800s Pro GA;
-    // 300s Hobby) — clients reconnect
-    // transparently with fast 300ms–2s backoff and refresh stale transports on wake.
-    pingInterval: 25000,
-    pingTimeout: 300000,
+    maxHttpBufferSize: 64 * 1024,
+    // Detect dead / half-open mobile and Wi-Fi sockets promptly (~25s) instead
+    // of letting them sit as zombies for minutes. Clients auto-reconnect with
+    // fast backoff and pull the latest state immediately on connect.
+    pingInterval: 10000,
+    pingTimeout: 15000,
   });
 
   const liveRooms = new Map(); // code -> live room (runtime + game state)
@@ -241,6 +239,7 @@ export function createAppServer(options = {}) {
     rememberUser(user);
     const res = await data.saveUser(user);
     rememberUser(user);
+    leaderboardDirty = true;
     return res;
   }
   async function getUsersCached(ids) {
@@ -262,11 +261,14 @@ export function createAppServer(options = {}) {
     return out;
   }
   let leaderboardCache = { list: [], at: 0, inflight: null };
+  let leaderboardDirty = true;
   function invalidateCtx(sessionId) {
     if (sessionId) ctxExtras.delete(sessionId);
+    leaderboardDirty = true;
     leaderboardCache.at = 0;
   }
   function invalidateLeaderboard() {
+    leaderboardDirty = true;
     leaderboardCache.at = 0;
   }
   function rememberCtxExtras(session, ctx) {
@@ -280,7 +282,17 @@ export function createAppServer(options = {}) {
   }
   function dropUserCache(userId) {
     if (userId) userCache.delete(userId);
+    leaderboardDirty = true;
   }
+
+  // Periodically evict stale cache entries so memory stays bounded over long uptime.
+  const cachePruneTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of sessionCache) if (now - v.at > CACHE_TTL_MS * 6) sessionCache.delete(k);
+    for (const [k, v] of userCache) if (now - v.at > CACHE_TTL_MS * 6) userCache.delete(k);
+    for (const [k, v] of ctxExtras) if (now - v.at > CTX_EXTRAS_TTL_MS * 6) ctxExtras.delete(k);
+  }, 60000);
+  if (typeof cachePruneTimer.unref === 'function') cachePruneTimer.unref();
 
   // Per-session mutation queue: serializes host/player/timer/bot operations.
   const sessionOps = new Map(); // session id -> tail promise
@@ -399,6 +411,7 @@ export function createAppServer(options = {}) {
       gameId: room.gameId,
       sessionId: room.sessionId,
       sandbox: !!room.sandbox,
+      version: Number.isFinite(room.version) ? room.version : 1,
       phase: room.phase,
       options: { ...room.options },
       gameState: room.gameState,
@@ -417,6 +430,7 @@ export function createAppServer(options = {}) {
       gameId: snap.gameId,
       sessionId: snap.sessionId,
       sandbox: !!snap.sandbox,
+      version: Number.isFinite(snap.version) ? snap.version : 1,
       phase: snap.phase,
       options: { ...(snap.options || {}) },
       gameState: snap.gameState || null,
@@ -436,6 +450,7 @@ export function createAppServer(options = {}) {
 
   function persistRoom(room) {
     if (!room) return Promise.resolve();
+    room.version = (Number.isFinite(room.version) ? room.version : 0) + 1;
     room.persistDirty = true;
     if (room.persistRunning) return room.persistChain;
     room.persistRunning = true;
@@ -445,7 +460,8 @@ export function createAppServer(options = {}) {
           room.persistDirty = false;
           if (liveRooms.get(room.code) !== room) break;
           try {
-            await data.saveRoomSnapshot(room.code, serializeRoom(room));
+            const snap = serializeRoom(room);
+            await data.saveRoomSnapshot(room.code, snap);
           } catch (err) {
             logErr('[store] room save failed:', err.message);
           }
@@ -526,12 +542,49 @@ export function createAppServer(options = {}) {
     if (room) return room;
     const snap = await data.getRoomSnapshot(code);
     if (!snap) return null;
+    // Re-check in case another concurrent call hydrated it while awaiting.
+    room = liveRooms.get(code);
+    if (room) return room;
     room = hydrateRoom(snap);
     liveRooms.set(code, room);
     syncTimer(room);
     const session = await getSessionCached(room.sessionId);
     if (session) await scheduleBots(room, session);
     return room;
+  }
+
+  /**
+   * Read-only room view for admin overview / logs. Never populates `liveRooms`
+   * and never starts round timers or bot schedulers as a side effect.
+   */
+  async function getRoomReadOnly(code) {
+    if (!code) return null;
+    const live = liveRooms.get(code);
+    if (live) return live;
+    const snap = await data.getRoomSnapshot(code);
+    return snap ? hydrateRoom(snap) : null;
+  }
+
+  /**
+   * Rehydrate all open sessions' active game rooms on server boot so timers and
+   * sandbox bots resume cleanly after a VPS restart or deploy.
+   */
+  async function rehydrateOpenRooms() {
+    let restored = 0;
+    try {
+      const sessions = await data.listSessions();
+      for (const s of sessions) {
+        if (s && s.status === 'open' && s.gameCode) {
+          rememberSession(s);
+          const room = await getLiveRoom(s.gameCode);
+          if (room) restored += 1;
+        }
+      }
+      if (restored > 0) log(`[boot] rehydrated ${restored} active game room(s) from ${store.constructor.name}`);
+    } catch (err) {
+      logErr('[boot] room rehydration failed:', err);
+    }
+    return restored;
   }
 
   async function newRoomCode() {
@@ -733,7 +786,9 @@ export function createAppServer(options = {}) {
     } else {
       syncTimer(room);
     }
-    persistRoom(room);
+    // Commit snapshot before broadcasting/acking so a crash or restart can
+    // never roll the game back to an earlier round.
+    await persistRoom(room);
     if (session) await broadcastSession(session, { room });
     if (!st?.ended && session) await scheduleBots(room, session);
   }
@@ -935,10 +990,14 @@ export function createAppServer(options = {}) {
 
   async function getLeaderboard(limit = 50) {
     const now = Date.now();
-    if (now - leaderboardCache.at < 8000 && leaderboardCache.list) {
+    // Only rescan users when user data has actually changed (or never loaded),
+    // throttled to at most once every 3s so 1,000+ concurrent players never
+    // hammer the store with full user scans.
+    if (leaderboardCache.at > 0 && (!leaderboardDirty || now - leaderboardCache.at < 3000)) {
       return leaderboardCache.list.slice(0, limit);
     }
     if (!leaderboardCache.inflight) {
+      leaderboardDirty = false;
       leaderboardCache.inflight = data
         .listUsers()
         .then((users) => {
@@ -952,6 +1011,7 @@ export function createAppServer(options = {}) {
         })
         .catch((err) => {
           leaderboardCache.inflight = null;
+          leaderboardDirty = true;
           logErr('[leaderboard]', err.message);
           return leaderboardCache.list || [];
         });
@@ -1014,6 +1074,7 @@ export function createAppServer(options = {}) {
       const pub = st && room.phase !== 'briefing' ? mod.publicView(st, ctx) : null;
       game = {
         code: room.code,
+        version: room.version || 1,
         gameId: room.gameId,
         title: mod.meta.title,
         phase: room.phase,
@@ -1153,6 +1214,7 @@ export function createAppServer(options = {}) {
         phase: 'briefing',
         game: {
           code: room.code,
+          version: room.version || 1,
           gameId: room.gameId,
           title: mod.meta.title,
           tagline: mod.meta.tagline || null,
@@ -1170,6 +1232,7 @@ export function createAppServer(options = {}) {
       phase: room.phase,
       game: {
         code: room.code,
+        version: room.version || 1,
         gameId: room.gameId,
         title: mod.meta.title,
         room: roomWrapper(room, mod),
@@ -1260,6 +1323,7 @@ export function createAppServer(options = {}) {
       mode: 'game',
       room: {
         code: room.code,
+        version: room.version || 1,
         gameId: room.gameId,
         gameTitle: mod.meta.title,
         phase: room.phase,
@@ -1362,6 +1426,7 @@ export function createAppServer(options = {}) {
       gameId,
       sessionId: session.id,
       sandbox: !!session.sandbox,
+      version: 1,
       // Real sessions open on the pre-game briefing on the TV + phones; the
       // host starts the card draw with { type: 'startDealing' }. Sandbox
       // (admin test bench) rooms keep the immediate card draw.
@@ -1383,7 +1448,7 @@ export function createAppServer(options = {}) {
     session.defaultGameId = gameId;
     session.gameOptions = options;
     await saveSessionCached(session);
-    persistRoom(room);
+    await persistRoom(room);
     log(`[game] ${mod.meta.title} started in session ${session.code} (${members.length} players, room ${code})`);
     return ok({ room });
   }
@@ -1740,7 +1805,7 @@ export function createAppServer(options = {}) {
     }
     let activeCode = null;
     if (session.status === 'open' && session.gameCode) {
-      const room = await getLiveRoom(session.gameCode);
+      const room = await getRoomReadOnly(session.gameCode);
       if (room) {
         activeCode = room.code;
         const mod = getGame(room.gameId);
@@ -1801,7 +1866,7 @@ export function createAppServer(options = {}) {
     const rooms = new Map();
     for (const s of sessions) {
       if (s.gameCode) {
-        const room = await getLiveRoom(s.gameCode);
+        const room = await getRoomReadOnly(s.gameCode);
         if (room) rooms.set(s.gameCode, room);
       }
     }
@@ -2494,6 +2559,25 @@ export function createAppServer(options = {}) {
         socket.join(`host:${session.id}`);
         await sendHostState(socket, session);
 
+        socket.on('host:sync', async (cb) => {
+          const ack = typeof cb === 'function' ? cb : () => {};
+          try {
+            const sid = socket.data.host?.sessionId || null;
+            const fresh = (sid ? await getSessionCached(sid) : null) || (await data.getSessionByHostToken(token));
+            if (!fresh || fresh.status !== 'open' || fresh.hostToken !== token) {
+              socket.emit('host:no_session');
+              ack(fail('This session is no longer open.'));
+              return;
+            }
+            rememberSession(fresh);
+            await sendHostState(socket, fresh);
+            ack(ok());
+          } catch (err) {
+            logErr('[host:sync]', err);
+            ack(fail('Could not refresh host state.'));
+          }
+        });
+
         socket.on('host:action', async (action, cb) => {
           const ack = typeof cb === 'function' ? cb : () => {};
           try {
@@ -2538,10 +2622,13 @@ export function createAppServer(options = {}) {
             const code = normalizeCode(payload?.code);
             const session = await data.getSessionByCode(code);
             if (!session) {
-              ack({ ok: false, error: 'Session not found. Check the code on the host dashboard.' });
+              ack({ ok: false, notFound: true, error: 'Session not found. Check the code on the host dashboard.' });
               return;
             }
-            if (socket.data.tvSessionId) socket.leave(`tv:${socket.data.tvSessionId}`);
+            rememberSession(session);
+            if (socket.data.tvSessionId && socket.data.tvSessionId !== session.id) {
+              socket.leave(`tv:${socket.data.tvSessionId}`);
+            }
             socket.data.tvSessionId = session.id;
             socket.join(`tv:${session.id}`);
             const ctx = await loadCtx(session);
@@ -2552,12 +2639,41 @@ export function createAppServer(options = {}) {
             ack({ ok: false, error: 'Could not attach to that session.' });
           }
         });
+
+        socket.on('tv:sync', async (payload, cb) => {
+          const ack = typeof cb === 'function' ? cb : () => {};
+          try {
+            const sid = socket.data.tvSessionId || null;
+            let session = sid ? await getSessionCached(sid) : null;
+            if ((!session || session.status !== 'open') && payload?.code) {
+              session = await data.getSessionByCode(normalizeCode(payload.code));
+            }
+            if (!session || session.status !== 'open') {
+              ack({ ok: false, notFound: true, error: 'Session is no longer open.' });
+              return;
+            }
+            rememberSession(session);
+            if (socket.data.tvSessionId !== session.id) {
+              if (socket.data.tvSessionId) socket.leave(`tv:${socket.data.tvSessionId}`);
+              socket.data.tvSessionId = session.id;
+              socket.join(`tv:${session.id}`);
+            }
+            const ctx = await loadCtx(session);
+            socket.emit('tv:state', stampState(tvPayloadFrom(ctx), syncMeta()));
+            ack(ok());
+          } catch (err) {
+            logErr('[tv:sync]', err);
+            ack(fail('Could not refresh TV state.'));
+          }
+        });
         return;
       }
 
       // ---------- PLAYER PHONE ----------
       let user = await data.getUserByToken(cookies.dp_user);
-      let session = user?.sessionId ? await getSessionCached(user.sessionId) : null;
+      // Always verify against authoritative store on connect so a stale cache
+      // can never wrongly clear user.sessionId and kick a newly joined player.
+      let session = user?.sessionId ? await data.getSession(user.sessionId) : null;
       if (user && (!session || session.status !== 'open' || !(session.members || []).includes(user.id))) {
         user.sessionId = null;
         await saveUserCached(user).catch(() => {});
@@ -2572,6 +2688,23 @@ export function createAppServer(options = {}) {
       socket.data.user = { token: cookies.dp_user, userId: user.id };
       socket.join(`user:${user.id}`);
       await sendPlayerState(socket, session, user);
+
+      socket.on('player:sync', async (cb) => {
+        const ack = typeof cb === 'function' ? cb : () => {};
+        try {
+          const r = await resolvePlayerSocket(socket);
+          if (!r) {
+            socket.emit('player:no_session');
+            ack(fail('Your session is no longer active.'));
+            return;
+          }
+          await sendPlayerState(socket, r.session, r.user);
+          ack(ok());
+        } catch (err) {
+          logErr('[player:sync]', err);
+          ack(fail('Could not refresh player state.'));
+        }
+      });
 
       socket.on('game:draw', async (cb) => {
         const ack = typeof cb === 'function' ? cb : () => {};
@@ -2677,12 +2810,26 @@ export function createAppServer(options = {}) {
   });
 
   async function close() {
-    for (const room of liveRooms.values()) clearRoomTimer(room);
+    clearInterval(cachePruneTimer);
+    for (const room of liveRooms.values()) {
+      clearRoomTimer(room);
+      clearBotTimers(room);
+    }
+    // Flush every active room snapshot to the store before closing so restarts
+    // never lose in-flight round state.
+    await Promise.all(
+      [...liveRooms.values()].map((room) =>
+        data.saveRoomSnapshot(room.code, serializeRoom(room)).catch((err) => {
+          logErr('[close] room flush failed:', err.message);
+        }),
+      ),
+    );
     await new Promise((resolve) => io.close(() => resolve()));
     if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
+    if (ownsStore && typeof store.close === 'function') store.close();
   }
 
-  return { app, httpServer, io, store, data, close, liveRooms };
+  return { app, httpServer, io, store, data, close, liveRooms, rehydrateOpenRooms };
 }
 
 export { parseCookies };

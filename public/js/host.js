@@ -1,7 +1,7 @@
 // Host dashboard: create a session with a creation key, share the join code/QR/TV
 // link, watch members join, configure & start games, run the live clock, and see
 // points settle into players' global accounts after each game.
-import { detectBase, makeSocket, apiGet, apiPost, emitAck } from '/js/shared/conn.js';
+import { detectBase, makeSocket, forceReconnect, apiGet, apiPost, emitAck } from '/js/shared/conn.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 
 const app = document.getElementById('dash-app');
@@ -249,11 +249,23 @@ async function resyncHostState(force = false) {
     pollBusy = false;
   }
 }
-setInterval(resyncHostState, 4000);
+// Safety poll: every 4s only while disconnected; every 20s as a lightweight
+// backup while the WebSocket is healthy.
+let hostPollTick = 0;
+setInterval(() => {
+  hostPollTick += 1;
+  if (!socket || !socket.connected || hostPollTick % 5 === 0) resyncHostState();
+}, 4000);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') resyncHostState();
+  if (document.visibilityState === 'visible') {
+    if (socket?.connected && screen === 'dashboard') emitAck(socket, 'host:sync', undefined, 2500).catch(() => {});
+    else resyncHostState();
+  }
 });
-window.addEventListener('focus', () => resyncHostState());
+window.addEventListener('focus', () => {
+  if (socket?.connected && screen === 'dashboard') emitAck(socket, 'host:sync', undefined, 2500).catch(() => {});
+  else resyncHostState();
+});
 
 function reconnectSocket() {
   manualReconnect = true;
@@ -263,13 +275,12 @@ function reconnectSocket() {
   lastRev = -1;
   lastEpoch = '';
   setConnState('connecting');
-  try { socket.disconnect(); } catch {}
-  try { socket.connect(); } catch {}
+  forceReconnect(socket);
 }
 
-// Force a fresh socket handshake + host:state snapshot, with a REST resync as
-// a fallback so the dashboard always lands on the latest state.
-function manualReconnectNow() {
+// Refresh latest host:state immediately — tries a fast pull sync on the live
+// socket first, falling back to a full reconnect + REST resync if needed.
+async function manualReconnectNow() {
   if (!socket) return;
   manualReconnect = true;
   offlineNotified = false;
@@ -278,9 +289,17 @@ function manualReconnectNow() {
   lastRev = -1;
   lastEpoch = '';
   setConnState('connecting');
-  try { socket.disconnect(); } catch {}
-  try { socket.connect(); } catch {}
-  setTimeout(() => resyncHostState(true), 250);
+  if (socket.connected) {
+    const res = await emitAck(socket, 'host:sync', undefined, 2500);
+    if (res && res.ok) {
+      manualReconnect = false;
+      setConnState('online');
+      if (screen === 'dashboard') toast('Synced — latest state loaded.', 'ok');
+      return;
+    }
+  }
+  forceReconnect(socket);
+  setTimeout(() => resyncHostState(true), 300);
 }
 
 async function hostAct(action, { okMessage = '' } = {}) {

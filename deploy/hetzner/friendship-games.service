@@ -1,0 +1,34 @@
+[Unit]
+Description=Friendship Games (Node.js + Socket.IO + SQLite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=friendship
+Group=friendship
+WorkingDirectory=/opt/friendship-games
+EnvironmentFile=/etc/friendship-games/env
+ExecStart=/usr/bin/node /opt/friendship-games/server.js
+
+# Graceful shutdown: gives server.js time to flush all live rooms to SQLite.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=always
+RestartSec=2
+
+# Support 1,000–10,000+ concurrent WebSocket connections without hitting OS fd limits.
+LimitNOFILE=65536
+
+# Basic filesystem hardening.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/friendship-games
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=friendship-games
+
+[Install]
+WantedBy=multi-user.target

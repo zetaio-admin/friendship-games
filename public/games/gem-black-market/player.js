@@ -321,7 +321,8 @@ function update(p, skewMs) {
   const step = view.step || 'bid';
   const passPart = step === 'swap' ? `:${view.pass === 'ccw' ? 'ccw' : 'cw'}` : '';
   const stepKey = `${view.round ?? 1}:${step}${passPart}`;
-  if (stepKey !== lastStepKey) {
+  const stepChanged = stepKey !== lastStepKey;
+  if (stepChanged) {
     const prev = lastStepKey;
     lastStepKey = stepKey;
     resetStepState();
@@ -364,6 +365,21 @@ function update(p, skewMs) {
 
   trackEvents(view);
   trackNotices(view);
+
+  // While this player is actively choosing their opening bid, another player
+  // or bot locking in only changes the roster below: patch just the roster so
+  // we never wipe the bid picker buttons underneath their finger.
+  if (!stepChanged && step === 'bid' && you.bid == null && !localBidLocked && !view.timer?.paused) {
+    const rosterEl = root.querySelector('.gbm-bid-roster');
+    const bidPanel = root.querySelector('.gbm-bid:not(.gbm-bid-locked)');
+    if (rosterEl && bidPanel && !root.querySelector('.gbm-banner.paused')) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = renderBidRoster();
+      if (tmp.firstElementChild) rosterEl.replaceWith(tmp.firstElementChild);
+      tickCountdowns(root, skew);
+      return;
+    }
+  }
 
   render();
 }

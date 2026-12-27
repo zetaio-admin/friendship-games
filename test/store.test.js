@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MemoryStore, UpstashStore, createStoreFromEnv } from '../src/core/store.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { MemoryStore, SqliteStore, UpstashStore, createStoreFromEnv } from '../src/core/store.js';
 import { Data } from '../src/core/data.js';
 
 function fakeUpstash() {
@@ -31,28 +34,56 @@ function fakeUpstash() {
 
 for (const [name, make] of [
   ['MemoryStore', () => new MemoryStore()],
+  ['SqliteStore', () => new SqliteStore({ path: ':memory:' })],
   ['UpstashStore', () => new UpstashStore({ url: 'https://example.upstash.io', token: 'test-token', fetchImpl: fakeUpstash().fetchImpl })],
 ]) {
   test(`${name}: KV round-trip, getMany, list and JSON isolation`, async () => {
     const store = make();
-    assert.equal(await store.get('a'), null);
-    await store.set('a', { x: 1, nested: [1, 2] });
-    await store.set('b', 'str');
-    await store.set('pref:1', { n: 1 });
-    await store.set('pref:2', { n: 2 });
-    await store.set('other:1', { n: 3 });
-    const a = await store.get('a');
-    assert.deepEqual(a, { x: 1, nested: [1, 2] });
-    a.x = 999;
-    assert.equal((await store.get('a')).x, 1, 'stored values are copies');
-    assert.deepEqual(await store.getMany(['a', 'missing', 'b']), [{ x: 1, nested: [1, 2] }, null, 'str']);
-    const listed = await store.list('pref:');
-    assert.equal(listed.length, 2);
-    assert.deepEqual(listed.map((e) => e.value.n).sort(), [1, 2]);
-    await store.del('a');
-    assert.equal(await store.get('a'), null);
+    try {
+      assert.equal(await store.get('a'), null);
+      await store.set('a', { x: 1, nested: [1, 2] });
+      await store.set('b', 'str');
+      await store.set('pref:1', { n: 1 });
+      await store.set('pref:2', { n: 2 });
+      await store.set('other:1', { n: 3 });
+      const a = await store.get('a');
+      assert.deepEqual(a, { x: 1, nested: [1, 2] });
+      a.x = 999;
+      assert.equal((await store.get('a')).x, 1, 'stored values are copies');
+      assert.deepEqual(await store.getMany(['a', 'missing', 'b']), [{ x: 1, nested: [1, 2] }, null, 'str']);
+      const listed = await store.list('pref:');
+      assert.equal(listed.length, 2);
+      assert.deepEqual(listed.map((e) => e.value.n).sort(), [1, 2]);
+      await store.del('a');
+      assert.equal(await store.get('a'), null);
+    } finally {
+      store.close?.();
+    }
   });
 }
+
+test('SqliteStore persists data to disk across close and reopen', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fg-sqlite-'));
+  const dbPath = path.join(dir, 'nested', 'games.db');
+  try {
+    const s1 = new SqliteStore({ path: dbPath });
+    await s1.set('dp:room:ABCD', { round: 5, version: 12 });
+    await s1.set('dp:user:u1', { id: 'u1', name: 'Ada', points: 42 });
+    s1.close();
+
+    const s2 = new SqliteStore({ path: dbPath });
+    try {
+      assert.deepEqual(await s2.get('dp:room:ABCD'), { round: 5, version: 12 });
+      const users = await s2.list('dp:user:');
+      assert.equal(users.length, 1);
+      assert.equal(users[0].value.name, 'Ada');
+    } finally {
+      s2.close();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('UpstashStore sends the expected REST commands', async () => {
   const fake = fakeUpstash();
@@ -70,14 +101,20 @@ test('UpstashStore sends the expected REST commands', async () => {
   assert.equal(JSON.parse(fake.calls[0][2]).v, 1);
 });
 
-test('createStoreFromEnv picks Upstash when env vars exist, MemoryStore otherwise', () => {
+test('createStoreFromEnv picks SqliteStore, UpstashStore, or MemoryStore by env vars', () => {
   const saved = { ...process.env };
   try {
+    delete process.env.SQLITE_PATH;
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     delete process.env.KV_REST_API_URL;
     delete process.env.KV_REST_API_TOKEN;
     assert.ok(createStoreFromEnv() instanceof MemoryStore);
+    process.env.SQLITE_PATH = ':memory:';
+    const sq = createStoreFromEnv();
+    assert.ok(sq instanceof SqliteStore);
+    sq.close();
+    delete process.env.SQLITE_PATH;
     process.env.KV_REST_API_URL = 'https://x.upstash.io';
     process.env.KV_REST_API_TOKEN = 'tok';
     assert.ok(createStoreFromEnv() instanceof UpstashStore);
@@ -88,7 +125,7 @@ test('createStoreFromEnv picks Upstash when env vars exist, MemoryStore otherwis
     assert.ok(s instanceof UpstashStore);
     assert.equal(s.url, 'https://y.upstash.io');
   } finally {
-    for (const k of ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_URL', 'KV_REST_API_TOKEN']) {
+    for (const k of ['SQLITE_PATH', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_URL', 'KV_REST_API_TOKEN']) {
       if (saved[k] === undefined) delete process.env[k];
       else process.env[k] = saved[k];
     }
@@ -97,6 +134,7 @@ test('createStoreFromEnv picks Upstash when env vars exist, MemoryStore otherwis
 
 for (const [name, make] of [
   ['MemoryStore', () => new MemoryStore()],
+  ['SqliteStore', () => new SqliteStore({ path: ':memory:' })],
   ['UpstashStore', () => new UpstashStore({ url: 'https://example.upstash.io', token: 'test-token', fetchImpl: fakeUpstash().fetchImpl })],
 ]) {
   test(`Data layer on ${name}: users, tokens, sessions, keys, settings, admin sessions`, async () => {

@@ -1,0 +1,16 @@
+# Replace games.example.com with your real domain (pointing an A/AAAA record at
+# your Hetzner server's IP). Caddy provisions and renews HTTPS certificates
+# automatically and proxies HTTP + WebSockets natively.
+
+games.example.com {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:3000 {
+		flush_interval -1
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

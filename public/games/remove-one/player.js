@@ -18,6 +18,7 @@ let selected = []; // cards picked in the play step
 let keepSelected = null; // card picked in the keep step
 let showScores = false;
 let lastStepKey = '';
+let lastRenderSig = '';
 let tickTimer = null;
 let flash = null; // { text, tone }
 let flashTimer = null;
@@ -49,6 +50,7 @@ function resetState() {
   keepSelected = null;
   showScores = false;
   lastStepKey = '';
+  lastRenderSig = '';
   flash = null;
   if (flashTimer) clearTimeout(flashTimer);
   flashTimer = null;
@@ -96,8 +98,38 @@ function setFlash(text, tone = 'spot') {
   flashTimer = setTimeout(() => {
     flash = null;
     flashTimer = null;
-    if (root && view && view.phase === 'playing') render();
+    // Remove only the flash banner so we never tear down interactive card
+    // buttons while the player is tapping them.
+    if (root) root.querySelector('.ro-flash')?.remove();
   }, 2000);
+}
+
+// Fingerprint of everything rendered in the active playing DOM that affects
+// this player's interactive UI. When another player or bot submits while this
+// player is still picking cards, the fingerprint stays identical so we do NOT
+// wipe root.innerHTML underneath their finger.
+function renderSigFor(v) {
+  if (!v) return '';
+  if (v.phase !== 'playing') return '';
+  const you = v.you || {};
+  const locked = (v.step === 'play' && you.playSubmitted) || (v.step === 'keep' && you.keepSubmitted);
+  return JSON.stringify([
+    v.round,
+    v.step,
+    !!v.awaitingNextRound,
+    !!v.timer?.paused,
+    !!you.playSubmitted,
+    !!you.keepSubmitted,
+    you.score,
+    you.marks,
+    you.checkpoints,
+    (you.cards || []).map((c) => `${c.number}:${c.status}`),
+    you.keepOptions || null,
+    v.step === 'result' ? v.lastRound?.round : null,
+    locked ? v.submittedCount : null,
+    locked ? v.waitingNames : null,
+    showScores ? (v.standings || []).map((s) => `${s.id}:${s.score}:${s.cardsLeft}`) : null,
+  ]);
 }
 
 function update(p, skewMs) {
@@ -116,9 +148,11 @@ function update(p, skewMs) {
 
   const stepKey =
     view.phase === 'dealing' ? 'dealing' : view.phase === 'ended' ? 'ended' : `${view.round}:${view.step}`;
-  if (stepKey !== lastStepKey) {
+  const stepChanged = stepKey !== lastStepKey;
+  if (stepChanged) {
     const prev = lastStepKey;
     lastStepKey = stepKey;
+    lastRenderSig = '';
     busy = false;
     selected = [];
     keepSelected = null;
@@ -136,6 +170,18 @@ function update(p, skewMs) {
     } else if (view.step === 'keep') {
       if (keepSelected != null && !(view.you.keepOptions || []).includes(keepSelected)) keepSelected = null;
     }
+
+    const sig = renderSigFor(view);
+    if (!stepChanged && sig === lastRenderSig && root.firstElementChild) {
+      // Nothing visible to this player changed (e.g. a bot/peer locked in):
+      // keep existing buttons intact so taps are never swallowed, and just
+      // keep the clock ticking cleanly.
+      tickCountdowns(root, skew);
+      return;
+    }
+    lastRenderSig = sig;
+  } else {
+    lastRenderSig = '';
   }
   render();
 }
@@ -182,6 +228,7 @@ function render() {
     bindCommon();
     return;
   }
+  lastRenderSig = renderSigFor(view);
   root.innerHTML = renderPlaying();
   bindPlaying();
   tickCountdowns(root, skew);

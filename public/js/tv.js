@@ -1,7 +1,7 @@
 // Platform TV shell: enter session code → session waiting room (join QR, members,
 // tonight's standings, game rules slides) → mount the active game's TV module for play.
 // Visual language: "Midnight Studio" (see /css/kit.css + /css/tv.css).
-import { detectBase, makeSocket, emitAck } from '/js/shared/conn.js';
+import { detectBase, makeSocket, forceReconnect, emitAck } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
 import { confetti } from '/js/shared/reveal.js';
 import { TvSound } from '/js/tv-sound.js';
@@ -233,29 +233,76 @@ function setConnState(next) {
   updateConnUI();
 }
 
-// Force a fresh handshake + tv:attach so the TV immediately gets the latest
-// session/game snapshot (the current screen stays visible while it reconnects).
-function manualReconnectNow() {
+let attachRetryTimer = null;
+
+// Refresh latest tv:state immediately — tries tv:sync on the live socket first,
+// falling back to a clean reconnect + tv:attach if disconnected or stalled.
+async function manualReconnectNow() {
   if (!socket) return;
   manualReconnect = true;
   offlineNotified = false;
   if (offlineTimer) clearTimeout(offlineTimer);
   offlineTimer = null;
+  if (attachRetryTimer) clearTimeout(attachRetryTimer);
+  attachRetryTimer = null;
   resetRev();
   setConnState('connecting');
-  try { socket.disconnect(); } catch {}
-  try { socket.connect(); } catch {}
+  if (socket.connected && attachedCode) {
+    const res = await emitAck(socket, 'tv:sync', { code: attachedCode }, 2500);
+    if (res && res.ok) {
+      manualReconnect = false;
+      setConnState('online');
+      return;
+    }
+    if (res && res.notFound) {
+      manualReconnect = false;
+      setConnState('online');
+      attachedCode = '';
+      localStorage.removeItem('dp_tv_code');
+      showLanding('');
+      return;
+    }
+  }
+  forceReconnect(socket);
 }
+
+let tvHiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    tvHiddenAt = Date.now();
+    return;
+  }
+  const away = tvHiddenAt ? Date.now() - tvHiddenAt : 0;
+  tvHiddenAt = 0;
+  if (away >= 5000 && socket?.connected && attachedCode) {
+    emitAck(socket, 'tv:sync', { code: attachedCode }, 2500).catch(() => {});
+  }
+});
 
 async function doAttach(code, silent = false) {
   const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   if (!clean) return { ok: false, error: 'Enter the session code.' };
+  if (attachRetryTimer) {
+    clearTimeout(attachRetryTimer);
+    attachRetryTimer = null;
+  }
   const ack = await emitAck(socket, 'tv:attach', { code: clean });
   if (!ack.ok) {
-    attachedCode = '';
-    localStorage.removeItem('dp_tv_code');
-    if (!silent) showLanding(ack.error || 'Session not found.');
-    else showLanding('');
+    // Only clear the saved session code and return to landing if the server
+    // explicitly confirmed the session does not exist / was closed. On timeouts
+    // or transient network blips, keep the code and retry automatically.
+    if (ack.notFound) {
+      attachedCode = '';
+      localStorage.removeItem('dp_tv_code');
+      if (!silent) showLanding(ack.error || 'Session not found.');
+      else showLanding('');
+    } else if (silent) {
+      setConnState('connecting');
+      attachRetryTimer = setTimeout(() => {
+        attachRetryTimer = null;
+        if (attachedCode === clean && socket?.connected) doAttach(clean, true);
+      }, 2000);
+    }
     return ack;
   }
   if (clean !== attachedCode) resetRev();
@@ -265,6 +312,8 @@ async function doAttach(code, silent = false) {
 }
 
 function detachToLanding(message) {
+  if (attachRetryTimer) clearTimeout(attachRetryTimer);
+  attachRetryTimer = null;
   attachedCode = '';
   localStorage.removeItem('dp_tv_code');
   payload = null;
@@ -274,8 +323,7 @@ function detachToLanding(message) {
   stopSlides();
   resetBriefing();
   sound.scene('none');
-  socket.disconnect();
-  socket.connect();
+  forceReconnect(socket);
   showLanding(message || '');
 }
 

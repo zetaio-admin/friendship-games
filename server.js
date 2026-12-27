@@ -1,11 +1,14 @@
-// Local entry point: `npm start` → http://localhost:3000
+// Standalone server entry point (`npm start` → http://localhost:3000, or Hetzner VPS)
 import os from 'node:os';
 import { createAppServer } from './src/server.js';
 
 const port = Number(process.env.PORT) || 3000;
-const { httpServer } = createAppServer({ port });
+const host = process.env.HOST || '0.0.0.0';
+const { httpServer, store, close, rehydrateOpenRooms } = createAppServer({ port });
 
-httpServer.listen(port, '0.0.0.0', () => {
+await rehydrateOpenRooms();
+
+httpServer.listen(port, host, () => {
   const lan = [];
   for (const list of Object.values(os.networkInterfaces())) {
     for (const a of list || []) {
@@ -13,10 +16,15 @@ httpServer.listen(port, '0.0.0.0', () => {
     }
   }
   const adminKey = process.env.ADMIN_KEY ? '(from ADMIN_KEY)' : 'dev-admin';
-  const db = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL ? 'Upstash Redis' : 'in-memory (set UPSTASH_REDIS_REST_URL/TOKEN to persist)';
+  const db =
+    store.constructor.name === 'SqliteStore'
+      ? `SQLite (${store.path})`
+      : store.constructor.name === 'UpstashStore'
+        ? 'Upstash Redis'
+        : 'in-memory (set SQLITE_PATH=./data/friendship-games.db to persist)';
   const lines = [
     '',
-    "  FRIENDSHIP GAMES",
+    '  FRIENDSHIP GAMES',
     `  Landing page:                     http://localhost:${port}/`,
     `  Host dashboard (create session):  http://localhost:${port}/host`,
     `  TV screen (laptop → TV):          http://localhost:${port}/tv`,
@@ -28,3 +36,21 @@ httpServer.listen(port, '0.0.0.0', () => {
   ];
   console.log(lines.join('\n'));
 });
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n  [server] ${signal} received — flushing rooms and shutting down…`);
+  const hardExit = setTimeout(() => process.exit(1), 10000);
+  if (typeof hardExit.unref === 'function') hardExit.unref();
+  try {
+    await close();
+  } catch (err) {
+    console.error('  [server] shutdown error:', err);
+  }
+  process.exit(0);
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

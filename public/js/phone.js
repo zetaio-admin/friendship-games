@@ -2,7 +2,7 @@
 // game module (dealing / playing / ended) → session final ranking.
 // Identity is the global dp_user cookie. Visual language: "Midnight Studio"
 // (/css/kit.css + /css/app.css). Sound: /js/phone-sound.js (unlocked on first tap).
-import { detectBase, makeSocket, apiPost, emitAck } from '/js/shared/conn.js';
+import { detectBase, makeSocket, forceReconnect, apiPost, emitAck } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
 import { PhoneSound } from '/js/phone-sound.js';
 
@@ -152,9 +152,9 @@ function setConnState(next) {
   updateConnUI();
 }
 
-// Force a fresh socket handshake + latest player:state snapshot. Keeps the
-// current screen visible while reconnecting (no blank flash).
-function manualReconnectNow() {
+// Refresh latest player:state immediately — tries a fast pull sync on the
+// live socket first, and tears down/re-handshakes if disconnected or stalled.
+async function manualReconnectNow() {
   if (!socket) return;
   manualReconnect = true;
   offlineNotified = false;
@@ -162,9 +162,30 @@ function manualReconnectNow() {
   offlineTimer = null;
   resetRev();
   setConnState('connecting');
-  try { socket.disconnect(); } catch {}
-  try { socket.connect(); } catch {}
+  if (socket.connected) {
+    const res = await emitAck(socket, 'player:sync', undefined, 2500);
+    if (res && res.ok) {
+      manualReconnect = false;
+      setConnState('online');
+      if (screenKey !== 'landing') toast('Synced — latest state loaded.', 'ok');
+      return;
+    }
+  }
+  forceReconnect(socket);
 }
+
+let phoneHiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    phoneHiddenAt = Date.now();
+    return;
+  }
+  const away = phoneHiddenAt ? Date.now() - phoneHiddenAt : 0;
+  phoneHiddenAt = 0;
+  if (away >= 5000 && socket?.connected && screenKey && screenKey !== 'landing') {
+    emitAck(socket, 'player:sync', undefined, 2500).catch(() => {});
+  }
+});
 
 function wireSocket() {
   socket.on('connect', () => {
@@ -227,19 +248,18 @@ function leaveToLanding(message) {
   landError = message || '';
   resetRev();
   renderLanding();
-  reconnectSocket();
+  reconnectSocket(false);
 }
 
-function reconnectSocket() {
+function reconnectSocket(showToast = true) {
   payload = null;
   resetRev();
-  manualReconnect = true;
+  manualReconnect = !!showToast;
   offlineNotified = false;
   if (offlineTimer) clearTimeout(offlineTimer);
   offlineTimer = null;
   setConnState('connecting');
-  try { socket.disconnect(); } catch {}
-  try { socket.connect(); } catch {}
+  forceReconnect(socket);
 }
 
 function onPlayerState(p) {

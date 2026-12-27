@@ -4,16 +4,20 @@
 // REST host resync is versioned too.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { io as ioClient } from 'socket.io-client';
 import { createAppServer } from '../src/server.js';
-import { MemoryStore } from '../src/core/store.js';
+import { MemoryStore, SqliteStore } from '../src/core/store.js';
 
 process.env.ADMIN_KEY = 'test-admin-key';
 const ADMIN_KEY = process.env.ADMIN_KEY;
 
-async function startServer() {
-  const store = new MemoryStore();
+async function startServer(storeArg = null) {
+  const store = storeArg || new MemoryStore();
   const srv = createAppServer({ port: 0, quiet: true, store });
+  await srv.rehydrateOpenRooms();
   await new Promise((resolve) => srv.httpServer.listen(0, '127.0.0.1', resolve));
   const port = srv.httpServer.address().port;
   const url = `http://127.0.0.1:${port}`;
@@ -254,7 +258,120 @@ test('state sync: versioned payloads, concurrent actions serialized, no stale ho
     assert.equal(host.last.game.round, 2);
     assert.equal(host.last.game.awaitingNextRound, false);
     assert.equal(sessionId, host.last.session.id);
+
+    // ---- Explicit pull-sync events work for host, TV, and players ----
+    const hostRevBefore = host.last.rev;
+    assert.equal((await host.ack('host:sync')).ok, true);
+    await host.wait((s) => s.rev > hostRevBefore && s.game.round === 2);
+
+    const tvRevBefore = tv.last.rev;
+    assert.equal((await tv.ack('tv:sync', { code })).ok, true);
+    await tv.wait((s) => s.rev > tvRevBefore && s.game.view.round === 2);
+
+    const p0RevBefore = players[0].peer.last.rev;
+    assert.equal((await players[0].peer.ack('player:sync')).ok, true);
+    await players[0].peer.wait((s) => s.rev > p0RevBefore && s.view.round === 2);
+
+    // ---- Unknown TV code explicitly flags notFound: true ----
+    const badTv = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state'] }));
+    await badTv.connected;
+    const badAttach = await badTv.ack('tv:attach', { code: 'ZZZZ' });
+    assert.equal(badAttach.ok, false);
+    assert.equal(badAttach.notFound, true);
   } finally {
     await env.close();
+  }
+});
+
+test('SQLite persistence: full server restart mid-game preserves exact round without rollback', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fg-restart-'));
+  const dbPath = path.join(dir, 'state.db');
+  let store1 = new SqliteStore({ path: dbPath });
+  let env1 = await startServer(store1);
+  let hostCookie = '';
+  let playerCookies = [];
+  let code = '';
+  let roomVersionBefore = 0;
+
+  try {
+    const adm = await req(env1.url, '/api/admin/login', { body: { key: ADMIN_KEY } });
+    const keyRes = await req(env1.url, '/api/admin/action', { cookie: adm.cookie, body: { type: 'createKeys', count: 1, label: 'restart' } });
+    const hc = await req(env1.url, '/api/host/create', {
+      body: { creationKey: keyRes.json.keys[0].id, hostName: 'Host', sessionName: 'Restart Night', startingPoints: 20 },
+    });
+    hostCookie = hc.cookie;
+    code = hc.json.session.code;
+
+    const host = env1.track(new Peer(env1.url, { cookie: hostCookie, role: 'host', events: ['host:state'] }));
+    await host.connected;
+    await host.wait((s) => s.session?.code === code);
+
+    const peers = [];
+    for (const nm of ['Ana', 'Ben', 'Cid']) {
+      const j = await req(env1.url, '/api/join', { body: { code, name: nm } });
+      playerCookies.push({ name: nm, cookie: j.cookie });
+      const p = env1.track(new Peer(env1.url, { cookie: j.cookie, role: 'player', events: ['player:state'] }));
+      await p.connected;
+      await p.wait((s) => s.mode === 'waiting');
+      peers.push(p);
+    }
+
+    assert.equal((await host.ack('host:action', { type: 'setGameSetup', gameId: 'remove-one', options: { cycles: 1, playSeconds: 90, keepSeconds: 40 } })).ok, true);
+    assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'remove-one' })).ok, true);
+    await host.wait((s) => s.game?.phase === 'briefing');
+    assert.equal((await host.ack('host:action', { type: 'startDealing' })).ok, true);
+    await host.wait((s) => s.game?.phase === 'dealing');
+    await Promise.all(peers.map((p) => p.ack('game:draw')));
+    await host.wait((s) => s.game?.allDrawn === true);
+    assert.equal((await host.ack('host:action', { type: 'beginRound1' })).ok, true);
+    await host.wait((s) => s.game?.round === 1);
+
+    // Advance cleanly through Round 1 & Round 2 into Round 3.
+    for (const [r, cards] of [
+      [1, [[1, 2], [3, 4], [5, 6]]],
+      [2, [[3, 4], [5, 6], [7, 8]]],
+    ]) {
+      await Promise.all(peers.map((p, i) => p.ack('game:action', { type: 'play', cards: cards[i] })));
+      await host.wait((s) => s.game?.round === r && s.game?.host?.stepLabel === 'KEEP ONE CARD');
+      await Promise.all(peers.map((p, i) => p.ack('game:action', { type: 'keep', card: cards[i][0] })));
+      await host.wait((s) => s.game?.round === r && s.game?.awaitingNextRound === true);
+      assert.equal((await host.ack('host:action', { type: 'startRound' })).ok, true);
+      await host.wait((s) => s.game?.round === r + 1 && s.game?.awaitingNextRound === false);
+    }
+
+    roomVersionBefore = host.last.game.version;
+    assert.ok(roomVersionBefore > 1);
+  } finally {
+    await env1.close();
+    store1.close();
+  }
+
+  // Boot a completely fresh server process against the same SQLite DB.
+  const store2 = new SqliteStore({ path: dbPath });
+  const env2 = await startServer(store2);
+  try {
+    const host2 = env2.track(new Peer(env2.url, { cookie: hostCookie, role: 'host', events: ['host:state'] }));
+    await host2.connected;
+    const hs = await host2.wait((s) => s.game && s.game.round === 3);
+    assert.equal(hs.game.round, 3, 'host resumes directly on Round 3 after server restart');
+    assert.equal(hs.game.awaitingNextRound, false);
+    assert.ok(hs.game.version >= roomVersionBefore);
+
+    const tv2 = env2.track(new Peer(env2.url, { role: 'tv', events: ['tv:state'] }));
+    await tv2.connected;
+    assert.equal((await tv2.ack('tv:attach', { code })).ok, true);
+    const ts = await tv2.wait((s) => s.game?.view?.round === 3);
+    assert.equal(ts.game.view.step, 'play');
+
+    for (const pc of playerCookies) {
+      const p2 = env2.track(new Peer(env2.url, { cookie: pc.cookie, role: 'player', events: ['player:state'] }));
+      await p2.connected;
+      const ps = await p2.wait((s) => s.mode === 'game' && s.view?.round === 3);
+      assert.equal(ps.view.step, 'play');
+    }
+  } finally {
+    await env2.close();
+    store2.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

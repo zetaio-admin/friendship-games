@@ -5,19 +5,29 @@
  * keys, settings, admin sessions, finished/active game snapshots) in a tiny async
  * KV interface:  get(key), set(key, value), del(key), list(prefix), getMany(keys).
  *
- * Two implementations ship:
+ * Three implementations ship:
  *  - MemoryStore   — process memory (great for local dev / tests; lost on restart)
- *  - UpstashStore  — Upstash Redis over its REST API (free tier, ideal on Vercel).
- *                    Works with UPSTASH_REDIS_REST_URL/TOKEN or Vercel KV's
- *                    KV_REST_API_URL/TOKEN env names. No npm dependency (uses fetch).
+ *  - SqliteStore   — local SQLite in WAL mode via built-in `node:sqlite` (zero npm
+ *                    deps, <1ms latency, $0/mo, ideal for a Hetzner / VPS / Fly.io
+ *                    single-instance deployment). Enabled via SQLITE_PATH env var.
+ *  - UpstashStore  — Upstash Redis over its REST API (works with
+ *                    UPSTASH_REDIS_REST_URL/TOKEN or KV_REST_API_URL/TOKEN).
  *
  * Live game rooms stay in process memory for realtime speed and are written
- * through to this store after every mutation (see src/server.js), so another
- * instance / a restarted instance can rehydrate a room from the database.
- *
- * Adding Postgres/Supabase/Neon later = implement the same 5 methods (a JSONB
- * table keyed by text primary key is enough) and pass `createAppServer({ store })`.
+ * through to this store after every mutation (see src/server.js), so a restarted
+ * server cleanly rehydrates every active room from disk/database.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+
+function prefixUpperBound(prefix) {
+  if (!prefix) return null;
+  const last = prefix.charCodeAt(prefix.length - 1);
+  return prefix.slice(0, -1) + String.fromCharCode(last + 1);
+}
 
 export class MemoryStore {
   constructor() {
@@ -50,6 +60,101 @@ export class MemoryStore {
       if (k.startsWith(prefix)) out.push({ key: k, value: JSON.parse(raw) });
     }
     return out;
+  }
+
+  close() {}
+}
+
+export class SqliteStore {
+  constructor({ path: dbPath = './data/friendship-games.db' } = {}) {
+    this.path = String(dbPath || './data/friendship-games.db');
+    if (this.path !== ':memory:') {
+      fs.mkdirSync(path.dirname(path.resolve(this.path)), { recursive: true });
+    }
+    const { DatabaseSync } = require('node:sqlite');
+    this.db = new DatabaseSync(this.path);
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA busy_timeout = 5000;
+      PRAGMA temp_store = MEMORY;
+      CREATE TABLE IF NOT EXISTS kv (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
+    this.stmtGet = this.db.prepare('SELECT value FROM kv WHERE key = ?');
+    this.stmtSet = this.db.prepare(
+      'INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+    );
+    this.stmtDel = this.db.prepare('DELETE FROM kv WHERE key = ?');
+    this.stmtListAll = this.db.prepare('SELECT key, value FROM kv');
+    this.stmtListRange = this.db.prepare('SELECT key, value FROM kv WHERE key >= ? AND key < ?');
+  }
+
+  async get(key) {
+    const row = this.stmtGet.get(String(key));
+    if (!row || row.value == null) return null;
+    try {
+      return JSON.parse(row.value);
+    } catch {
+      return null;
+    }
+  }
+
+  async set(key, value) {
+    this.stmtSet.run(String(key), JSON.stringify(value), Date.now());
+  }
+
+  async del(key) {
+    this.stmtDel.run(String(key));
+  }
+
+  async getMany(keys) {
+    if (!keys || keys.length === 0) return [];
+    const found = new Map();
+    for (let i = 0; i < keys.length; i += 200) {
+      const chunk = keys.slice(i, i + 200).map(String);
+      const placeholders = chunk.map(() => '?').join(',');
+      const stmt = this.db.prepare(`SELECT key, value FROM kv WHERE key IN (${placeholders})`);
+      const rows = stmt.all(...chunk);
+      for (const row of rows) {
+        try {
+          found.set(row.key, JSON.parse(row.value));
+        } catch {
+          found.set(row.key, null);
+        }
+      }
+    }
+    return keys.map((k) => {
+      const v = found.get(String(k));
+      return v === undefined ? null : v;
+    });
+  }
+
+  async list(prefix) {
+    const pref = String(prefix || '');
+    const upper = prefixUpperBound(pref);
+    const rows = upper ? this.stmtListRange.all(pref, upper) : this.stmtListAll.all();
+    const out = [];
+    for (const row of rows) {
+      try {
+        const val = JSON.parse(row.value);
+        if (val != null) out.push({ key: row.key, value: val });
+      } catch {
+        /* ignore corrupt row */
+      }
+    }
+    return out;
+  }
+
+  close() {
+    try {
+      this.db.close();
+    } catch {
+      /* already closed */
+    }
   }
 }
 
@@ -139,6 +244,8 @@ export class UpstashStore {
 }
 
 export function createStoreFromEnv() {
+  const sqlitePath = process.env.SQLITE_PATH;
+  if (sqlitePath) return new SqliteStore({ path: sqlitePath });
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
   if (url && token) return new UpstashStore({ url, token });

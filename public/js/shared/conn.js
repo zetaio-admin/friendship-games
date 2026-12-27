@@ -1,5 +1,5 @@
-// Runtime connection helpers — work both on a local server (base '') and on Vercel
-// (the API + Socket.IO live under /api/server/* inside a single WebSocket Function).
+// Runtime connection helpers — work both on a standalone server (Hetzner/VPS/local,
+// base '') and on Vercel Functions (base '/api/server').
 
 let cachedBase = null;
 
@@ -19,8 +19,9 @@ async function probeHealth(base) {
 
 export async function detectBase() {
   if (cachedBase !== null) return cachedBase;
-  // HTTPS deployments (Vercel) use the /api/server function prefix; local HTTP uses the root.
-  const order = location.protocol === 'https:' ? ['/api/server', ''] : ['', '/api/server'];
+  // Probe root ('') first (standalone VPS / local server), falling back to
+  // '/api/server' only if hosted as a Vercel Function.
+  const order = ['', '/api/server'];
   cachedBase = '';
   for (const candidate of order) {
     if (await probeHealth(candidate)) {
@@ -35,62 +36,97 @@ export function getBase() {
   return cachedBase || '';
 }
 
+export function forceReconnect(socket) {
+  if (!socket) return;
+  try {
+    socket.disconnect();
+  } catch {}
+  setTimeout(() => {
+    try {
+      socket.connect();
+    } catch {}
+  }, 60);
+}
+
 export function makeSocket(base, role = 'player') {
   const opts = {
     path: `${base}/socket.io`,
     auth: { role },
-    // Fast, aggressive reconnection: Vercel closes every WebSocket when the
-    // Function hits its max duration (5 min on Hobby, 13–30 min on Pro), and
-    // phones drop transports on Wi-Fi/cellular handoffs. Retry every 300ms,
-    // backing off only to 2s, so a cutover is practically invisible.
-    timeout: 45000,
+    // Fast, aggressive reconnection for mobile Wi-Fi/cellular handoffs and
+    // server restarts: retry every 300ms, backing off only to 2s.
+    timeout: 20000,
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 300,
     reconnectionDelayMax: 2000,
     randomizationFactor: 0.3,
+    // Prefer direct WebSocket; allow polling fallback on standalone servers
+    // (helps on strict hotel/corporate Wi-Fi), while Vercel requires websocket-only.
+    transports: base ? ['websocket'] : ['websocket', 'polling'],
   };
-  if (base) opts.transports = ['websocket']; // required on Vercel WebSocket Functions
   const socket = window.io(opts);
 
-  // Track the last heartbeat/packet from the server. The server pings every
-  // 25s; if nothing has arrived for a while (phone slept, tab was frozen, or
-  // the Vercel Function rolled over), revive the transport instead of waiting
-  // for Socket.IO's long ping timeout. Also retry immediately whenever the
-  // browser says the network or the tab is back.
+  // Track the last server heartbeat or packet. Server pings every 10s
+  // (pingTimeout 15s); a foreground watchdog checks every 10s so half-open
+  // "zombie" sockets are revived even while the user is actively looking at
+  // the screen without switching tabs.
   let lastSeenAt = Date.now();
   let hiddenAt = 0;
+  let wiredEngine = null;
   const markSeen = () => {
     lastSeenAt = Date.now();
   };
-  socket.on('connect', markSeen);
+  const wireEngine = () => {
+    const engine = socket.io && socket.io.engine;
+    if (!engine || engine === wiredEngine) return;
+    wiredEngine = engine;
+    if (typeof engine.on === 'function') {
+      engine.on('ping', markSeen);
+      engine.on('pong', markSeen);
+      engine.on('packet', markSeen);
+    }
+  };
+  socket.on('connect', () => {
+    markSeen();
+    wireEngine();
+  });
+  socket.onAny?.(markSeen);
   if (socket.io && typeof socket.io.on === 'function') {
-    socket.io.on('open', markSeen);
+    socket.io.on('open', () => {
+      markSeen();
+      wireEngine();
+    });
     socket.io.on('ping', markSeen);
     socket.io.on('packet', markSeen);
   }
-  const revive = (forceStale = false) => {
+  wireEngine();
+
+  const revive = (forceStale = false, staleMs = 35000) => {
     if (!socket) return;
     if (!socket.connected) {
       try { socket.connect(); } catch {}
       return;
     }
     if (!forceStale) return;
-    const stale = Date.now() - lastSeenAt > 75000;
-    if (!stale) return;
+    if (Date.now() - lastSeenAt <= staleMs) return;
     try {
       const engine = socket.io && socket.io.engine;
       if (engine && typeof engine.close === 'function') engine.close();
-      else {
-        socket.disconnect();
-        socket.connect();
-      }
+      else forceReconnect(socket);
     } catch {}
   };
+
+  // Active watchdog: catches silent TCP drops while the tab stays open.
+  const watchdog = setInterval(() => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (socket.connected) revive(true, 35000);
+  }, 10000);
+  if (typeof watchdog.unref === 'function') watchdog.unref();
+
   if (typeof window !== 'undefined') {
     window.addEventListener('online', () => revive(false));
-    window.addEventListener('pageshow', () => revive(true));
-    window.addEventListener('focus', () => revive(true));
+    window.addEventListener('pageshow', () => revive(true, 25000));
+    window.addEventListener('focus', () => revive(true, 25000));
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
@@ -100,7 +136,7 @@ export function makeSocket(base, role = 'player') {
       }
       const away = hiddenAt ? Date.now() - hiddenAt : 0;
       hiddenAt = 0;
-      revive(away >= 15000);
+      revive(away >= 10000, 25000);
     });
   }
   return socket;
