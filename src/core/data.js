@@ -11,6 +11,7 @@ export const K = {
   sessionCode: (code) => `dp:sessioncode:${code}`,
   hostToken: (token) => `dp:hosttoken:${token}`,
   createKey: (id) => `dp:createkey:${id}`,
+  billingOrder: (id) => `dp:order:${id}`,
   adminSess: (token) => `dp:adminsession:${token}`,
   room: (code) => `dp:room:${code}`,
 };
@@ -132,11 +133,25 @@ export class Data {
     throw new Error('Could not allocate a session code.');
   }
 
-  async createSession({ hostName, name, startingPoints, creationKeyId, sandbox = false, botSpeed = null }) {
+  async createSession({
+    hostName,
+    name,
+    startingPoints,
+    creationKeyId,
+    sandbox = false,
+    botSpeed = null,
+    tier = 'standard',
+    maxPlayers = null,
+    sessionHours = null,
+    hostPinHash = null,
+    hostPinSalt = null,
+  }) {
     const now = Date.now();
     const hostToken = randomToken(24);
     const tvToken = randomToken(18);
     const code = await this.newSessionCode();
+    const parsedMax = Number.isFinite(Number(maxPlayers)) && Number(maxPlayers) > 0 ? Math.trunc(Number(maxPlayers)) : null;
+    const parsedHours = Number.isFinite(Number(sessionHours)) && Number(sessionHours) > 0 ? Number(sessionHours) : null;
     const session = {
       id: crypto.randomUUID(),
       code,
@@ -144,6 +159,12 @@ export class Data {
       hostName,
       sandbox: !!sandbox,
       botSpeed: sandbox ? (botSpeed === 'fast' ? 'fast' : 'normal') : null,
+      tier: String(tier || 'standard').slice(0, 24),
+      maxPlayers: parsedMax,
+      sessionHours: parsedHours,
+      expiresAt: parsedHours ? now + Math.round(parsedHours * 3600 * 1000) : null,
+      hostPinHash: hostPinHash || null,
+      hostPinSalt: hostPinSalt || null,
       // Privileged action log sharing (admin toggles it per session) and
       // per-game log snapshots kept after rooms are deleted.
       hostLog: false,
@@ -223,10 +244,28 @@ export class Data {
   }
 
   // --- creation keys (special UUIDs that authorise creating a session) --------
-  async createKey({ label = '', createdBy = 'admin' } = {}) {
+  async createKey({
+    label = '',
+    createdBy = 'admin',
+    tier = 'standard',
+    maxPlayers = null,
+    sessionHours = null,
+    expiresAt = null,
+    orderId = null,
+    buyerEmail = null,
+  } = {}) {
+    const parsedMax = Number.isFinite(Number(maxPlayers)) && Number(maxPlayers) > 0 ? Math.trunc(Number(maxPlayers)) : null;
+    const parsedHours = Number.isFinite(Number(sessionHours)) && Number(sessionHours) > 0 ? Number(sessionHours) : null;
+    const parsedExp = Number.isFinite(Number(expiresAt)) && Number(expiresAt) > 0 ? Math.trunc(Number(expiresAt)) : null;
     const key = {
       id: crypto.randomUUID(),
       label: String(label || '').slice(0, 60),
+      tier: String(tier || 'standard').slice(0, 24),
+      maxPlayers: parsedMax,
+      sessionHours: parsedHours,
+      expiresAt: parsedExp,
+      orderId: orderId ? String(orderId).slice(0, 120) : null,
+      buyerEmail: buyerEmail ? String(buyerEmail).slice(0, 120) : null,
       createdAt: Date.now(),
       createdBy,
       usedAt: null,
@@ -235,6 +274,19 @@ export class Data {
     };
     await this.store.set(K.createKey(key.id), key);
     return key;
+  }
+
+  // --- paid billing orders (idempotency + instant claim after checkout) -------
+  async getBillingOrder(orderId) {
+    const clean = String(orderId || '').trim();
+    if (!clean) return null;
+    return this.store.get(K.billingOrder(clean));
+  }
+
+  async saveBillingOrder(order) {
+    if (!order?.orderId) return null;
+    await this.store.set(K.billingOrder(order.orderId), order);
+    return order;
   }
 
   async getKey(id) {

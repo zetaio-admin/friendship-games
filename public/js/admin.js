@@ -574,6 +574,13 @@ function renderOverview() {
           <div class="card-head"><h2>Session creation keys</h2><span class="muted small">UUIDs that authorise creating a session</span></div>
           <form id="keys-form" class="inline-form" style="margin-bottom:10px">
             <label class="field">Label (optional)<input id="key-label" maxlength="60" placeholder="e.g. Friday night"></label>
+            <label class="field" style="max-width:190px">Pass tier
+              <select id="key-preset">
+                <option value="unlimited">Unlimited (admin)</option>
+                <option value="night">Game Night (12p · 12h)</option>
+                <option value="party">Party / Team (40p · 24h)</option>
+              </select>
+            </label>
             <label class="field" style="max-width:90px">How many<input id="key-count" type="number" min="1" max="20" value="1"></label>
             <button class="btn primary small" type="submit">Generate</button>
           </form>
@@ -593,7 +600,7 @@ function renderOverview() {
                         <span class="key-id">${esc(k.id)}</span>
                         ${status}
                         ${!k.usedAt && !k.revokedAt ? `<button class="btn small ghost" data-copy="${esc(k.id)}">Copy</button><button class="btn small ghost" data-revoke-key="${esc(k.id)}">Revoke</button>` : ''}
-                        <span class="key-meta">${esc(k.label || 'No label')} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
+                        <span class="key-meta">${esc(k.label || 'No label')}${k.maxPlayers ? ` · max ${k.maxPlayers}p` : ''}${k.sessionHours ? ` · ${k.sessionHours}h pass` : ''} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
                       </div>`;
                     })
                     .join('')
@@ -857,7 +864,14 @@ function bindOverview() {
     e.preventDefault();
     const label = document.getElementById('key-label').value.trim();
     const count = Math.max(1, Math.min(20, Number(document.getElementById('key-count').value) || 1));
-    await act({ type: 'createKeys', label, count }, { okMessage: `Generated ${count} key${count === 1 ? '' : 's'}.` });
+    const preset = document.getElementById('key-preset')?.value || 'unlimited';
+    const extra =
+      preset === 'night'
+        ? { tier: 'night', maxPlayers: 12, sessionHours: 12, validDays: 180 }
+        : preset === 'party'
+          ? { tier: 'party', maxPlayers: 40, sessionHours: 24, validDays: 180 }
+          : { tier: 'standard' };
+    await act({ type: 'createKeys', label, count, ...extra }, { okMessage: `Generated ${count} key${count === 1 ? '' : 's'}.` });
   });
 
   const settingsForm = document.getElementById('settings-form');

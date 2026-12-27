@@ -73,12 +73,17 @@ else
   echo "    /etc/friendship-games/env already exists — left untouched."
 fi
 
-echo "==> 6/7 Configuring Caddy & systemd service..."
+echo "==> 6/7 Configuring Caddy, systemd service & hourly SQLite backup timer..."
 sed "s/games\.example\.com/${DOMAIN}/g" /opt/friendship-games/deploy/hetzner/Caddyfile >/etc/caddy/Caddyfile
 cp /opt/friendship-games/deploy/hetzner/friendship-games.service /etc/systemd/system/friendship-games.service
+cp /opt/friendship-games/deploy/hetzner/friendship-games-backup.service /etc/systemd/system/friendship-games-backup.service
+cp /opt/friendship-games/deploy/hetzner/friendship-games-backup.timer /etc/systemd/system/friendship-games-backup.timer
+mkdir -p /var/backups/friendship-games
+chmod 750 /var/backups/friendship-games
 
 systemctl daemon-reload
 systemctl enable --now friendship-games
+systemctl enable --now friendship-games-backup.timer
 systemctl reload caddy || systemctl restart caddy
 
 echo "==> 7/7 Enabling UFW firewall (SSH 22, HTTP 80, HTTPS 443)..."

@@ -157,6 +157,78 @@ async function hydrateGameShelf() {
 hydrateGameShelf();
 
 // ---------------------------------------------------------------------------
+// Pricing & Pass checkout wiring (hydrates checkout URLs from /api/billing/plans)
+// ---------------------------------------------------------------------------
+
+let livePlans = {};
+function applyPricingVisibility(enabled) {
+  document.querySelectorAll('[data-pricing-only]').forEach((el) => {
+    el.hidden = !enabled;
+  });
+  document.querySelectorAll('[data-pricing-off]').forEach((el) => {
+    el.hidden = !!enabled;
+  });
+}
+
+async function hydrateBillingPlans() {
+  try {
+    const base = await detectBase();
+    const res = await apiGet(base, '/billing/plans');
+    const enabled = !!(res.ok && res.json && res.json.pricingEnabled);
+    applyPricingVisibility(enabled);
+    if (enabled && Array.isArray(res.json.plans)) {
+      for (const p of res.json.plans) livePlans[p.id] = p;
+    }
+  } catch {
+    applyPricingVisibility(false);
+  }
+}
+hydrateBillingPlans();
+
+const passModal = document.getElementById('pass-modal');
+const passModalTitle = document.getElementById('pass-modal-title');
+const passModalBadge = document.getElementById('pass-modal-badge');
+const passModalCopy = document.getElementById('pass-modal-copy');
+const passModalClose = document.getElementById('pass-modal-close');
+
+function closePassModal() {
+  if (passModal) passModal.hidden = true;
+}
+if (passModalClose) passModalClose.addEventListener('click', closePassModal);
+if (passModal) {
+  passModal.addEventListener('click', (e) => {
+    if (e.target === passModal) closePassModal();
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && passModal && !passModal.hidden) closePassModal();
+});
+
+document.addEventListener('click', (e) => {
+  const trigger = e.target.closest?.('[data-buy-plan]');
+  if (!trigger) return;
+  const planId = trigger.dataset.buyPlan;
+  const plan = livePlans[planId];
+  if (plan && plan.checkoutUrl) {
+    e.preventDefault();
+    window.location.href = plan.checkoutUrl;
+    return;
+  }
+  if (trigger.tagName === 'BUTTON' || trigger.getAttribute('href') === '#pricing') {
+    e.preventDefault();
+    if (passModal) {
+      if (passModalBadge) passModalBadge.textContent = plan ? `${plan.priceLabel} · ${plan.cadence}` : 'Prepaid pass';
+      if (passModalTitle) passModalTitle.textContent = plan ? plan.name : 'Game Night Pass';
+      if (passModalCopy) {
+        passModalCopy.textContent =
+          'Self-serve checkout activates as soon as Stripe or Lemon Squeezy links are configured. Already have a host creation key? Open the host dashboard to start your room right away.';
+      }
+      passModal.hidden = false;
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Footer year
 // ---------------------------------------------------------------------------
 

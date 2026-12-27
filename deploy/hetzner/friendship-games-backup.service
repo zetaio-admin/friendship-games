@@ -1,0 +1,10 @@
+[Unit]
+Description=Friendship Games (Whisoo) hourly SQLite backup to local disk + Cloudflare R2
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/friendship-games/deploy/hetzner/backup.sh
+Nice=10
+IOSchedulingClass=idle

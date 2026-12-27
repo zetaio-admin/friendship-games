@@ -15,6 +15,16 @@ import { Data, randomCode, randomToken, publicUser } from './core/data.js';
 import { getGame, listGameMetas } from './games.js';
 import { getBot } from './bots.js';
 import { createSimilarity } from './similarity.js';
+import {
+  isPricingEnabled,
+  getPlans,
+  findPlan,
+  verifyStripeSignature,
+  verifyLemonSqueezySignature,
+  verifyGumroadRequest,
+  parseBillingWebhook,
+  sendPassEmail,
+} from './billing.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -89,6 +99,27 @@ function safeEqual(a, b) {
   const bb = Buffer.from(String(b ?? ''));
   if (ab.length !== bb.length) return false;
   return crypto.timingSafeEqual(ab, bb);
+}
+
+function normalizeHostPin(raw) {
+  const clean = String(raw ?? '').trim();
+  if (!clean) return '';
+  return /^\d{4,8}$/.test(clean) ? clean : null;
+}
+
+function hashHostPin(pin, salt = randomToken(16)) {
+  const derived = crypto.scryptSync(String(pin), String(salt), 32).toString('hex');
+  return { salt, hash: derived };
+}
+
+function verifyHostPin(pin, salt, expectedHash) {
+  if (!pin || !salt || !expectedHash) return false;
+  const derived = crypto.scryptSync(String(pin), String(salt), 32).toString('hex');
+  return safeEqual(derived, expectedHash);
+}
+
+function isSessionExpired(session, now = Date.now()) {
+  return !!(session && Number.isFinite(Number(session.expiresAt)) && session.expiresAt > 0 && now >= Number(session.expiresAt));
 }
 
 function lanAddresses() {
@@ -180,7 +211,17 @@ export function createAppServer(options = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
-  app.use(express.json({ limit: '32kb' }));
+  const env = options.env || process.env;
+  app.use(
+    express.json({
+      limit: '64kb',
+      verify: (req, res, buf) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
+  // Gumroad Ping webhooks submit application/x-www-form-urlencoded bodies.
+  app.use(express.urlencoded({ extended: false, limit: '64kb' }));
 
   const httpServer = createServer(app);
   const io = new Server(httpServer, {
@@ -432,6 +473,21 @@ export function createAppServer(options = {}) {
       if (sessionOps.get(key) === tail) sessionOps.delete(key);
     });
     sessionOps.set(key, tail);
+    return run;
+  }
+
+  // Per-key / per-order serialization lock so single-use creation keys and
+  // billing webhooks can never be double-redeemed under concurrent requests.
+  const keyOps = new Map();
+  function withKeyLock(lockId, fn) {
+    const k = String(lockId || '__key__');
+    const prev = keyOps.get(k) || Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    let tail;
+    tail = run.catch(() => {}).finally(() => {
+      if (keyOps.get(k) === tail) keyOps.delete(k);
+    });
+    keyOps.set(k, tail);
     return run;
   }
 
@@ -1259,6 +1315,12 @@ export function createAppServer(options = {}) {
         id: session.id,
         name: session.name,
         code: session.code,
+        tier: session.tier || 'standard',
+        maxPlayers: session.maxPlayers || null,
+        sessionHours: session.sessionHours || null,
+        expiresAt: session.expiresAt || null,
+        expired: isSessionExpired(session),
+        hasHostPin: !!session.hostPinHash,
         tvToken: ensureTvToken(session),
         tvCount: pairedTvCount(session.id),
         pendingTvPairs: listPendingTvPairs(session.id),
@@ -1547,6 +1609,9 @@ export function createAppServer(options = {}) {
 
   async function startGameOnSession(session, gameId) {
     if (session.finalizedAt) return fail('The session has ended. Return to the lobby to play more games.');
+    if (isSessionExpired(session)) {
+      return fail('This game night pass has expired. End the session to reveal final standings, or start a new pass.');
+    }
     if (session.gameCode) return fail('A game is already running. Finish it first.');
     const mod = getGame(gameId);
     if (!mod) return fail('Unknown game.');
@@ -2212,6 +2277,10 @@ export function createAppServer(options = {}) {
         res.status(409).json({ ok: false, error: 'This game night has ended. Ask the host for a new session.' });
         return;
       }
+      if (isSessionExpired(session)) {
+        res.status(409).json({ ok: false, error: 'This game night pass has expired. Ask the host to open a new session.' });
+        return;
+      }
       const cookies = parseCookies(req.headers.cookie);
       let user = await data.getUserByToken(cookies.dp_user);
       if (user) rememberUser(user);
@@ -2276,6 +2345,13 @@ export function createAppServer(options = {}) {
         res.status(409).json({ ok: false, error: 'That name is already taken in this session. Try another.' });
         return;
       }
+      if (session.maxPlayers && !session.members.includes(user?.id) && session.members.length >= session.maxPlayers) {
+        res.status(409).json({
+          ok: false,
+          error: `This session has reached its pass limit (${session.maxPlayers} players).`,
+        });
+        return;
+      }
 
       if (!user) {
         const settings = await data.getSettings();
@@ -2338,14 +2414,19 @@ export function createAppServer(options = {}) {
         return;
       }
       const keyId = normalizeUuid(req.body?.creationKey);
-      const key = await data.getKey(keyId);
-      if (!key || key.revokedAt || key.usedAt) {
+      if (!keyId) {
         res.status(403).json({ ok: false, error: 'Invalid session creation key. Ask the admin for a fresh key.' });
         return;
       }
       const hostName = normalizeName(req.body?.hostName);
       if (!hostName) {
         res.status(400).json({ ok: false, error: 'Enter your name.' });
+        return;
+      }
+      const rawPin = req.body?.hostPin;
+      const hostPin = normalizeHostPin(rawPin);
+      if (rawPin !== undefined && rawPin !== null && String(rawPin).trim() !== '' && hostPin === null) {
+        res.status(400).json({ ok: false, error: 'Recovery PIN must be 4 to 8 digits.' });
         return;
       }
       let sessionName = normalizeName(req.body?.sessionName) || `${hostName}'s game night`;
@@ -2359,18 +2440,213 @@ export function createAppServer(options = {}) {
         res.status(400).json({ ok: false, error: `Starting points must be between 0 and ${MAX_STARTING_POINTS}.` });
         return;
       }
-      const session = await data.createSession({
-        hostName,
-        name: sessionName,
-        startingPoints: Math.trunc(startingPoints),
-        creationKeyId: key.id,
+
+      // Serialize redemption per creation key so concurrent requests can never
+      // mint two sessions from one single-use pass.
+      const outcome = await withKeyLock(`key:${keyId}`, async () => {
+        const key = await data.getKey(keyId);
+        if (!key || key.revokedAt || key.usedAt) {
+          return { status: 403, error: 'Invalid session creation key. Ask the admin for a fresh key.' };
+        }
+        if (key.expiresAt && Date.now() >= key.expiresAt) {
+          return { status: 403, error: 'This session creation key has expired.' };
+        }
+        const pinObj = hostPin ? hashHostPin(hostPin) : { salt: null, hash: null };
+        const session = await data.createSession({
+          hostName,
+          name: sessionName,
+          startingPoints: Math.trunc(startingPoints),
+          creationKeyId: key.id,
+          tier: key.tier || 'standard',
+          maxPlayers: key.maxPlayers || null,
+          sessionHours: key.sessionHours || null,
+          hostPinHash: pinObj.hash,
+          hostPinSalt: pinObj.salt,
+        });
+        key.usedAt = Date.now();
+        key.usedBySessionId = session.id;
+        await data.saveKey(key);
+        return { status: 200, session };
       });
-      key.usedAt = Date.now();
-      key.usedBySessionId = session.id;
-      await data.saveKey(key);
+      if (outcome.status !== 200) {
+        res.status(outcome.status).json({ ok: false, error: outcome.error });
+        return;
+      }
+      const session = outcome.session;
       setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
       log(`[session] "${session.name}" created by ${session.hostName} · code ${session.code} · starting points ${session.startingPoints}`);
-      res.json({ ok: true, session: { id: session.id, code: session.code, name: session.name, tvToken: session.tvToken } });
+      res.json({
+        ok: true,
+        session: {
+          id: session.id,
+          code: session.code,
+          name: session.name,
+          tvToken: session.tvToken,
+          maxPlayers: session.maxPlayers || null,
+          expiresAt: session.expiresAt || null,
+        },
+      });
+    }),
+  );
+
+  // ---- Host recovery via session code + recovery PIN (zero accounts) -----------
+  api.post(
+    '/host/recover',
+    wrap(async (req, res) => {
+      const ip = clientIpFromReq(req);
+      if (isCodeGuessBlocked(ip)) {
+        res.status(429).json({ ok: false, error: 'Too many failed recovery attempts. Please wait a few minutes.' });
+        return;
+      }
+      const code = normalizeCode(req.body?.code);
+      const pin = normalizeHostPin(req.body?.pin);
+      if (!code || !pin) {
+        res.status(400).json({ ok: false, error: 'Enter the session code and your 4–8 digit recovery PIN.' });
+        return;
+      }
+      const session = await data.getSessionByCode(code);
+      if (!session || !session.hostPinHash || !verifyHostPin(pin, session.hostPinSalt, session.hostPinHash)) {
+        recordCodeMiss(ip);
+        res.status(401).json({ ok: false, error: 'Invalid session code or recovery PIN.' });
+        return;
+      }
+      clearCodeMisses(ip);
+      rememberSession(session);
+      setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
+      res.json({ ok: true, session: { id: session.id, code: session.code, name: session.name } });
+    }),
+  );
+
+  // ---- Prepaid Game Night Pass catalog, billing webhook & order claim ----------
+  api.get('/billing/plans', (req, res) => {
+    const pricingEnabled = isPricingEnabled(env);
+    const plans = pricingEnabled ? getPlans(env) : [];
+    const billingEnabled = pricingEnabled && plans.some((p) => !!p.checkoutUrl);
+    res.json({ ok: true, pricingEnabled, plans, billingEnabled });
+  });
+
+  api.post(
+    '/billing/webhook',
+    wrap(async (req, res) => {
+      const stripeSig = req.headers['stripe-signature'];
+      const lemonSig = req.headers['x-signature'];
+      const gumroadSecretHeader = req.query.gumroad_secret || req.headers['x-gumroad-secret'];
+      const stripeSecret = String(env.STRIPE_WEBHOOK_SECRET || '').trim();
+      const lemonSecret = String(env.LEMONSQUEEZY_WEBHOOK_SECRET || '').trim();
+      const gumroadSecret = String(env.GUMROAD_WEBHOOK_SECRET || '').trim();
+      const gumroadSellerId = String(env.GUMROAD_SELLER_ID || '').trim();
+
+      let provider = null;
+      if (gumroadSecretHeader !== undefined && gumroadSecret) {
+        if (
+          !verifyGumroadRequest({
+            querySecret: gumroadSecretHeader,
+            bodySellerId: req.body?.seller_id,
+            expectedSecret: gumroadSecret,
+            expectedSellerId: gumroadSellerId,
+          })
+        ) {
+          res.status(400).json({ ok: false, error: 'Invalid Gumroad webhook credentials.' });
+          return;
+        }
+        provider = 'gumroad';
+      } else if (stripeSig && stripeSecret) {
+        if (!verifyStripeSignature(req.rawBody, stripeSig, stripeSecret)) {
+          res.status(400).json({ ok: false, error: 'Invalid Stripe webhook signature.' });
+          return;
+        }
+        provider = 'stripe';
+      } else if (lemonSig && lemonSecret) {
+        if (!verifyLemonSqueezySignature(req.rawBody, lemonSig, lemonSecret)) {
+          res.status(400).json({ ok: false, error: 'Invalid Lemon Squeezy webhook signature.' });
+          return;
+        }
+        provider = 'lemonsqueezy';
+      } else {
+        res.status(503).json({ ok: false, error: 'Billing webhook secret is not configured.' });
+        return;
+      }
+
+      const parsed = parseBillingWebhook(provider, req.body, env);
+      if (!parsed) {
+        res.json({ ok: true, ignored: true });
+        return;
+      }
+      const plan = findPlan(parsed.planId, env) || findPlan('night', env);
+      const result = await withKeyLock(`order:${parsed.orderId}`, async () => {
+        const existing = await data.getBillingOrder(parsed.orderId);
+        if (existing) return { order: existing, duplicate: true };
+        const expiresAt = plan.keyValidDays ? Date.now() + plan.keyValidDays * 24 * 3600 * 1000 : null;
+        const keys = [];
+        for (let i = 0; i < plan.keyCount; i++) {
+          const k = await data.createKey({
+            label: `${plan.name}${plan.keyCount > 1 ? ` (${i + 1}/${plan.keyCount})` : ''}`,
+            createdBy: `billing:${provider}`,
+            tier: plan.tier,
+            maxPlayers: plan.maxPlayers,
+            sessionHours: plan.sessionHours,
+            expiresAt,
+            orderId: parsed.orderId,
+            buyerEmail: parsed.buyerEmail || null,
+          });
+          keys.push(k);
+        }
+        const order = {
+          orderId: parsed.orderId,
+          provider,
+          planId: plan.id,
+          planName: plan.name,
+          buyerEmail: parsed.buyerEmail || null,
+          keyIds: keys.map((k) => k.id),
+          createdAt: Date.now(),
+        };
+        await data.saveBillingOrder(order);
+        if (parsed.buyerEmail) {
+          sendPassEmail({ to: parsed.buyerEmail, plan, keys, env }).catch(() => {});
+        }
+        log(`[billing] ${provider} order ${parsed.orderId} → minted ${keys.length} ${plan.id} key(s)`);
+        return { order, duplicate: false };
+      });
+      res.json({ ok: true, orderId: result.order.orderId, keyCount: result.order.keyIds.length, duplicate: result.duplicate });
+    }),
+  );
+
+  api.get(
+    '/billing/claim',
+    wrap(async (req, res) => {
+      const ip = clientIpFromReq(req);
+      if (isCodeGuessBlocked(ip)) {
+        res.status(429).json({ ok: false, error: 'Too many requests. Please wait a few minutes.' });
+        return;
+      }
+      const orderId = String(req.query.order || '').trim().slice(0, 120);
+      if (!orderId) {
+        res.status(400).json({ ok: false, error: 'Missing order ID.' });
+        return;
+      }
+      const order = await data.getBillingOrder(orderId);
+      if (!order) {
+        recordCodeMiss(ip);
+        res.status(404).json({ ok: false, error: 'Order not ready yet. Refresh in a few seconds or check your email.' });
+        return;
+      }
+      clearCodeMisses(ip);
+      const keys = [];
+      for (const id of order.keyIds || []) {
+        const k = await data.getKey(id);
+        if (k) {
+          keys.push({
+            id: k.id,
+            label: k.label,
+            used: !!k.usedAt,
+            revoked: !!k.revokedAt,
+            maxPlayers: k.maxPlayers || null,
+            sessionHours: k.sessionHours || null,
+            expiresAt: k.expiresAt || null,
+          });
+        }
+      }
+      res.json({ ok: true, orderId: order.orderId, planName: order.planName, keys });
     }),
   );
 
@@ -2460,8 +2736,24 @@ export function createAppServer(options = {}) {
       if (type === 'createKeys') {
         const count = Math.min(20, Math.max(1, Math.trunc(Number(action.count) || 1)));
         const label = String(action.label || '').slice(0, 60);
+        const tier = String(action.tier || 'standard').slice(0, 24);
+        const maxPlayers = action.maxPlayers ? Math.trunc(Number(action.maxPlayers)) : null;
+        const sessionHours = action.sessionHours ? Number(action.sessionHours) : null;
+        const validDays = action.validDays ? Number(action.validDays) : null;
+        const expiresAt = validDays && validDays > 0 ? Date.now() + Math.round(validDays * 24 * 3600 * 1000) : null;
         const created = [];
-        for (let i = 0; i < count; i++) created.push(await data.createKey({ label, createdBy: 'admin:' + admin.token.slice(0, 6) }));
+        for (let i = 0; i < count; i++) {
+          created.push(
+            await data.createKey({
+              label,
+              createdBy: 'admin:' + admin.token.slice(0, 6),
+              tier,
+              maxPlayers: Number.isFinite(maxPlayers) && maxPlayers > 0 ? maxPlayers : null,
+              sessionHours: Number.isFinite(sessionHours) && sessionHours > 0 ? sessionHours : null,
+              expiresAt,
+            }),
+          );
+        }
         res.json({ ok: true, keys: created });
         return;
       }
@@ -2758,7 +3050,15 @@ export function createAppServer(options = {}) {
         },
       }),
     );
-    app.get('/', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+    app.get('/', (req, res) => {
+      // On the dedicated play.* subdomain, take root visitors straight to /play
+      // while whisoo.com (and localhost) serve the marketing landing page.
+      if (/^play\./i.test(String(req.hostname || ''))) {
+        res.redirect(302, '/play');
+        return;
+      }
+      res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+    });
   }
 
   // -------------------------------------------------------------------------

@@ -1,8 +1,12 @@
-# Replace games.example.com with your real domain (pointing an A/AAAA record at
-# your Hetzner server's IP). Caddy provisions and renews HTTPS certificates
-# automatically and proxies HTTP + WebSockets natively.
+# Same-repo hosting for both the marketing site (whisoo.com) and the live game
+# app (play.whisoo.com) on a single Hetzner VPS. Caddy provisions & renews
+# HTTPS certificates automatically for all domains and proxies HTTP + WebSockets.
 
-play.whisoo.com {
+www.whisoo.com {
+	redir https://whisoo.com{uri} permanent
+}
+
+whisoo.com, play.whisoo.com {
 	encode zstd gzip
 
 	reverse_proxy 127.0.0.1:3000 {

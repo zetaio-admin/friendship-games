@@ -41,7 +41,15 @@ let form = {
   hostName: '',
   sessionName: '',
   startingPoints: '',
+  hostPin: '',
 };
+let claimOrderId = (params.get('order') || params.get('checkout_session') || '').trim();
+let claimedKeys = [];
+let recoverOpen = false;
+let recoverCode = '';
+let recoverPin = '';
+let recoverError = '';
+let recoverBusy = false;
 let createError = '';
 let createBusy = false;
 
@@ -89,6 +97,16 @@ boot();
 
 async function boot() {
   base = await detectBase();
+  if (claimOrderId && !form.creationKey) {
+    try {
+      const r = await apiGet(base, `/billing/claim?order=${encodeURIComponent(claimOrderId)}`);
+      if (r.ok && r.json?.keys?.length) {
+        claimedKeys = r.json.keys;
+        const unused = claimedKeys.find((k) => !k.used && !k.revoked);
+        if (unused) form.creationKey = unused.id;
+      }
+    } catch {}
+  }
   socket = makeSocket(base, 'host');
   wireSocket();
   setInterval(tick, 200);
@@ -353,20 +371,56 @@ function renderCreate() {
             <input id="f-session" maxlength="40" placeholder="e.g. Friday game night" value="${esc(form.sessionName)}">
           </label>
         </div>
-        <label class="field">Starting points for every player
-          <input id="f-points" type="number" min="0" step="1" placeholder="Leave blank for the platform default" value="${esc(form.startingPoints)}">
-        </label>
+        <div class="setup-row">
+          <label class="field">Starting points for every player
+            <input id="f-points" type="number" min="0" step="1" placeholder="Leave blank for default" value="${esc(form.startingPoints)}">
+          </label>
+          <label class="field">Recovery PIN (optional, 4–8 digits)
+            <input id="f-pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="e.g. 2468" value="${esc(form.hostPin)}">
+          </label>
+        </div>
+        <p class="hint" style="margin-top:-6px;margin-bottom:12px">Optional: set a short recovery PIN so you can resume hosting from another phone or laptop if your browser closes.</p>
+        ${
+          claimedKeys.length > 1
+            ? `<div class="claimed-bundle"><span class="eyebrow">Your bundle keys (${claimedKeys.length})</span><p class="hint" style="margin:4px 0 6px">Key #1 is prefilled above. Save your remaining keys for future game nights:</p>${claimedKeys
+                .map((k, i) => `<div class="cb-row"><span>#${i + 1}</span><code>${esc(k.id)}</code></div>`)
+                .join('')}</div>`
+            : ''
+        }
         <p id="create-error" class="form-error" ${createError ? '' : 'hidden'}>${esc(createError)}</p>
         <button class="btn primary big block" id="create-btn" type="submit" ${createBusy ? 'disabled' : ''}>${createBusy ? 'Creating…' : 'Create session'}</button>
-        <p class="hint">Once created, you'll get a session code, a QR code for players, and a link to open the TV screen.</p>
+        <p class="hint">Once created, you'll get a session code, a QR code for players, and a private locked link for the TV screen.</p>
       </form>
-      <p class="hint" style="text-align:center;margin-top:14px">Need a creation key? The platform admin generates them at <a href="/admin">/admin</a>.</p>
+      <div class="card auth-card" style="margin-top:14px">
+        <div class="card-head" style="margin-bottom:${recoverOpen ? '10px' : '0'}">
+          <h2 style="font-size:17px">Resume an active session</h2>
+          <button class="btn small ghost" type="button" id="toggle-recover-btn">${recoverOpen ? 'Hide' : 'Use recovery PIN'}</button>
+        </div>
+        ${
+          recoverOpen
+            ? `<form id="recover-form" autocomplete="off">
+                <div class="setup-row">
+                  <label class="field">Session code
+                    <input id="r-code" maxlength="6" placeholder="CODE" value="${esc(recoverCode)}" required>
+                  </label>
+                  <label class="field">Recovery PIN
+                    <input id="r-pin" inputmode="numeric" maxlength="8" placeholder="4–8 digits" value="${esc(recoverPin)}" required>
+                  </label>
+                </div>
+                <p id="recover-error" class="form-error" ${recoverError ? '' : 'hidden'}>${esc(recoverError)}</p>
+                <button class="btn primary block" id="recover-btn" type="submit" ${recoverBusy ? 'disabled' : ''}>${recoverBusy ? 'Resuming…' : 'Resume hosting'}</button>
+              </form>`
+            : '<p class="hint" style="margin:6px 0 0">Switched devices mid-game? Resume your host dashboard using your session code and recovery PIN.</p>'
+        }
+      </div>
+      <p class="hint" style="text-align:center;margin-top:14px">Need a session creation key? Ask your Whisoo host or platform admin (<a href="/admin">/admin</a>).</p>
     </div>`;
 
   const fKey = document.getElementById('f-key');
   const fHost = document.getElementById('f-host');
   const fSession = document.getElementById('f-session');
   const fPoints = document.getElementById('f-points');
+  const fPin = document.getElementById('f-pin');
   const formEl = document.getElementById('create-form');
   formEl.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -376,6 +430,7 @@ function renderCreate() {
       hostName: fHost.value.trim(),
       sessionName: fSession.value.trim(),
       startingPoints: fPoints.value.trim(),
+      hostPin: fPin.value.trim(),
     };
     const errEl = document.getElementById('create-error');
     const showErr = (msg) => {
@@ -385,6 +440,7 @@ function renderCreate() {
     };
     if (!form.creationKey) return showErr('Paste the session creation key (UUID).');
     if (!form.hostName) return showErr('Enter your name.');
+    if (form.hostPin && !/^\d{4,8}$/.test(form.hostPin)) return showErr('Recovery PIN must be 4 to 8 digits.');
     createBusy = true;
     createError = '';
     const btn = document.getElementById('create-btn');
@@ -395,6 +451,7 @@ function renderCreate() {
       hostName: form.hostName,
       sessionName: form.sessionName,
       startingPoints: form.startingPoints === '' ? undefined : Number(form.startingPoints),
+      hostPin: form.hostPin || undefined,
     });
     createBusy = false;
     if (!res.ok) {
@@ -404,8 +461,52 @@ function renderCreate() {
       return;
     }
     form.creationKey = '';
+    form.hostPin = '';
     reconnectSocket(); // host:state will arrive on the new socket
   });
+
+  document.getElementById('toggle-recover-btn')?.addEventListener('click', () => {
+    recoverOpen = !recoverOpen;
+    recoverError = '';
+    renderCreate();
+  });
+  const recForm = document.getElementById('recover-form');
+  if (recForm) {
+    const rCode = document.getElementById('r-code');
+    const rPin = document.getElementById('r-pin');
+    rCode.addEventListener('input', () => {
+      rCode.value = rCode.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    });
+    recForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (recoverBusy) return;
+      recoverCode = rCode.value.trim().toUpperCase();
+      recoverPin = rPin.value.trim();
+      const rErr = document.getElementById('recover-error');
+      const showRecErr = (msg) => {
+        recoverError = msg;
+        rErr.textContent = msg;
+        rErr.hidden = false;
+      };
+      if (!recoverCode || !/^\d{4,8}$/.test(recoverPin)) return showRecErr('Enter the session code and your 4–8 digit PIN.');
+      recoverBusy = true;
+      recoverError = '';
+      const rBtn = document.getElementById('recover-btn');
+      rBtn.disabled = true;
+      rBtn.textContent = 'Resuming…';
+      const res = await apiPost(base, '/host/recover', { code: recoverCode, pin: recoverPin });
+      recoverBusy = false;
+      if (!res.ok) {
+        showRecErr(res.error || 'Could not resume session.');
+        rBtn.disabled = false;
+        rBtn.textContent = 'Resume hosting';
+        return;
+      }
+      recoverOpen = false;
+      recoverPin = '';
+      reconnectSocket();
+    });
+  }
   if (!form.creationKey) fKey.focus();
   else fHost.focus();
 }
@@ -464,6 +565,22 @@ function renderDashboard() {
         <div class="d-top-actions">
           ${statusPill}
           ${s.sandbox ? '<span class="pill blue">Test room · bots</span>' : ''}
+          ${
+            s.expiresAt || s.maxPlayers
+              ? (() => {
+                  const leftMs = s.expiresAt ? Math.max(0, s.expiresAt - Date.now()) : null;
+                  const leftLabel =
+                    leftMs == null
+                      ? ''
+                      : leftMs <= 0
+                        ? 'Pass expired'
+                        : `${Math.floor(leftMs / 3600000)}h ${Math.floor((leftMs % 3600000) / 60000)}m left`;
+                  const capLabel = s.maxPlayers ? `max ${s.maxPlayers}` : '';
+                  const parts = [capLabel, leftLabel].filter(Boolean).join(' · ');
+                  return `<span class="pill ${s.expired ? 'red' : ''}">${esc(parts)}</span>`;
+                })()
+              : ''
+          }
           <span class="pill">Host: ${esc(s.hostName)}</span>
           ${
             s.hostLog
@@ -687,7 +804,10 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
   const missingPhrase = s.members.filter((m) => m.hasWinningPhrase === false);
   let reason;
   let canStart = true;
-  if (!meta) {
+  if (s.expired) {
+    reason = 'This game night pass has expired. End the session to reveal final standings, or open a new pass.';
+    canStart = false;
+  } else if (!meta) {
     reason = 'No games registered.';
     canStart = false;
   } else if (n < meta.minPlayers) {
