@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>404 — Signal Lost · Whisoo Games</title>
+    <meta name="theme-color" content="#080a10" />
+    <meta name="color-scheme" content="dark" />
+    <style>
+      :root {
+        --bg: #080a10;
+        --surface: #121726;
+        --surface-2: #192035;
+        --line: rgba(255, 255, 255, 0.1);
+        --line-2: rgba(255, 255, 255, 0.18);
+        --ink: #f4f6fb;
+        --muted: #9aa5ba;
+        --dim: #6f7a91;
+        --accent: #9a8cff;
+        --accent-hi: #b2a7ff;
+        --on-accent: #090b14;
+        --coral: #f0645f;
+        --mint: #34d399;
+        --amber: #f5b95b;
+        --sky: #60a5fa;
+        --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+        --font-ui: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; min-height: 100%; }
+      body {
+        font-family: var(--font-ui);
+        color: var(--ink);
+        background:
+          radial-gradient(50rem 32rem at 82% -10%, rgba(154, 140, 255, 0.18), transparent 60%),
+          radial-gradient(42rem 28rem at 12% 110%, rgba(240, 100, 95, 0.12), transparent 60%),
+          linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+          var(--bg);
+        background-size: auto, auto, 44px 44px, 44px 44px, auto;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem 1rem;
+        -webkit-font-smoothing: antialiased;
+      }
+      .shell {
+        width: min(580px, 100%);
+        border-radius: 24px;
+        border: 1px solid rgba(154, 140, 255, 0.34);
+        background: linear-gradient(180deg, rgba(19, 24, 39, 0.94), rgba(11, 14, 22, 0.97));
+        box-shadow: 0 32px 80px -24px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(154, 140, 255, 0.08);
+        overflow: hidden;
+      }
+      .studio-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.85rem 1.25rem;
+        border-bottom: 1px solid var(--line);
+        background: rgba(0, 0, 0, 0.28);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        text-decoration: none;
+        color: var(--ink);
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 0.98rem;
+      }
+      .brand-mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, var(--accent), #6b5bff);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-size: 0.9rem;
+        font-weight: 900;
+      }
+      .brand em { font-style: normal; color: var(--accent); font-weight: 600; margin-left: 2px; }
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        border: 1px solid rgba(240, 100, 95, 0.45);
+        background: rgba(240, 100, 95, 0.14);
+        color: #ffb8b5;
+        font-family: var(--font-mono);
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .status-pill i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--coral);
+        box-shadow: 0 0 8px var(--coral);
+      }
+      .body {
+        padding: 2rem 1.75rem 1.85rem;
+        text-align: center;
+      }
+      .code-stage {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 0.65rem;
+      }
+      .code-num {
+        font-family: var(--font-display);
+        font-size: clamp(4.8rem, 15vw, 6.8rem);
+        font-weight: 900;
+        line-height: 0.92;
+        letter-spacing: -0.04em;
+        background: linear-gradient(160deg, #ffffff 15%, #a79bff 65%, #f0645f 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      h1 {
+        margin: 0.25rem 0 0.55rem;
+        font-family: var(--font-display);
+        font-size: clamp(1.45rem, 4.2vw, 1.9rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .sub {
+        margin: 0 auto 1.45rem;
+        max-width: 42ch;
+        font-size: 0.95rem;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      .jump-box {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 1rem;
+        margin-bottom: 1.25rem;
+        text-align: left;
+      }
+      .jump-label {
+        display: block;
+        font-size: 0.7rem;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 0.5rem;
+      }
+      .jump-row {
+        display: flex;
+        gap: 0.55rem;
+      }
+      .jump-input {
+        flex: 1;
+        min-width: 0;
+        min-height: 46px;
+        padding: 0 0.9rem;
+        border-radius: 11px;
+        border: 1px solid var(--line-2);
+        background: #090c14;
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        outline: none;
+      }
+      .jump-input::placeholder {
+        color: var(--dim);
+        letter-spacing: 0.06em;
+        font-family: var(--font-ui);
+        font-size: 0.85rem;
+        font-weight: 500;
+        text-transform: none;
+      }
+      .jump-input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(154, 140, 255, 0.22);
+      }
+      .actions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.55rem;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0 1rem;
+        border-radius: 12px;
+        font-family: var(--font-ui);
+        font-size: 0.86rem;
+        font-weight: 700;
+        text-decoration: none;
+        border: 1px solid var(--line-2);
+        background: var(--surface-2);
+        color: var(--ink);
+        cursor: pointer;
+        transition: background 0.15s, border-color 0.15s, transform 0.1s;
+        white-space: nowrap;
+      }
+      .btn:hover { background: #222b45; border-color: rgba(255, 255, 255, 0.3); }
+      .btn:active { transform: translateY(1px); }
+      .btn-primary {
+        background: var(--accent);
+        color: var(--on-accent);
+        border-color: transparent;
+      }
+      .btn-primary:hover { background: var(--accent-hi); border-color: transparent; }
+      .foot {
+        padding: 0.75rem 1.25rem;
+        border-top: 1px solid var(--line);
+        background: rgba(0, 0, 0, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: var(--dim);
+      }
+      .foot code { color: var(--muted); }
+      @media (max-width: 540px) {
+        .body { padding: 1.5rem 1.15rem; }
+        .actions { grid-template-columns: 1fr; }
+        .jump-row { flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell" role="main">
+      <header class="studio-bar">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">W</span>
+          <span>Whisoo<em>Games</em></span>
+        </a>
+        <span class="status-pill"><i></i>Off-Air · 404</span>
+      </header>
+      <section class="body">
+        <div class="code-stage" aria-hidden="true">
+          <div class="code-num">404</div>
+        </div>
+        <h1>Wrong room — or the Terrorists wiped this page.</h1>
+        <p class="sub">
+          The link you opened doesn’t exist in our studio. If you were trying to join tonight’s game night, punch in the 4-letter room code below.
+        </p>
+
+        <form class="jump-box" id="jump-form" autocomplete="off">
+          <label class="jump-label" for="jump-code">Quick jump to a live game</label>
+          <div class="jump-row">
+            <input
+              id="jump-code"
+              class="jump-input"
+              maxlength="6"
+              placeholder="Enter 4-letter code (e.g. GVWZ)"
+              autocapitalize="characters"
+              spellcheck="false"
+            />
+            <button class="btn btn-primary" type="submit">Join room →</button>
+          </div>
+        </form>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="/play">Join a Game</a>
+          <a class="btn" href="/host">Host Dashboard</a>
+          <a class="btn" href="/">Whisoo Home</a>
+        </div>
+      </section>
+      <footer class="foot">
+        <span>WHISOO STUDIO · ERROR 404</span>
+        <code id="bad-path">/</code>
+      </footer>
+    </main>
+    <script>
+      const pathEl = document.getElementById('bad-path');
+      if (pathEl) pathEl.textContent = location.pathname.slice(0, 48);
+      const input = document.getElementById('jump-code');
+      const form = document.getElementById('jump-form');
+      if (input && form) {
+        input.addEventListener('input', () => {
+          input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        });
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const code = input.value.trim().toUpperCase();
+          location.href = code ? '/play?session=' + encodeURIComponent(code) : '/play';
+        });
+      }
+    </script>
+  </body>
+</html>

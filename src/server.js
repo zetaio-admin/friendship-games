@@ -3062,6 +3062,28 @@ export function createAppServer(options = {}) {
         },
       }),
     );
+
+    // Custom 404 handler (JSON for /api/*, custom studio 404 page for browsers).
+    app.use((req, res) => {
+      if (req.path.startsWith(`${basePath}/api/`) || req.path === `${basePath}/api`) {
+        res.status(404).json({ ok: false, error: 'Not found.' });
+        return;
+      }
+      res.status(404).setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(PUBLIC_DIR, '404.html'));
+    });
+
+    // Custom 500 error handler (JSON for /api/*, custom studio 500 page for browsers).
+    app.use((err, req, res, _next) => {
+      logErr('[http]', err);
+      if (res.headersSent) return;
+      if (req.path.startsWith(`${basePath}/api/`) || req.path === `${basePath}/api`) {
+        res.status(err?.status || 500).json({ ok: false, error: err?.expose ? err.message : 'Something went wrong.' });
+        return;
+      }
+      res.status(500).setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(PUBLIC_DIR, '500.html'));
+    });
   }
 
   // -------------------------------------------------------------------------

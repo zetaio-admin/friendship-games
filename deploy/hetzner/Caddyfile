@@ -13,6 +13,16 @@ whisoo.com, play.whisoo.com {
 		flush_interval -1
 	}
 
+	# Serve Whisoo's self-contained 500 page even while Node is briefly restarting (502/503/504).
+	handle_errors {
+		@upstream status 500 502 503 504
+		handle @upstream {
+			root * /opt/friendship-games/public
+			rewrite * /500.html
+			file_server
+		}
+	}
+
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin

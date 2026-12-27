@@ -270,6 +270,22 @@ test('host-based root routing serves marketing.html on whisoo.com and redirects 
     const playHome = await fetch(env.url + '/', { headers: { 'X-Forwarded-Host': 'play.whisoo.com' }, redirect: 'manual' });
     assert.equal(playHome.status, 302);
     assert.equal(playHome.headers.get('location'), '/host');
+
+    // Custom 404 for unknown HTML path, JSON 404 for unknown /api/* path, and self-contained 500 page
+    const notFoundHtml = await fetch(env.url + '/nonexistent-party-room');
+    assert.equal(notFoundHtml.status, 404);
+    const nfText = await notFoundHtml.text();
+    assert.match(nfText, /Off-Air · 404/);
+    assert.match(nfText, /jump-code/);
+
+    const notFoundApi = await fetch(env.url + '/api/nonexistent-endpoint');
+    assert.equal(notFoundApi.status, 404);
+    const nfJson = await notFoundApi.json();
+    assert.equal(nfJson.ok, false);
+
+    const err500 = await fetch(env.url + '/500.html');
+    assert.equal(err500.status, 200);
+    assert.match(await err500.text(), /Technical difficulties in the studio/);
   } finally {
     await env.close();
   }
