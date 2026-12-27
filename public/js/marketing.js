@@ -186,7 +186,11 @@ async function hydrateGames() {
     if (!games || !games.length) return;
     grid.innerHTML = games
       .map((g, i) => {
-        const players = g.playersLabel || (g.maxPlayers != null ? `${g.minPlayers}–${g.maxPlayers} players` : `${g.minPlayers}+ players`);
+        const players = g.playersLabel
+          ? `${g.playersLabel}${g.maxPlayers == null ? ' (up to pass limit)' : ''}`
+          : g.maxPlayers != null
+            ? `${g.minPlayers}–${g.maxPlayers} players`
+            : `${g.minPlayers}+ players (up to pass limit)`;
         return `<article class="game-card" style="--gc:${pickAccent(g.accent)}">
           <div class="gc-top"><span class="gc-num">Game ${String(i + 1).padStart(2, '0')}</span><span class="pill pill-mint">Playable now</span></div>
           <h3>${esc(g.title)}</h3>
@@ -216,10 +220,16 @@ async function hydratePlans() {
     if (res.ok && res.json) {
       pricingEnabled = !!res.json.pricingEnabled;
       for (const p of res.json.plans || []) livePlans[p.id] = p;
+      if (pricingEnabled) {
+        document.querySelectorAll('[data-buy-plan]').forEach((el) => {
+          const plan = livePlans[el.dataset.buyPlan || 'night'];
+          if (plan?.checkoutUrl && el.tagName === 'A') el.setAttribute('href', plan.checkoutUrl);
+        });
+      }
     }
   } catch {}
 }
-hydratePlans();
+const plansReady = hydratePlans();
 
 const passModal = document.getElementById('pass-modal');
 const passTitle = document.getElementById('pass-modal-title');
@@ -227,7 +237,7 @@ const passBadge = document.getElementById('pass-modal-badge');
 const passCopy = document.getElementById('pass-modal-copy');
 
 const FALLBACK_LABELS = {
-  night: { name: 'Game Night Pass', badge: '$5.99 · One-time pass' },
+  night: { name: 'Game Night Pass', badge: '€5.99 · One-time pass' },
   bundle: { name: '5-Night Bundle', badge: '€15.99 · 5 host keys' },
   party: { name: 'Party & Team Pass', badge: '€12.99 · Up to 40 players' },
 };
@@ -246,10 +256,11 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
   const btn = e.target.closest?.('[data-buy-plan]');
   if (!btn) return;
   e.preventDefault();
+  await plansReady;
   const id = btn.dataset.buyPlan || 'night';
   const plan = livePlans[id];
   if (pricingEnabled && plan?.checkoutUrl) {

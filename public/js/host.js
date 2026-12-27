@@ -354,12 +354,12 @@ function buyPassUrl() {
 }
 
 function renderCreate() {
-  document.title = 'Host — Whisoo Games';
+  document.title = 'Host — Whisoo';
   const passHref = buyPassUrl();
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
-        <div class="eyebrow">WHISOO · HOST DASHBOARD</div>
+        <div class="eyebrow"><img src="/icons/whisoo.svg" alt="" width="22" height="22" style="vertical-align:-5px;border-radius:6px;margin-right:7px">WHISOO · HOST DASHBOARD</div>
         <h1>Host a <em>game night</em></h1>
         <p>One session runs your whole night: players join on their phones, everyone shares one scoreboard, and you pick from 6 games on the fly.</p>
       </header>
@@ -368,7 +368,7 @@ function renderCreate() {
           <span class="pill gold">No subscriptions</span>
           <div>
             <b>Need a session creation key?</b>
-            <span>Grab a prepaid Game Night Pass (from $5.99) — friends always join free.</span>
+            <span>Grab a prepaid Game Night Pass (from €5.99) — friends always join free.</span>
           </div>
         </div>
         <div class="hpc-actions">
@@ -380,7 +380,7 @@ function renderCreate() {
         <label class="field">Session creation key (UUID)
           <input id="f-key" class="mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${esc(form.creationKey)}" required>
         </label>
-        <p class="hint" style="margin-top:-6px;margin-bottom:12px">Only people with a valid creation key from the platform admin can create a session. Each key works once. Open this page as <code>/host?key=YOUR-UUID</code> to prefill it.</p>
+        <p class="hint" style="margin-top:-6px;margin-bottom:12px">Paste the single-use host key from your Whisoo Pass email (or open the 1-click host link from your receipt). Each key works once. Open this page as <code>/host?key=YOUR-UUID</code> to prefill it.</p>
         <div class="setup-row">
           <label class="field">Your name (host)
             <input id="f-host" maxlength="24" placeholder="e.g. Alex" value="${esc(form.hostName)}" required>

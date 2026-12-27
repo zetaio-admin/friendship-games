@@ -9,7 +9,7 @@ export const DEFAULT_PLANS = [
     name: 'Game Night Pass',
     badge: 'Single night',
     priceCents: 599,
-    priceLabel: '$5.99',
+    priceLabel: '€5.99',
     cadence: 'one-time · 12 hours',
     description: 'Everything you need for one unforgettable game night with friends or family.',
     keyCount: 1,
