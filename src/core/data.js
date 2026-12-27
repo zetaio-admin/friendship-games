@@ -135,6 +135,7 @@ export class Data {
   async createSession({ hostName, name, startingPoints, creationKeyId, sandbox = false, botSpeed = null }) {
     const now = Date.now();
     const hostToken = randomToken(24);
+    const tvToken = randomToken(18);
     const code = await this.newSessionCode();
     const session = {
       id: crypto.randomUUID(),
@@ -148,6 +149,7 @@ export class Data {
       hostLog: false,
       gameLogs: {},
       hostToken,
+      tvToken,
       startingPoints: Math.trunc(Number(startingPoints) || 0),
       status: 'open',
       members: [],
@@ -155,6 +157,9 @@ export class Data {
       // this session; each finished game adds its point delta. Global user
       // profiles still track all-time points separately.
       scores: {},
+      // Per-session winning phrases entered by players before games begin and
+      // revealed on the TV/host/phone final standings if they win the session.
+      winningPhrases: {},
       defaultGameId: 'virus',
       gameOptions: {},
       gameCode: null,

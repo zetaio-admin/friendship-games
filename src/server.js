@@ -19,6 +19,7 @@ import { createSimilarity } from './similarity.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const NAME_MAX = 24;
+const WINNING_PHRASE_MAX = 80;
 const USER_COOKIE_MS = 365 * 24 * 60 * 60 * 1000;
 const HOST_COOKIE_MS = 7 * 24 * 60 * 60 * 1000;
 const ADMIN_COOKIE_MS = 2 * 24 * 60 * 60 * 1000;
@@ -53,6 +54,19 @@ function normalizeName(raw) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, NAME_MAX);
+}
+
+function normalizeWinningPhrase(raw) {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, WINNING_PHRASE_MAX);
+}
+
+function winningPhraseFor(session, userId) {
+  if (!session || !userId || !session.winningPhrases || typeof session.winningPhrases !== 'object') return '';
+  return normalizeWinningPhrase(session.winningPhrases[userId] || '');
 }
 
 function normalizeCode(raw) {
@@ -114,6 +128,20 @@ const fail = (error) => ({ ok: false, error });
 // ---- Admin game tester helpers -------------------------------------------------
 
 const TEST_BOT_NAMES = ['Ava', 'Ben', 'Cleo', 'Dax', 'Eli', 'Fay', 'Gus', 'Hana', 'Iris', 'Jax', 'Kira', 'Luca'];
+const TEST_BOT_PHRASES = [
+  'Calculated to the very last point.',
+  'Never doubted the master plan.',
+  'Victory was statistically inevitable.',
+  'Two steps ahead all night.',
+  'All according to the blueprint.',
+  'Clean sweep — better luck next time!',
+  'Read every bluff like an open book.',
+  'The house always wins.',
+  'Precision beats luck every round.',
+  'Bow to the reigning champion.',
+  'Outsmarted, outplayed, outscored.',
+  'Not even close — GG everyone!',
+];
 
 /** Quickest option for every select option (e.g. 5-minute rounds, 1 deck cycle) so test games are short. */
 function quickTestOptions(mod) {
@@ -168,6 +196,104 @@ export function createAppServer(options = {}) {
   });
 
   const liveRooms = new Map(); // code -> live room (runtime + game state)
+  // Anti-brute-force rate limiter for invalid 4-letter session code guesses
+  // (shared across POST /api/join and tv:attach so bots/strangers cannot scan
+  // for active rooms, while valid party joins on shared Wi-Fi are unaffected).
+  const CODE_MISS_WINDOW_MS = options.codeMissWindowMs ?? 10 * 60 * 1000;
+  const CODE_MISS_MAX = options.codeMissMax ?? 6;
+  const codeMissByIp = new Map(); // ip -> number[] timestamps of wrong-code attempts
+
+  function clientIpFromReq(req) {
+    return String(req.ip || req.socket?.remoteAddress || 'unknown');
+  }
+  function clientIpFromSocket(socket) {
+    const xf = String(socket.handshake.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return xf || String(socket.handshake.address || 'unknown');
+  }
+  function pruneMisses(ip, now = Date.now()) {
+    const list = codeMissByIp.get(ip);
+    if (!list) return [];
+    const fresh = list.filter((ts) => now - ts < CODE_MISS_WINDOW_MS);
+    if (fresh.length) codeMissByIp.set(ip, fresh);
+    else codeMissByIp.delete(ip);
+    return fresh;
+  }
+  function isCodeGuessBlocked(ip) {
+    return pruneMisses(ip).length >= CODE_MISS_MAX;
+  }
+  function recordCodeMiss(ip) {
+    const now = Date.now();
+    const list = pruneMisses(ip, now);
+    list.push(now);
+    codeMissByIp.set(ip, list);
+  }
+  function clearCodeMisses(ip) {
+    codeMissByIp.delete(ip);
+  }
+  // TV pairing lock: pending approval requests when a TV enters only the
+  // 4-letter join code without the session's secret tvToken.
+  const TV_PAIR_TTL_MS = 2 * 60 * 1000;
+  const MAX_PENDING_TV_PAIRS = 6;
+  const pendingTvPairs = new Map(); // requestId -> { id, sessionId, socketId, pairCode, createdAt, timer }
+
+  function ensureTvToken(session) {
+    if (!session) return '';
+    if (!session.tvToken) session.tvToken = randomToken(18);
+    return session.tvToken;
+  }
+
+  function pairedTvCount(sessionId) {
+    return io.sockets.adapter.rooms.get(`tv:${sessionId}`)?.size || 0;
+  }
+
+  function listPendingTvPairs(sessionId) {
+    const out = [];
+    for (const req of pendingTvPairs.values()) {
+      if (req.sessionId === sessionId) {
+        out.push({ id: req.id, pairCode: req.pairCode, requestedAt: req.createdAt });
+      }
+    }
+    return out.sort((a, b) => a.requestedAt - b.requestedAt);
+  }
+
+  function removePendingTvPair(requestId) {
+    const req = pendingTvPairs.get(requestId);
+    if (!req) return null;
+    if (req.timer) clearTimeout(req.timer);
+    pendingTvPairs.delete(requestId);
+    return req;
+  }
+
+  function clearPendingTvPairsForSession(sessionId, { notifyReason = '' } = {}) {
+    let removed = 0;
+    for (const [id, req] of pendingTvPairs.entries()) {
+      if (req.sessionId !== sessionId) continue;
+      removePendingTvPair(id);
+      removed += 1;
+      if (notifyReason) {
+        io.to(req.socketId).emit('tv:pair_denied', { message: notifyReason });
+      }
+    }
+    return removed;
+  }
+
+  function clearPendingTvPairForSocket(socketId) {
+    const affectedSessionIds = new Set();
+    for (const [id, req] of pendingTvPairs.entries()) {
+      if (req.socketId !== socketId) continue;
+      removePendingTvPair(id);
+      affectedSessionIds.add(req.sessionId);
+    }
+    return affectedSessionIds;
+  }
+
+  async function notifyHostState(session) {
+    if (!session || session.status !== 'open') return;
+    const room = io.sockets.adapter.rooms.get(`host:${session.id}`);
+    if (!room || room.size === 0) return;
+    const ctx = await loadCtx(session);
+    io.to(`host:${session.id}`).emit('host:state', stampState(hostPayloadFrom(ctx), syncMeta()));
+  }
   // Pacing for simulated players in admin test sessions (overridable in tests).
   const TEST_TIMING = {
     dealStartMs: 1500,
@@ -291,6 +417,7 @@ export function createAppServer(options = {}) {
     for (const [k, v] of sessionCache) if (now - v.at > CACHE_TTL_MS * 6) sessionCache.delete(k);
     for (const [k, v] of userCache) if (now - v.at > CACHE_TTL_MS * 6) userCache.delete(k);
     for (const [k, v] of ctxExtras) if (now - v.at > CTX_EXTRAS_TTL_MS * 6) ctxExtras.delete(k);
+    for (const ip of [...codeMissByIp.keys()]) pruneMisses(ip, now);
   }, 60000);
   if (typeof cachePruneTimer.unref === 'function') cachePruneTimer.unref();
 
@@ -773,9 +900,16 @@ export function createAppServer(options = {}) {
     if (Array.isArray(session.finalRanking) && session.finalRanking.length) {
       return session.finalRanking
         .slice()
+        .map((row) => ({
+          ...row,
+          winningPhrase: normalizeWinningPhrase(row.winningPhrase || winningPhraseFor(session, row.id)),
+        }))
         .sort((a, b) => a.rank - b.rank || b.points - a.points || String(a.name).localeCompare(String(b.name)));
     }
-    return standingsFor(session, members);
+    return standingsFor(session, members).map((row) => ({
+      ...row,
+      winningPhrase: winningPhraseFor(session, row.id),
+    }));
   }
 
   async function afterRoomMutation(room, sessionArg = null) {
@@ -1125,6 +1259,9 @@ export function createAppServer(options = {}) {
         id: session.id,
         name: session.name,
         code: session.code,
+        tvToken: ensureTvToken(session),
+        tvCount: pairedTvCount(session.id),
+        pendingTvPairs: listPendingTvPairs(session.id),
         hostName: session.hostName,
         status: session.status,
         sandbox: !!session.sandbox,
@@ -1145,6 +1282,7 @@ export function createAppServer(options = {}) {
           globalPoints: u.points || 0,
           gamesPlayed: u.gamesPlayed || 0,
           wins: u.wins || 0,
+          hasWinningPhrase: !!winningPhraseFor(session, u.id),
         })),
         standings,
         history: (session.history || []).slice().reverse(),
@@ -1255,6 +1393,7 @@ export function createAppServer(options = {}) {
       // `points` is this game night's score; `globalPoints` is the all-time profile total.
       points: sessionScoreFor(session, user.id),
       globalPoints: baseUser.points || 0,
+      winningPhrase: winningPhraseFor(session, user.id),
     };
     const base = {
       session: {
@@ -1385,6 +1524,7 @@ export function createAppServer(options = {}) {
       }
     }
     await data.removeSessionLookups(session);
+    clearPendingTvPairsForSession(session.id, { notifyReason: reason });
     io.to(`host:${session.id}`).emit('host:closed', { reason });
     io.to(`tv:${session.id}`).emit('tv:session_closed', { reason });
     for (const u of members) io.to(`user:${u.id}`).emit('session:closed', { reason });
@@ -1416,6 +1556,11 @@ export function createAppServer(options = {}) {
     }
     if (mod.meta.maxPlayers != null && members.length > mod.meta.maxPlayers) {
       return fail(`Too many members for ${mod.meta.title} (max ${mod.meta.maxPlayers}). Remove ${members.length - mod.meta.maxPlayers} member(s) first.`);
+    }
+    const missingPhrase = members.filter((u) => !winningPhraseFor(session, u.id));
+    if (missingPhrase.length) {
+      const names = missingPhrase.map((u) => u.name).join(', ');
+      return fail(`Waiting for a winning phrase from ${names}. Every player must enter one before starting.`);
     }
     const options = { ...(session.gameOptions || {}) };
     for (const def of mod.meta.optionDefs) if (options[def.key] === undefined) options[def.key] = def.default;
@@ -1513,6 +1658,7 @@ export function createAppServer(options = {}) {
       if (!session.members.includes(userId)) return fail('That player is not in the session.');
       session.members = session.members.filter((id) => id !== userId);
       if (session.scores) delete session.scores[userId];
+      if (session.winningPhrases) delete session.winningPhrases[userId];
       const user = await getUserCached(userId);
       if (user && user.sessionId === session.id) {
         user.sessionId = null;
@@ -1559,6 +1705,7 @@ export function createAppServer(options = {}) {
       }
       session.members = (session.members || []).filter((id) => id !== userId);
       if (session.scores) delete session.scores[userId];
+      if (session.winningPhrases) delete session.winningPhrases[userId];
       if (user && user.sessionId === session.id) {
         user.sessionId = null;
         await saveUserCached(user);
@@ -1727,6 +1874,7 @@ export function createAppServer(options = {}) {
         rank: row.rank,
         gamesPlayed: row.gamesPlayed,
         wins: row.wins,
+        winningPhrase: winningPhraseFor(session, row.id),
       }));
       session.finalizedAt = Date.now();
       await saveSessionCached(session);
@@ -1739,6 +1887,56 @@ export function createAppServer(options = {}) {
       session.finalizedAt = null;
       session.finalRanking = null;
       await saveSessionCached(session);
+      return ok();
+    }
+
+    if (type === 'approveTvPair') {
+      const requestId = String(action.requestId || '');
+      const req = pendingTvPairs.get(requestId);
+      if (!req || req.sessionId !== session.id) return fail('That TV pairing request has expired.');
+      removePendingTvPair(requestId);
+      const tvSocket = io.sockets.sockets.get(req.socketId);
+      if (!tvSocket || !tvSocket.connected) return fail('That TV disconnected before it could be approved.');
+      const token = ensureTvToken(session);
+      if (tvSocket.data.tvSessionId && tvSocket.data.tvSessionId !== session.id) {
+        tvSocket.leave(`tv:${tvSocket.data.tvSessionId}`);
+      }
+      tvSocket.data.tvSessionId = session.id;
+      tvSocket.data.tvToken = token;
+      tvSocket.join(`tv:${session.id}`);
+      tvSocket.emit('tv:paired', { code: session.code, token, session: { code: session.code, name: session.name } });
+      const ctx = await loadCtx(session);
+      tvSocket.emit('tv:state', stampState(tvPayloadFrom(ctx), syncMeta()));
+      log(`[tv] host approved TV pairing for session ${session.code} (code ${req.pairCode})`);
+      return ok();
+    }
+
+    if (type === 'denyTvPair') {
+      const requestId = String(action.requestId || '');
+      const req = pendingTvPairs.get(requestId);
+      if (!req || req.sessionId !== session.id) return fail('That TV pairing request has already cleared.');
+      removePendingTvPair(requestId);
+      io.to(req.socketId).emit('tv:pair_denied', { message: 'The host declined the TV pairing request.' });
+      return ok();
+    }
+
+    if (type === 'resetTvToken') {
+      session.tvToken = randomToken(18);
+      await saveSessionCached(session);
+      clearPendingTvPairsForSession(session.id, { notifyReason: 'The host reset the TV pairing lock.' });
+      const tvRoom = io.sockets.adapter.rooms.get(`tv:${session.id}`);
+      if (tvRoom) {
+        for (const sid of [...tvRoom]) {
+          const tvSock = io.sockets.sockets.get(sid);
+          if (tvSock) {
+            tvSock.emit('tv:session_closed', { reason: 'The host reset the TV pairing lock. Pair this TV again to reconnect.' });
+            tvSock.leave(`tv:${session.id}`);
+            tvSock.data.tvSessionId = null;
+            tvSock.data.tvToken = null;
+          }
+        }
+      }
+      log(`[tv] host reset TV pairing lock for session ${session.code}`);
       return ok();
     }
 
@@ -1897,6 +2095,7 @@ export function createAppServer(options = {}) {
         return {
           id: s.id,
           code: s.code,
+          tvToken: s.tvToken || '',
           name: s.name,
           hostName: s.hostName,
           status: s.status,
@@ -1987,17 +2186,28 @@ export function createAppServer(options = {}) {
   api.post(
     '/join',
     wrap(async (req, res) => {
+      const ip = clientIpFromReq(req);
+      if (isCodeGuessBlocked(ip)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Too many invalid session codes. Please wait a few minutes or scan the QR code on the TV.',
+        });
+        return;
+      }
       const code = normalizeCode(req.body?.code);
       const name = normalizeName(req.body?.name);
+      const winningPhrase = normalizeWinningPhrase(req.body?.winningPhrase);
       if (!name) {
         res.status(400).json({ ok: false, error: 'Please enter your name.' });
         return;
       }
       const session = await data.getSessionByCode(code);
       if (!session) {
+        recordCodeMiss(ip);
         res.status(404).json({ ok: false, error: 'Session not found. Check the code shown on the TV or host screen.' });
         return;
       }
+      clearCodeMisses(ip);
       if (session.finalizedAt) {
         res.status(409).json({ ok: false, error: 'This game night has ended. Ask the host for a new session.' });
         return;
@@ -2008,6 +2218,11 @@ export function createAppServer(options = {}) {
       rememberSession(session);
 
       if (user && user.sessionId === session.id && session.members.includes(user.id)) {
+        const effectivePhrase = winningPhrase || winningPhraseFor(session, user.id);
+        if (!effectivePhrase) {
+          res.status(400).json({ ok: false, error: 'Enter your winning phrase — shown on the TV if you win!' });
+          return;
+        }
         if (name.toLowerCase() !== user.name.toLowerCase()) {
           const clash = (await sessionMembers(session)).some(
             (m) => m.id !== user.id && m.name.toLowerCase() === name.toLowerCase(),
@@ -2017,9 +2232,19 @@ export function createAppServer(options = {}) {
             await saveUserCached(user);
           }
         }
+        if (winningPhrase && winningPhrase !== winningPhraseFor(session, user.id)) {
+          if (!session.winningPhrases || typeof session.winningPhrases !== 'object') session.winningPhrases = {};
+          session.winningPhrases[user.id] = winningPhrase;
+          await saveSessionCached(session);
+        }
         setAuthCookie(req, res, 'dp_user', user.token, USER_COOKIE_MS);
         await broadcastSession(session);
         res.json({ ok: true, session: { code: session.code, name: session.name }, resumed: true });
+        return;
+      }
+
+      if (!winningPhrase) {
+        res.status(400).json({ ok: false, error: 'Enter your winning phrase — shown on the TV if you win!' });
         return;
       }
 
@@ -2038,6 +2263,7 @@ export function createAppServer(options = {}) {
           }
           old.members = (old.members || []).filter((id) => id !== user.id);
           if (old.scores) delete old.scores[user.id];
+          if (old.winningPhrases) delete old.winningPhrases[user.id];
           await saveSessionCached(old);
           invalidateCtx(old.id);
           await broadcastSession(old);
@@ -2064,6 +2290,8 @@ export function createAppServer(options = {}) {
         // Every player starts this game night at the session's starting points.
         ensureSessionScore(session, user.id);
       }
+      if (!session.winningPhrases || typeof session.winningPhrases !== 'object') session.winningPhrases = {};
+      session.winningPhrases[user.id] = winningPhrase;
       user.sessionId = session.id;
       await saveUserCached(user);
       await saveSessionCached(session);
@@ -2142,7 +2370,7 @@ export function createAppServer(options = {}) {
       await data.saveKey(key);
       setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
       log(`[session] "${session.name}" created by ${session.hostName} · code ${session.code} · starting points ${session.startingPoints}`);
-      res.json({ ok: true, session: { id: session.id, code: session.code, name: session.name } });
+      res.json({ ok: true, session: { id: session.id, code: session.code, name: session.name, tvToken: session.tvToken } });
     }),
   );
 
@@ -2309,6 +2537,7 @@ export function createAppServer(options = {}) {
             }
             session.members = (session.members || []).filter((id) => id !== user.id);
             if (session.scores) delete session.scores[user.id];
+            if (session.winningPhrases) delete session.winningPhrases[user.id];
             await saveSessionCached(session);
             invalidateCtx(session.id);
             io.to(`user:${user.id}`).emit('session:kicked', { message: 'Your player profile was removed by the admin.' });
@@ -2351,6 +2580,7 @@ export function createAppServer(options = {}) {
           botSpeed,
         });
         session.defaultGameId = gameId;
+        if (!session.winningPhrases || typeof session.winningPhrases !== 'object') session.winningPhrases = {};
         for (let bi = 0; bi < bots; bi++) {
           const nm = TEST_BOT_NAMES[bi] || String(bi + 1);
           const bot = await data.createUser({ name: `Bot ${nm}`, points: session.startingPoints, bot: true });
@@ -2358,6 +2588,7 @@ export function createAppServer(options = {}) {
           await saveUserCached(bot);
           session.members.push(bot.id);
           ensureSessionScore(session, bot.id);
+          session.winningPhrases[bot.id] = TEST_BOT_PHRASES[bi % TEST_BOT_PHRASES.length];
         }
         await saveSessionCached(session);
         // Let this browser open /host as the test room's host right away.
@@ -2365,8 +2596,8 @@ export function createAppServer(options = {}) {
         log(`[test bench] ${mod.meta.title} test room ${session.code} created with ${bots} bots (${botSpeed})`);
         res.json({
           ok: true,
-          session: { id: session.id, code: session.code, name: session.name, gameId, gameTitle: mod.meta.title, bots, botSpeed },
-          links: { host: '/host', tv: `/tv?code=${session.code}`, play: `/play?session=${session.code}` },
+          session: { id: session.id, code: session.code, tvToken: session.tvToken, name: session.name, gameId, gameTitle: mod.meta.title, bots, botSpeed },
+          links: { host: '/host', tv: `/tv?code=${session.code}&token=${session.tvToken}`, play: `/play?session=${session.code}` },
         });
         return;
       }
@@ -2624,29 +2855,113 @@ export function createAppServer(options = {}) {
         return;
       }
 
-      // ---------- TV (public display, attaches by session code) ----------
+      // ---------- TV (public display, paired via secret tvToken or host approval) ----------
       if (role === 'tv') {
         socket.on('tv:attach', async (payload, cb) => {
           const ack = typeof cb === 'function' ? cb : () => {};
           try {
+            const ip = clientIpFromSocket(socket);
+            if (isCodeGuessBlocked(ip)) {
+              ack({
+                ok: false,
+                rateLimited: true,
+                error: 'Too many invalid session codes. Please wait a few minutes and try again.',
+              });
+              return;
+            }
             const code = normalizeCode(payload?.code);
             const session = await data.getSessionByCode(code);
             if (!session) {
+              recordCodeMiss(ip);
               ack({ ok: false, notFound: true, error: 'Session not found. Check the code on the host dashboard.' });
               return;
             }
+            clearCodeMisses(ip);
             rememberSession(session);
-            if (socket.data.tvSessionId && socket.data.tvSessionId !== session.id) {
-              socket.leave(`tv:${socket.data.tvSessionId}`);
+            const expectedToken = ensureTvToken(session);
+            if (!session.tvToken) {
+              session.tvToken = expectedToken;
+              await saveSessionCached(session);
             }
-            socket.data.tvSessionId = session.id;
-            socket.join(`tv:${session.id}`);
-            const ctx = await loadCtx(session);
-            socket.emit('tv:state', stampState(tvPayloadFrom(ctx), syncMeta()));
-            ack({ ok: true, session: { code: session.code, name: session.name } });
+            const providedToken = String(payload?.token || '').trim();
+
+            if (providedToken) {
+              if (!safeEqual(providedToken, expectedToken)) {
+                ack({
+                  ok: false,
+                  invalidToken: true,
+                  error: 'TV pairing link expired or invalid. Open the latest TV link from the host dashboard or enter the code to request approval.',
+                });
+                return;
+              }
+              clearPendingTvPairForSocket(socket.id);
+              if (socket.data.tvSessionId && socket.data.tvSessionId !== session.id) {
+                socket.leave(`tv:${socket.data.tvSessionId}`);
+              }
+              socket.data.tvSessionId = session.id;
+              socket.data.tvToken = expectedToken;
+              socket.join(`tv:${session.id}`);
+              const ctx = await loadCtx(session);
+              socket.emit('tv:state', stampState(tvPayloadFrom(ctx), syncMeta()));
+              ack({ ok: true, paired: true, session: { code: session.code, name: session.name } });
+              await notifyHostState(session);
+              return;
+            }
+
+            // No token provided: create a host-approval pairing request instead
+            // of exposing the session to anyone holding only the 4-letter code.
+            for (const existing of pendingTvPairs.values()) {
+              if (existing.socketId === socket.id && existing.sessionId === session.id) {
+                ack({ ok: false, pending: true, requestId: existing.id, pairCode: existing.pairCode, code: session.code });
+                return;
+              }
+            }
+            clearPendingTvPairForSocket(socket.id);
+            const existingForSession = listPendingTvPairs(session.id);
+            if (existingForSession.length >= MAX_PENDING_TV_PAIRS) {
+              ack({ ok: false, error: 'Too many TVs are waiting for approval on this session. Ask the host to check the dashboard.' });
+              return;
+            }
+            const requestId = crypto.randomUUID();
+            const pairCode = String(crypto.randomInt(1000, 10000));
+            const timer = setTimeout(async () => {
+              const expired = removePendingTvPair(requestId);
+              if (!expired) return;
+              io.to(expired.socketId).emit('tv:pair_denied', {
+                message: 'TV pairing request timed out. Try again or use the TV link from the host dashboard.',
+              });
+              const s = await getSessionCached(expired.sessionId);
+              if (s) await notifyHostState(s);
+            }, TV_PAIR_TTL_MS);
+            if (typeof timer.unref === 'function') timer.unref();
+            pendingTvPairs.set(requestId, {
+              id: requestId,
+              sessionId: session.id,
+              socketId: socket.id,
+              pairCode,
+              createdAt: Date.now(),
+              timer,
+            });
+            log(`[tv] pairing requested for session ${session.code} (pairCode ${pairCode})`);
+            await notifyHostState(session);
+            ack({ ok: false, pending: true, requestId, pairCode, code: session.code });
           } catch (err) {
             logErr('[tv:attach]', err);
             ack({ ok: false, error: 'Could not attach to that session.' });
+          }
+        });
+
+        socket.on('tv:cancel_pair', async (cb) => {
+          const ack = typeof cb === 'function' ? cb : () => {};
+          try {
+            const affected = clearPendingTvPairForSocket(socket.id);
+            for (const sid of affected) {
+              const s = await getSessionCached(sid);
+              if (s) await notifyHostState(s);
+            }
+            ack(ok());
+          } catch {
+            ack(ok());
           }
         });
 
@@ -2663,17 +2978,33 @@ export function createAppServer(options = {}) {
               return;
             }
             rememberSession(session);
+            const expectedToken = ensureTvToken(session);
+            const providedToken = String(payload?.token || socket.data.tvToken || '').trim();
+            if (!providedToken || !safeEqual(providedToken, expectedToken)) {
+              ack({ ok: false, invalidToken: true, error: 'TV is not paired to this session.' });
+              return;
+            }
             if (socket.data.tvSessionId !== session.id) {
               if (socket.data.tvSessionId) socket.leave(`tv:${socket.data.tvSessionId}`);
               socket.data.tvSessionId = session.id;
               socket.join(`tv:${session.id}`);
             }
+            socket.data.tvToken = expectedToken;
             const ctx = await loadCtx(session);
             socket.emit('tv:state', stampState(tvPayloadFrom(ctx), syncMeta()));
             ack(ok());
           } catch (err) {
             logErr('[tv:sync]', err);
             ack(fail('Could not refresh TV state.'));
+          }
+        });
+
+        socket.on('disconnect', async () => {
+          const affected = clearPendingTvPairForSocket(socket.id);
+          if (socket.data.tvSessionId) affected.add(socket.data.tvSessionId);
+          for (const sid of affected) {
+            const s = await getSessionCached(sid).catch(() => null);
+            if (s && s.status === 'open') await notifyHostState(s).catch(() => {});
           }
         });
         return;
@@ -2780,6 +3111,42 @@ export function createAppServer(options = {}) {
         }
       });
 
+      socket.on('player:set_winning_phrase', async (dataPayload, cb) => {
+        const ack = typeof cb === 'function' ? cb : () => {};
+        try {
+          const r = await resolvePlayerSocket(socket);
+          if (!r) {
+            socket.emit('player:no_session');
+            ack(fail('Your session is no longer active. Please rejoin.'));
+            return;
+          }
+          const phrase = normalizeWinningPhrase(dataPayload?.winningPhrase ?? dataPayload);
+          if (!phrase) {
+            ack(fail('Enter your winning phrase — shown on the TV if you win!'));
+            return;
+          }
+          const res = await withSessionLock(r.session.id, async () => {
+            const sess = (await getSessionCached(r.session.id)) || r.session;
+            if (sess.finalizedAt) return fail('The session has already ended.');
+            if (sess.gameCode) {
+              const room = await getLiveRoom(sess.gameCode);
+              if (room && room.players.has(r.user.id) && room.phase !== 'ended') {
+                return fail('You can update your winning phrase between games.');
+              }
+            }
+            if (!sess.winningPhrases || typeof sess.winningPhrases !== 'object') sess.winningPhrases = {};
+            sess.winningPhrases[r.user.id] = phrase;
+            await saveSessionCached(sess);
+            await broadcastSession(sess);
+            return ok({ winningPhrase: phrase });
+          });
+          ack(res);
+        } catch (err) {
+          logErr('[player:set_winning_phrase]', err);
+          ack(fail('Could not save your winning phrase. Try again.'));
+        }
+      });
+
       socket.on('session:leave', async (cb) => {
         const ack = typeof cb === 'function' ? cb : () => {};
         try {
@@ -2798,6 +3165,7 @@ export function createAppServer(options = {}) {
           }
           freshSession.members = (freshSession.members || []).filter((id) => id !== freshUser.id);
           if (freshSession.scores) delete freshSession.scores[freshUser.id];
+          if (freshSession.winningPhrases) delete freshSession.winningPhrases[freshUser.id];
           freshUser.sessionId = null;
           await saveUserCached(freshUser);
           await saveSessionCached(freshSession);
@@ -2821,6 +3189,7 @@ export function createAppServer(options = {}) {
 
   async function close() {
     clearInterval(cachePruneTimer);
+    for (const id of [...pendingTvPairs.keys()]) removePendingTvPair(id);
     for (const room of liveRooms.values()) {
       clearRoomTimer(room);
       clearBotTimers(room);

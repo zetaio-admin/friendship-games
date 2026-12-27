@@ -166,6 +166,14 @@ kbd {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .field input::placeholder { color: var(--dim); font-weight: 500; }
+.field-hint {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--dim);
+  line-height: 1.35;
+}
 .field input:focus,
 .field select:focus { border-color: var(--spot); box-shadow: 0 0 0 3px rgba(154, 140, 255, 0.22); }
 .field input:focus-visible,
@@ -424,6 +432,66 @@ kbd {
   margin: 4px 0 0;
 }
 .waiting-sub { color: var(--muted); font-size: 14px; font-weight: 500; margin: 0; max-width: 20rem; text-wrap: pretty; }
+.waiting-phrase-card {
+  width: 100%;
+  background: var(--ink-2);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  padding: 13px 15px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.waiting-phrase-card.needs-phrase {
+  border-color: var(--line-spot);
+  background: rgba(154, 140, 255, 0.09);
+}
+.wp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wp-kicker,
+.wp-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--spot);
+}
+.wp-edit-btn {
+  background: transparent;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  min-height: 30px;
+}
+.wp-edit-btn:hover { color: var(--paper); border-color: var(--line-strong); background: rgba(243, 245, 249, 0.05); }
+.wp-quote {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--paper);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.waiting-phrase-card input {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--paper);
+  background: #0b0e15;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  padding: 11px 12px;
+  outline: none;
+  width: 100%;
+}
+.waiting-phrase-card input:focus { border-color: var(--spot); box-shadow: 0 0 0 3px rgba(154, 140, 255, 0.22); }
+.wp-actions { display: flex; gap: 8px; margin-top: 2px; }
+.wp-actions .btn.small { min-height: 40px; font-size: 12px; border-radius: 10px; }
 .waiting-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .waiting-actions .btn[hidden] { display: none; }
 .waiting-leave { width: auto; align-self: center; padding: 0 18px; min-height: 44px; font-size: 12px; }
@@ -471,6 +539,39 @@ kbd {
 .final-main .final-place { font-family: var(--font-display); font-weight: 800; color: var(--spot); }
 .final-points { color: var(--muted); font-size: 14px; font-weight: 600; margin: 0; }
 .final-points b { color: var(--paper); }
+.final-quote-card {
+  width: 100%;
+  background: linear-gradient(180deg, rgba(154, 140, 255, 0.14), rgba(154, 140, 255, 0.05));
+  border: 1px solid var(--line-spot);
+  border-radius: 16px;
+  padding: 14px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.final-quote-card.is-you {
+  box-shadow: 0 12px 32px rgba(154, 140, 255, 0.18);
+}
+.fq-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--spot);
+}
+.fq-text {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  font-style: italic;
+  color: var(--paper);
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+.fq-list { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
+.fq-item { display: flex; flex-direction: column; gap: 2px; }
+.fq-by { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .final-note {
   margin: 6px auto 0;
   color: var(--dim);

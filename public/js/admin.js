@@ -550,7 +550,7 @@ function renderOverview() {
                             ${!s.activeGame && !s.finalized ? `<button class="btn small primary" data-test-start="${esc(s.id)}">▶ Start game</button>` : ''}
                             ${awaiting ? `<button class="btn small primary" data-test-next="${esc(s.id)}">▶ Start round ${nextRound}</button>` : ''}
                             <a class="btn small ghost" data-test-host="${esc(s.id)}" href="${esc(base)}/api/admin/test-host?sessionId=${encodeURIComponent(s.id)}" target="_blank" rel="noopener" title="Open the host dashboard in a new tab">Host dashboard ↗</a>
-                            <a class="btn small ghost" href="/tv?code=${esc(s.code)}" target="_blank" rel="noopener">TV screen ↗</a>
+                            <a class="btn small ghost" href="/tv?code=${esc(s.code)}${s.tvToken ? '&token=' + encodeURIComponent(s.tvToken) : ''}" target="_blank" rel="noopener">TV screen ↗</a>
                             <a class="btn small ghost" href="/play?session=${esc(s.code)}" target="_blank" rel="noopener">Phone join ↗</a>
                             <button class="btn small ghost" data-open-log="${esc(s.id)}">Activity log</button>
                             <button class="btn small ghost" data-close-session="${esc(s.id)}">Close</button>

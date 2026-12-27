@@ -181,12 +181,15 @@ async function main() {
     await shot(tv, '00-tv-landing-1920');
     await tv.fill('#tv-code-input', code);
     await tv.click('#tv-code-form button[type=submit]');
+    await host.waitForSelector('[data-approve-tv]', { timeout: 9000 });
+    await host.click('[data-approve-tv]');
     await tv.waitForSelector('.tw-root', { timeout: 10000 });
 
+    const tvHref = await host.locator('#open-tv-link').getAttribute('href');
     const tvSmCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
     const tvSm = await tvSmCtx.newPage();
     attach(tvSm, 'tv1366');
-    await tvSm.goto(`${URL}/tv?code=${code}`);
+    await tvSm.goto(tvHref.startsWith('http') ? tvHref : `${URL}${tvHref}`);
     await tvSm.waitForSelector('.tw-root', { timeout: 10000 });
 
     // ---------------- 8 phones: 0–5 @390×844, 6–7 @320×568 ----------------
@@ -205,6 +208,7 @@ async function main() {
       if (i === 0) await shot(page, '00-phone-landing-390');
       if (i === 6) await shot(page, '00-phone-landing-320');
       await page.fill('#name-input', NAMES[i]);
+      await page.fill('#phrase-input', `${NAMES[i]} takes the crown!`);
       await page.click('#join-btn');
       await page.waitForSelector('.waiting-room', { timeout: 9000 });
       pages.push(page);

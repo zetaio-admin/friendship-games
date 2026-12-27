@@ -175,8 +175,9 @@ async function createSession(env, adminCookie, { hostName = 'Host', sessionName 
   return { hostCookie: r.cookie, session: r.json.session, key };
 }
 
-async function joinPlayer(env, code, name, cookie = '') {
-  const r = await post(env.url, '/api/join', { code, name }, cookie);
+async function joinPlayer(env, code, name, cookie = '', winningPhrase = `${name} takes the crown!`) {
+  const body = winningPhrase === null ? { code, name } : { code, name, winningPhrase };
+  const r = await post(env.url, '/api/join', body, cookie);
   return r;
 }
 
@@ -192,10 +193,15 @@ async function connectHost(env, cookie) {
   return p;
 }
 
-async function connectTv(env, code) {
-  const p = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state'] }));
+async function connectTv(env, code, token) {
+  const p = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state', 'tv:paired', 'tv:pair_denied'] }));
   await p.connected;
-  const ack = await p.ack('tv:attach', { code });
+  let tvToken = token;
+  if (tvToken === undefined) {
+    const sess = await env.srv.data.getSessionByCode(code);
+    tvToken = sess?.tvToken;
+  }
+  const ack = await p.ack('tv:attach', tvToken ? { code, token: tvToken } : { code });
   return { peer: p, ack };
 }
 
@@ -1203,7 +1209,7 @@ test('admin test bench: sandbox room with bots auto-plays Remove One (no phones)
     assert.equal(info.gameId, 'remove-one');
     assert.equal(info.bots, 8);
     assert.equal(info.botSpeed, 'fast');
-    assert.equal(created.json.links.tv, `/tv?code=${code}`);
+    assert.equal(created.json.links.tv, `/tv?code=${code}&token=${info.tvToken}`);
     assert.equal(created.json.links.play, `/play?session=${code}`);
     assert.match(created.cookie, /dp_host=/, 'admin response carries the test-room host cookie');
 
@@ -1870,3 +1876,218 @@ async function waitForKick(player, event = 'session:kicked') {
   }
   throw new Error('timed out waiting for ' + event);
 }
+
+// ---------------------------------------------------------------------------
+// Winning phrase: required before starting a game, editable in waiting room,
+// kept secret until End Session, and displayed on TV/Host/Phone final ranking.
+// ---------------------------------------------------------------------------
+
+test('winning phrase is required on join/start, editable in lobby, private until endSession, and shown on final standings', async () => {
+  const env = await startServer();
+  try {
+    const adminCookie = await adminLogin(env);
+    const key = await createKey(env, adminCookie, 'Winning phrase test');
+    const created = await post(env.url, '/api/host/create', {
+      creationKey: key.id,
+      hostName: 'Host',
+      sessionName: 'Phrase Night',
+      startingPoints: 10,
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    const code = created.json.session.code;
+    const host = await connectHost(env, created.cookie);
+    await host.wait((s) => s.session.code === code);
+
+    const { peer: tv, ack: tvAck } = await connectTv(env, code);
+    assert.equal(tvAck.ok, true);
+    await tv.wait((s) => s.phase === 'waiting');
+
+    // 1) Joining without a winning phrase is rejected with 400.
+    const noPhrase = await post(env.url, '/api/join', { code, name: 'Maya' });
+    assert.equal(noPhrase.status, 400);
+    assert.match(noPhrase.json.error, /winning phrase/i);
+
+    const blankPhrase = await post(env.url, '/api/join', { code, name: 'Maya', winningPhrase: '   ' });
+    assert.equal(blankPhrase.status, 400);
+    assert.match(blankPhrase.json.error, /winning phrase/i);
+
+    // 2) Players join with their winning phrases.
+    const jMaya = await post(env.url, '/api/join', { code, name: 'Maya', winningPhrase: 'Told you I would win!' });
+    assert.equal(jMaya.status, 200, JSON.stringify(jMaya.json));
+    const jLeo = await post(env.url, '/api/join', { code, name: 'Leo', winningPhrase: 'All skill, zero luck.' });
+    assert.equal(jLeo.status, 200, JSON.stringify(jLeo.json));
+    const jSam = await post(env.url, '/api/join', { code, name: 'Sam', winningPhrase: 'Champion of the living room!' });
+    assert.equal(jSam.status, 200, JSON.stringify(jSam.json));
+
+    const pMaya = await connectPlayer(env, jMaya.cookie);
+    const pLeo = await connectPlayer(env, jLeo.cookie);
+    const sMaya = await pMaya.wait((s) => s.mode === 'waiting');
+    const sLeo = await pLeo.wait((s) => s.mode === 'waiting');
+
+    // Own phrase is visible to the player; other players' phrases stay secret before endSession.
+    assert.equal(sMaya.you.winningPhrase, 'Told you I would win!');
+    assert.equal(sLeo.you.winningPhrase, 'All skill, zero luck.');
+    assert.equal(JSON.stringify(sLeo.session).includes('Told you I would win!'), false);
+    assert.equal(JSON.stringify(tv.last).includes('Told you I would win!'), false);
+
+    // Host sees readiness flag (hasWinningPhrase) without spoiling the phrase text.
+    const hWait = await host.wait((s) => s.session.members.length === 3);
+    assert.equal(hWait.session.members.every((m) => m.hasWinningPhrase === true), true);
+    assert.equal(JSON.stringify(hWait).includes('Told you I would win!'), false);
+
+    // 3) Player can edit their winning phrase in the waiting room via socket.
+    const badEdit = await pMaya.ack('player:set_winning_phrase', { winningPhrase: '   ' });
+    assert.equal(badEdit.ok, false);
+    const okEdit = await pMaya.ack('player:set_winning_phrase', { winningPhrase: 'Bow to the champion!' });
+    assert.equal(okEdit.ok, true, okEdit.error);
+    assert.equal(okEdit.winningPhrase, 'Bow to the champion!');
+    const sMaya2 = await pMaya.wait((s) => s.you.winningPhrase === 'Bow to the champion!');
+    assert.equal(sMaya2.you.winningPhrase, 'Bow to the champion!');
+
+    // 4) Server enforces every member has a winning phrase before starting any game.
+    const sessDoc = await env.srv.data.getSessionByCode(code);
+    const leoMember = hWait.session.members.find((m) => m.name === 'Leo');
+    delete sessDoc.winningPhrases[leoMember.id];
+    await env.srv.data.saveSession(sessDoc);
+
+    // Explicitly verify startGame fails when a member lacks a winning phrase on a fresh server instance:
+    const env2 = await startServer(env.srv.store);
+    try {
+      const host2 = await connectHost(env2, created.cookie);
+      await host2.wait((s) => s.session.code === code);
+      const blocked2 = await host2.ack('host:action', { type: 'startGame', gameId: 'remove-one' });
+      assert.equal(blocked2.ok, false, 'startGame must reject when a player has no winning phrase');
+      assert.match(blocked2.error, /winning phrase/i);
+      assert.match(blocked2.error, /Leo/);
+      assert.equal(host2.last.session.members.find((m) => m.name === 'Leo').hasWinningPhrase, false);
+
+      // Leo sets their winning phrase from the phone waiting room -> now startGame succeeds!
+      const pLeo2 = await connectPlayer(env2, jLeo.cookie);
+      await pLeo2.wait((s) => s.mode === 'waiting');
+      assert.equal((await pLeo2.ack('player:set_winning_phrase', { winningPhrase: 'Back and ready to win!' })).ok, true);
+      await host2.wait((s) => s.session.members.every((m) => m.hasWinningPhrase === true));
+
+      // Adjust points via admin so Maya wins outright, then end session.
+      const mayaMember = host2.last.session.members.find((m) => m.name === 'Maya');
+      const setPts = await adminAction(env2, adminCookie, { type: 'setUserPoints', userId: mayaMember.id, points: 50 });
+      assert.equal(setPts.status, 200);
+
+      const { peer: tv2 } = await connectTv(env2, code);
+      await tv2.wait((s) => s.phase === 'waiting');
+      const pMaya2 = await connectPlayer(env2, jMaya.cookie);
+      await pMaya2.wait((s) => s.mode === 'waiting');
+
+      const ended = await host2.ack('host:action', { type: 'endSession' });
+      assert.equal(ended.ok, true, ended.error);
+
+      const tvFinal = await tv2.wait((s) => s.phase === 'final');
+      const hostFinal = await host2.wait((s) => s.session.finalized === true);
+      const phoneFinal = await pMaya2.wait((s) => s.mode === 'final');
+
+      const tvWinner = tvFinal.finalRanking.find((r) => r.rank === 1);
+      assert.equal(tvWinner.name, 'Maya');
+      assert.equal(tvWinner.winningPhrase, 'Bow to the champion!');
+      assert.equal(hostFinal.session.finalRanking.find((r) => r.rank === 1).winningPhrase, 'Bow to the champion!');
+      assert.equal(phoneFinal.finalRanking.find((r) => r.rank === 1).winningPhrase, 'Bow to the champion!');
+    } finally {
+      await env2.close();
+    }
+  } finally {
+    await env.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// TV pairing lock + brute-force 4-letter code rate limiting
+// ---------------------------------------------------------------------------
+
+test('TV pairing lock blocks code-only attaches until host approves, supports Reset TV lock, and rate-limits invalid code guesses', async () => {
+  const env = await startServer();
+  try {
+    const adminCookie = await adminLogin(env);
+    const key = await createKey(env, adminCookie, 'TV lock test');
+    const created = await post(env.url, '/api/host/create', {
+      creationKey: key.id,
+      hostName: 'Host',
+      sessionName: 'Locked Night',
+      startingPoints: 10,
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    const code = created.json.session.code;
+    const initialToken = created.json.session.tvToken;
+    assert.ok(initialToken && initialToken.length >= 20, 'session has secret tvToken');
+
+    const host = await connectHost(env, created.cookie);
+    const h0 = await host.wait((s) => s.session.code === code);
+    assert.equal(h0.session.tvToken, initialToken);
+    assert.equal(h0.session.tvCount, 0);
+
+    // 1) A TV with only the 4-letter code does NOT attach and gets zero state; it awaits host approval.
+    const strangerTv = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state'] }));
+    await strangerTv.connected;
+    const req1 = await strangerTv.ack('tv:attach', { code });
+    assert.equal(req1.ok, false);
+    assert.equal(req1.pending, true);
+    assert.match(req1.pairCode, /^\d{4}$/);
+    assert.equal(strangerTv.last, null, 'unapproved TV must never receive tv:state');
+
+    // tv:sync without valid token is rejected.
+    const badSync = await strangerTv.ack('tv:sync', { code });
+    assert.equal(badSync.ok, false);
+    assert.equal(badSync.invalidToken, true);
+
+    // Host sees the pending pairing request with the matching 4-digit pairCode and denies it.
+    const hPending = await host.wait((s) => s.session.pendingTvPairs?.some((r) => r.id === req1.requestId));
+    assert.equal(hPending.session.pendingTvPairs.find((r) => r.id === req1.requestId).pairCode, req1.pairCode);
+    const deniedEvt = new Promise((resolve) => strangerTv.socket.once('tv:pair_denied', resolve));
+    assert.equal((await host.ack('host:action', { type: 'denyTvPair', requestId: req1.requestId })).ok, true);
+    const deniedPayload = await deniedEvt;
+    assert.match(deniedPayload.message, /declined/i);
+    assert.equal(strangerTv.last, null, 'denied TV still has no state');
+
+    // 2) Legitimate TV requests pairing and host approves -> receives tv:paired + tv:state.
+    const livingRoomTv = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state'] }));
+    await livingRoomTv.connected;
+    const req2 = await livingRoomTv.ack('tv:attach', { code });
+    assert.equal(req2.pending, true);
+    await host.wait((s) => s.session.pendingTvPairs?.some((r) => r.id === req2.requestId));
+    const pairedEvt = new Promise((resolve) => livingRoomTv.socket.once('tv:paired', resolve));
+    assert.equal((await host.ack('host:action', { type: 'approveTvPair', requestId: req2.requestId })).ok, true);
+    const pairedPayload = await pairedEvt;
+    assert.equal(pairedPayload.code, code);
+    assert.equal(pairedPayload.token, initialToken);
+    await livingRoomTv.wait((s) => s.phase === 'waiting' && s.session.code === code);
+    await host.wait((s) => s.session.tvCount === 1);
+
+    // 3) Reset TV lock disconnects paired TVs, rotates token, and invalidates old token.
+    const closedEvt = new Promise((resolve) => livingRoomTv.socket.once('tv:session_closed', resolve));
+    assert.equal((await host.ack('host:action', { type: 'resetTvToken' })).ok, true);
+    const closedPayload = await closedEvt;
+    assert.match(closedPayload.reason, /reset/i);
+    const hReset = await host.wait((s) => s.session.tvToken !== initialToken && s.session.tvCount === 0);
+    const newToken = hReset.session.tvToken;
+
+    const oldTokAck = await livingRoomTv.ack('tv:attach', { code, token: initialToken });
+    assert.equal(oldTokAck.ok, false);
+    assert.equal(oldTokAck.invalidToken, true);
+
+    const newTokAck = await livingRoomTv.ack('tv:attach', { code, token: newToken });
+    assert.equal(newTokAck.ok, true);
+    await host.wait((s) => s.session.tvCount === 1);
+
+    // 4) Players joining via the TV QR code (just { code, name, winningPhrase }) still work seamlessly.
+    const qrJoin = await post(env.url, '/api/join', { code, name: 'Maya', winningPhrase: 'QR scan FTW!' });
+    assert.equal(qrJoin.status, 200, JSON.stringify(qrJoin.json));
+
+    // 5) Brute-forcing invalid 4-letter codes hits the rate limit (429) after 6 misses.
+    for (let i = 0; i < 6; i++) {
+      const miss = await post(env.url, '/api/join', { code: `ZZZ${i}`, name: 'Bot', winningPhrase: 'Guessing!' });
+      assert.equal(miss.status, 404);
+    }
+    const blocked = await post(env.url, '/api/join', { code, name: 'Bot', winningPhrase: 'Guessing!' });
+    assert.equal(blocked.status, 429);
+    assert.match(blocked.json.error, /Too many invalid session codes/i);
+  } finally {
+    await env.close();
+  }
+});

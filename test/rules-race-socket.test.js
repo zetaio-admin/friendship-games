@@ -150,8 +150,8 @@ async function createSession(env, adminCookie) {
   return { hostCookie: r.cookie, session: r.json.session };
 }
 
-async function joinPlayer(env, code, name) {
-  return post(env.url, '/api/join', { code, name });
+async function joinPlayer(env, code, name, winningPhrase = `${name} takes the crown!`) {
+  return post(env.url, '/api/join', { code, name, winningPhrase });
 }
 
 async function connectPlayer(env, cookie) {
@@ -169,7 +169,8 @@ async function connectHost(env, cookie) {
 async function connectTv(env, code) {
   const p = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state'] }));
   await p.connected;
-  await p.ack('tv:attach', { code });
+  const sess = await env.srv.data.getSessionByCode(code);
+  await p.ack('tv:attach', { code, token: sess?.tvToken });
   return p;
 }
 
@@ -426,7 +427,7 @@ test('mixed sandbox (human + 8 bots): strict sequential turns, bots wait for the
     assert.equal(created.json.ok, true, JSON.stringify(created.json));
     const info = created.json.session;
     // Human joins the sandbox room as the 9th player before the game starts.
-    const joined = await post(env.url, '/api/join', { code: info.code, name: 'Tester' });
+    const joined = await post(env.url, '/api/join', { code: info.code, name: 'Tester', winningPhrase: 'Tester rules the board!' });
     assert.equal(joined.status, 200, JSON.stringify(joined.json));
     const humanCookie = joined.cookie;
 

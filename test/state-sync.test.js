@@ -159,7 +159,7 @@ test('state sync: versioned payloads, concurrent actions serialized, no stale ho
 
     const players = [];
     for (let i = 0; i < NAMES.length; i++) {
-      const j = await req(env.url, '/api/join', { body: { code, name: NAMES[i] } });
+      const j = await req(env.url, '/api/join', { body: { code, name: NAMES[i], winningPhrase: `${NAMES[i]} wins tonight!` } });
       assert.equal(j.status, 200, JSON.stringify(j.json));
       const peer = env.track(new Peer(env.url, { cookie: j.cookie, role: 'player', events: ['player:state'] }));
       await peer.connected;
@@ -169,7 +169,8 @@ test('state sync: versioned payloads, concurrent actions serialized, no stale ho
     await host.wait((s) => s.session.members.length === 8);
     const tv = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state'] }));
     await tv.connected;
-    assert.equal((await tv.ack('tv:attach', { code })).ok, true);
+    const tvToken = host.last.session.tvToken;
+    assert.equal((await tv.ack('tv:attach', { code, token: tvToken })).ok, true);
     await tv.wait((s) => s.phase === 'waiting');
 
     // Host picks Remove One (quick 6-round game).
@@ -265,7 +266,7 @@ test('state sync: versioned payloads, concurrent actions serialized, no stale ho
     await host.wait((s) => s.rev > hostRevBefore && s.game.round === 2);
 
     const tvRevBefore = tv.last.rev;
-    assert.equal((await tv.ack('tv:sync', { code })).ok, true);
+    assert.equal((await tv.ack('tv:sync', { code, token: tvToken })).ok, true);
     await tv.wait((s) => s.rev > tvRevBefore && s.game.view.round === 2);
 
     const p0RevBefore = players[0].peer.last.rev;
@@ -308,7 +309,7 @@ test('SQLite persistence: full server restart mid-game preserves exact round wit
 
     const peers = [];
     for (const nm of ['Ana', 'Ben', 'Cid']) {
-      const j = await req(env1.url, '/api/join', { body: { code, name: nm } });
+      const j = await req(env1.url, '/api/join', { body: { code, name: nm, winningPhrase: `${nm} wins tonight!` } });
       playerCookies.push({ name: nm, cookie: j.cookie });
       const p = env1.track(new Peer(env1.url, { cookie: j.cookie, role: 'player', events: ['player:state'] }));
       await p.connected;
@@ -359,7 +360,7 @@ test('SQLite persistence: full server restart mid-game preserves exact round wit
 
     const tv2 = env2.track(new Peer(env2.url, { role: 'tv', events: ['tv:state'] }));
     await tv2.connected;
-    assert.equal((await tv2.ack('tv:attach', { code })).ok, true);
+    assert.equal((await tv2.ack('tv:attach', { code, token: hs.session.tvToken })).ok, true);
     const ts = await tv2.wait((s) => s.game?.view?.round === 3);
     assert.equal(ts.game.view.step, 'play');
 

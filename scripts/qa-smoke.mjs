@@ -129,6 +129,8 @@ async function main() {
     await shot(tv, '06-tv-landing');
     await tv.fill('#tv-code-input', code);
     await tv.click('#tv-code-form button[type=submit]');
+    await host.waitForSelector('[data-approve-tv]', { timeout: 9000 });
+    await host.click('[data-approve-tv]');
     await tv.waitForSelector('.tw-root', { timeout: 10000 });
     await sleep(700);
     await shot(tv, '07-tv-waiting-empty');
@@ -148,6 +150,7 @@ async function main() {
       await page.waitForSelector('#name-input');
       if (i === 0) await shot(page, '08-phone-landing');
       await page.fill('#name-input', NAMES[i]);
+      await page.fill('#phrase-input', `${NAMES[i]} runs the night!`);
       await page.click('#join-btn');
       await page.waitForSelector('.waiting-room', { timeout: 9000 });
       pages.push(page);

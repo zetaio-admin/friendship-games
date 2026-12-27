@@ -381,6 +381,49 @@ kbd {
 }
 .tl-tip b { background: var(--ink-3); color: var(--spot); }
 
+.tv-pair-card { gap: 0.9rem; }
+.tv-pair-code {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 3.4rem;
+  letter-spacing: 0.28em;
+  padding: 0.7rem 0.5rem 0.7rem calc(0.5rem + 0.28em);
+  text-align: center;
+  line-height: 1;
+  color: var(--spot);
+  background: #0b0e15;
+  border: 1px solid var(--line-spot);
+  border-radius: 1rem;
+}
+.tv-pair-wait {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #495066;
+}
+.tv-pair-wait strong { color: var(--on-paper); font-weight: 800; }
+.tv-pair-wait .pulse-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--spot);
+  animation: fg-pulse 1.3s infinite;
+  flex: none;
+}
+.tv-pair-cancel {
+  background: transparent;
+  color: var(--on-paper);
+  border: 1px solid rgba(11, 13, 22, 0.22);
+}
+.tv-pair-cancel:hover {
+  background: rgba(11, 13, 22, 0.06);
+  border-color: rgba(11, 13, 22, 0.4);
+}
+
 /* ==========================================================================
    TV SESSION WAITING ROOM — join card + rules carousel + standings ticker
    ========================================================================== */
@@ -922,6 +965,53 @@ kbd {
 }
 .tvf-winner-sub { font-size: 0.86rem; color: var(--muted); margin-top: 0.1rem; font-weight: 600; }
 .tvf-winner-sub b { color: var(--spot); font-family: var(--font-mono); }
+
+.tvf-quote-box {
+  margin: 0.45rem auto 0;
+  padding: 0.5rem 1.35rem;
+  max-width: min(86vw, 48rem);
+  border-radius: 0.95rem;
+  border: 1px solid var(--line-spot);
+  background: linear-gradient(180deg, rgba(154, 140, 255, 0.15), rgba(154, 140, 255, 0.05));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  animation: fg-rise 0.45s var(--ease-out) 0.18s both;
+}
+.tvf-quote {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 1.8vw, 1.55rem);
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.24;
+  color: var(--paper);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.tvf-quotes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 0.45rem;
+  max-width: min(92vw, 62rem);
+}
+.tvf-quote-box.multi {
+  margin: 0;
+  padding: 0.4rem 1rem;
+  flex: 0 1 auto;
+  max-width: min(44vw, 28rem);
+}
+.tvf-quote-box.multi .tvf-quote {
+  font-size: clamp(0.95rem, 1.3vw, 1.2rem);
+}
+.tvf-quote-by {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--spot);
+  margin-bottom: 0.14rem;
+}
 
 .tv-podium {
   display: flex;

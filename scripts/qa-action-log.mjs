@@ -103,7 +103,8 @@ async function main() {
     const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
     const tv = await tvCtx.newPage();
     attach(tv, 'tv');
-    await tv.goto(`${URL}/tv?code=${code}`);
+    const tvHref = await admin.locator('.test-room-row a:has-text("TV screen")').first().getAttribute('href');
+    await tv.goto(tvHref.startsWith('http') ? tvHref : `${URL}${tvHref}`);
     await tv.waitForSelector('.tw-root', { timeout: 10000 });
 
     // ---------------- Start the game: bots draw + play, round 1 waits for the host ----------------

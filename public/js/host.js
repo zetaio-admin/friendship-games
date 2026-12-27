@@ -425,7 +425,9 @@ function joinUrlFor(payload) {
   return `${location.origin}/play?session=${s.code}`;
 }
 function tvUrlFor(payload) {
-  return `${location.origin}/tv?code=${payload.session.code}`;
+  const s = payload.session;
+  const tok = s.tvToken ? `&token=${encodeURIComponent(s.tvToken)}` : '';
+  return `${location.origin}/tv?code=${s.code}${tok}`;
 }
 
 function renderDashboard() {
@@ -501,9 +503,17 @@ function renderFinalView(p) {
   const s = p.session;
   const ranking = s.finalRanking || [];
   const winners = ranking.filter((r) => r.rank === 1);
+  const winnersWithPhrases = winners.filter((w) => w.winningPhrase);
   const winnerNames = winners.map((w) => w.name).join(' & ') || 'No players';
   const topPts = winners[0]?.points ?? 0;
   const hist = (s.history || []).length;
+  const quoteHTML = winnersWithPhrases.length
+    ? winnersWithPhrases.length === 1
+      ? `<blockquote class="final-quote">“${esc(winnersWithPhrases[0].winningPhrase)}”</blockquote>`
+      : `<div class="final-quotes">${winnersWithPhrases
+          .map((w) => `<div class="final-quote-item"><b>${esc(w.name)}:</b> <span>“${esc(w.winningPhrase)}”</span></div>`)
+          .join('')}</div>`
+    : '';
   document.title = `${s.name} — Final standings`;
   app.innerHTML = `
     <div class="dash-wrap final-wrap">
@@ -526,6 +536,7 @@ function renderFinalView(p) {
         <div class="eyebrow">${winners.length === 1 ? 'WINNER' : 'WINNERS'}</div>
         <h2 class="final-winner">${esc(winnerNames)}</h2>
         <p class="muted">${esc(String(topPts))} point${Math.abs(Number(topPts)) === 1 ? '' : 's'} · ${ranking.length} player${ranking.length === 1 ? '' : 's'} · ${hist} game${hist === 1 ? '' : 's'} played</p>
+        ${quoteHTML}
       </section>
       <section class="card">
         <div class="card-head"><h2>Final ranking</h2><span class="muted small">live on the TV and every phone</span></div>
@@ -563,10 +574,41 @@ function renderFinalView(p) {
   });
 }
 
+function renderTvPairingBanner(s) {
+  const reqs = Array.isArray(s.pendingTvPairs) ? s.pendingTvPairs : [];
+  if (!reqs.length) return '';
+  return `
+    <div class="tv-pair-banner" role="region" aria-label="TV pairing requests">
+      <div class="tpb-head">
+        <span class="pill gold">TV pairing request</span>
+        <span class="muted small">Check the 4-digit code shown on the TV screen before approving.</span>
+      </div>
+      ${reqs
+        .map(
+          (r) => `<div class="tpb-row" data-tv-pair-req="${esc(r.id)}">
+            <div class="tpb-info">
+              <span class="tpb-code">${esc(r.pairCode)}</span>
+              <span class="tpb-desc">TV wants to connect to <b>${esc(s.code)}</b></span>
+            </div>
+            <div class="tpb-actions">
+              <button class="btn small primary" type="button" data-approve-tv="${esc(r.id)}">Approve TV</button>
+              <button class="btn small ghost" type="button" data-deny-tv="${esc(r.id)}">Deny</button>
+            </div>
+          </div>`,
+        )
+        .join('')}
+    </div>`;
+}
+
 function renderJoinCard(s, joinUrl, tvUrl) {
+  const tvCount = Number(s.tvCount) || 0;
   return `
     <section class="card join-card">
-      <div class="card-head"><h2>Invite players</h2><span class="muted small">Everyone starts at the session’s starting points</span></div>
+      <div class="card-head">
+        <h2>Invite players</h2>
+        <span class="pill ${tvCount > 0 ? 'live' : ''}" title="Only TVs opened with your private TV link or approved by you can attach">🔒 ${tvCount > 0 ? `${tvCount} TV paired` : 'TV locked'}</span>
+      </div>
+      ${renderTvPairingBanner(s)}
       <div class="join-code-row">
         <div class="join-qr"><img src="${esc(base)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=300" alt="Join QR code"></div>
         <div class="join-meta">
@@ -576,12 +618,13 @@ function renderJoinCard(s, joinUrl, tvUrl) {
           <span class="jm-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</span>
           <div class="jm-row">
             <button class="btn small ghost" data-copy="${esc(joinUrl)}">Copy link</button>
-            <a class="btn small ghost" href="${esc(tvUrl)}" target="_blank" rel="noopener">Open TV screen ↗</a>
+            <a class="btn small ghost" id="open-tv-link" href="${esc(tvUrl)}" target="_blank" rel="noopener">Open TV screen ↗</a>
             <button class="btn small ghost" data-copy="${esc(tvUrl)}">Copy TV link</button>
+            <button class="btn small ghost" id="reset-tv-btn" type="button" title="Disconnect all paired TVs and rotate the TV link">Reset TV lock</button>
           </div>
         </div>
       </div>
-      <p class="hint">On the TV laptop, open <code>/tv</code> and enter code <b>${esc(s.code)}</b> (or open the TV link above). Players scan the QR or open the link on their phones.</p>
+      <p class="hint">The TV screen is locked: open the private <b>TV screen</b> link above to connect instantly, or enter code <b>${esc(s.code)}</b> on <code>/tv</code> and tap <b>Approve TV</b> here.</p>
     </section>`;
 }
 
@@ -607,7 +650,7 @@ function renderMembersCard(s, meta, g) {
                   (m) => `
           <div class="member-row">
             <div style="flex:1;min-width:0">
-              <div class="m-name">${esc(m.name)}</div>
+              <div class="m-name">${esc(m.name)}${m.hasWinningPhrase === false ? ' <span class="pill red" style="margin-left:6px;font-size:10px">Needs phrase</span>' : ''}</div>
               <div class="m-sub">${m.gamesPlayed} game${m.gamesPlayed === 1 ? '' : 's'} · ${m.wins || 0} win${(m.wins || 0) === 1 ? '' : 's'} · ${m.globalPoints ?? 0} all-time</div>
             </div>
             <span class="m-pts">${m.points}</span>
@@ -641,6 +684,7 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
       </label>`;
     })
     .join('');
+  const missingPhrase = s.members.filter((m) => m.hasWinningPhrase === false);
   let reason;
   let canStart = true;
   if (!meta) {
@@ -651,6 +695,9 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
     canStart = false;
   } else if (meta.maxPlayers != null && n > meta.maxPlayers) {
     reason = `${n} members is over the ${meta.maxPlayers}-player limit for ${meta.title}. Remove ${n - meta.maxPlayers} member(s) first.`;
+    canStart = false;
+  } else if (missingPhrase.length) {
+    reason = `Waiting for winning phrase from ${missingPhrase.map((m) => m.name).join(', ')}.`;
     canStart = false;
   } else {
     reason = `${n} players ready — ${meta.title} supports ${limitLabel}.`;
@@ -1112,6 +1159,25 @@ function bindDashboard(p, joinUrl, tvUrl) {
   app.querySelectorAll('[data-copy]').forEach((btn) => {
     btn.addEventListener('click', () => copy(btn.dataset.copy));
   });
+
+  app.querySelectorAll('[data-approve-tv]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await hostAct({ type: 'approveTvPair', requestId: btn.dataset.approveTv }, { okMessage: 'TV paired and connected!' });
+    });
+  });
+
+  app.querySelectorAll('[data-deny-tv]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await hostAct({ type: 'denyTvPair', requestId: btn.dataset.denyTv }, { okMessage: 'TV pairing request declined.' });
+    });
+  });
+
+  const resetTvBtn = document.getElementById('reset-tv-btn');
+  if (resetTvBtn) {
+    resetTvBtn.addEventListener('click', async () => {
+      await hostAct({ type: 'resetTvToken' }, { okMessage: 'TV pairing lock reset — old TV links disconnected.' });
+    });
+  }
 
   const endSessionBtn = document.getElementById('end-session-btn');
   if (endSessionBtn) {

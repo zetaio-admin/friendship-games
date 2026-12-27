@@ -70,13 +70,15 @@ try {
   log('code', code);
 
   // TVs
+  const tvHref = await host.locator('#open-tv-link').getAttribute('href');
+  const tvUrl = tvHref.startsWith('http') ? tvHref : `${URL}${tvHref}`;
   const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const tv = await tvCtx.newPage(); attach(tv, 'tv1920');
-  await tv.goto(`${URL}/tv?code=${code}`);
+  await tv.goto(tvUrl);
   await tv.waitForSelector('.tw-root', { timeout: 10000 });
   const tvSmCtx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const tvSm = await tvSmCtx.newPage(); attach(tvSm, 'tv1366');
-  await tvSm.goto(`${URL}/tv?code=${code}`);
+  await tvSm.goto(tvUrl);
   await tvSm.waitForSelector('.tw-root', { timeout: 10000 });
 
   // Phones
@@ -88,6 +90,7 @@ try {
     await page.goto(`${URL}/play?session=${code}`);
     await page.waitForSelector('#name-input');
     await page.fill('#name-input', NAMES[i]);
+    await page.fill('#phrase-input', `${NAMES[i]} bends every rule!`);
     await page.click('#join-btn');
     await page.waitForSelector('.waiting-room', { timeout: 9000 });
     pages.push(page);

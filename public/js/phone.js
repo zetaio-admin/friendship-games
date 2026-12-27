@@ -23,7 +23,11 @@ let gameRoot = null;
 let gameKey = null;
 let landError = '';
 let landName = '';
+let landPhrase = '';
 let landBusy = false;
+let editingPhrase = false;
+let phraseDraft = '';
+let phraseBusy = false;
 let finalSoundKey = '';
 // Snapshot ordering (server sends strictly increasing `rev` + boot `epoch` on
 // every player:state): drop out-of-order snapshots and make sure an older
@@ -245,6 +249,9 @@ function leaveToLanding(message) {
   teardownGameUi();
   payload = null;
   screenKey = '';
+  editingPhrase = false;
+  phraseDraft = '';
+  phraseBusy = false;
   landError = message || '';
   resetRev();
   renderLanding();
@@ -309,6 +316,10 @@ function renderLanding() {
         <label class="field">Your name
           <input id="name-input" name="name" maxlength="24" placeholder="e.g. Maya" value="${esc(landName)}" required>
         </label>
+        <label class="field">Winning phrase
+          <input id="phrase-input" name="winningPhrase" maxlength="80" placeholder="e.g. Told you I’d win!" value="${esc(landPhrase)}" required>
+          <span class="field-hint">Displayed on the TV if you win tonight’s session.</span>
+        </label>
         <p id="join-error" class="form-error" role="alert" ${landError ? '' : 'hidden'}>${esc(landError)}</p>
         <button class="btn primary big" id="join-btn" type="submit" ${landBusy ? 'disabled' : ''}>${landBusy ? 'Joining…' : 'Join'}</button>
       </form>
@@ -316,6 +327,7 @@ function renderLanding() {
   const form = document.getElementById('join-form');
   const codeInput = document.getElementById('code-input');
   const nameInput = document.getElementById('name-input');
+  const phraseInput = document.getElementById('phrase-input');
   if (landCode && !landName) nameInput.focus();
   else if (!landCode) codeInput.focus();
   codeInput.addEventListener('input', () => {
@@ -327,8 +339,10 @@ function renderLanding() {
     sound.unlock();
     const code = codeInput.value.trim().toUpperCase();
     const name = nameInput.value.trim();
+    const winningPhrase = phraseInput.value.replace(/\s+/g, ' ').trim();
     landCode = code;
     landName = name;
+    landPhrase = winningPhrase;
     const errEl = document.getElementById('join-error');
     const showErr = (msg) => {
       landError = msg;
@@ -338,12 +352,13 @@ function renderLanding() {
     };
     if (!code) return showErr('Enter the session code from the TV.');
     if (!name) return showErr('Enter your name.');
+    if (!winningPhrase) return showErr('Enter your winning phrase — shown on the TV if you win!');
     landBusy = true;
     landError = '';
     const btn = document.getElementById('join-btn');
     btn.disabled = true;
     btn.textContent = 'Joining…';
-    const res = await apiPost(base, '/join', { code, name });
+    const res = await apiPost(base, '/join', { code, name, winningPhrase });
     landBusy = false;
     if (!res.ok) {
       showErr(res.error || 'Could not join. Check the code and try again.');
@@ -367,6 +382,40 @@ function renderWaiting() {
   const you = p.you;
   const gs = p.gameSetup;
   const n = s.memberCount ?? (s.members || []).length;
+  const savedPhrase = String(you.winningPhrase || '').trim();
+  const mustSetPhrase = !savedPhrase;
+
+  // Keep the mobile keyboard & draft intact while the player is typing a phrase.
+  const existingInput = document.getElementById('waiting-phrase-input');
+  if ((editingPhrase || mustSetPhrase) && existingInput && document.activeElement === existingInput) {
+    const sub = app.querySelector('.waiting-sub');
+    if (sub) {
+      sub.textContent = gs
+        ? `Next up: ${gs.title}. The game starts on the host’s signal.`
+        : 'The host will start the next game soon.';
+    }
+    return;
+  }
+
+  const showEditor = editingPhrase || mustSetPhrase;
+  const draftVal = showEditor ? (phraseDraft || savedPhrase) : savedPhrase;
+  const phraseCardHTML = showEditor
+    ? `<form class="waiting-phrase-card ${mustSetPhrase ? 'needs-phrase' : 'is-editing'}" id="waiting-phrase-form" autocomplete="off">
+        <label class="wp-label" for="waiting-phrase-input">${mustSetPhrase ? 'Enter your winning phrase before the game starts' : 'Edit your winning phrase'}</label>
+        <input id="waiting-phrase-input" name="winningPhrase" maxlength="80" placeholder="e.g. Told you I’d win!" value="${esc(draftVal)}" required>
+        <div class="wp-actions">
+          <button class="btn primary small" type="submit" id="waiting-phrase-save" ${phraseBusy ? 'disabled' : ''}>${phraseBusy ? 'Saving…' : 'Save phrase'}</button>
+          ${mustSetPhrase ? '' : '<button class="btn ghost small" type="button" id="waiting-phrase-cancel">Cancel</button>'}
+        </div>
+      </form>`
+    : `<div class="waiting-phrase-card" data-winning-phrase="${esc(savedPhrase)}">
+        <div class="wp-top">
+          <span class="wp-kicker">Your winning phrase</span>
+          <button class="wp-edit-btn" id="waiting-phrase-edit" type="button">Edit</button>
+        </div>
+        <p class="wp-quote">“${esc(savedPhrase)}”</p>
+      </div>`;
+
   app.innerHTML = `
     <div class="lobby-screen waiting-room" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}" data-game="${esc(gs?.gameId || '')}">
       <header class="topbar">
@@ -379,6 +428,7 @@ function renderWaiting() {
           <h1>You’re in, ${esc(you.name)}</h1>
           <p class="waiting-sub">${gs ? `Next up: ${esc(gs.title)}. The game starts on the host’s signal.` : 'The host will start the next game soon.'}</p>
         </div>
+        ${phraseCardHTML}
         <div class="waiting-actions">
           <button class="btn primary big" id="rules-btn" type="button" ${gs ? '' : 'hidden'}>How to play</button>
           <button class="btn big" id="characters-btn" type="button" hidden>Roles &amp; characters</button>
@@ -387,6 +437,66 @@ function renderWaiting() {
       </main>
     </div>`;
   syncSoundButtons();
+
+  const editBtn = document.getElementById('waiting-phrase-edit');
+  if (editBtn) {
+    editBtn.addEventListener('click', () => {
+      editingPhrase = true;
+      phraseDraft = savedPhrase;
+      renderWaiting();
+      document.getElementById('waiting-phrase-input')?.focus();
+    });
+  }
+  const phraseForm = document.getElementById('waiting-phrase-form');
+  const phraseInput = document.getElementById('waiting-phrase-input');
+  if (phraseInput) {
+    phraseInput.addEventListener('input', () => {
+      phraseDraft = phraseInput.value;
+    });
+  }
+  const cancelBtn = document.getElementById('waiting-phrase-cancel');
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', () => {
+      editingPhrase = false;
+      phraseDraft = '';
+      renderWaiting();
+    });
+  }
+  if (phraseForm && phraseInput) {
+    phraseForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (phraseBusy) return;
+      const next = phraseInput.value.replace(/\s+/g, ' ').trim();
+      if (!next) {
+        toast('Enter your winning phrase first.', 'error');
+        phraseInput.focus();
+        return;
+      }
+      phraseBusy = true;
+      const saveBtn = document.getElementById('waiting-phrase-save');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving…';
+      }
+      const res = await emitAck(socket, 'player:set_winning_phrase', { winningPhrase: next });
+      phraseBusy = false;
+      if (!res.ok) {
+        toast(res.error || 'Could not save your winning phrase.', 'error');
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save phrase';
+        }
+        return;
+      }
+      editingPhrase = false;
+      phraseDraft = '';
+      landPhrase = res.winningPhrase || next;
+      if (payload?.you) payload.you.winningPhrase = landPhrase;
+      sound.playLock();
+      toast('Winning phrase saved.', 'ok');
+      renderWaiting();
+    });
+  }
 
   const rulesBtn = document.getElementById('rules-btn');
   const charsBtn = document.getElementById('characters-btn');
@@ -421,17 +531,41 @@ function renderWaiting() {
 function renderFinal() {
   document.body.dataset.screen = 'session';
   screenKey = 'final';
+  editingPhrase = false;
+  phraseDraft = '';
   const p = payload;
   const s = p.session;
   const you = p.you || {};
   const ranking = p.finalRanking || [];
   const myPlace = p.finalPlace || ranking.find((r) => r.id === you.id) || null;
+  const winners = ranking.filter((r) => r.rank === 1);
+  const winnersWithPhrases = winners.filter((w) => w.winningPhrase);
+  const youWon = myPlace?.rank === 1;
   const key = `${s.code}:${p.finalizedAt || 0}`;
   if (key !== finalSoundKey) {
     finalSoundKey = key;
     sound.playWin();
   }
   const pts = myPlace?.points ?? you.points ?? 0;
+  const quoteCardHTML = winnersWithPhrases.length
+    ? winnersWithPhrases.length === 1
+      ? `<section class="final-quote-card ${youWon ? 'is-you' : ''}">
+          <div class="fq-kicker">${youWon ? '♛ Your winning phrase' : `♛ ${esc(winnersWithPhrases[0].name)}’s winning phrase`}</div>
+          <blockquote class="fq-text">“${esc(winnersWithPhrases[0].winningPhrase)}”</blockquote>
+        </section>`
+      : `<section class="final-quote-card ${youWon ? 'is-you' : ''}">
+          <div class="fq-kicker">♛ Winning phrases</div>
+          <div class="fq-list">
+            ${winnersWithPhrases
+              .map(
+                (w) =>
+                  `<div class="fq-item"><span class="fq-by">${esc(w.name)}</span><blockquote class="fq-text">“${esc(w.winningPhrase)}”</blockquote></div>`,
+              )
+              .join('')}
+          </div>
+        </section>`
+    : '';
+
   app.innerHTML = `
     <div class="lobby-screen waiting-room final-screen" data-you="${esc(you.name || '')}" data-points="${esc(String(pts))}">
       <header class="topbar">
@@ -442,6 +576,7 @@ function renderFinal() {
         <div class="eyebrow">Game night over</div>
         <h1>${myPlace ? `You finished <span class="final-place">#${esc(String(myPlace.rank))}</span>` : 'That’s a wrap'}</h1>
         <p class="final-points"><b>${esc(String(pts))} point${Math.abs(Number(pts)) === 1 ? '' : 's'} tonight</b>${you.globalPoints != null ? ` · ${esc(String(you.globalPoints))} all-time` : ''}</p>
+        ${quoteCardHTML}
         <p class="final-note">Final ranking and full standings are on the TV.</p>
       </main>
     </div>`;

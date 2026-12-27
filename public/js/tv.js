@@ -14,8 +14,35 @@ let base = '';
 let socket = null;
 let payload = null;
 let phase = null; // 'waiting' | 'briefing' | 'dealing' | 'playing' | 'ended' | 'final'
-let attachedCode = (new URLSearchParams(location.search).get('code') || localStorage.getItem('dp_tv_code') || '').toUpperCase();
-let currentScreen = ''; // 'landing' | 'waiting' | 'briefing' | 'game' | 'final'
+const tvParams = new URLSearchParams(location.search);
+const urlTvCode = (tvParams.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+const urlTvToken = (tvParams.get('token') || '').trim();
+const savedTvCode = (localStorage.getItem('dp_tv_code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+const savedTvToken = (localStorage.getItem('dp_tv_token') || '').trim();
+
+let attachedCode = urlTvCode || savedTvCode;
+let attachedToken = urlTvToken || (attachedCode && attachedCode === savedTvCode ? savedTvToken : '');
+let pendingPair = null; // { code, pairCode, requestId } while awaiting host approval
+let currentScreen = ''; // 'landing' | 'pairing' | 'waiting' | 'briefing' | 'game' | 'final'
+
+function persistTvPairing(code, token) {
+  attachedCode = code || '';
+  attachedToken = token || '';
+  if (attachedCode) localStorage.setItem('dp_tv_code', attachedCode);
+  else localStorage.removeItem('dp_tv_code');
+  if (attachedToken) localStorage.setItem('dp_tv_token', attachedToken);
+  else localStorage.removeItem('dp_tv_token');
+  // Strip secret token from the address bar once stored locally so over-the-shoulder
+  // viewers or TV screenshots never expose the pairing token.
+  try {
+    const u = new URL(location.href);
+    if (u.searchParams.has('token')) {
+      u.searchParams.delete('token');
+      if (attachedCode && !u.searchParams.has('code')) u.searchParams.set('code', attachedCode);
+      history.replaceState(null, '', u.pathname + (u.searchParams.toString() ? `?${u.searchParams.toString()}` : ''));
+    }
+  } catch {}
+}
 
 let landingEl = null;
 let waitingEl = null;
@@ -191,7 +218,19 @@ function wireSocket() {
     setConnState('online');
     if (attachedCode) doAttach(attachedCode, true);
   });
-  socket.on('tv:state', (p) => onTvState(p));
+  socket.on('tv:state', (p) => {
+    pendingPair = null;
+    onTvState(p);
+  });
+  socket.on('tv:paired', (d) => {
+    pendingPair = null;
+    if (d?.code && d?.token) persistTvPairing(d.code, d.token);
+  });
+  socket.on('tv:pair_denied', (d) => {
+    pendingPair = null;
+    persistTvPairing('', '');
+    showLanding(d?.message || 'The host declined the TV pairing request.');
+  });
   socket.on('tv:session_closed', (d) => {
     detachToLanding(d?.reason || 'The session was closed.');
   });
@@ -248,18 +287,23 @@ async function manualReconnectNow() {
   resetRev();
   setConnState('connecting');
   if (socket.connected && attachedCode) {
-    const res = await emitAck(socket, 'tv:sync', { code: attachedCode }, 2500);
+    if (!attachedToken) {
+      manualReconnect = false;
+      setConnState('online');
+      await doAttach(attachedCode, false);
+      return;
+    }
+    const res = await emitAck(socket, 'tv:sync', { code: attachedCode, token: attachedToken }, 2500);
     if (res && res.ok) {
       manualReconnect = false;
       setConnState('online');
       return;
     }
-    if (res && res.notFound) {
+    if (res && (res.notFound || res.invalidToken)) {
       manualReconnect = false;
       setConnState('online');
-      attachedCode = '';
-      localStorage.removeItem('dp_tv_code');
-      showLanding('');
+      persistTvPairing('', '');
+      showLanding(res.invalidToken ? (res.error || 'TV pairing expired. Pair again from the host dashboard.') : '');
       return;
     }
   }
@@ -274,8 +318,8 @@ document.addEventListener('visibilitychange', () => {
   }
   const away = tvHiddenAt ? Date.now() - tvHiddenAt : 0;
   tvHiddenAt = 0;
-  if (away >= 5000 && socket?.connected && attachedCode) {
-    emitAck(socket, 'tv:sync', { code: attachedCode }, 2500).catch(() => {});
+  if (away >= 5000 && socket?.connected && attachedCode && attachedToken) {
+    emitAck(socket, 'tv:sync', { code: attachedCode, token: attachedToken }, 2500).catch(() => {});
   }
 });
 
@@ -286,15 +330,24 @@ async function doAttach(code, silent = false) {
     clearTimeout(attachRetryTimer);
     attachRetryTimer = null;
   }
-  const ack = await emitAck(socket, 'tv:attach', { code: clean });
+  const tokenToSend = clean === attachedCode ? attachedToken : '';
+  const ack = await emitAck(socket, 'tv:attach', { code: clean, token: tokenToSend || undefined });
+  if (ack.pending) {
+    attachedCode = clean;
+    attachedToken = '';
+    pendingPair = { code: ack.code || clean, pairCode: ack.pairCode, requestId: ack.requestId };
+    showPairingPending(pendingPair);
+    return ack;
+  }
   if (!ack.ok) {
     // Only clear the saved session code and return to landing if the server
-    // explicitly confirmed the session does not exist / was closed. On timeouts
-    // or transient network blips, keep the code and retry automatically.
-    if (ack.notFound) {
-      attachedCode = '';
-      localStorage.removeItem('dp_tv_code');
-      if (!silent) showLanding(ack.error || 'Session not found.');
+    // explicitly confirmed the session does not exist / was closed or the
+    // pairing token was revoked. On timeouts or transient network blips, keep
+    // the code and retry automatically.
+    if (ack.notFound || ack.invalidToken) {
+      pendingPair = null;
+      persistTvPairing('', '');
+      if (!silent || ack.invalidToken) showLanding(ack.error || 'Session not found.');
       else showLanding('');
     } else if (silent) {
       setConnState('connecting');
@@ -306,16 +359,19 @@ async function doAttach(code, silent = false) {
     return ack;
   }
   if (clean !== attachedCode) resetRev();
-  attachedCode = clean;
-  localStorage.setItem('dp_tv_code', clean);
+  pendingPair = null;
+  persistTvPairing(clean, tokenToSend);
   return ack;
 }
 
 function detachToLanding(message) {
   if (attachRetryTimer) clearTimeout(attachRetryTimer);
   attachRetryTimer = null;
-  attachedCode = '';
-  localStorage.removeItem('dp_tv_code');
+  if (pendingPair && socket?.connected) {
+    emitAck(socket, 'tv:cancel_pair', undefined, 1000).catch(() => {});
+  }
+  pendingPair = null;
+  persistTvPairing('', '');
   payload = null;
   phase = null;
   resetRev();
@@ -325,6 +381,41 @@ function detachToLanding(message) {
   sound.scene('none');
   forceReconnect(socket);
   showLanding(message || '');
+}
+
+function showPairingPending(info) {
+  currentScreen = 'pairing';
+  unmountGame();
+  stopSlides();
+  resetBriefing();
+  landingEl.hidden = false;
+  waitingEl.hidden = true;
+  gameLayerEl.hidden = true;
+  root.classList.remove('in-game', 'briefing');
+  root.classList.add('on-landing');
+  setLeaveVisible(false);
+  landingEl.innerHTML = `
+    <div class="tv-landing">
+      <div class="tl-inner">
+        <header class="tl-head">
+          <div class="tl-bug">FRIENDSHIP GAMES · TV PAIRING LOCK</div>
+          <h1 class="tl-title"><span>APPROVE</span><em>THIS TV</em></h1>
+          <p class="tl-sub">Session <b>${esc(info.code)}</b> is protected by TV pairing lock. Confirm this code on the host dashboard to connect.</p>
+        </header>
+        <div class="tv-code-card tv-pair-card">
+          <div class="tl-label">PAIRING CODE FOR HOST</div>
+          <div class="tv-pair-code" aria-label="Pairing code ${esc(info.pairCode)}">${esc(info.pairCode)}</div>
+          <p class="tv-pair-wait"><i class="pulse-dot" aria-hidden="true"></i> Waiting for the host to tap <strong>Approve TV</strong>…</p>
+          <button class="btn big tv-pair-cancel" id="tv-cancel-pair-btn" type="button">Cancel</button>
+        </div>
+        <footer class="tl-foot">
+          <div class="tl-tip"><b>1</b><span>Or open the private TV link from the host dashboard to connect instantly</span></div>
+        </footer>
+      </div>
+    </div>`;
+  landingEl.querySelector('#tv-cancel-pair-btn')?.addEventListener('click', () => {
+    detachToLanding('');
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -377,15 +468,23 @@ function showLanding(message = '') {
     const btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
     const code = input.value.trim().toUpperCase();
-    const ack = await emitAck(socket, 'tv:attach', { code });
+    const tokenToSend = code === attachedCode ? attachedToken : '';
+    const ack = await emitAck(socket, 'tv:attach', { code, token: tokenToSend || undefined });
     btn.disabled = false;
+    if (ack.pending) {
+      attachedCode = code;
+      attachedToken = '';
+      pendingPair = { code: ack.code || code, pairCode: ack.pairCode, requestId: ack.requestId };
+      showPairingPending(pendingPair);
+      return;
+    }
     if (!ack.ok) {
+      if (ack.invalidToken) persistTvPairing('', '');
       errEl.textContent = ack.error || 'Session not found.';
       errEl.hidden = false;
       return;
     }
-    attachedCode = code;
-    localStorage.setItem('dp_tv_code', code);
+    persistTvPairing(code, tokenToSend);
   });
   if (!prefill) input.focus();
 }
@@ -421,6 +520,7 @@ function showFinal(p) {
   const s = p.session;
   const ranking = p.finalRanking || [];
   const winners = ranking.filter((r) => r.rank === 1);
+  const winnersWithPhrases = winners.filter((w) => w.winningPhrase);
   const winnerNames = winners.map((w) => w.name).join(' & ') || '—';
   const topPts = winners[0]?.points ?? 0;
   const key = `${s.code}:${p.finalizedAt || 0}`;
@@ -434,8 +534,8 @@ function showFinal(p) {
   waitingEl.hidden = false;
   setLeaveVisible(true);
 
+  sound.scene('victory');
   if (first) {
-    sound.scene('result');
     sound.playCelebrate();
   }
 
@@ -455,6 +555,22 @@ function showFinal(p) {
         ${third ? podium(third, 'p3', '3') : ''}
       </section>`
     : '';
+  const quoteHTML = winnersWithPhrases.length
+    ? winnersWithPhrases.length === 1
+      ? `<figure class="tvf-quote-box">
+          <blockquote class="tvf-quote">“${esc(winnersWithPhrases[0].winningPhrase)}”</blockquote>
+        </figure>`
+      : `<div class="tvf-quotes">
+          ${winnersWithPhrases
+            .map(
+              (w) => `<figure class="tvf-quote-box multi">
+                <figcaption class="tvf-quote-by">${esc(w.name)}</figcaption>
+                <blockquote class="tvf-quote">“${esc(w.winningPhrase)}”</blockquote>
+              </figure>`,
+            )
+            .join('')}
+        </div>`
+    : '';
 
   waitingEl.innerHTML = `
     <div class="tv-final">
@@ -467,6 +583,7 @@ function showFinal(p) {
         <div class="tvf-crown" aria-hidden="true">♛</div>
         <div class="tvf-winner">${esc(winnerNames)}</div>
         <div class="tvf-winner-sub">${winners.length === 1 ? 'takes the night' : 'tie for first'} with <b>${esc(String(topPts))}</b> point${Math.abs(Number(topPts)) === 1 ? '' : 's'}</div>
+        ${quoteHTML}
       </section>
       ${podiumHTML}
       <section class="tvf-rows ${ranking.length > 8 ? 'dense' : ''}">
@@ -555,7 +672,7 @@ function showWaiting() {
           <div class="ltv-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</div>
           <ol class="ltv-steps">
             <li><b>1</b><span>Open the link on your phone — or scan the QR</span></li>
-            <li><b>2</b><span>Type your name. Your points follow this phone</span></li>
+            <li><b>2</b><span>Enter your name &amp; winning phrase for the night</span></li>
             <li><b>3</b><span>Keep your phone up — the host starts the game</span></li>
           </ol>
           <div class="ltv-players">

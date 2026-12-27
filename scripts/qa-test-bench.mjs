@@ -139,7 +139,8 @@ async function main() {
     const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
     const tv = await tvCtx.newPage();
     attach(tv, 'tv');
-    await tv.goto(`${URL}/tv?code=${code}`);
+    const tvHref = await admin.locator('.test-room-row a:has-text("TV screen")').first().getAttribute('href');
+    await tv.goto(tvHref.startsWith('http') ? tvHref : `${URL}${tvHref}`);
     await tv.waitForSelector('.tw-root', { timeout: 10000 });
     await sleep(300);
     await shot(tv, '03-tv-waiting-with-bots');
@@ -235,6 +236,7 @@ async function main() {
     attach(phone, 'phone');
     await phone.goto(`${URL}/play?session=${codeB}`);
     await phone.fill('#name-input', 'Tester');
+    await phone.fill('#phrase-input', 'Human beats the bots!');
     await phone.click('#join-btn');
     await phone.waitForSelector('.waiting-room', { timeout: 9000 });
     await sleep(400);

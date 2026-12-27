@@ -170,8 +170,8 @@ async function createSession(env, adminCookie) {
   return { hostCookie: r.cookie, session: r.json.session };
 }
 
-async function joinPlayer(env, code, name) {
-  return post(env.url, '/api/join', { code, name });
+async function joinPlayer(env, code, name, winningPhrase = `${name} takes the crown!`) {
+  return post(env.url, '/api/join', { code, name, winningPhrase });
 }
 
 async function connectPlayer(env, cookie) {
@@ -189,7 +189,8 @@ async function connectHost(env, cookie) {
 async function connectTv(env, code) {
   const p = env.track(new Peer(env.url, { role: 'tv', events: ['tv:state'] }));
   await p.connected;
-  await p.ack('tv:attach', { code });
+  const sess = await env.srv.data.getSessionByCode(code);
+  await p.ack('tv:attach', { code, token: sess?.tvToken });
   return p;
 }
 
