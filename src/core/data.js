@@ -15,6 +15,7 @@ export const K = {
   lead: (canon) => `dp:lead:${canon}`,
   leadToken: (tok) => `dp:leadtok:${tok}`,
   leadUnsub: (tok) => `dp:leadunsub:${tok}`,
+  rateLimit: (bucket) => `dp:rl:${bucket}`,
   funnel: 'dp:funnel',
   adminSess: (token) => `dp:adminsession:${token}`,
   room: (code) => `dp:room:${code}`,
@@ -395,6 +396,43 @@ export class Data {
     f.bySource[src][stage] = (f.bySource[src][stage] || 0) + 1;
     await this.store.set(K.funnel, f);
     return f;
+  }
+
+  // --- persistent rate-limit buckets (survive restarts/deploys in SQLite) -----
+  async checkRateLimit(bucket, { max, windowMs, now = Date.now() }) {
+    const key = K.rateLimit(bucket);
+    const saved = await this.store.get(key);
+    const hits = Array.isArray(saved?.hits) ? saved.hits.filter((ts) => now - ts < windowMs) : [];
+    const allowed = hits.length < max;
+    const retryAfterMs = !allowed && hits.length ? Math.max(1000, windowMs - (now - hits[0])) : 0;
+    return { allowed, count: hits.length, remaining: Math.max(0, max - hits.length), retryAfterMs };
+  }
+
+  async hitRateLimit(bucket, { max, windowMs, now = Date.now() }) {
+    const key = K.rateLimit(bucket);
+    const saved = await this.store.get(key);
+    const hits = Array.isArray(saved?.hits) ? saved.hits.filter((ts) => now - ts < windowMs) : [];
+    if (hits.length >= max) {
+      const retryAfterMs = hits.length ? Math.max(1000, windowMs - (now - hits[0])) : windowMs;
+      return { allowed: false, count: hits.length, remaining: 0, retryAfterMs };
+    }
+    hits.push(now);
+    await this.store.set(key, { hits, updatedAt: now });
+    return { allowed: true, count: hits.length, remaining: Math.max(0, max - hits.length), retryAfterMs: 0 };
+  }
+
+  async recordRateLimitHit(bucket, { windowMs, now = Date.now() }) {
+    const key = K.rateLimit(bucket);
+    const saved = await this.store.get(key);
+    const hits = Array.isArray(saved?.hits) ? saved.hits.filter((ts) => now - ts < windowMs) : [];
+    hits.push(now);
+    await this.store.set(key, { hits, updatedAt: now });
+    return hits.length;
+  }
+
+  async getRateLimitCount(bucket, { windowMs, now = Date.now() }) {
+    const saved = await this.store.get(K.rateLimit(bucket));
+    return Array.isArray(saved?.hits) ? saved.hits.filter((ts) => now - ts < windowMs).length : 0;
   }
 
   // --- admin sessions -----------------------------------------------------------

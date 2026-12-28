@@ -868,6 +868,35 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------------
 const UTM_STORAGE_KEY = 'whisoo_utm_v1';
 const VISIT_SENT_KEY = 'whisoo_visit_sent_v1';
+const DEVICE_ID_KEY = 'whisoo_did_v1';
+
+function getOrCreateDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY) || '';
+    if (!/^[a-zA-Z0-9_-]{12,64}$/.test(id)) {
+      if (crypto?.randomUUID) id = crypto.randomUUID().replace(/-/g, '');
+      else id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+function collectDeviceHints() {
+  try {
+    return {
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+      lang: navigator.language || '',
+      plat: navigator.userAgentData?.platform || navigator.platform || '',
+      scr: `${screen?.width || 0}x${screen?.height || 0}x${screen?.colorDepth || 0}`,
+      cores: String(navigator.hardwareConcurrency || ''),
+    };
+  } catch {
+    return {};
+  }
+}
 
 function captureAttribution() {
   let saved = {};
@@ -1001,6 +1030,8 @@ trialEmailForm?.addEventListener('submit', async (e) => {
       email,
       website: String(trialWebsiteInput?.value || ''),
       marketingOptIn: !!trialMarketingOptIn?.checked,
+      deviceId: getOrCreateDeviceId(),
+      deviceHints: collectDeviceHints(),
       utmSource: attribution.utmSource,
       utmMedium: attribution.utmMedium,
       utmCampaign: attribution.utmCampaign,

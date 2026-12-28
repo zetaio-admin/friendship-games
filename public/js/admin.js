@@ -523,7 +523,10 @@ function renderOverview() {
         `<section class="card admin-card sessions-card">
           <div class="card-head">
             <h2>Validation funnel</h2>
-            <span class="muted small">Visits → Claimed → Phone → Redeemed → Played → Paid</span>
+            <span class="label-row">
+              ${d.trialBudget ? `<span class="pill">Daily trial cap: ${esc(d.trialBudget.dailyUsed)} / ${esc(d.trialBudget.dailyCap)}</span>` : ''}
+              <span class="muted small">Visits → Claimed → Phone → Redeemed → Played → Paid</span>
+            </span>
           </div>
           <div class="funnel-grid">
             <div class="funnel-step">

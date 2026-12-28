@@ -28,7 +28,11 @@ import {
 import {
   TRIAL_PLAN,
   normalizeEmail,
+  verifyEmailDomain,
   normalizePhone,
+  normalizeIp,
+  subnetFromIp,
+  hashDeviceFingerprint,
   cleanUtm,
   deriveSource,
   makeToken,
@@ -233,17 +237,35 @@ export function createAppServer(options = {}) {
 
   const TRIAL_IP_WINDOW_MS = options.trialIpWindowMs ?? 7 * 24 * 60 * 60 * 1000;
   const TRIAL_IP_MAX = options.trialIpMax ?? 2;
+  const TRIAL_SUBNET_WINDOW_MS = options.trialSubnetWindowMs ?? 7 * 24 * 60 * 60 * 1000;
+  const TRIAL_SUBNET_MAX = options.trialSubnetMax ?? 6;
+  const TRIAL_DEVICE_WINDOW_MS = options.trialDeviceWindowMs ?? 30 * 24 * 60 * 60 * 1000;
+  const TRIAL_DEVICE_MAX = options.trialDeviceMax ?? 1;
+  const TRIAL_FP_WINDOW_MS = options.trialFpWindowMs ?? 14 * 24 * 60 * 60 * 1000;
+  const TRIAL_FP_MAX = options.trialFpMax ?? 1;
+  const TRIAL_BURST_WINDOW_MS = options.trialBurstWindowMs ?? 10 * 60 * 1000;
+  const TRIAL_BURST_MAX = options.trialBurstMax ?? 5;
+  const TRIAL_EMAIL_WINDOW_MS = options.trialEmailWindowMs ?? 60 * 60 * 1000;
+  const TRIAL_EMAIL_MAX = options.trialEmailMax ?? 3;
   const TRIAL_RESEND_COOLDOWN_MS = options.trialResendCooldownMs ?? 15 * 60 * 1000;
+  const TRIAL_MAX_RESENDS = options.trialMaxResends ?? 2;
+  const TRIAL_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+  const TRIAL_DAILY_CAP = options.trialDailyCap ?? (Number(env.TRIAL_DAILY_CAP) || 80);
   const TRIAL_COOKIE_MS = 30 * 24 * 60 * 60 * 1000;
-  const trialClaimsByIp = new Map(); // ip -> number[] timestamps
+  const DEVICE_COOKIE_MS = 365 * 24 * 60 * 60 * 1000;
+  const resolveMxImpl = options.resolveMx;
+  const skipMxCheck = !!options.skipMxCheck;
+  const fpSecret = String(env.TRIAL_FP_SECRET || env.ADMIN_KEY || 'whisoo-fp-key');
 
-  function pruneTrialClaims(ip, now = Date.now()) {
-    const list = trialClaimsByIp.get(ip);
-    if (!list) return [];
-    const fresh = list.filter((ts) => now - ts < TRIAL_IP_WINDOW_MS);
-    if (fresh.length) trialClaimsByIp.set(ip, fresh);
-    else trialClaimsByIp.delete(ip);
-    return fresh;
+  function cleanDeviceId(raw) {
+    const s = String(raw || '').trim();
+    return /^[a-zA-Z0-9_-]{12,64}$/.test(s) ? s : '';
+  }
+
+  function sendRateLimited(res, message, retryAfterMs = 60000) {
+    const secs = Math.max(1, Math.ceil((retryAfterMs || 60000) / 1000));
+    res.setHeader('Retry-After', String(secs));
+    res.status(429).json({ ok: false, rateLimited: true, retryAfterSec: secs, error: message });
   }
 
   function hostBaseUrlFor(req) {
@@ -354,7 +376,9 @@ export function createAppServer(options = {}) {
   const codeMissByIp = new Map(); // ip -> number[] timestamps of wrong-code attempts
 
   function clientIpFromReq(req) {
-    return String(req.ip || req.socket?.remoteAddress || 'unknown');
+    // Behind Cloudflare -> Caddy -> Node, trust CF-Connecting-IP when CF-Ray is present.
+    const cfIp = req.headers?.['cf-ray'] ? String(req.headers['cf-connecting-ip'] || '').trim() : '';
+    return normalizeIp(cfIp || req.ip || req.socket?.remoteAddress || 'unknown');
   }
   function clientIpFromSocket(socket) {
     const xf = String(socket.handshake.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -2250,13 +2274,14 @@ export function createAppServer(options = {}) {
   }
 
   async function buildAdminOverview() {
-    const [settings, keys, sessions, users, rawLeads, funnel] = await Promise.all([
+    const [settings, keys, sessions, users, rawLeads, funnel, trialDailyUsed] = await Promise.all([
       data.getSettings(),
       data.listKeys(),
       data.listSessions(),
       data.listUsers(),
       data.listLeads(),
       data.getFunnel(),
+      data.getRateLimitCount('trial:global:day', { windowMs: TRIAL_DAILY_WINDOW_MS }),
     ]);
     const keyById = new Map(keys.map((k) => [k.id, k]));
     const leads = rawLeads.map((l) => ({
@@ -2342,6 +2367,7 @@ export function createAppServer(options = {}) {
       games: listGameMetas(),
       leads,
       funnel,
+      trialBudget: { dailyUsed: trialDailyUsed, dailyCap: TRIAL_DAILY_CAP },
       stats: {
         users: humans.length,
         leads: leads.length,
@@ -2785,6 +2811,12 @@ export function createAppServer(options = {}) {
   api.post(
     '/funnel/visit',
     wrap(async (req, res) => {
+      const ip = clientIpFromReq(req);
+      const lim = await data.hitRateLimit(`visit:${ip}`, { max: 30, windowMs: 10 * 60 * 1000 });
+      if (!lim.allowed) {
+        res.json({ ok: true, limited: true });
+        return;
+      }
       const source = deriveSource({
         utmSource: req.body?.utmSource,
         referrer: req.body?.referrer,
@@ -2797,7 +2829,20 @@ export function createAppServer(options = {}) {
   api.post(
     '/trial/claim',
     wrap(async (req, res) => {
-      // Silent honeypot for spam bots: pretend success without minting or emailing.
+      const ip = clientIpFromReq(req);
+      const subnet = subnetFromIp(ip);
+
+      // 1) Per-IP burst limiter (blocks rapid hammering & email enumeration)
+      const burst = await data.hitRateLimit(`trial:burst:${ip}`, {
+        max: TRIAL_BURST_MAX,
+        windowMs: TRIAL_BURST_WINDOW_MS,
+      });
+      if (!burst.allowed) {
+        sendRateLimited(res, 'Too many attempts from this connection. Please wait a few minutes and try again.', burst.retryAfterMs);
+        return;
+      }
+
+      // 2) Silent honeypot for spam bots: pretend success without minting or emailing.
       if (String(req.body?.website || req.body?.company || '').trim()) {
         res.json({
           ok: true,
@@ -2807,14 +2852,49 @@ export function createAppServer(options = {}) {
         return;
       }
 
-      const norm = normalizeEmail(req.body?.email);
+      // 3) Email syntax + disposable / temporary / relay domain check
+      const norm = normalizeEmail(req.body?.email, { env });
       if (!norm.ok) {
-        res.status(400).json({ ok: false, error: norm.error });
+        res.status(400).json({ ok: false, code: norm.code, error: norm.error });
         return;
       }
 
-      const ip = clientIpFromReq(req);
+      // 4) Per-email attempt limiter (prevents targeting a victim inbox repeatedly)
+      const emailLim = await data.hitRateLimit(`trial:email:${norm.canonical}`, {
+        max: TRIAL_EMAIL_MAX,
+        windowMs: TRIAL_EMAIL_WINDOW_MS,
+      });
+      if (!emailLim.allowed) {
+        sendRateLimited(res, 'Too many requests for this email address. Please check your inbox or wait an hour.', emailLim.retryAfterMs);
+        return;
+      }
+
+      // 5) DNS MX verification + disposable MX exchange detection (blocks rotating burner domains)
+      if (!skipMxCheck) {
+        const mx = await verifyEmailDomain(norm.domain, {
+          resolveMx: resolveMxImpl,
+          env,
+          skipCache: !!resolveMxImpl,
+        });
+        if (!mx.ok) {
+          res.status(400).json({ ok: false, code: mx.code, error: mx.error });
+          return;
+        }
+      }
+
       const cookies = parseCookies(req.headers.cookie);
+      const cookieDeviceId = cleanDeviceId(cookies.dp_did);
+      const bodyDeviceId = cleanDeviceId(req.body?.deviceId);
+      const activeDeviceId = cookieDeviceId || bodyDeviceId || makeToken(16);
+      const deviceIds = [...new Set([cookieDeviceId, bodyDeviceId].filter(Boolean))];
+      const fpHash = hashDeviceFingerprint({
+        userAgent: req.headers['user-agent'] || '',
+        acceptLanguage: req.headers['accept-language'] || '',
+        deviceHints: req.body?.deviceHints,
+        secret: fpSecret,
+      });
+      const scopedFpBucket = `trial:fp:${subnet}:${fpHash}`;
+
       const marketingOptIn = !!req.body?.marketingOptIn;
       const utmSource = cleanUtm(req.body?.utmSource, 48);
       const utmMedium = cleanUtm(req.body?.utmMedium, 48);
@@ -2842,7 +2922,7 @@ export function createAppServer(options = {}) {
             };
           }
           const sinceLast = now - (existing.lastEmailSentAt || existing.createdAt || 0);
-          if (sinceLast < TRIAL_RESEND_COOLDOWN_MS) {
+          if (sinceLast < TRIAL_RESEND_COOLDOWN_MS || (existing.resendCount || 0) >= TRIAL_MAX_RESENDS) {
             return {
               status: 200,
               body: {
@@ -2875,6 +2955,7 @@ export function createAppServer(options = {}) {
             };
           }
           existing.lastEmailSentAt = now;
+          existing.resendCount = (existing.resendCount || 0) + 1;
           if (marketingOptIn) existing.marketingOptIn = true;
           await data.saveLead(existing);
           return {
@@ -2893,23 +2974,103 @@ export function createAppServer(options = {}) {
           };
         }
 
-        // Anti-abuse on brand-new trial claims: browser cookie + per-IP weekly cap.
+        // 6) Multi-layer persistent anti-abuse on brand-new trial claims:
+        //    (a) Browser trial cookie
         if (cookies.dp_trial && cookies.dp_trial !== norm.canonical) {
           return {
             status: 429,
+            retryAfterMs: TRIAL_COOKIE_MS,
             body: {
               ok: false,
+              rateLimited: true,
               error: 'A Free Host Pass was already claimed on this browser. Check your inbox or grab a Game Night Pass ($5.99).',
             },
           };
         }
-        const ipClaims = pruneTrialClaims(ip, now);
-        if (ipClaims.length >= TRIAL_IP_MAX) {
+        //    (b) Persistent device ID (survives clearing either cookies OR localStorage)
+        for (const did of deviceIds) {
+          const devLim = await data.checkRateLimit(`trial:dev:${did}`, {
+            max: TRIAL_DEVICE_MAX,
+            windowMs: TRIAL_DEVICE_WINDOW_MS,
+            now,
+          });
+          if (!devLim.allowed) {
+            return {
+              status: 429,
+              retryAfterMs: devLim.retryAfterMs,
+              body: {
+                ok: false,
+                rateLimited: true,
+                error: 'A Free Host Pass was already claimed on this device. Check your inbox or grab a Game Night Pass ($5.99).',
+              },
+            };
+          }
+        }
+        //    (c) Subnet-scoped device fingerprint (catches Incognito / second profile on same device)
+        const fpLim = await data.checkRateLimit(scopedFpBucket, {
+          max: TRIAL_FP_MAX,
+          windowMs: TRIAL_FP_WINDOW_MS,
+          now,
+        });
+        if (!fpLim.allowed) {
           return {
             status: 429,
+            retryAfterMs: fpLim.retryAfterMs,
             body: {
               ok: false,
+              rateLimited: true,
+              error: 'A Free Host Pass was already claimed from this device. Check your inbox or grab a Game Night Pass ($5.99).',
+            },
+          };
+        }
+        //    (d) Exact IP weekly cap (allows up to 2 friends on the same home Wi-Fi)
+        const ipLim = await data.checkRateLimit(`trial:ip:${ip}`, {
+          max: TRIAL_IP_MAX,
+          windowMs: TRIAL_IP_WINDOW_MS,
+          now,
+        });
+        if (!ipLim.allowed) {
+          return {
+            status: 429,
+            retryAfterMs: ipLim.retryAfterMs,
+            body: {
+              ok: false,
+              rateLimited: true,
               error: 'This network has already claimed its free trial passes for this week.',
+            },
+          };
+        }
+        //    (e) Subnet (/24 IPv4 or /64 IPv6) weekly cap
+        const netLim = await data.checkRateLimit(`trial:net:${subnet}`, {
+          max: TRIAL_SUBNET_MAX,
+          windowMs: TRIAL_SUBNET_WINDOW_MS,
+          now,
+        });
+        if (!netLim.allowed) {
+          return {
+            status: 429,
+            retryAfterMs: netLim.retryAfterMs,
+            body: {
+              ok: false,
+              rateLimited: true,
+              error: 'Too many free passes were claimed from this network recently. Please try again later or grab a Game Night Pass ($5.99).',
+            },
+          };
+        }
+        //    (f) Global daily Resend budget protection (protects paid receipt deliverability)
+        const dailyLim = await data.checkRateLimit('trial:global:day', {
+          max: TRIAL_DAILY_CAP,
+          windowMs: TRIAL_DAILY_WINDOW_MS,
+          now,
+        });
+        if (!dailyLim.allowed) {
+          return {
+            status: 429,
+            retryAfterMs: dailyLim.retryAfterMs,
+            body: {
+              ok: false,
+              rateLimited: true,
+              error: 'Daily free trial passes are temporarily full — check back tomorrow or grab an instant Game Night Pass ($5.99).',
             },
           };
         }
@@ -2965,8 +3126,10 @@ export function createAppServer(options = {}) {
           keyExpiresAt: expiresAt,
           leadToken,
           unsubscribeToken,
+          deviceId: activeDeviceId,
           createdAt: now,
           lastEmailSentAt: now,
+          resendCount: 0,
           sessionId: null,
           sessionCode: null,
           sessionCreatedAt: null,
@@ -2978,13 +3141,23 @@ export function createAppServer(options = {}) {
           unsubscribedAt: null,
         };
         await data.saveLead(lead);
-        ipClaims.push(now);
-        trialClaimsByIp.set(ip, ipClaims);
+
+        // Persist all rate-limit hits to SQLite so deploys/restarts never reset them.
+        const allDevIds = [...new Set([...deviceIds, activeDeviceId])];
+        await Promise.all([
+          ...allDevIds.map((did) => data.recordRateLimitHit(`trial:dev:${did}`, { windowMs: TRIAL_DEVICE_WINDOW_MS, now })),
+          data.recordRateLimitHit(scopedFpBucket, { windowMs: TRIAL_FP_WINDOW_MS, now }),
+          data.recordRateLimitHit(`trial:ip:${ip}`, { windowMs: TRIAL_IP_WINDOW_MS, now }),
+          data.recordRateLimitHit(`trial:net:${subnet}`, { windowMs: TRIAL_SUBNET_WINDOW_MS, now }),
+          data.recordRateLimitHit('trial:global:day', { windowMs: TRIAL_DAILY_WINDOW_MS, now }),
+        ]);
+
         await data.recordFunnelEvent('trial_claimed', source);
         log(`[trial] Free Host Pass emailed to ${lead.email} (source: ${source}, delivered: ${!!mail.sent})`);
         return {
           status: 200,
           setCookieCanonical: norm.canonical,
+          setCookieDeviceId: activeDeviceId,
           body: {
             ok: true,
             email: lead.email,
@@ -3001,6 +3174,12 @@ export function createAppServer(options = {}) {
       if (outcome.setCookieCanonical) {
         setAuthCookie(req, res, 'dp_trial', outcome.setCookieCanonical, TRIAL_COOKIE_MS);
       }
+      if (outcome.setCookieDeviceId) {
+        setAuthCookie(req, res, 'dp_did', outcome.setCookieDeviceId, DEVICE_COOKIE_MS);
+      }
+      if (outcome.status === 429 && outcome.retryAfterMs) {
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil(outcome.retryAfterMs / 1000))));
+      }
       res.status(outcome.status).json(outcome.body);
     }),
   );
@@ -3008,9 +3187,20 @@ export function createAppServer(options = {}) {
   api.post(
     '/trial/phone',
     wrap(async (req, res) => {
+      const ip = clientIpFromReq(req);
+      const ipLim = await data.hitRateLimit(`trial:phone:ip:${ip}`, { max: 5, windowMs: 10 * 60 * 1000 });
+      if (!ipLim.allowed) {
+        sendRateLimited(res, 'Too many phone save attempts. Please wait a few minutes.', ipLim.retryAfterMs);
+        return;
+      }
       const leadToken = String(req.body?.leadToken || '').trim();
       if (!leadToken) {
         res.status(400).json({ ok: false, error: 'Missing trial session token.' });
+        return;
+      }
+      const tokLim = await data.hitRateLimit(`trial:phone:tok:${leadToken}`, { max: 5, windowMs: 10 * 60 * 1000 });
+      if (!tokLim.allowed) {
+        sendRateLimited(res, 'Too many phone update attempts. Please wait a few minutes.', tokLim.retryAfterMs);
         return;
       }
       const lead = await data.getLeadByToken(leadToken);

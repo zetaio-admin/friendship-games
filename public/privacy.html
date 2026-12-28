@@ -95,7 +95,7 @@
           <ul>
             <li><code>dp_user</code> (HttpOnly cookie): keeps your phone connected to your active seat and points across games without creating an account. To reset your player identity on your phone, clear site data/cookies for Whisoo in your browser.</li>
             <li><code>dp_host</code> (HttpOnly cookie): authenticates the host’s browser for the active session.</li>
-            <li><code>dp_trial</code> (HttpOnly cookie, 30 days): prevents repeated Free Host Pass abuse from the same browser.</li>
+            <li><code>dp_trial</code> / <code>dp_did</code> (HttpOnly cookies) &amp; <code>whisoo_did_v1</code> (localStorage): prevent repeated Free Host Pass abuse from the same device or browser, alongside one-way hashed device/network rate limits.</li>
             <li><code>dp_tv_code</code> / <code>dp_tv_token</code> (localStorage on TV browser): keeps an approved TV paired across refreshes.</li>
           </ul>
         </li>

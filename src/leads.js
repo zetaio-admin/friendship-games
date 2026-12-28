@@ -1,7 +1,10 @@
-// Free Host Pass (trial) validation, email/phone normalization, marketing funnel
-// helpers, CSV export, and Resend lifecycle emails (instant key, Day-6 expiry
-// reminder, and next-day feedback + upgrade follow-up).
+// Free Host Pass (trial) validation, email/phone normalization, disposable-email
+// & MX verification, device/subnet helpers, marketing funnel helpers, CSV export,
+// and Resend lifecycle emails.
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import { isDisposableDomain, isDisposableMxHost } from './disposable-domains.js';
 
 export const TRIAL_PLAN = {
   id: 'trial',
@@ -13,60 +16,172 @@ export const TRIAL_PLAN = {
   keyCount: 1,
 };
 
-// High-volume disposable / burner inbox domains rejected on free trial claims.
-const DISPOSABLE_DOMAINS = new Set([
-  'mailinator.com',
-  'guerrillamail.com',
-  'guerrillamail.org',
-  'guerrillamail.net',
-  'sharklasers.com',
-  'grr.la',
-  'yopmail.com',
-  'yopmail.fr',
-  '10minutemail.com',
-  '10minutemail.net',
-  'tempmail.com',
-  'temp-mail.org',
-  'temp-mail.io',
-  'trashmail.com',
-  'throwawaymail.com',
-  'getnada.com',
-  'nada.email',
-  'maildrop.cc',
-  'dispostable.com',
-  'mintemail.com',
-  'mohmal.com',
-  'fakeinbox.com',
-  'emailondeck.com',
-  'burnermail.io',
-]);
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MX_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const mxCache = new Map(); // domain -> { ok, reason, expiresAt }
 
 /**
  * Validate and normalize an email address.
- * Returns `{ ok: true, email, canonical }` or `{ ok: false, error }`.
- * `canonical` folds Gmail dots & `+alias` tags so one person cannot trivially
- * farm multiple free passes with `name+1@gmail.com`.
+ * Returns `{ ok: true, email, canonical, domain }` or `{ ok: false, error, code }`.
+ * - Rejects disposable, temporary, burner, and anonymous-relay email domains
+ *   (including subdomains and env-configured `TRIAL_BLOCKED_DOMAINS`).
+ * - Canonicalizes `+alias` tags across all domains, Gmail dots/`googlemail.com`,
+ *   and Yahoo `-alias` tags so one person cannot farm trials with aliases.
  */
-export function normalizeEmail(raw) {
+export function normalizeEmail(raw, { env = process.env } = {}) {
   const email = String(raw || '').trim().toLowerCase();
   if (!email || email.length > 160 || !EMAIL_RE.test(email)) {
-    return { ok: false, error: 'Please enter a valid email address.' };
+    return { ok: false, code: 'invalid_email', error: 'Please enter a valid email address.' };
   }
-  const [local, domain] = email.split('@');
+  const atIdx = email.indexOf('@');
+  const local = email.slice(0, atIdx);
+  const domain = email.slice(atIdx + 1);
   if (!local || !domain || local.length > 64 || domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) {
-    return { ok: false, error: 'Please enter a valid email address.' };
+    return { ok: false, code: 'invalid_email', error: 'Please enter a valid email address.' };
   }
-  if (DISPOSABLE_DOMAINS.has(domain)) {
-    return { ok: false, error: 'Please use a regular email address (temporary/disposable inboxes are not supported).' };
+  if (isDisposableDomain(domain, env)) {
+    return {
+      ok: false,
+      code: 'disposable_email',
+      error: 'Please use a regular personal or work email (temporary, disposable, and anonymous relay emails are not supported).',
+    };
   }
   let canonDomain = domain === 'googlemail.com' ? 'gmail.com' : domain;
   let canonLocal = local;
   const plusIdx = canonLocal.indexOf('+');
   if (plusIdx > 0) canonLocal = canonLocal.slice(0, plusIdx);
   if (canonDomain === 'gmail.com') canonLocal = canonLocal.replace(/\./g, '');
-  return { ok: true, email, canonical: `${canonLocal}@${canonDomain}` };
+  if (canonDomain === 'yahoo.com' || canonDomain === 'ymail.com') {
+    const dashIdx = canonLocal.indexOf('-');
+    if (dashIdx > 0) canonLocal = canonLocal.slice(0, dashIdx);
+  }
+  return { ok: true, email, domain, canonical: `${canonLocal}@${canonDomain}` };
+}
+
+/**
+ * Verify via DNS MX lookup that an email domain can actually receive mail AND
+ * does not route mail through a known disposable/burner MX server.
+ * - Rejects `ENOTFOUND` / `ENODATA` / empty MX (typo or dead domain).
+ * - Rejects rotating burner domains whose MX points to a disposable provider.
+ * - Fails open on transient DNS timeouts/SERVFAIL so healthy users aren't blocked.
+ */
+export async function verifyEmailDomain(domain, { resolveMx = dns.resolveMx, env = process.env, timeoutMs = 1500, skipCache = false } = {}) {
+  const clean = String(domain || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!clean) return { ok: false, code: 'invalid_domain', error: 'Please enter a valid email address.' };
+  if (isDisposableDomain(clean, env)) {
+    return {
+      ok: false,
+      code: 'disposable_email',
+      error: 'Please use a regular personal or work email (temporary, disposable, and anonymous relay emails are not supported).',
+    };
+  }
+
+  const now = Date.now();
+  if (!skipCache) {
+    const cached = mxCache.get(clean);
+    if (cached && cached.expiresAt > now) return cached.result;
+  }
+
+  let result = { ok: true };
+  let timer = null;
+  try {
+    const records = await Promise.race([
+      resolveMx(clean),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error('DNS timeout');
+          err.code = 'ETIMEOUT';
+          reject(err);
+        }, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+    if (!Array.isArray(records) || records.length === 0) {
+      result = {
+        ok: false,
+        code: 'no_mx',
+        error: 'That email domain does not appear to accept email. Please check for typos.',
+      };
+    } else {
+      const validExchanges = records.map((r) => String(r?.exchange || '').trim().toLowerCase()).filter(Boolean);
+      if (validExchanges.length === 0 || validExchanges.every((ex) => ex === '.')) {
+        result = {
+          ok: false,
+          code: 'no_mx',
+          error: 'That email domain does not appear to accept email. Please check for typos.',
+        };
+      } else if (validExchanges.some((ex) => isDisposableMxHost(ex, env))) {
+        result = {
+          ok: false,
+          code: 'disposable_mx',
+          error: 'Please use a regular personal or work email (temporary or disposable inboxes are not supported).',
+        };
+      }
+    }
+  } catch (err) {
+    const code = String(err?.code || '');
+    if (code === 'ENOTFOUND' || code === 'ENODATA' || code === 'ENOENT') {
+      result = {
+        ok: false,
+        code: 'no_mx',
+        error: 'That email domain does not appear to accept email. Please check for typos.',
+      };
+    } else {
+      // Transient DNS error / offline environment: fail open rather than blocking legitimate users.
+      return { ok: true, skippedDns: true };
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+
+  if (!skipCache) {
+    if (mxCache.size > 2000) mxCache.clear();
+    mxCache.set(clean, { result, expiresAt: now + MX_CACHE_TTL_MS });
+  }
+  return result;
+}
+
+/**
+ * Normalize an IP address (stripping IPv4-mapped IPv6 prefix) and compute its
+ * subnet bucket (`/24` for IPv4, `/64` for IPv6) for subnet-level rate limits.
+ */
+export function normalizeIp(raw) {
+  let ip = String(raw || '').trim();
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  return ip || 'unknown';
+}
+
+export function subnetFromIp(raw) {
+  const ip = normalizeIp(raw);
+  const ver = net.isIP(ip);
+  if (ver === 4) {
+    const parts = ip.split('.');
+    return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
+  }
+  if (ver === 6) {
+    const parts = ip.split(':').slice(0, 4);
+    return `${parts.join(':')}::/64`;
+  }
+  return ip;
+}
+
+/**
+ * Non-reversible HMAC-SHA256 device fingerprint hash combining HTTP headers and
+ * lightweight client hints, scoped per subnet so Incognito farming on one device
+ * is blocked without colliding unrelated users on different networks.
+ */
+export function hashDeviceFingerprint({ userAgent = '', acceptLanguage = '', deviceHints = {}, secret = 'whisoo-fp' } = {}) {
+  const h = deviceHints && typeof deviceHints === 'object' ? deviceHints : {};
+  const parts = [
+    String(userAgent || '').trim().slice(0, 200),
+    String(acceptLanguage || '').trim().slice(0, 64),
+    String(h.tz || '').trim().slice(0, 64),
+    String(h.lang || '').trim().slice(0, 32),
+    String(h.plat || '').trim().slice(0, 48),
+    String(h.scr || '').trim().slice(0, 32),
+    String(h.cores || '').trim().slice(0, 8),
+  ].join('|');
+  return crypto.createHmac('sha256', String(secret || 'whisoo-fp')).update(parts).digest('hex').slice(0, 24);
 }
 
 /**
