@@ -16,6 +16,7 @@ export const K = {
   leadToken: (tok) => `dp:leadtok:${tok}`,
   leadUnsub: (tok) => `dp:leadunsub:${tok}`,
   campaign: (id) => `dp:campaign:${id}`,
+  emailBudget: (day) => `dp:emailbudget:${day}`,
   rateLimit: (bucket) => `dp:rl:${bucket}`,
   funnel: 'dp:funnel',
   adminSess: (token) => `dp:adminsession:${token}`,
@@ -257,12 +258,15 @@ export class Data {
     maxPlayers = null,
     sessionHours = null,
     expiresAt = null,
+    reusable = false,
+    maxUses = null,
     orderId = null,
     buyerEmail = null,
   } = {}) {
     const parsedMax = Number.isFinite(Number(maxPlayers)) && Number(maxPlayers) > 0 ? Math.trunc(Number(maxPlayers)) : null;
     const parsedHours = Number.isFinite(Number(sessionHours)) && Number(sessionHours) > 0 ? Number(sessionHours) : null;
     const parsedExp = Number.isFinite(Number(expiresAt)) && Number(expiresAt) > 0 ? Math.trunc(Number(expiresAt)) : null;
+    const parsedMaxUses = Number.isFinite(Number(maxUses)) && Number(maxUses) > 0 ? Math.trunc(Number(maxUses)) : null;
     const key = {
       id: crypto.randomUUID(),
       label: String(label || '').slice(0, 60),
@@ -270,6 +274,11 @@ export class Data {
       maxPlayers: parsedMax,
       sessionHours: parsedHours,
       expiresAt: parsedExp,
+      reusable: !!reusable,
+      maxUses: parsedMaxUses,
+      useCount: 0,
+      lastUsedAt: null,
+      sessionIds: [],
       orderId: orderId ? String(orderId).slice(0, 120) : null,
       buyerEmail: buyerEmail ? String(buyerEmail).slice(0, 120) : null,
       createdAt: Date.now(),
@@ -309,6 +318,36 @@ export class Data {
   async listCampaigns() {
     const entries = await this.store.list('dp:campaign:');
     return entries.map((e) => e.value).sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0));
+  }
+
+  // --- UTC-day Resend send-budget tracking (protects transactional headroom) ---
+  utcDayKey(now = Date.now()) {
+    return new Date(now).toISOString().slice(0, 10);
+  }
+
+  async getDailyEmailBudget(now = Date.now()) {
+    const day = this.utcDayKey(now);
+    const saved = await this.store.get(K.emailBudget(day));
+    return {
+      day,
+      total: Number(saved?.total || 0),
+      transactional: Number(saved?.transactional || 0),
+      lifecycle: Number(saved?.lifecycle || 0),
+      alert: Number(saved?.alert || 0),
+      campaign: Number(saved?.campaign || 0),
+      updatedAt: saved?.updatedAt || null,
+    };
+  }
+
+  async recordDailyEmailSend(category = 'transactional', count = 1, now = Date.now()) {
+    const n = Math.max(1, Math.trunc(Number(count) || 1));
+    const cur = await this.getDailyEmailBudget(now);
+    const cat = ['transactional', 'lifecycle', 'alert', 'campaign'].includes(category) ? category : 'transactional';
+    cur.total += n;
+    cur[cat] = (cur[cat] || 0) + n;
+    cur.updatedAt = now;
+    await this.store.set(K.emailBudget(cur.day), cur);
+    return cur;
   }
 
   async getKey(id) {

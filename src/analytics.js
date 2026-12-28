@@ -21,6 +21,14 @@ const ALLOWED_EVENTS = new Set([
   'trial_open',
   'trial_claimed',
   'phone_captured',
+  'segment_selected',
+  'heard_from_saved',
+  'team_lead_submitted',
+  'later_host_saved',
+  'waitlist_joined',
+  'podium_cta_shown',
+  'podium_cta_claimed',
+  'referral_key_awarded',
   'buy_click',
   'cta_host',
   'cta_join',
@@ -130,6 +138,8 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
         utm_source TEXT NOT NULL DEFAULT '',
         utm_medium TEXT NOT NULL DEFAULT '',
         utm_campaign TEXT NOT NULL DEFAULT '',
+        utm_content TEXT NOT NULL DEFAULT '',
+        ref_code TEXT NOT NULL DEFAULT '',
         device TEXT NOT NULL DEFAULT 'desktop',
         theme TEXT NOT NULL DEFAULT 'dark',
         meta TEXT NOT NULL DEFAULT ''
@@ -138,13 +148,21 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
       CREATE INDEX IF NOT EXISTS idx_ae_sid ON analytics_events(session_id, ts);
       CREATE INDEX IF NOT EXISTS idx_ae_event ON analytics_events(event, ts);
     `);
+    // Safe idempotent schema migration for pre-existing SQLite databases.
+    const cols = new Set(db.prepare('PRAGMA table_info(analytics_events)').all().map((c) => c.name));
+    if (!cols.has('utm_content')) {
+      db.exec(`ALTER TABLE analytics_events ADD COLUMN utm_content TEXT NOT NULL DEFAULT ''`);
+    }
+    if (!cols.has('ref_code')) {
+      db.exec(`ALTER TABLE analytics_events ADD COLUMN ref_code TEXT NOT NULL DEFAULT ''`);
+    }
     stmtInsert = db.prepare(`
       INSERT INTO analytics_events
-        (ts, visitor_id, session_id, event, path, target, referrer, utm_source, utm_medium, utm_campaign, device, theme, meta)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (ts, visitor_id, session_id, event, path, target, referrer, utm_source, utm_medium, utm_campaign, utm_content, ref_code, device, theme, meta)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmtSince = db.prepare(`
-      SELECT ts, visitor_id, session_id, event, path, target, referrer, utm_source, utm_medium, utm_campaign, device, theme, meta
+      SELECT ts, visitor_id, session_id, event, path, target, referrer, utm_source, utm_medium, utm_campaign, utm_content, ref_code, device, theme, meta
       FROM analytics_events
       WHERE ts >= ?
       ORDER BY ts ASC
@@ -173,6 +191,8 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
     utmSource = '',
     utmMedium = '',
     utmCampaign = '',
+    utmContent = '',
+    refCode = '',
     sessionId = '',
     visitorId = '',
     ip = '',
@@ -197,13 +217,15 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
     const uSrc = cleanStr(utmSource, 60).toLowerCase();
     const uMed = cleanStr(utmMedium, 60).toLowerCase();
     const uCamp = cleanStr(utmCampaign, 80);
+    const uCont = cleanStr(utmContent, 80);
+    const rCode = cleanStr(refCode, 64);
     const dev = detectDevice(ua, device);
     const thm = cleanStr(theme, 12).toLowerCase() === 'light' ? 'light' : 'dark';
     const tgt = cleanStr(target, 100);
     const metaStr = typeof meta === 'string' ? cleanStr(meta, 240) : meta ? cleanStr(JSON.stringify(meta), 240) : '';
 
     if (stmtInsert) {
-      stmtInsert.run(now, vid, sid, ev, p, tgt, ref, uSrc, uMed, uCamp, dev, thm, metaStr);
+      stmtInsert.run(now, vid, sid, ev, p, tgt, ref, uSrc, uMed, uCamp, uCont, rCode, dev, thm, metaStr);
     } else {
       mem.push({
         ts: now,
@@ -216,6 +238,8 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
         utm_source: uSrc,
         utm_medium: uMed,
         utm_campaign: uCamp,
+        utm_content: uCont,
+        ref_code: rCode,
         device: dev,
         theme: thm,
         meta: metaStr,
@@ -240,6 +264,7 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
     const pageMap = new Map(); // path -> { views, visitors: Set }
     const sourceMap = new Map(); // source -> { visitors: Set, sessions: Set, conversions: Set }
     const campaignMap = new Map(); // campaign -> { visitors: Set, sessions: Set }
+    const contentMap = new Map(); // source|campaign|content|refCode -> aggregate
     const gameMap = new Map(); // gameId -> count
     const ctaMap = new Map(); // target -> count
     const deviceMap = new Map(); // device -> Set(visitor)
@@ -276,6 +301,8 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
           source: srcLabel,
           utmMedium: r.utm_medium || '',
           utmCampaign: r.utm_campaign || '',
+          utmContent: r.utm_content || '',
+          refCode: r.ref_code || '',
           device: r.device || 'desktop',
           theme: r.theme || 'dark',
           entryPath: r.path,
@@ -291,6 +318,8 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
         sess.source = r.utm_source || r.referrer;
       }
       if (!sess.utmCampaign && r.utm_campaign) sess.utmCampaign = r.utm_campaign;
+      if (!sess.utmContent && r.utm_content) sess.utmContent = r.utm_content;
+      if (!sess.refCode && r.ref_code) sess.refCode = r.ref_code;
       if (sess.events.length < 40) {
         sess.events.push({ ts: r.ts, event: r.event, path: r.path, target: r.target });
       }
@@ -326,10 +355,10 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
       if (['scroll_50', 'game_select', 'sim_interact', 'demo_open', 'trial_open', 'buy_click', 'cta_host', 'cta_join'].includes(r.event) || sess.pageViews >= 2) {
         stageSessions.engaged.add(r.session_id);
       }
-      if (['trial_open', 'buy_click', 'cta_host', 'cta_join', 'trial_claimed', 'session_created', 'paid_pass_bought'].includes(r.event) || r.path === '/host' || r.path === '/play') {
+      if (['trial_open', 'buy_click', 'cta_host', 'cta_join', 'trial_claimed', 'team_lead_submitted', 'later_host_saved', 'waitlist_joined', 'podium_cta_claimed', 'session_created', 'paid_pass_bought'].includes(r.event) || r.path === '/host' || r.path === '/play') {
         stageSessions.high_intent.add(r.session_id);
       }
-      if (r.event === 'trial_claimed') {
+      if (r.event === 'trial_claimed' || r.event === 'podium_cta_claimed') {
         stageSessions.trial_claimed.add(r.session_id);
         if (sess.outcome === 'browsing') sess.outcome = 'trial';
       }
@@ -363,6 +392,27 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
         cm.sessions++;
         if (sess.outcome !== 'browsing') cm.conversions++;
       }
+
+      const contentKey = `${src}|${sess.utmCampaign || ''}|${sess.utmContent || ''}|${sess.refCode || ''}`;
+      if (!contentMap.has(contentKey)) {
+        contentMap.set(contentKey, {
+          source: src,
+          utmCampaign: sess.utmCampaign || '',
+          utmContent: sess.utmContent || '',
+          refCode: sess.refCode || '',
+          visitors: new Set(),
+          sessions: 0,
+          trialClaims: 0,
+          roomsHosted: 0,
+          paidOrders: 0,
+        });
+      }
+      const cEntry = contentMap.get(contentKey);
+      cEntry.visitors.add(sess.visitorId);
+      cEntry.sessions++;
+      if (stageSessions.trial_claimed.has(sess.sessionId)) cEntry.trialClaims++;
+      if (stageSessions.room_created.has(sess.sessionId)) cEntry.roomsHosted++;
+      if (stageSessions.paid.has(sess.sessionId)) cEntry.paidOrders++;
     }
 
     const totalSessions = sessions.size;
@@ -397,6 +447,8 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
         durationSec: Math.max(0, Math.round((s.endedAt - s.startedAt) / 1000)),
         source: s.source,
         utmCampaign: s.utmCampaign,
+        utmContent: s.utmContent,
+        refCode: s.refCode,
         device: s.device,
         theme: s.theme,
         entryPath: s.entryPath,
@@ -442,6 +494,20 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
         .map((c) => ({ campaign: c.campaign, visitors: c.visitors.size, sessions: c.sessions, conversions: c.conversions }))
         .sort((a, b) => b.visitors - a.visitors)
         .slice(0, 10),
+      topContent: Array.from(contentMap.values())
+        .map((c) => ({
+          source: c.source,
+          utmCampaign: c.utmCampaign,
+          utmContent: c.utmContent,
+          refCode: c.refCode,
+          visitors: c.visitors.size,
+          sessions: c.sessions,
+          trialClaims: c.trialClaims,
+          roomsHosted: c.roomsHosted,
+          paidOrders: c.paidOrders,
+        }))
+        .sort((a, b) => b.visitors - a.visitors)
+        .slice(0, 25),
       topGames: Array.from(gameMap.entries())
         .map(([gameId, clicks]) => ({ gameId, clicks }))
         .sort((a, b) => b.clicks - a.clicks)
@@ -464,7 +530,22 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
     const sinceMs = rangeToSinceMs(range, now);
     const rows = queryRows(sinceMs);
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['timestamp', 'visitor_id', 'session_id', 'event', 'path', 'target', 'referrer', 'utm_source', 'utm_medium', 'utm_campaign', 'device', 'theme'];
+    const header = [
+      'timestamp',
+      'visitor_id',
+      'session_id',
+      'event',
+      'path',
+      'target',
+      'referrer',
+      'utm_source',
+      'utm_medium',
+      'utm_campaign',
+      'utm_content',
+      'ref_code',
+      'device',
+      'theme',
+    ];
     const lines = [header.join(',')];
     for (const r of rows) {
       lines.push(
@@ -479,6 +560,8 @@ export function createAnalyticsEngine(store, { secret = '' } = {}) {
           r.utm_source,
           r.utm_medium,
           r.utm_campaign,
+          r.utm_content || '',
+          r.ref_code || '',
           r.device,
           r.theme,
         ]

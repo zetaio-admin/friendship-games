@@ -65,11 +65,11 @@ test('billing webhook mints single-use keys idempotently, claim returns them, at
   const stripeSecret = 'whsec_test_12345';
   const env = await startEnv({ PRICING_ENABLED: 'true', STRIPE_WEBHOOK_SECRET: stripeSecret });
   try {
-    // 1) Plans endpoint returns the 3 passes when PRICING_ENABLED=true
+    // 1) Plans endpoint returns the 5 passes when PRICING_ENABLED=true
     const plansRes = await req(env.url, '/api/billing/plans', { method: 'GET' });
     assert.equal(plansRes.status, 200);
     assert.equal(plansRes.json.pricingEnabled, true);
-    assert.equal(plansRes.json.plans.length, 3);
+    assert.equal(plansRes.json.plans.length, 5);
 
     // 2) Signed Stripe webhook for 5-Night Bundle mints 5 single-use keys idempotently
     const payload = {

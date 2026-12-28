@@ -1436,8 +1436,66 @@ button:focus-visible,
 .an-ext-grid b { font-size: 13px; color: var(--chalk); }
 .an-ext-grid code { font-size: 11.5px; color: var(--brass); }
 
+/* Closed-Window Cohort Funnel, Source/Creator Attribution Table & Lead Filters */
+.an-cohort-card {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline);
+}
+.an-cohort-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.an-attr-wrap {
+  overflow-x: auto;
+}
+.an-attr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.an-attr-table th,
+.an-attr-table td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+.an-attr-table th {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--tungsten);
+}
+.lead-filters-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.lf-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 @media (max-width: 960px) {
   .an-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .an-cohort-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .an-break-grid, .an-ext-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {

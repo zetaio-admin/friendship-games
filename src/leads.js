@@ -5,18 +5,121 @@ import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { isDisposableDomain, isDisposableMxHost } from './disposable-domains.js';
-import { trialPassEmail, trialExpiryReminderEmail, trialPostNightFollowupEmail } from './email-templates.js';
+import {
+  trialPassEmail,
+  trialDay1LineupEmail,
+  trialMidRescueEmail,
+  trialExpiryReminderEmail,
+  trialPostNightFollowupEmail,
+  trialDay14WinbackEmail,
+  teamRunOfShowEmail,
+  laterHostCheatSheetEmail,
+  remoteWaitlistEmail,
+  referralBonusKeyEmail,
+  founderHighIntentLeadEmail,
+} from './email-templates.js';
 import { sendResendEmail } from './campaigns.js';
 
 export const TRIAL_PLAN = {
   id: 'trial',
   name: 'Free Host Pass',
   tier: 'trial',
-  maxPlayers: 8,
+  maxPlayers: 10,
   sessionHours: 12,
-  keyValidDays: 7,
+  keyValidDays: 14,
   keyCount: 1,
 };
+
+export const VALID_LEAD_TYPES = new Set(['trial', 'team_kit', 'later_host', 'remote_waitlist', 'podium_guest']);
+export const VALID_LEAD_SEGMENTS = new Set(['', 'friends', 'campus', 'team', 'venue']);
+
+export const FREEMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'ymail.com',
+  'yahoo.co.uk',
+  'yahoo.ca',
+  'yahoo.fr',
+  'yahoo.de',
+  'hotmail.com',
+  'hotmail.co.uk',
+  'outlook.com',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'aol.com',
+  'proton.me',
+  'protonmail.com',
+  'pm.me',
+  'gmx.com',
+  'gmx.de',
+  'gmx.net',
+  'web.de',
+  'zoho.com',
+  'fastmail.com',
+  'hey.com',
+  'mail.com',
+  'yandex.com',
+  'yandex.ru',
+  'qq.com',
+  '163.com',
+  'naver.com',
+  'daum.net',
+  'hanmail.net',
+  't-online.de',
+  'orange.fr',
+  'free.fr',
+  'ziggo.nl',
+  'kpnmail.nl',
+  'btinternet.com',
+  'comcast.net',
+  'verizon.net',
+  'att.net',
+  'sbcglobal.net',
+]);
+
+export function cleanLeadText(raw, maxLen = 80) {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function cleanLeadSegment(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  return VALID_LEAD_SEGMENTS.has(s) ? s : '';
+}
+
+export function cleanLeadType(raw, fallback = 'trial') {
+  const s = String(raw ?? '').trim().toLowerCase();
+  return VALID_LEAD_TYPES.has(s) ? s : fallback;
+}
+
+/**
+ * Determine if a lead is high-intent (corporate / campus / venue / .edu / work domain)
+ * and warrants an instant founder alert. Returns `{ highIntent, reason }`.
+ */
+export function evaluateHighIntentLead(lead = {}) {
+  if (!lead || !lead.email) return { highIntent: false, reason: '' };
+  if (lead.leadType === 'team_kit') return { highIntent: true, reason: `team_kit (${lead.leadSegment || 'team'})` };
+  if (['team', 'campus', 'venue'].includes(String(lead.leadSegment || '').toLowerCase())) {
+    return { highIntent: true, reason: `segment:${lead.leadSegment}` };
+  }
+  const at = String(lead.email).lastIndexOf('@');
+  const domain = at >= 0 ? String(lead.email).slice(at + 1).toLowerCase().trim() : '';
+  if (!domain) return { highIntent: false, reason: '' };
+  if (domain.endsWith('.edu') || domain.endsWith('.ac.uk') || domain.endsWith('.edu.au')) {
+    return { highIntent: true, reason: `edu_domain:${domain}` };
+  }
+  if (!FREEMAIL_DOMAINS.has(domain)) {
+    return { highIntent: true, reason: `work_domain:${domain}` };
+  }
+  return { highIntent: false, reason: '' };
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MX_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -248,17 +351,30 @@ export function leadsToCsv(leads = []) {
   const header = [
     'email',
     'phone',
+    'lead_type',
+    'lead_segment',
+    'organization',
+    'group_size',
+    'event_date',
+    'heard_from',
     'marketing_opt_in',
     'phone_opt_in',
     'unsubscribed',
     'source',
     'utm_medium',
     'utm_campaign',
+    'utm_content',
+    'ref_code',
+    'referred_by_lead_id',
     'status',
     'claimed_at',
     'redeemed_at',
     'game_finished_at',
     'paid_order_id',
+    'revenue_cents',
+    'day1_lineup_sent_at',
+    'mid_trial_rescue_sent_at',
+    'winback_sent_at',
   ];
   const rows = [header.join(',')];
   const iso = (ts) => (ts ? new Date(ts).toISOString() : '');
@@ -267,17 +383,30 @@ export function leadsToCsv(leads = []) {
       [
         l.email || '',
         l.phone || '',
+        l.leadType || 'trial',
+        l.leadSegment || '',
+        l.organization || '',
+        l.groupSize || '',
+        l.eventDate || '',
+        l.heardFrom || '',
         l.marketingOptIn ? 'yes' : 'no',
         l.phoneOptIn ? 'yes' : 'no',
         l.unsubscribedAt ? 'yes' : 'no',
         l.source || 'direct',
         l.utmMedium || '',
         l.utmCampaign || '',
+        l.utmContent || '',
+        l.refCode || '',
+        l.referredByLeadId || '',
         l.status || leadStatus(l),
         iso(l.createdAt),
         iso(l.sessionCreatedAt),
         iso(l.gameFinishedAt),
         l.paidOrderId || '',
+        l.revenueCents || '',
+        iso(l.day1LineupSentAt),
+        iso(l.midTrialRescueSentAt),
+        iso(l.winbackSentAt),
       ]
         .map(csvCell)
         .join(','),
@@ -297,6 +426,8 @@ export async function sendTrialPassEmail({
   hostBaseUrl,
   unsubUrl,
   gameCount = null,
+  maxPlayers = TRIAL_PLAN.maxPlayers,
+  keyValidDays = TRIAL_PLAN.keyValidDays,
   env = process.env,
   fetchImpl = fetch,
 }) {
@@ -306,6 +437,64 @@ export async function sendTrialPassEmail({
     hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
     unsubUrl,
     gameCount,
+    maxPlayers,
+    keyValidDays,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+export async function sendTrialDay1LineupEmail({
+  to,
+  keyId,
+  leadSegment = '',
+  hostBaseUrl,
+  marketingUrl,
+  unsubUrl,
+  maxPlayers = TRIAL_PLAN.maxPlayers,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = trialDay1LineupEmail({
+    keyId,
+    leadSegment,
+    hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
+    marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
+    unsubUrl,
+    maxPlayers,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+export async function sendTrialMidRescueEmail({
+  to,
+  keyId,
+  expiresAt,
+  hostBaseUrl,
+  unsubUrl,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = trialMidRescueEmail({
+    keyId,
+    expiresAt,
+    hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
+    unsubUrl,
   });
   return sendResendEmail({
     to,
@@ -324,6 +513,7 @@ export async function sendTrialExpiryReminderEmail({
   hostBaseUrl,
   unsubUrl,
   gameCount = null,
+  maxPlayers = TRIAL_PLAN.maxPlayers,
   env = process.env,
   fetchImpl = fetch,
 }) {
@@ -332,6 +522,7 @@ export async function sendTrialExpiryReminderEmail({
     hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
     unsubUrl,
     gameCount,
+    maxPlayers,
   });
   return sendResendEmail({
     to,
@@ -346,12 +537,36 @@ export async function sendTrialExpiryReminderEmail({
 
 export async function sendTrialFollowupEmail({
   to,
+  leadSegment = '',
   marketingUrl,
   unsubUrl,
   env = process.env,
   fetchImpl = fetch,
 }) {
   const rendered = trialPostNightFollowupEmail({
+    marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
+    leadSegment,
+    unsubUrl,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+export async function sendTrialDay14WinbackEmail({
+  to,
+  marketingUrl,
+  unsubUrl,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = trialDay14WinbackEmail({
     marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
     unsubUrl,
   });
@@ -364,4 +579,159 @@ export async function sendTrialFollowupEmail({
     env,
     fetchImpl,
   });
+}
+
+export async function sendTeamRunOfShowEmail({
+  to,
+  name = '',
+  organization = '',
+  leadSegment = 'team',
+  previewKeyId = '',
+  teamCheckoutUrl = '',
+  venueCheckoutUrl = '',
+  hostBaseUrl,
+  marketingUrl,
+  unsubUrl,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = teamRunOfShowEmail({
+    name,
+    organization,
+    leadSegment,
+    previewKeyId,
+    teamCheckoutUrl,
+    venueCheckoutUrl,
+    hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
+    marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
+    unsubUrl,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+export async function sendLaterHostCheatSheetEmail({
+  to,
+  marketingUrl,
+  unsubUrl,
+  gameCount = 7,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = laterHostCheatSheetEmail({
+    marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
+    unsubUrl,
+    gameCount,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+export async function sendRemoteWaitlistEmail({
+  to,
+  groupSize = '',
+  marketingUrl,
+  unsubUrl,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = remoteWaitlistEmail({
+    groupSize,
+    marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
+    unsubUrl,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+export async function sendReferralBonusKeyEmail({
+  to,
+  keyId,
+  expiresAt,
+  hostBaseUrl,
+  unsubUrl,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = referralBonusKeyEmail({
+    keyId,
+    expiresAt,
+    hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
+    unsubUrl,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+/**
+ * Instant founder alert for corporate / campus / venue / .edu / work-domain leads.
+ * Sends to FOUNDER_ALERT_EMAIL || REPLY_TO || 'hello@whisoo.com' via Resend and
+ * optionally pings FOUNDER_ALERT_WEBHOOK_URL (Slack/Discord).
+ */
+export async function notifyFounderHighIntentLead({
+  lead,
+  reason = '',
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const appEnv = String(env.APP_ENV || 'production').trim().toLowerCase();
+  if (appEnv === 'staging' || appEnv === 'sandbox') {
+    return { sent: false, reason: 'staging_disabled' };
+  }
+  const to = String(env.FOUNDER_ALERT_EMAIL || env.REPLY_TO || 'hello@whisoo.com').trim();
+  const rendered = founderHighIntentLeadEmail({ lead, reason });
+  const mailRes = await sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    replyTo: lead?.email || undefined,
+    env,
+    fetchImpl,
+  });
+
+  const webhookUrl = String(env.FOUNDER_ALERT_WEBHOOK_URL || '').trim();
+  if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
+    const summary = `[Whisoo Lead] ${lead.email} (${reason || lead.leadSegment || lead.leadType || 'high-intent'})${
+      lead.organization ? ` · ${lead.organization}` : ''
+    }${lead.groupSize ? ` · ${lead.groupSize}p` : ''} · src=${lead.source || 'direct'}`;
+    try {
+      await fetchImpl(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: summary, content: summary }),
+      });
+    } catch {
+      /* non-fatal webhook error */
+    }
+  }
+  return mailRes;
 }

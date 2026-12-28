@@ -394,7 +394,7 @@ test('Free Host Pass enforces email-only delivery, disposable/MX rejection, hone
   }
 });
 
-test('Full funnel tracking, 8-player trial cap, lifecycle email sweep, unsubscribe, and Admin Leads CSV', async () => {
+test('Full funnel tracking, 10-player / 14-day trial cap, lifecycle email sweep, unsubscribe, and Admin Leads CSV', async () => {
   const mock = makeMockResend();
   const stripeSecret = 'whsec_leads_funnel_123';
   const env = await startEnv({
@@ -410,58 +410,60 @@ test('Full funnel tracking, 8-player trial cap, lifecycle email sweep, unsubscri
     assert.equal(v.status, 200);
     assert.equal(v.json.source, 'tiktok');
 
-    // 2) Claim two trials on distinct devices
+    // 2) Claim two trials on distinct devices (freemail so no founder alert fires)
     const claimA = await req(env.url, '/api/trial/claim', {
-      body: { email: 'hostA@legit.org', marketingOptIn: true, utmSource: 'tiktok', deviceId: 'device_fun_0001' },
+      body: { email: 'hostA@gmail.com', marketingOptIn: true, utmSource: 'tiktok', deviceId: 'device_fun_0001' },
     });
     assert.equal(claimA.status, 200);
+    assert.equal(claimA.json.maxPlayers, 10);
+    assert.equal(claimA.json.keyValidDays, 14);
     await req(env.url, '/api/trial/phone', {
       body: { leadToken: claimA.json.leadToken, phone: '+447700900123' },
     });
 
     const claimB = await req(env.url, '/api/trial/claim', {
-      body: { email: 'hostB@legit.org', utmSource: 'reddit', deviceId: 'device_fun_0002' },
+      body: { email: 'hostB@gmail.com', utmSource: 'reddit', deviceId: 'device_fun_0002' },
     });
     assert.equal(claimB.status, 200);
 
-    const leadA = await env.srv.data.getLead('hosta@legit.org');
-    const leadB = await env.srv.data.getLead('hostb@legit.org');
+    const leadA = await env.srv.data.getLead('hosta@gmail.com');
+    const leadB = await env.srv.data.getLead('hostb@gmail.com');
     assert.ok(leadA?.keyId);
     assert.ok(leadB?.keyId);
 
-    // 3) Host A redeems trial key via /api/host/create -> enforces 8-player cap
+    // 3) Host A redeems trial key via /api/host/create -> enforces 10-player cap
     const createRes = await req(env.url, '/api/host/create', {
       body: { creationKey: leadA.keyId, hostName: 'Alice', sessionName: 'Trial Night' },
     });
     assert.equal(createRes.status, 200);
-    assert.equal(createRes.json.session.maxPlayers, 8);
+    assert.equal(createRes.json.session.maxPlayers, 10);
     const code = createRes.json.session.code;
 
-    for (let i = 1; i <= 8; i++) {
+    for (let i = 1; i <= 10; i++) {
       const jr = await req(env.url, '/api/join', {
         body: { code, name: `Player${i}`, winningPhrase: `Phrase ${i}` },
       });
       assert.equal(jr.status, 200, `player ${i} should join`);
     }
-    const ninth = await req(env.url, '/api/join', {
-      body: { code, name: 'Player9', winningPhrase: 'Too many' },
+    const eleventh = await req(env.url, '/api/join', {
+      body: { code, name: 'Player11', winningPhrase: 'Too many' },
     });
-    assert.equal(ninth.status, 409);
+    assert.equal(eleventh.status, 409);
 
     // Re-claiming Lead A's email after key redemption returns 409 alreadyClaimed
     const reclaim = await req(env.url, '/api/trial/claim', {
-      body: { email: 'hostA@legit.org', deviceId: 'device_fun_0003' },
+      body: { email: 'hostA@gmail.com', deviceId: 'device_fun_0003' },
     });
     assert.equal(reclaim.status, 409);
     assert.equal(reclaim.json.alreadyClaimed, true);
 
-    // 4) Lifecycle sweep: Next-Day follow-up + Day-6 expiry reminder
+    // 4) Lifecycle sweep: Next-Day follow-up + T-24h expiry reminder (Day 13 of 14d window)
     const beforeSweepCount = mock.sent.length;
     const sweep1 = await env.srv.runLifecycleEmailSweep(Date.now() + 21 * 3600 * 1000);
     assert.equal(sweep1.followupsSent, 1);
     assert.equal(sweep1.remindersSent, 0);
 
-    const sweep2 = await env.srv.runLifecycleEmailSweep(Date.now() + 6 * 24 * 3600 * 1000 + 2 * 3600 * 1000);
+    const sweep2 = await env.srv.runLifecycleEmailSweep(Date.now() + 13 * 24 * 3600 * 1000 + 2 * 3600 * 1000);
     assert.equal(sweep2.remindersSent, 1);
     assert.equal(sweep2.followupsSent, 0);
     assert.equal(mock.sent.length, beforeSweepCount + 2);
@@ -481,7 +483,7 @@ test('Full funnel tracking, 8-player trial cap, lifecycle email sweep, unsubscri
           id: 'cs_trial_to_paid_01',
           payment_status: 'paid',
           metadata: { planId: 'night' },
-          customer_details: { email: 'hostA@legit.org' },
+          customer_details: { email: 'hostA@gmail.com' },
         },
       },
     });
@@ -508,13 +510,13 @@ test('Full funnel tracking, 8-player trial cap, lifecycle email sweep, unsubscri
     assert.equal(overview.json.leads[0].unsubscribeToken, undefined);
     assert.equal(overview.json.trialBudget.dailyUsed, 2);
 
-    const rowA = overview.json.leads.find((l) => l.email === 'hosta@legit.org');
+    const rowA = overview.json.leads.find((l) => l.email === 'hosta@gmail.com');
     assert.equal(rowA.status, 'paid');
     assert.equal(rowA.phone, '+447700900123');
 
     const csvRes = await req(env.url, '/api/admin/leads.csv', { method: 'GET', cookie: login.cookie });
     assert.equal(csvRes.status, 200);
-    assert.match(csvRes.text, /hosta@legit\.org/);
+    assert.match(csvRes.text, /hosta@gmail\.com/);
     assert.match(csvRes.text, /'\+447700900123/);
   } finally {
     await env.close();

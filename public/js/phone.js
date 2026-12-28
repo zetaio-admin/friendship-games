@@ -34,6 +34,9 @@ let editingPhrase = false;
 let phraseDraft = '';
 let phraseBusy = false;
 let finalSoundKey = '';
+let podiumShownKey = '';
+let podiumClaimedEmail = '';
+let podiumBusy = false;
 // Snapshot ordering (server sends strictly increasing `rev` + boot `epoch` on
 // every player:state): drop out-of-order snapshots and make sure an older
 // async render (dynamic import) can never overwrite a newer state.
@@ -556,6 +559,139 @@ function renderWaiting() {
   });
 }
 
+function renderPodiumRecapPng({ sessionName, winnerNames, winningPhrase, gamesPlayed, yourPlace, yourPoints, playerCount }) {
+  const W = 1080;
+  const H = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  // Background — ON-AIR STUDIO midnight obsidian + warm spotlight glow
+  ctx.fillStyle = '#0C0B0A';
+  ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W / 2, 420, 40, W / 2, 420, 760);
+  glow.addColorStop(0, 'rgba(230, 168, 58, 0.22)');
+  glow.addColorStop(1, 'rgba(12, 11, 10, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Studio border frame
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.2)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(56, 56, W - 112, H - 112);
+
+  // Header bar: WHISOO + ON AIR
+  ctx.fillStyle = '#E6A83A';
+  ctx.font = '700 32px ui-monospace, Menlo, monospace';
+  ctx.fillText('WHISOO · NIGHT RECAP', 110, 148);
+  ctx.fillStyle = '#E03C31';
+  ctx.beginPath();
+  ctx.arc(W - 230, 137, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#F4EFE4';
+  ctx.font = '700 28px ui-monospace, Menlo, monospace';
+  ctx.fillText('ON AIR', W - 206, 147);
+
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(110, 188);
+  ctx.lineTo(W - 110, 188);
+  ctx.stroke();
+
+  // Session Title + Crown
+  ctx.fillStyle = '#9B9286';
+  ctx.font = '600 34px system-ui, -apple-system, sans-serif';
+  ctx.fillText(String(sessionName || 'Game Night').slice(0, 34), 110, 270);
+
+  ctx.fillStyle = '#E6A83A';
+  ctx.font = '700 30px ui-monospace, Menlo, monospace';
+  ctx.fillText('TONIGHT’S CHAMPION', 110, 390);
+
+  ctx.fillStyle = '#F4EFE4';
+  ctx.font = '800 84px system-ui, -apple-system, sans-serif';
+  ctx.fillText(String(winnerNames || 'Champion').slice(0, 20), 110, 495);
+
+  // Winning Phrase Quote Card
+  const cardY = 580;
+  const cardH = 440;
+  ctx.fillStyle = '#161412';
+  ctx.fillRect(110, cardY, W - 220, cardH);
+  ctx.fillStyle = '#E6A83A';
+  ctx.fillRect(110, cardY, 10, cardH);
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.16)';
+  ctx.strokeRect(110, cardY, W - 220, cardH);
+
+  ctx.fillStyle = '#9B9286';
+  ctx.font = '700 26px ui-monospace, Menlo, monospace';
+  ctx.fillText('SEALED WINNING PHRASE', 156, cardY + 70);
+
+  // Word-wrap winning phrase
+  const quoteText = winningPhrase ? `“${winningPhrase}”` : '“Crowned on the Victory Podium.”';
+  ctx.fillStyle = '#F4EFE4';
+  ctx.font = 'italic 52px Georgia, serif';
+  const words = quoteText.split(/\s+/);
+  let line = '';
+  let y = cardY + 158;
+  const maxW = W - 310;
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, 156, y);
+      line = w;
+      y += 68;
+      if (y > cardY + cardH - 40) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line && y <= cardY + cardH - 30) ctx.fillText(line, 156, y);
+
+  // Games Played + Stats
+  let statsY = 1130;
+  ctx.fillStyle = '#9B9286';
+  ctx.font = '700 26px ui-monospace, Menlo, monospace';
+  ctx.fillText('LINEUP PLAYED', 110, statsY);
+  statsY += 54;
+  const uniqueGames = [...new Set((gamesPlayed || []).filter(Boolean))];
+  const gameList = uniqueGames.length ? uniqueGames.slice(0, 5).join('  ·  ') : 'Whisoo Mind-Game Night';
+  ctx.fillStyle = '#DDD5C7';
+  ctx.font = '600 36px system-ui, -apple-system, sans-serif';
+  ctx.fillText(gameList.slice(0, 44), 110, statsY);
+
+  statsY += 120;
+  ctx.fillStyle = '#161412';
+  ctx.fillRect(110, statsY, W - 220, 170);
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.14)';
+  ctx.strokeRect(110, statsY, W - 220, 170);
+  ctx.fillStyle = '#9B9286';
+  ctx.font = '700 24px ui-monospace, Menlo, monospace';
+  ctx.fillText('MY FINISH', 156, statsY + 62);
+  ctx.fillText('ROOM SIZE', W / 2 + 40, statsY + 62);
+  ctx.fillStyle = '#E6A83A';
+  ctx.font = '800 56px system-ui, -apple-system, sans-serif';
+  ctx.fillText(yourPlace ? `#${yourPlace} · ${yourPoints} pts` : `${yourPoints} pts`, 156, statsY + 132);
+  ctx.fillStyle = '#F4EFE4';
+  ctx.fillText(`${playerCount || 4} players`, W / 2 + 40, statsY + 132);
+
+  // Footer Studio Frame
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.14)';
+  ctx.beginPath();
+  ctx.moveTo(110, H - 230);
+  ctx.lineTo(W - 110, H - 230);
+  ctx.stroke();
+  ctx.fillStyle = '#F4EFE4';
+  ctx.font = '800 44px system-ui, -apple-system, sans-serif';
+  ctx.fillText('PLAYED ON WHISOO.COM', 110, H - 152);
+  ctx.fillStyle = '#9B9286';
+  ctx.font = '500 28px system-ui, -apple-system, sans-serif';
+  ctx.fillText('1 TV + every phone browser · zero app downloads · first night free', 110, H - 104);
+
+  return canvas;
+}
+
 function renderFinal() {
   document.body.dataset.screen = 'session';
   screenKey = 'final';
@@ -574,7 +710,18 @@ function renderFinal() {
     finalSoundKey = key;
     sound.playWin();
   }
+  const ctaEnabled = p.podiumCtaEnabled !== false;
+  if (ctaEnabled && key !== podiumShownKey) {
+    podiumShownKey = key;
+    if (typeof window.__whisooTrack === 'function') {
+      window.__whisooTrack('podium_cta_shown', s.code || 'podium');
+    }
+  }
   const pts = myPlace?.points ?? you.points ?? 0;
+  const gamesPlayed = Array.isArray(p.gamesPlayed) ? p.gamesPlayed : [];
+  const winnerNames = winners.map((w) => w.name).join(' & ') || 'Champion';
+  const leadPhrase = winnersWithPhrases[0]?.winningPhrase || '';
+
   const quoteCardHTML = winnersWithPhrases.length
     ? winnersWithPhrases.length === 1
       ? `<section class="final-quote-card ${youWon ? 'is-you' : ''}">
@@ -594,6 +741,39 @@ function renderFinal() {
         </section>`
     : '';
 
+  const recapActionHTML = `
+    <div class="podium-share-row">
+      <button type="button" class="btn ghost big" id="podium-share-btn" style="width:100%">
+        Share 9:16 Night Recap Card
+      </button>
+    </div>`;
+
+  const hostCtaHTML = ctaEnabled
+    ? `<section class="podium-host-cta" aria-label="Host Whisoo for your own crew">
+        <div class="phc-kicker">HOST YOUR OWN NIGHT FREE</div>
+        <h2 class="phc-title">Host this for your own crew</h2>
+        <p class="phc-sub">Claim a Free First-Night Pass (all games, up to 10 players, valid 14 days). When your room runs with 4+ players, tonight’s host unlocks a bonus pass too.</p>
+        ${
+          podiumClaimedEmail
+            ? `<p class="phc-success" role="status">✓ Sent your Free Host Pass to <b>${esc(podiumClaimedEmail)}</b> — check your inbox!</p>`
+            : `<form class="phc-form" id="podium-claim-form" novalidate>
+                <input
+                  class="phc-input"
+                  id="podium-email-input"
+                  type="email"
+                  autocomplete="email"
+                  inputmode="email"
+                  placeholder="you@example.com"
+                  aria-label="Your email for a Free First-Night Pass"
+                  required
+                />
+                <button type="submit" class="btn primary" id="podium-claim-btn">Email Free Pass</button>
+              </form>
+              <p class="phc-error" id="podium-claim-err" role="alert" hidden></p>`
+        }
+      </section>`
+    : '';
+
   app.innerHTML = `
     <div class="lobby-screen waiting-room final-screen" data-you="${esc(you.name || '')}" data-points="${esc(String(pts))}">
       <header class="topbar">
@@ -605,10 +785,119 @@ function renderFinal() {
         <h1>${myPlace ? `You finished <span class="final-place">#${esc(String(myPlace.rank))}</span>` : 'That’s a wrap'}</h1>
         <p class="final-points"><b>${esc(String(pts))} point${Math.abs(Number(pts)) === 1 ? '' : 's'} tonight</b>${you.globalPoints != null ? ` · ${esc(String(you.globalPoints))} all-time` : ''}</p>
         ${quoteCardHTML}
+        ${recapActionHTML}
+        ${hostCtaHTML}
         <p class="final-note">Final ranking and full standings are on the TV.</p>
       </main>
     </div>`;
   syncSoundButtons();
+
+  document.getElementById('podium-share-btn')?.addEventListener('click', async () => {
+    const canvas = renderPodiumRecapPng({
+      sessionName: s.name,
+      winnerNames,
+      winningPhrase: leadPhrase,
+      gamesPlayed,
+      yourPlace: myPlace?.rank || null,
+      yourPoints: pts,
+      playerCount: s.memberCount || ranking.length,
+    });
+    if (!canvas) {
+      toast('Recap card unavailable on this browser.', 'error');
+      return;
+    }
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const filename = `whisoo-night-${String(s.code || 'recap').toLowerCase()}.png`;
+      try {
+        const file = new File([blob], filename, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `${s.name || 'Whisoo'} — Night Recap`,
+            text: `Played on whisoo.com`,
+          });
+          return;
+        }
+      } catch {}
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('9:16 Night Recap saved!', 'info');
+    }, 'image/png');
+  });
+
+  const claimForm = document.getElementById('podium-claim-form');
+  if (claimForm) {
+    claimForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (podiumBusy) return;
+      const input = document.getElementById('podium-email-input');
+      const errEl = document.getElementById('podium-claim-err');
+      const btn = document.getElementById('podium-claim-btn');
+      const email = String(input?.value || '').trim();
+      if (!email) {
+        if (errEl) {
+          errEl.textContent = 'Enter your email address.';
+          errEl.hidden = false;
+        }
+        return;
+      }
+      podiumBusy = true;
+      if (errEl) errEl.hidden = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+      }
+      try {
+        let did = '';
+        try {
+          did = localStorage.getItem('whisoo_did_v1') || '';
+          if (!did) {
+            did = crypto?.randomUUID ? crypto.randomUUID().replace(/-/g, '') : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+            localStorage.setItem('whisoo_did_v1', did);
+          }
+        } catch {}
+        const res = await apiPost(base, '/leads/trial', {
+          email,
+          leadType: 'podium_guest',
+          marketingOptIn: true,
+          utmSource: 'in_room',
+          utmMedium: 'podium',
+          utmCampaign: 'guest_to_host',
+          utmContent: 'winner_card',
+          referredBySessionId: p.sessionId || '',
+          deviceId: did,
+          sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
+        });
+        if (!res.ok) {
+          if (errEl) {
+            errEl.textContent = res.error || 'Could not send your Free Host Pass.';
+            errEl.hidden = false;
+          }
+          return;
+        }
+        podiumClaimedEmail = res.json?.email || email;
+        renderFinal();
+      } catch {
+        if (errEl) {
+          errEl.textContent = 'Network error — try again.';
+          errEl.hidden = false;
+        }
+      } finally {
+        podiumBusy = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Email Free Pass';
+        }
+      }
+    });
+  }
 }
 
 function renderTournamentPhoneBanner(t, tYou) {

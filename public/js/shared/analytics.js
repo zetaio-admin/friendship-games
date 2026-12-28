@@ -9,7 +9,9 @@
   if (pathname.startsWith('/admin') || document.getElementById('dash-app')?.dataset?.admin) return;
 
   const SID_KEY = 'whisoo_sid';
-  const UTM_KEY = 'whisoo_utm';
+  const FIRST_ATTR_KEY = 'whisoo_attr_first';
+  const LAST_ATTR_KEY = 'whisoo_attr_last';
+  const FIRST_ATTR_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
   function getSessionId() {
     try {
@@ -25,22 +27,134 @@
     }
   }
 
-  function getUtms() {
+  function cleanParam(v, max = 64) {
+    return String(v || '')
+      .trim()
+      .replace(/[^\w\-./: ]+/g, '')
+      .slice(0, max);
+  }
+
+  function readFirstTouch() {
+    try {
+      const raw = localStorage.getItem(FIRST_ATTR_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      if (parsed.expiresAt && Date.now() > Number(parsed.expiresAt)) {
+        localStorage.removeItem(FIRST_ATTR_KEY);
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function resolveAttribution() {
+    const empty = { utmSource: '', utmMedium: '', utmCampaign: '', utmContent: '', refCode: '', referrer: '' };
     try {
       const sp = new URLSearchParams(location.search);
-      const fresh = {
-        utmSource: (sp.get('utm_source') || sp.get('ref') || '').trim().slice(0, 60),
-        utmMedium: (sp.get('utm_medium') || '').trim().slice(0, 60),
-        utmCampaign: (sp.get('utm_campaign') || '').trim().slice(0, 80),
+      const urlTouch = {
+        utmSource: cleanParam(sp.get('utm_source'), 60).toLowerCase(),
+        utmMedium: cleanParam(sp.get('utm_medium'), 60).toLowerCase(),
+        utmCampaign: cleanParam(sp.get('utm_campaign'), 80),
+        utmContent: cleanParam(sp.get('utm_content'), 80),
+        refCode: cleanParam(sp.get('ref_code') || sp.get('ref'), 64),
+        referrer: String(document.referrer || '').slice(0, 200),
       };
-      if (fresh.utmSource || fresh.utmMedium || fresh.utmCampaign) {
-        sessionStorage.setItem(UTM_KEY, JSON.stringify(fresh));
-        return fresh;
+      const hasUrlAttr = !!(urlTouch.utmSource || urlTouch.utmMedium || urlTouch.utmCampaign || urlTouch.utmContent || urlTouch.refCode);
+
+      // 1) First-touch persistence in localStorage (write-once, 30-day TTL, zero cookies)
+      let firstTouch = readFirstTouch();
+      if (!firstTouch) {
+        firstTouch = {
+          ...urlTouch,
+          savedAt: Date.now(),
+          expiresAt: Date.now() + FIRST_ATTR_TTL_MS,
+        };
+        try {
+          localStorage.setItem(FIRST_ATTR_KEY, JSON.stringify(firstTouch));
+        } catch {}
+      } else if (
+        hasUrlAttr &&
+        !firstTouch.utmSource &&
+        !firstTouch.utmCampaign &&
+        !firstTouch.utmContent &&
+        !firstTouch.refCode
+      ) {
+        // Upgrade an empty direct first-touch if the visitor arrives with explicit UTM/ref
+        firstTouch = {
+          ...firstTouch,
+          ...urlTouch,
+          referrer: firstTouch.referrer || urlTouch.referrer,
+          expiresAt: Date.now() + FIRST_ATTR_TTL_MS,
+        };
+        try {
+          localStorage.setItem(FIRST_ATTR_KEY, JSON.stringify(firstTouch));
+        } catch {}
       }
-      const saved = sessionStorage.getItem(UTM_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return { utmSource: '', utmMedium: '', utmCampaign: '' };
+
+      // 2) Last-touch persistence in sessionStorage (overwritten on any fresh UTM/ref)
+      let lastTouch = null;
+      try {
+        const savedLast = sessionStorage.getItem(LAST_ATTR_KEY);
+        if (savedLast) lastTouch = JSON.parse(savedLast);
+      } catch {}
+      if (hasUrlAttr) {
+        lastTouch = {
+          ...urlTouch,
+          referrer: urlTouch.referrer || lastTouch?.referrer || '',
+          savedAt: Date.now(),
+        };
+        try {
+          sessionStorage.setItem(LAST_ATTR_KEY, JSON.stringify(lastTouch));
+        } catch {}
+      } else if (!lastTouch) {
+        lastTouch = {
+          utmSource: firstTouch.utmSource || '',
+          utmMedium: firstTouch.utmMedium || '',
+          utmCampaign: firstTouch.utmCampaign || '',
+          utmContent: firstTouch.utmContent || '',
+          refCode: firstTouch.refCode || '',
+          referrer: urlTouch.referrer || firstTouch.referrer || '',
+          savedAt: Date.now(),
+        };
+        try {
+          sessionStorage.setItem(LAST_ATTR_KEY, JSON.stringify(lastTouch));
+        } catch {}
+      }
+
+      const active = {
+        utmSource: lastTouch.utmSource || firstTouch.utmSource || '',
+        utmMedium: lastTouch.utmMedium || firstTouch.utmMedium || '',
+        utmCampaign: lastTouch.utmCampaign || firstTouch.utmCampaign || '',
+        utmContent: lastTouch.utmContent || firstTouch.utmContent || '',
+        refCode: lastTouch.refCode || firstTouch.refCode || '',
+        referrer: lastTouch.referrer || firstTouch.referrer || document.referrer || '',
+        firstTouch,
+        lastTouch,
+      };
+      return active;
+    } catch {
+      return { ...empty, firstTouch: empty, lastTouch: empty };
+    }
+  }
+
+  function decorateCheckoutUrl(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (!s || !/^https?:\/\//i.test(s)) return s;
+    try {
+      const u = new URL(s);
+      const attr = resolveAttribution();
+      if (attr.utmSource && !u.searchParams.has('whisoo_src')) u.searchParams.set('whisoo_src', attr.utmSource);
+      if (attr.utmMedium && !u.searchParams.has('whisoo_med')) u.searchParams.set('whisoo_med', attr.utmMedium);
+      if (attr.utmCampaign && !u.searchParams.has('whisoo_camp')) u.searchParams.set('whisoo_camp', attr.utmCampaign);
+      if (attr.utmContent && !u.searchParams.has('whisoo_content')) u.searchParams.set('whisoo_content', attr.utmContent);
+      if (attr.refCode && !u.searchParams.has('whisoo_ref')) u.searchParams.set('whisoo_ref', attr.refCode);
+      return u.toString();
+    } catch {
+      return s;
+    }
   }
 
   function currentTheme() {
@@ -49,15 +163,17 @@
 
   function send(event, target = '', meta = '') {
     try {
-      const utm = getUtms();
+      const attr = resolveAttribution();
       const payload = JSON.stringify({
         event,
         path: location.pathname || '/',
         target: String(target || '').slice(0, 100),
-        referrer: document.referrer || '',
-        utmSource: utm.utmSource || '',
-        utmMedium: utm.utmMedium || '',
-        utmCampaign: utm.utmCampaign || '',
+        referrer: attr.referrer || document.referrer || '',
+        utmSource: attr.utmSource || '',
+        utmMedium: attr.utmMedium || '',
+        utmCampaign: attr.utmCampaign || '',
+        utmContent: attr.utmContent || '',
+        refCode: attr.refCode || '',
         sessionId: getSessionId(),
         theme: currentTheme(),
         meta: meta || '',
@@ -77,6 +193,8 @@
 
   window.__whisooSid = getSessionId;
   window.__whisooTrack = send;
+  window.__whisooAttr = resolveAttribution;
+  window.__whisooDecorateCheckoutUrl = decorateCheckoutUrl;
 
   // 1. Page view on load
   send('page_view');

@@ -18,6 +18,7 @@ export const DEFAULT_PLANS = [
     maxPlayers: 12,
     sessionHours: 12,
     keyValidDays: 180,
+    reusable: false,
     tier: 'night',
     features: [
       '1 single-use host session key',
@@ -34,37 +35,81 @@ export const DEFAULT_PLANS = [
     priceCents: 1599,
     priceLabel: '$15.99',
     cadence: 'one-time · ~$3.20 / night',
-    description: 'Five single-use host keys delivered instantly — use them whenever your group meets.',
+    description: 'Five shareable host keys delivered instantly — use them whenever your group meets or gift spare keys to friends.',
     keyCount: 5,
     maxPlayers: 12,
     sessionHours: 12,
     keyValidDays: 365,
+    reusable: false,
     tier: 'bundle',
     features: [
-      '5 single-use host session keys',
+      '5 shareable host session keys',
       'Valid for 12 months — never auto-renews',
       'Up to 12 players per session',
-      'Share spare keys with friends who host',
+      'Gift spare keys to friends who host next',
     ],
   },
   {
     id: 'party',
-    name: 'Party & Team Pass',
-    badge: 'Large groups & offsites',
-    priceCents: 1299,
-    priceLabel: '$12.99',
+    name: 'Big Party Pass',
+    badge: 'Personal · Campus · Club',
+    priceCents: 1999,
+    priceLabel: '$19.99',
     cadence: 'one-time · 24 hours',
-    description: 'Built for house parties, birthdays, and large in-person company team socials.',
+    description: 'High-capacity pass for house parties, birthdays, dorm nights, and student club socials.',
     keyCount: 1,
     maxPlayers: 40,
     sessionHours: 24,
     keyValidDays: 180,
+    reusable: false,
     tier: 'party',
     features: [
       '1 high-capacity host session key',
-      'Up to 40 players in the same session',
-      '24-hour pass for all-day offsites',
-      'TV pairing lock + host recovery PIN',
+      'Up to 40 players with Tournament Batches',
+      '24-hour pass for all-night events',
+      'TV pairing lock + 4-digit host recovery PIN',
+    ],
+  },
+  {
+    id: 'team',
+    name: 'Team & Offsite Pass',
+    badge: 'Commercial · Offsites',
+    priceCents: 6900,
+    priceLabel: '$69',
+    cadence: 'one-time · 24 hours',
+    description: 'Plug-and-play in-person team social for conference rooms and offsites with zero external facilitator fees.',
+    keyCount: 1,
+    maxPlayers: 40,
+    sessionHours: 24,
+    keyValidDays: 365,
+    reusable: false,
+    tier: 'team',
+    features: [
+      'Up to 40 coworkers + automatic Tournament Batches',
+      'Commercial use + instant Gumroad PDF tax receipt',
+      '60-minute Host Run-of-Show guide emailed instantly',
+      'Printable QR table cards + 24-hour room window',
+    ],
+  },
+  {
+    id: 'venue',
+    name: 'Venue & Campus Season Pass',
+    badge: 'Quarterly · Unlimited nights',
+    priceCents: 9900,
+    priceLabel: '$99',
+    cadence: '90 days · unlimited nights',
+    description: 'One reusable venue key for Residence Life, coliving lounges, board-game cafés, and weekly Meetup hosts.',
+    keyCount: 1,
+    maxPlayers: 40,
+    sessionHours: 24,
+    keyValidDays: 90,
+    reusable: true,
+    tier: 'venue',
+    features: [
+      '1 reusable host key valid for 90 days',
+      'Unlimited 40-player nights (24h per session)',
+      'Commercial venue & campus license + PDF receipt',
+      'Tournament Batches + printable QR table cards',
     ],
   },
 ];
@@ -81,6 +126,8 @@ export function getPlans(env = process.env) {
     night: String(env.CHECKOUT_URL_NIGHT || '').trim(),
     bundle: String(env.CHECKOUT_URL_BUNDLE || '').trim(),
     party: String(env.CHECKOUT_URL_PARTY || '').trim(),
+    team: String(env.CHECKOUT_URL_TEAM || '').trim(),
+    venue: String(env.CHECKOUT_URL_VENUE || '').trim(),
   };
   return DEFAULT_PLANS.map((p) => ({
     ...p,
@@ -157,10 +204,25 @@ export function verifyGumroadRequest({ querySecret, bodySellerId, expectedSecret
   return true;
 }
 
+function readGumroadUrlParam(body, key) {
+  if (!body || typeof body !== 'object') return '';
+  const flat = body[`url_params[${key}]`];
+  if (flat !== undefined && flat !== null && String(flat).trim()) return String(flat).trim();
+  const nested = body.url_params && typeof body.url_params === 'object' ? body.url_params[key] : '';
+  return String(nested || '').trim();
+}
+
+function cleanAttrVal(v, max = 64) {
+  return String(v || '')
+    .trim()
+    .replace(/[^\w\-./: ]+/g, '')
+    .slice(0, max);
+}
+
 /**
  * Parse a verified Stripe, Lemon Squeezy, or Gumroad webhook payload into a
- * normalized fulfillment order `{ provider, orderId, planId, buyerEmail }`, or
- * null if the event is not a paid order completion.
+ * normalized fulfillment order `{ provider, orderId, planId, buyerEmail, revenueCents, attribution }`,
+ * or null if the event is not a paid order completion.
  */
 export function parseBillingWebhook(provider, body, env = process.env) {
   if (!body || typeof body !== 'object') return null;
@@ -177,8 +239,10 @@ export function parseBillingWebhook(provider, body, env = process.env) {
       ['night', [env.GUMROAD_PRODUCT_NIGHT, env.GUMROAD_PERMALINK_NIGHT]],
       ['bundle', [env.GUMROAD_PRODUCT_BUNDLE, env.GUMROAD_PERMALINK_BUNDLE]],
       ['party', [env.GUMROAD_PRODUCT_PARTY, env.GUMROAD_PERMALINK_PARTY]],
+      ['team', [env.GUMROAD_PRODUCT_TEAM, env.GUMROAD_PERMALINK_TEAM]],
+      ['venue', [env.GUMROAD_PRODUCT_VENUE, env.GUMROAD_PERMALINK_VENUE]],
     ];
-    let planId = String(body['url_params[plan]'] || body.url_params?.plan || '').trim().toLowerCase();
+    let planId = readGumroadUrlParam(body, 'plan').toLowerCase();
     if (!planId) {
       for (const [id, vals] of matchers) {
         for (const v of vals) {
@@ -194,7 +258,16 @@ export function parseBillingWebhook(provider, body, env = process.env) {
     }
     if (!planId) planId = 'night';
     const buyerEmail = String(body.email || '').trim().slice(0, 120);
-    return { provider: 'gumroad', orderId: `gumroad:${saleId}`, planId, buyerEmail };
+    const rawPrice = Number(body.price);
+    const revenueCents = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice) : null;
+    const attribution = {
+      utmSource: cleanAttrVal(readGumroadUrlParam(body, 'whisoo_src') || readGumroadUrlParam(body, 'utm_source'), 48).toLowerCase(),
+      utmMedium: cleanAttrVal(readGumroadUrlParam(body, 'whisoo_med') || readGumroadUrlParam(body, 'utm_medium'), 48).toLowerCase(),
+      utmCampaign: cleanAttrVal(readGumroadUrlParam(body, 'whisoo_camp') || readGumroadUrlParam(body, 'utm_campaign'), 64),
+      utmContent: cleanAttrVal(readGumroadUrlParam(body, 'whisoo_content') || readGumroadUrlParam(body, 'utm_content'), 64),
+      refCode: cleanAttrVal(readGumroadUrlParam(body, 'whisoo_ref') || readGumroadUrlParam(body, 'ref') || readGumroadUrlParam(body, 'ref_code'), 64),
+    };
+    return { provider: 'gumroad', orderId: `gumroad:${saleId}`, planId, buyerEmail, revenueCents, attribution };
   }
   if (provider === 'stripe') {
     if (body.type !== 'checkout.session.completed') return null;
@@ -204,7 +277,16 @@ export function parseBillingWebhook(provider, body, env = process.env) {
     const planId = String(obj.metadata?.planId || obj.metadata?.plan || 'night').trim().toLowerCase();
     const buyerEmail = String(obj.customer_details?.email || obj.customer_email || '').trim().slice(0, 120);
     if (!orderId) return null;
-    return { provider: 'stripe', orderId, planId, buyerEmail };
+    const rawAmt = Number(obj.amount_total);
+    const revenueCents = Number.isFinite(rawAmt) && rawAmt > 0 ? Math.round(rawAmt) : null;
+    const attribution = {
+      utmSource: cleanAttrVal(obj.metadata?.utmSource || obj.metadata?.whisoo_src, 48).toLowerCase(),
+      utmMedium: cleanAttrVal(obj.metadata?.utmMedium || obj.metadata?.whisoo_med, 48).toLowerCase(),
+      utmCampaign: cleanAttrVal(obj.metadata?.utmCampaign || obj.metadata?.whisoo_camp, 64),
+      utmContent: cleanAttrVal(obj.metadata?.utmContent || obj.metadata?.whisoo_content, 64),
+      refCode: cleanAttrVal(obj.metadata?.refCode || obj.metadata?.whisoo_ref, 64),
+    };
+    return { provider: 'stripe', orderId, planId, buyerEmail, revenueCents, attribution };
   }
   if (provider === 'lemonsqueezy') {
     const evt = String(body.meta?.event_name || '');
@@ -216,7 +298,16 @@ export function parseBillingWebhook(provider, body, env = process.env) {
     const planId = String(custom.planId || custom.plan || 'night').trim().toLowerCase();
     const buyerEmail = String(attrs.user_email || '').trim().slice(0, 120);
     if (!orderId) return null;
-    return { provider: 'lemonsqueezy', orderId, planId, buyerEmail };
+    const rawTotal = Number(attrs.total);
+    const revenueCents = Number.isFinite(rawTotal) && rawTotal > 0 ? Math.round(rawTotal) : null;
+    const attribution = {
+      utmSource: cleanAttrVal(custom.utmSource || custom.whisoo_src, 48).toLowerCase(),
+      utmMedium: cleanAttrVal(custom.utmMedium || custom.whisoo_med, 48).toLowerCase(),
+      utmCampaign: cleanAttrVal(custom.utmCampaign || custom.whisoo_camp, 64),
+      utmContent: cleanAttrVal(custom.utmContent || custom.whisoo_content, 64),
+      refCode: cleanAttrVal(custom.refCode || custom.whisoo_ref, 64),
+    };
+    return { provider: 'lemonsqueezy', orderId, planId, buyerEmail, revenueCents, attribution };
   }
   return null;
 }

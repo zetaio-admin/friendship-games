@@ -812,14 +812,18 @@ async function hydratePlans() {
       if (isStagingSite) {
         const pricingSec = document.getElementById('pricing');
         if (pricingSec) pricingSec.hidden = true;
-        document.querySelectorAll('a[href="#pricing"], [data-open-trial]').forEach((el) => {
+        document.querySelectorAll('a[href="#pricing"], [data-open-trial], [data-open-team-modal], [data-capture-surface]').forEach((el) => {
           el.hidden = true;
         });
       } else if (pricingEnabled) {
         document.querySelectorAll('[data-buy-plan]').forEach((el) => {
           const plan = livePlans[el.dataset.buyPlan || 'night'];
           if (plan?.checkoutUrl && el.tagName === 'A') {
-            el.setAttribute('href', plan.checkoutUrl);
+            const decorated =
+              typeof window.__whisooDecorateCheckoutUrl === 'function'
+                ? window.__whisooDecorateCheckoutUrl(plan.checkoutUrl)
+                : plan.checkoutUrl;
+            el.setAttribute('href', decorated);
           }
         });
       }
@@ -838,8 +842,10 @@ let lastPassTrigger = null;
 
 const FALLBACK_LABELS = {
   night: { name: 'Game Night Pass', badge: '$5.99 · One-time pass' },
-  bundle: { name: '5-Night Bundle', badge: '$15.99 · 5 host keys' },
-  party: { name: 'Party & Team Pass', badge: '$12.99 · Up to 40 players' },
+  bundle: { name: '5-Night Bundle', badge: '$15.99 · 5 shareable keys' },
+  party: { name: 'Big Party Pass', badge: '$19.99 · Up to 40 players' },
+  team: { name: 'Team & Offsite Pass', badge: '$69 · Commercial · 40 players' },
+  venue: { name: 'Venue & Campus Season Pass', badge: '$99 · 90 days · Unlimited nights' },
 };
 
 function closePassModal() {
@@ -864,7 +870,11 @@ document.addEventListener('click', async (e) => {
   const id = link.dataset.buyPlan || 'night';
   const plan = livePlans[id];
   if (pricingEnabled && plan?.checkoutUrl) {
-    window.location.href = plan.checkoutUrl;
+    const decorated =
+      typeof window.__whisooDecorateCheckoutUrl === 'function'
+        ? window.__whisooDecorateCheckoutUrl(plan.checkoutUrl)
+        : plan.checkoutUrl;
+    window.location.href = decorated;
     return;
   }
   lastPassTrigger = link;
@@ -885,6 +895,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closePassModal();
     closeTrialModal();
+    closeTeamModal();
     setMobileDrawer(false);
   }
 });
@@ -925,6 +936,9 @@ function collectDeviceHints() {
 }
 
 function captureAttribution() {
+  if (typeof window.__whisooAttr === 'function') {
+    return window.__whisooAttr();
+  }
   let saved = {};
   try {
     saved = JSON.parse(sessionStorage.getItem(UTM_STORAGE_KEY) || '{}') || {};
@@ -935,6 +949,7 @@ function captureAttribution() {
     utmMedium: sp.get('utm_medium') || saved.utmMedium || '',
     utmCampaign: sp.get('utm_campaign') || saved.utmCampaign || '',
     utmContent: sp.get('utm_content') || saved.utmContent || '',
+    refCode: sp.get('ref_code') || sp.get('ref') || saved.refCode || '',
     referrer: saved.referrer || document.referrer || '',
   };
   try {
@@ -944,6 +959,10 @@ function captureAttribution() {
 }
 
 const attribution = captureAttribution();
+
+function currentAttr() {
+  return typeof window.__whisooAttr === 'function' ? window.__whisooAttr() : attribution;
+}
 
 (async function recordLandingVisit() {
   try {
@@ -975,15 +994,32 @@ const trialPhoneInput = document.getElementById('trial-phone');
 const trialPhoneSubmitBtn = document.getElementById('trial-phone-submit');
 const trialPhoneError = document.getElementById('trial-phone-error');
 const trialPhoneOk = document.getElementById('trial-phone-ok');
+const trialEnrichBox = document.getElementById('trial-enrich-box');
+const trialEnrichOk = document.getElementById('trial-enrich-ok');
+const trialHeardDetailForm = document.getElementById('trial-heard-detail-form');
+const trialHeardDetailInput = document.getElementById('trial-heard-detail');
 
 let lastTrialTrigger = null;
 let currentLeadToken = '';
+let selectedLeadSegment = '';
+let selectedHeardFrom = '';
 let trialBusy = false;
 let trialPhoneBusy = false;
 
 function resetTrialModalToStep1() {
   if (trialStep1) trialStep1.hidden = false;
   if (trialStep2) trialStep2.hidden = true;
+  selectedLeadSegment = '';
+  selectedHeardFrom = '';
+  document.querySelectorAll('#trial-segment-chips .enrich-chip, #trial-heard-chips .enrich-chip').forEach((c) => {
+    c.classList.remove('is-active');
+    c.setAttribute('aria-pressed', 'false');
+  });
+  if (trialHeardDetailInput) trialHeardDetailInput.value = '';
+  if (trialEnrichOk) {
+    trialEnrichOk.textContent = '';
+    trialEnrichOk.hidden = true;
+  }
   if (trialError) {
     trialError.textContent = '';
     trialError.hidden = true;
@@ -1056,17 +1092,19 @@ trialEmailForm?.addEventListener('submit', async (e) => {
   }
   try {
     const base = await detectBase();
+    const attr = currentAttr();
     const res = await apiPost(base, '/trial/claim', {
       email,
       website: String(trialWebsiteInput?.value || ''),
       marketingOptIn: !!trialMarketingOptIn?.checked,
       deviceId: getOrCreateDeviceId(),
       deviceHints: collectDeviceHints(),
-      utmSource: attribution.utmSource,
-      utmMedium: attribution.utmMedium,
-      utmCampaign: attribution.utmCampaign,
-      utmContent: attribution.utmContent,
-      referrer: attribution.referrer,
+      utmSource: attr.utmSource,
+      utmMedium: attr.utmMedium,
+      utmCampaign: attr.utmCampaign,
+      utmContent: attr.utmContent,
+      refCode: attr.refCode,
+      referrer: attr.referrer,
       sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
     });
     if (!res.ok) {
@@ -1077,16 +1115,19 @@ trialEmailForm?.addEventListener('submit', async (e) => {
       return;
     }
     currentLeadToken = res.json?.leadToken || '';
+    const days = res.json?.keyValidDays || 14;
+    const maxP = res.json?.maxPlayers || 10;
     if (trialSentTitle) {
       trialSentTitle.textContent = res.json?.resent ? 'Pass re-sent — check your inbox!' : 'Check your inbox!';
     }
     if (trialSentEmail) trialSentEmail.textContent = res.json?.email || email;
     if (trialSentCopy && res.json?.alreadySent) {
-      trialSentCopy.innerHTML = `We already sent your 1-click Free Host Pass to <strong>${esc(res.json.email || email)}</strong>. Check your inbox (and spam folder) — it’s valid for 7 days.`;
+      trialSentCopy.innerHTML = `We already sent your 1-click Free Host Pass to <strong>${esc(res.json.email || email)}</strong>. Check your inbox (and spam folder) — it’s valid for ${esc(String(days))} days (up to ${esc(String(maxP))} players).`;
     } else if (trialSentCopy) {
       const countText = catalogGames.length ? `all ${catalogGames.length} games` : 'all games included';
-      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next 7 days (${esc(countText)}, up to 8 players).`;
+      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next ${esc(String(days))} days (${esc(countText)}, up to ${esc(String(maxP))} players).`;
     }
+    if (trialEnrichBox) trialEnrichBox.hidden = !currentLeadToken;
     if (trialPhoneBox) {
       trialPhoneBox.hidden = !currentLeadToken || !!res.json?.hasPhone;
     }
@@ -1156,6 +1197,312 @@ trialPhoneForm?.addEventListener('submit', async (e) => {
     if (trialPhoneSubmitBtn) {
       trialPhoneSubmitBtn.disabled = false;
       trialPhoneSubmitBtn.textContent = 'Save';
+    }
+  }
+});
+
+// Step-2 Enrichment Chips (PATCH /api/leads/enrich)
+async function patchLeadEnrich(patch) {
+  if (!currentLeadToken) return;
+  try {
+    const base = await detectBase();
+    const res = await fetch(`${base}/api/leads/enrich`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        leadToken: currentLeadToken,
+        ...patch,
+        sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
+      }),
+    });
+    if (res.ok && trialEnrichOk) {
+      trialEnrichOk.textContent = '✓ Saved — we’ll tailor your game-night lineup tips.';
+      trialEnrichOk.hidden = false;
+    }
+  } catch {}
+}
+
+document.getElementById('trial-segment-chips')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-lead-segment]');
+  if (!chip) return;
+  selectedLeadSegment = chip.dataset.leadSegment || '';
+  document.querySelectorAll('#trial-segment-chips .enrich-chip').forEach((c) => {
+    const active = c === chip;
+    c.classList.toggle('is-active', active);
+    c.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  patchLeadEnrich({ leadSegment: selectedLeadSegment });
+});
+
+document.getElementById('trial-heard-chips')?.addEventListener('click', (e) => {
+  const chip = e.target.closest?.('[data-heard-from]');
+  if (!chip) return;
+  selectedHeardFrom = chip.dataset.heardFrom || '';
+  document.querySelectorAll('#trial-heard-chips .enrich-chip').forEach((c) => {
+    const active = c === chip;
+    c.classList.toggle('is-active', active);
+    c.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  patchLeadEnrich({
+    heardFrom: selectedHeardFrom,
+    heardFromDetail: String(trialHeardDetailInput?.value || '').trim(),
+  });
+});
+
+trialHeardDetailForm?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const detail = String(trialHeardDetailInput?.value || '').trim();
+  if (!detail && !selectedHeardFrom) return;
+  patchLeadEnrich({
+    heardFrom: selectedHeardFrom || 'other',
+    heardFromDetail: detail,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. P1 Capture Surfaces: Team/Venue Kit Modal, Later Host Bar, Remote Waitlist
+// ---------------------------------------------------------------------------
+const teamModal = document.getElementById('team-lead-modal');
+const teamStep1 = document.getElementById('team-modal-step-1');
+const teamStep2 = document.getElementById('team-modal-step-2');
+const teamForm = document.getElementById('team-lead-form');
+const teamError = document.getElementById('team-error');
+const teamSubmitBtn = document.getElementById('team-submit');
+const teamSegmentSel = document.getElementById('team-segment');
+let lastTeamTrigger = null;
+let teamBusy = false;
+
+function openTeamModal(defaultSegment = 'team', triggerEl = null) {
+  if (!teamModal) return;
+  lastTeamTrigger = triggerEl || document.activeElement;
+  if (teamStep1) teamStep1.hidden = false;
+  if (teamStep2) teamStep2.hidden = true;
+  if (teamError) {
+    teamError.textContent = '';
+    teamError.hidden = true;
+  }
+  if (teamSegmentSel && ['team', 'campus', 'venue'].includes(defaultSegment)) {
+    teamSegmentSel.value = defaultSegment;
+  }
+  teamModal.hidden = false;
+  requestAnimationFrame(() => document.getElementById('team-email')?.focus());
+}
+
+function closeTeamModal() {
+  if (!teamModal || teamModal.hidden) return;
+  teamModal.hidden = true;
+  if (lastTeamTrigger && typeof lastTeamTrigger.focus === 'function') lastTeamTrigger.focus();
+  lastTeamTrigger = null;
+}
+
+document.addEventListener('click', (e) => {
+  const openTeam = e.target.closest?.('[data-open-team-modal]');
+  if (openTeam) {
+    e.preventDefault();
+    openTeamModal(openTeam.dataset.openTeamModal || 'team', openTeam);
+    return;
+  }
+  const closeTeam = e.target.closest?.('[data-team-close]');
+  if (closeTeam) {
+    e.preventDefault();
+    closeTeamModal();
+  }
+});
+
+teamModal?.addEventListener('click', (e) => {
+  if (e.target === teamModal) closeTeamModal();
+});
+
+teamForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (teamBusy) return;
+  const email = String(document.getElementById('team-email')?.value || '').trim();
+  if (!email) {
+    if (teamError) {
+      teamError.textContent = 'Please enter your work or .edu email address.';
+      teamError.hidden = false;
+    }
+    return;
+  }
+  teamBusy = true;
+  if (teamError) teamError.hidden = true;
+  if (teamSubmitBtn) {
+    teamSubmitBtn.disabled = true;
+    teamSubmitBtn.textContent = 'Sending kit…';
+  }
+  try {
+    const base = await detectBase();
+    const attr = currentAttr();
+    const res = await apiPost(base, '/leads/team', {
+      email,
+      name: String(document.getElementById('team-name')?.value || '').trim(),
+      organization: String(document.getElementById('team-org')?.value || '').trim(),
+      leadSegment: String(teamSegmentSel?.value || 'team'),
+      groupSize: String(document.getElementById('team-size')?.value || '20-40'),
+      eventDate: String(document.getElementById('team-date')?.value || ''),
+      website: String(document.getElementById('team-website')?.value || ''),
+      utmSource: attr.utmSource,
+      utmMedium: attr.utmMedium,
+      utmCampaign: attr.utmCampaign,
+      utmContent: attr.utmContent,
+      refCode: attr.refCode,
+      referrer: attr.referrer,
+      sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
+    });
+    if (!res.ok) {
+      if (teamError) {
+        teamError.textContent = res.error || 'Could not send your Host Kit. Please try again.';
+        teamError.hidden = false;
+      }
+      return;
+    }
+    const sentCopy = document.getElementById('team-sent-copy');
+    if (sentCopy) {
+      sentCopy.innerHTML = `We emailed the 60-minute Host Run-of-Show, pass links, and a free TV preview pass to <strong>${esc(res.json?.email || email)}</strong>.`;
+    }
+    if (teamStep1) teamStep1.hidden = true;
+    if (teamStep2) teamStep2.hidden = false;
+  } catch {
+    if (teamError) {
+      teamError.textContent = 'Network error. Please try again.';
+      teamError.hidden = false;
+    }
+  } finally {
+    teamBusy = false;
+    if (teamSubmitBtn) {
+      teamSubmitBtn.disabled = false;
+      teamSubmitBtn.textContent = 'Email Run-of-Show + Preview Pass';
+    }
+  }
+});
+
+// Inline "Not hosting this week?" (later_host)
+const laterHostForm = document.getElementById('later-host-form');
+let laterBusy = false;
+laterHostForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (laterBusy) return;
+  const emailEl = document.getElementById('later-host-email');
+  const errEl = document.getElementById('later-host-error');
+  const okEl = document.getElementById('later-host-ok');
+  const btn = document.getElementById('later-host-submit');
+  const email = String(emailEl?.value || '').trim();
+  if (!email) {
+    if (errEl) {
+      errEl.textContent = 'Enter your email to get the 7-Game Cheat Sheet.';
+      errEl.hidden = false;
+    }
+    return;
+  }
+  laterBusy = true;
+  if (errEl) errEl.hidden = true;
+  if (okEl) okEl.hidden = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+  }
+  try {
+    const base = await detectBase();
+    const attr = currentAttr();
+    const res = await apiPost(base, '/leads/later-host', {
+      email,
+      website: String(document.getElementById('later-host-website')?.value || ''),
+      utmSource: attr.utmSource,
+      utmMedium: attr.utmMedium,
+      utmCampaign: attr.utmCampaign,
+      utmContent: attr.utmContent,
+      refCode: attr.refCode,
+      referrer: attr.referrer,
+      sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
+    });
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = res.error || 'Could not send the cheat sheet right now.';
+        errEl.hidden = false;
+      }
+      return;
+    }
+    if (emailEl) emailEl.value = '';
+    if (okEl) {
+      okEl.textContent = `✓ Sent the 7-Game Cheat Sheet to ${res.json?.email || email}. Your free 14-day pass timer stays paused until you activate.`;
+      okEl.hidden = false;
+    }
+  } catch {
+    if (errEl) {
+      errEl.textContent = 'Network error — try again.';
+      errEl.hidden = false;
+    }
+  } finally {
+    laterBusy = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Send Cheat Sheet';
+    }
+  }
+});
+
+// Inline Remote Video-Call Play Waitlist (remote_waitlist)
+const waitlistForm = document.getElementById('remote-waitlist-form');
+let waitlistBusy = false;
+waitlistForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (waitlistBusy) return;
+  const emailEl = document.getElementById('waitlist-email');
+  const errEl = document.getElementById('waitlist-error');
+  const okEl = document.getElementById('waitlist-ok');
+  const btn = document.getElementById('waitlist-submit');
+  const email = String(emailEl?.value || '').trim();
+  if (!email) {
+    if (errEl) {
+      errEl.textContent = 'Enter your email to join the Remote Beta list.';
+      errEl.hidden = false;
+    }
+    return;
+  }
+  waitlistBusy = true;
+  if (errEl) errEl.hidden = true;
+  if (okEl) okEl.hidden = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Joining…';
+  }
+  try {
+    const base = await detectBase();
+    const attr = currentAttr();
+    const res = await apiPost(base, '/leads/waitlist', {
+      email,
+      groupSize: String(document.getElementById('waitlist-size')?.value || ''),
+      website: String(document.getElementById('waitlist-website')?.value || ''),
+      utmSource: attr.utmSource,
+      utmMedium: attr.utmMedium,
+      utmCampaign: attr.utmCampaign,
+      utmContent: attr.utmContent,
+      refCode: attr.refCode,
+      referrer: attr.referrer,
+      sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
+    });
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = res.error || 'Could not join the waitlist right now.';
+        errEl.hidden = false;
+      }
+      return;
+    }
+    if (emailEl) emailEl.value = '';
+    if (okEl) {
+      okEl.textContent = `✓ Added ${res.json?.email || email} to the Remote Beta list (Zoom, Google Meet & Teams).`;
+      okEl.hidden = false;
+    }
+  } catch {
+    if (errEl) {
+      errEl.textContent = 'Network error — try again.';
+      errEl.hidden = false;
+    }
+  } finally {
+    waitlistBusy = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Join Beta List';
     }
   }
 });

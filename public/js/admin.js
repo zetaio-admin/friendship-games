@@ -32,6 +32,7 @@ let campaignForm = {
   syncing: false,
 };
 let analyticsState = { range: '7d', loading: false, data: null, error: '' };
+let leadFilter = { type: 'all', segment: 'all', status: 'all' };
 // Open admin action-log viewer: null | { sessionId, loading, error, data, gameCode }.
 let logState = null;
 // Admin sections (tabs). Default is numbers + sessions; the hash deep-links a tab.
@@ -541,12 +542,43 @@ function renderOverview() {
 
       ${panel(
         'leads',
-        `<section class="card admin-card sessions-card">
+        (() => {
+          const filteredLeads = leadsList.filter((l) => {
+            if (leadFilter.type !== 'all' && (l.leadType || 'trial') !== leadFilter.type) return false;
+            if (leadFilter.segment !== 'all' && (l.leadSegment || '') !== leadFilter.segment) return false;
+            if (leadFilter.status !== 'all' && l.status !== leadFilter.status) return false;
+            return true;
+          });
+          const eb = d.emailBudget;
+          const typeOptions = [
+            ['all', 'All types'],
+            ['trial', 'Trial'],
+            ['team_kit', 'Team Kit'],
+            ['later_host', 'Later Host'],
+            ['remote_waitlist', 'Remote Beta'],
+            ['podium_guest', 'Podium Guest'],
+          ];
+          const segOptions = [
+            ['all', 'All segments'],
+            ['friends', 'Friends'],
+            ['campus', 'Campus'],
+            ['team', 'Team'],
+            ['venue', 'Venue'],
+          ];
+          const statusOptions = [
+            ['all', 'All statuses'],
+            ['sent', 'Sent'],
+            ['redeemed', 'Redeemed'],
+            ['played', 'Played'],
+            ['paid', 'Paid'],
+            ['expired', 'Expired'],
+          ];
+          return `<section class="card admin-card sessions-card">
           <div class="card-head">
             <h2>Validation funnel</h2>
             <span class="label-row">
               ${d.trialBudget ? `<span class="pill">Daily trial cap: ${esc(d.trialBudget.dailyUsed)} / ${esc(d.trialBudget.dailyCap)}</span>` : ''}
-              <span class="muted small">Visits → Claimed → Phone → Redeemed → Played → Paid</span>
+              ${eb ? `<span class="pill ${eb.total >= eb.lifecycleCap ? 'gold' : ''}" title="Resend UTC daily sends · lifecycle auto-pauses at ${eb.lifecycleCap}/${eb.dailyLimit} to protect transactional headroom">Email budget (${esc(eb.day)}): ${esc(eb.total)} / ${esc(eb.dailyLimit)}</span>` : ''}
             </span>
           </div>
           <div class="funnel-grid">
@@ -600,40 +632,82 @@ function renderOverview() {
         <section class="card admin-card sessions-card" style="margin-top:14px">
           <div class="card-head">
             <div>
-              <h2>Trial leads</h2>
-              <span class="muted small">${leadsList.length} total · ${leadsList.filter((l) => l.phone).length} with phone · ${leadsList.filter((l) => l.marketingOptIn && !l.unsubscribedAt).length} email opt-in</span>
+              <h2>Lead pipeline</h2>
+              <span class="muted small">${filteredLeads.length} shown of ${leadsList.length} · ${leadsList.filter((l) => l.phone).length} with phone · ${leadsList.filter((l) => l.marketingOptIn && !l.unsubscribedAt).length} email opt-in</span>
             </div>
             <a class="btn small primary" href="${esc(base)}/api/admin/leads.csv" download="whisoo-leads.csv">Export CSV</a>
           </div>
+          <div class="lead-filters-bar">
+            <div class="lf-group">
+              ${typeOptions
+                .map(
+                  ([val, lbl]) =>
+                    `<button type="button" class="btn small ${leadFilter.type === val ? 'primary' : 'ghost'}" data-lf-type="${val}">${lbl}</button>`,
+                )
+                .join('')}
+            </div>
+            <div class="lf-group">
+              ${segOptions
+                .map(
+                  ([val, lbl]) =>
+                    `<button type="button" class="btn small ${leadFilter.segment === val ? 'primary' : 'ghost'}" data-lf-seg="${val}">${lbl}</button>`,
+                )
+                .join('')}
+            </div>
+            <div class="lf-group">
+              ${statusOptions
+                .map(
+                  ([val, lbl]) =>
+                    `<button type="button" class="btn small ${leadFilter.status === val ? 'primary' : 'ghost'}" data-lf-status="${val}">${lbl}</button>`,
+                )
+                .join('')}
+            </div>
+          </div>
           ${
-            leadsList.length
+            filteredLeads.length
               ? `<div class="leads-ledger">
-                  ${leadsList
+                  ${filteredLeads
                     .map(
                       (l) => `<div class="lead-row">
                         <div class="lr-main">
                           <div class="lr-email-line">
                             <span class="lr-email">${esc(l.email)}</span>
                             ${leadStatusBadge(l.status)}
+                            <span class="pill">${esc(l.leadType || 'trial')}</span>
+                            ${l.leadSegment ? `<span class="pill gold">${esc(l.leadSegment)}</span>` : ''}
                             ${l.unsubscribedAt ? '<span class="pill red">Unsubscribed</span>' : ''}
                             ${l.marketingOptIn && !l.unsubscribedAt ? '<span class="pill">Email opt-in</span>' : ''}
                             ${l.phone ? `<span class="pill blue">${esc(l.phone)}</span>` : ''}
+                            ${l.revenueCents ? `<span class="pill live">$${(l.revenueCents / 100).toFixed(2)}</span>` : ''}
                           </div>
                           <div class="lr-sub">
-                            <span>Source: <b>${esc(l.source || 'direct')}</b>${l.utmCampaign ? ` (${esc(l.utmCampaign)})` : ''}</span>
+                            ${l.organization ? `<span>Org: <b>${esc(l.organization)}</b></span>` : ''}
+                            ${l.groupSize ? `<span>Size: <b>${esc(l.groupSize)}</b></span>` : ''}
+                            ${l.eventDate ? `<span>Date: <b>${esc(l.eventDate)}</b></span>` : ''}
+                            ${l.heardFrom ? `<span>Found via: <b>${esc(l.heardFrom)}</b></span>` : ''}
+                            <span>Source: <b>${esc(l.source || 'direct')}</b>${l.utmCampaign ? ` · ${esc(l.utmCampaign)}` : ''}${l.utmContent ? ` · ${esc(l.utmContent)}` : ''}${l.refCode ? ` · ref:${esc(l.refCode)}` : ''}</span>
                             <span>Claimed ${esc(fmtWhen(l.createdAt))}</span>
                             ${l.sessionCreatedAt ? `<span>Redeemed ${esc(fmtWhen(l.sessionCreatedAt))}</span>` : ''}
                             ${l.gameFinishedAt ? `<span>Played ${esc(fmtWhen(l.gameFinishedAt))}</span>` : ''}
                             ${l.paidOrderId ? `<span>Order ${esc(l.paidOrderId)}</span>` : ''}
                           </div>
                         </div>
+                        <div class="lr-actions">
+                          ${
+                            l.keyId && !l.sessionCreatedAt && !l.paidOrderId
+                              ? `<button type="button" class="btn small ghost" data-extend-lead="${esc(l.canonicalEmail || l.email)}">Extend Key +7d</button>`
+                              : ''
+                          }
+                          <button type="button" class="btn small ghost" data-vip-lead="${esc(l.canonicalEmail || l.email)}">Send VIP Key</button>
+                        </div>
                       </div>`,
                     )
                     .join('')}
                 </div>`
-              : '<p class="empty-note">No Free Host Pass leads yet. Share whisoo.com/?utm_source=... to start tracking conversions.</p>'
+              : '<p class="empty-note">No leads match the current filters.</p>'
           }
-        </section>`,
+        </section>`;
+        })(),
       )}
 
       ${panel('campaigns', renderCampaignsPanel(d))}
@@ -714,11 +788,13 @@ function renderOverview() {
           <div class="card-head"><h2 class="label-row">Session creation keys ${tipBtn('Single-use UUIDs hosts redeem at /host. Can be revoked anytime before use.', 'About creation keys')}</h2></div>
           <form id="keys-form" class="inline-form" style="margin-bottom:10px">
             <label class="field">Label (optional)<input id="key-label" maxlength="60" placeholder="e.g. Friday night"></label>
-            <label class="field" style="max-width:190px">Pass tier
+            <label class="field" style="max-width:220px">Pass tier
               <select id="key-preset">
                 <option value="unlimited">Unlimited (admin)</option>
-                <option value="night">Game Night (12p · 12h)</option>
-                <option value="party">Party / Team (40p · 24h)</option>
+                <option value="night">Game Night ($5.99 · 12p · 12h)</option>
+                <option value="party">Big Party ($19.99 · 40p · 24h)</option>
+                <option value="team">Team &amp; Offsite ($69 · 40p · 24h)</option>
+                <option value="venue">Venue Season ($99 · 90d Reusable 40p)</option>
               </select>
             </label>
             <label class="field" style="max-width:90px">How many<input id="key-count" type="number" min="1" max="20" value="1"></label>
@@ -732,14 +808,17 @@ function renderOverview() {
                       const usedSession = k.usedBySessionId ? sessionById[k.usedBySessionId] : null;
                       const status = k.revokedAt
                         ? '<span class="pill red">Revoked</span>'
-                        : k.usedAt
-                          ? `<span class="pill live">Used${usedSession ? ` · ${esc(usedSession.name)}` : ''}</span>`
-                          : '<span class="pill gold">Unused</span>';
-                      return `<div class="key-row ${k.revokedAt ? 'revoked' : k.usedAt ? 'used' : ''}">
+                        : k.reusable
+                          ? `<span class="pill live">Reusable · ${k.useCount || 0} night${(k.useCount || 0) === 1 ? '' : 's'}</span>`
+                          : k.usedAt
+                            ? `<span class="pill live">Used${usedSession ? ` · ${esc(usedSession.name)}` : ''}</span>`
+                            : '<span class="pill gold">Unused</span>';
+                      const canManage = !k.revokedAt && (k.reusable || !k.usedAt);
+                      return `<div class="key-row ${k.revokedAt ? 'revoked' : !k.reusable && k.usedAt ? 'used' : ''}">
                         <span class="key-id">${esc(k.id)}</span>
                         ${status}
-                        ${!k.usedAt && !k.revokedAt ? `<button class="btn small ghost" data-copy="${esc(k.id)}">Copy</button><button class="btn small ghost" data-revoke-key="${esc(k.id)}">Revoke</button>` : ''}
-                        <span class="key-meta">${esc(k.label || 'No label')}${k.maxPlayers ? ` · max ${k.maxPlayers}p` : ''}${k.sessionHours ? ` · ${k.sessionHours}h pass` : ''} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
+                        ${canManage ? `<button class="btn small ghost" data-copy="${esc(k.id)}">Copy</button><button class="btn small ghost" data-revoke-key="${esc(k.id)}">Revoke</button>` : ''}
+                        <span class="key-meta">${esc(k.label || 'No label')}${k.maxPlayers ? ` · max ${k.maxPlayers}p` : ''}${k.sessionHours ? ` · ${k.sessionHours}h pass` : ''}${k.reusable ? ' · reusable' : ''} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
                       </div>`;
                     })
                     .join('')
@@ -996,6 +1075,41 @@ function bindOverview() {
     });
   });
 
+  app.querySelectorAll('[data-lf-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      leadFilter.type = btn.dataset.lfType;
+      renderKeepScroll();
+    });
+  });
+  app.querySelectorAll('[data-lf-seg]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      leadFilter.segment = btn.dataset.lfSeg;
+      renderKeepScroll();
+    });
+  });
+  app.querySelectorAll('[data-lf-status]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      leadFilter.status = btn.dataset.lfStatus;
+      renderKeepScroll();
+    });
+  });
+  app.querySelectorAll('[data-extend-lead]').forEach((btn) => {
+    btn.addEventListener('click', () =>
+      act({ type: 'extendLeadKey', canonicalEmail: btn.dataset.extendLead, days: 7 }, { okMessage: 'Extended host key by +7 days.' }),
+    );
+  });
+  app.querySelectorAll('[data-vip-lead]').forEach((btn) => {
+    btn.addEventListener('click', () =>
+      act(
+        { type: 'sendVipKey', canonicalEmail: btn.dataset.vipLead },
+        {
+          confirmText: `Mint and email a 40-player VIP Host Pass (24h, valid 90d) to ${btn.dataset.vipLead}?`,
+          okMessage: 'VIP 40-player Host Key minted & emailed.',
+        },
+      ),
+    );
+  });
+
   app.querySelectorAll('[data-revoke-key]').forEach((btn) => {
     btn.addEventListener('click', () => act({ type: 'revokeKey', keyId: btn.dataset.revokeKey }, { okMessage: 'Key revoked.' }));
   });
@@ -1011,7 +1125,11 @@ function bindOverview() {
         ? { tier: 'night', maxPlayers: 12, sessionHours: 12, validDays: 180 }
         : preset === 'party'
           ? { tier: 'party', maxPlayers: 40, sessionHours: 24, validDays: 180 }
-          : { tier: 'standard' };
+          : preset === 'team'
+            ? { tier: 'team', maxPlayers: 40, sessionHours: 24, validDays: 365 }
+            : preset === 'venue'
+              ? { tier: 'venue', maxPlayers: 40, sessionHours: 24, validDays: 90, reusable: true }
+              : { tier: 'standard' };
     await act({ type: 'createKeys', label, count, ...extra }, { okMessage: `Generated ${count} key${count === 1 ? '' : 's'}.` });
   });
 
@@ -1190,6 +1308,11 @@ function renderCampaignsPanel(d) {
                     <option value="opted_in" ${campaignForm.segment === 'opted_in' ? 'selected' : ''}>All opted-in leads (${seg.opted_in || 0})</option>
                     <option value="unused_trial" ${campaignForm.segment === 'unused_trial' ? 'selected' : ''}>Opted-in unused trials (${seg.unused_trial || 0})</option>
                     <option value="played_trial" ${campaignForm.segment === 'played_trial' ? 'selected' : ''}>Opted-in played, not paid (${seg.played_trial || 0})</option>
+                    <option value="team_leads" ${campaignForm.segment === 'team_leads' ? 'selected' : ''}>Team / Offsite leads (${seg.team_leads || 0})</option>
+                    <option value="campus_venue" ${campaignForm.segment === 'campus_venue' ? 'selected' : ''}>Campus &amp; Venue leads (${seg.campus_venue || 0})</option>
+                    <option value="later_hosts" ${campaignForm.segment === 'later_hosts' ? 'selected' : ''}>Later Host (Cheat Sheet) (${seg.later_hosts || 0})</option>
+                    <option value="remote_waitlist" ${campaignForm.segment === 'remote_waitlist' ? 'selected' : ''}>Remote Beta Waitlist (${seg.remote_waitlist || 0})</option>
+                    <option value="podium_guests" ${campaignForm.segment === 'podium_guests' ? 'selected' : ''}>Victory Podium Guests (${seg.podium_guests || 0})</option>
                     <option value="buyers" ${campaignForm.segment === 'buyers' ? 'selected' : ''}>Past pass buyers (${seg.buyers || 0})</option>
                   </select>
                 </label>`
@@ -1751,6 +1874,9 @@ function renderAnalyticsTab() {
   const funnel = a.funnel || [];
   const funnelBase = Math.max(1, funnel[0]?.count || 0);
   const providers = a.providers || [];
+  const coh = a.cohorts || null;
+  const attrRows = Array.isArray(a.attributionTable) ? a.attributionTable : [];
+  const revUsd = ((Number(a.totalRevenueCents || 0)) / 100).toFixed(2);
 
   return `
     ${headerBar}
@@ -1760,8 +1886,25 @@ function renderAnalyticsTab() {
         <div class="an-kpi"><span>Engaged rate</span><b>${k.engagementRate || 0}%</b><small>${k.engagedSessions || 0} engaged</small></div>
         <div class="an-kpi"><span>Avg journey depth</span><b>${k.avgSteps || 0}</b><small>events / visit</small></div>
         <div class="an-kpi is-gold"><span>Trial claims</span><b>${k.trialClaims || 0}</b><small>${k.roomsCreated || 0} rooms hosted</small></div>
-        <div class="an-kpi is-green"><span>Paid passes</span><b>${k.paidPasses || 0}</b><small>${k.gamesPlayed || 0} games played</small></div>
+        <div class="an-kpi is-green"><span>Paid passes</span><b>${k.paidPasses || 0}</b><small>$${revUsd} attributed rev</small></div>
       </div>
+
+      ${
+        coh
+          ? `<div class="an-cohort-card">
+              <div class="an-subhead">
+                <span>CLOSED-WINDOW COHORT FUNNEL (${esc(coh.windowDays || 14)}-DAY OBSERVATION WINDOW)</span>
+                <span class="muted small">Active trials stay labeled pending so rates are never skewed</span>
+              </div>
+              <div class="an-cohort-grid">
+                <div class="an-kpi"><span>Closed cohorts</span><b>${coh.closedTotal}</b><small>${coh.closedActivated} activated (≥4p)</small></div>
+                <div class="an-kpi is-gold"><span>Closed activation</span><b>${coh.closedActivationRate == null ? '—' : `${coh.closedActivationRate}%`}</b><small>claimed → ≥4p room</small></div>
+                <div class="an-kpi is-green"><span>Closed paid rate</span><b>${coh.closedPaidRate == null ? '—' : `${coh.closedPaidRate}%`}</b><small>${coh.closedPaid} paid of closed</small></div>
+                <div class="an-kpi"><span>Pending (open window)</span><b>${coh.pendingTotal}</b><small>${coh.pendingActivated} active · ${coh.pendingPaid} paid so far</small></div>
+              </div>
+            </div>`
+          : ''
+      }
 
       <div class="an-chart-card">
         <div class="an-subhead">
@@ -1812,6 +1955,50 @@ function renderAnalyticsTab() {
           })
           .join('')}
       </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Source &amp; creator revenue attribution</h2>
+          <span class="muted small">Grouped by utm_source · utm_campaign · utm_content / ref_code (tied to Gumroad Ping webhooks)</span>
+        </div>
+        <span class="pill live">Total: $${revUsd}</span>
+      </div>
+      ${
+        attrRows.length
+          ? `<div class="an-attr-wrap">
+              <table class="an-attr-table">
+                <thead>
+                  <tr>
+                    <th>Source / Campaign</th>
+                    <th>Content / Creator / Ref</th>
+                    <th>Visitors</th>
+                    <th>Claims</th>
+                    <th>Rooms</th>
+                    <th>Orders</th>
+                    <th>Revenue</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${attrRows
+                    .map(
+                      (row) => `<tr>
+                        <td><b>${esc(row.source)}</b>${row.utmCampaign ? ` <span class="muted small">· ${esc(row.utmCampaign)}</span>` : ''}</td>
+                        <td>${row.utmContent ? `<code>${esc(row.utmContent)}</code>` : ''}${row.refCode ? ` <span class="pill">ref:${esc(row.refCode)}</span>` : ''}${!row.utmContent && !row.refCode ? '<span class="muted">—</span>' : ''}</td>
+                        <td>${row.visitors || 0}</td>
+                        <td>${row.trialClaims || 0}</td>
+                        <td>${row.roomsHosted || 0}</td>
+                        <td>${row.paidOrders || 0}</td>
+                        <td><b>$${((row.revenueCents || 0) / 100).toFixed(2)}</b></td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+          : '<p class="empty-note">No attributed traffic or orders recorded yet.</p>'
+      }
     </section>
 
     <div class="an-break-grid" style="margin-top:14px">

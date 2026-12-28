@@ -5,8 +5,12 @@ import {
   CAMPAIGN_TEMPLATES,
   paymentConfirmationEmail,
   trialPassEmail,
+  trialDay1LineupEmail,
+  trialMidRescueEmail,
   trialExpiryReminderEmail,
   trialPostNightFollowupEmail,
+  trialDay14WinbackEmail,
+  teamRunOfShowEmail,
   newGameLaunchEmail,
   weekendGameNightEmail,
   customAnnouncementEmail,
@@ -130,10 +134,26 @@ export function renderTemplate({
   if (templateId === 'preview-trial') {
     return trialPassEmail({
       keyId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
-      expiresAt: Date.now() + 7 * 24 * 3600 * 1000,
+      expiresAt: Date.now() + 14 * 24 * 3600 * 1000,
       hostBaseUrl,
       unsubUrl: unsubUrl || `${hostBaseUrl}/api/leads/unsubscribe?token=preview`,
       gameCount,
+    });
+  }
+  if (templateId === 'preview-day1') {
+    return trialDay1LineupEmail({
+      keyId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      hostBaseUrl,
+      marketingUrl,
+      unsubUrl: unsubUrl || `${hostBaseUrl}/api/leads/unsubscribe?token=preview`,
+    });
+  }
+  if (templateId === 'preview-day4') {
+    return trialMidRescueEmail({
+      keyId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      expiresAt: Date.now() + 10 * 24 * 3600 * 1000,
+      hostBaseUrl,
+      unsubUrl: unsubUrl || `${hostBaseUrl}/api/leads/unsubscribe?token=preview`,
     });
   }
   if (templateId === 'preview-expiry') {
@@ -146,6 +166,23 @@ export function renderTemplate({
   }
   if (templateId === 'preview-followup') {
     return trialPostNightFollowupEmail({
+      marketingUrl,
+      unsubUrl: unsubUrl || `${hostBaseUrl}/api/leads/unsubscribe?token=preview`,
+    });
+  }
+  if (templateId === 'preview-winback') {
+    return trialDay14WinbackEmail({
+      marketingUrl,
+      unsubUrl: unsubUrl || `${hostBaseUrl}/api/leads/unsubscribe?token=preview`,
+    });
+  }
+  if (templateId === 'preview-team-kit') {
+    return teamRunOfShowEmail({
+      name: 'Jordan',
+      organization: 'Acme Corp',
+      leadSegment: 'team',
+      previewKeyId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      hostBaseUrl,
       marketingUrl,
       unsubUrl: unsubUrl || `${hostBaseUrl}/api/leads/unsubscribe?token=preview`,
     });
@@ -195,8 +232,15 @@ export function selectCampaignRecipients({ segment = 'test', testEmail = '', lea
 
   for (const l of leads || []) {
     if (!l || l.unsubscribedAt || !l.marketingOptIn) continue;
-    if (segment === 'unused_trial' && (l.sessionCreatedAt || l.paidOrderId)) continue;
+    const lType = l.leadType || 'trial';
+    const lSeg = String(l.leadSegment || '').toLowerCase();
+    if (segment === 'unused_trial' && (l.sessionCreatedAt || l.paidOrderId || !['trial', 'podium_guest'].includes(lType))) continue;
     if (segment === 'played_trial' && (!(l.sessionCreatedAt || l.gameFinishedAt) || l.paidOrderId)) continue;
+    if (segment === 'team_leads' && !(lSeg === 'team' || lType === 'team_kit')) continue;
+    if (segment === 'campus_venue' && !(lSeg === 'campus' || lSeg === 'venue')) continue;
+    if (segment === 'later_hosts' && lType !== 'later_host') continue;
+    if (segment === 'remote_waitlist' && lType !== 'remote_waitlist') continue;
+    if (segment === 'podium_guests' && lType !== 'podium_guest') continue;
     pushUnique(l.email, l.unsubscribeToken || '');
   }
   return out;

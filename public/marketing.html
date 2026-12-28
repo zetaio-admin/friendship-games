@@ -39,7 +39,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap"
     />
-    <link rel="stylesheet" href="/css/marketing.css?v=54" />
+    <link rel="stylesheet" href="/css/marketing.css?v=56" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -670,8 +670,36 @@
               </div>
               <h3>Play via Google Meet &amp; Zoom</h3>
               <p>
-                Built-in Meet &amp; Zoom stage support is coming soon so remote teams and long-distance friends can run the shared game-show screen right inside a video call.
+                Built-in Meet, Zoom &amp; Teams stage support is in active development so distributed teams and long-distance friends can run the shared screen right inside a video call.
               </p>
+              <form class="inline-capture-form" id="remote-waitlist-form" novalidate data-capture-surface>
+                <div class="icf-row">
+                  <input
+                    class="trial-input icf-input"
+                    id="waitlist-email"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    inputmode="email"
+                    placeholder="Work or personal email for Remote Beta"
+                    aria-label="Email for Remote Video-Call Play Beta waitlist"
+                    required
+                  />
+                  <select class="trial-input icf-select" id="waitlist-size" name="groupSize" aria-label="Team or group size (optional)">
+                    <option value="">Size (opt.)</option>
+                    <option value="4-10">4–10</option>
+                    <option value="10-25">10–25</option>
+                    <option value="25-40">25–40</option>
+                    <option value="40+">40+</option>
+                  </select>
+                  <button class="btn btn-outline btn-sm" id="waitlist-submit" type="submit">Join Beta List</button>
+                </div>
+                <div class="trial-hp" aria-hidden="true">
+                  <input id="waitlist-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+                </div>
+                <p class="trial-error" id="waitlist-error" role="alert" hidden></p>
+                <p class="trial-phone-ok" id="waitlist-ok" role="status" hidden></p>
+              </form>
             </div>
           </div>
         </div>
@@ -704,10 +732,10 @@
                   <div class="cue-body">
                     <h3>Claim a free pass. Timer only starts when you open a room.</h3>
                     <p>
-                      Your 1-click host link arrives by email in 10 seconds and stays valid for 7 days. Open it early to preview solo on your TV, or wait until friends arrive.
+                      Your 1-click host link arrives by email in 10 seconds and stays valid for 14 days (up to 10 players). Open it early to preview solo on your TV, or wait until friends arrive.
                     </p>
                   </div>
-                  <div class="cue-tag">7-Day Validity</div>
+                  <div class="cue-tag">14-Day Validity</div>
                 </li>
 
                 <li class="cue-row">
@@ -778,7 +806,7 @@
             <div class="trial-strip-copy">
               <span class="trial-strip-tag">FIRST NIGHT FREE</span>
               <p>
-                New to Whisoo? <strong>Claim your first game night free</strong> (<span data-all-games-phrase>all 7 games</span>, up to 8 players, valid 7 days, no card required).
+                New to Whisoo? <strong>Claim your first game night free</strong> (<span data-all-games-phrase>all 7 games</span>, up to 10 players, valid 14 days, no card required).
               </p>
             </div>
             <button class="btn btn-brass btn-sm" type="button" data-open-trial>Claim a Free Host Pass</button>
@@ -858,37 +886,155 @@
                 </div>
               </article>
 
-              <article class="ticket ticket-compact" aria-label="Party and Team Pass">
+              <article class="ticket ticket-compact" aria-label="Big Party Pass">
                 <div class="ticket-main">
                   <div class="ticket-top-meta">
-                    <span class="ticket-serial">SER. WHS-PT-1299</span>
-                    <span class="ticket-chip">Parties &amp; Offsites</span>
+                    <span class="ticket-serial">SER. WHS-BP-1999</span>
+                    <span class="ticket-chip">Personal · Campus · Club</span>
                   </div>
                   <div class="ticket-compact-head">
-                    <h3 class="ticket-title">Party &amp; Team Pass</h3>
+                    <h3 class="ticket-title">Big Party Pass</h3>
                     <div class="ticket-price-inline">
-                      <span class="ticket-price">$12.99</span>
+                      <span class="ticket-price">$19.99</span>
                       <span class="ticket-cadence">24 hours</span>
                     </div>
                   </div>
                   <p class="ticket-subtitle">
-                    High-capacity single-use key for up to 40 players over 24 hours. Built for house parties, birthdays, and large in-person team socials.
+                    High-capacity single-use key for up to 40 players over 24 hours with automatic Tournament Batches. Built for house parties, birthdays, dorms, and student clubs.
                   </p>
                   <div class="ticket-spec-pills">
                     <span>1 host key</span>
                     <span>40 players</span>
-                    <span>24-hour room</span>
+                    <span>Tournament Batches</span>
                   </div>
                   <a class="btn-ticket-secondary" href="#pricing" data-buy-plan="party">
-                    Buy Party &amp; Team Pass ($12.99)
+                    Buy Big Party Pass ($19.99)
                   </a>
                 </div>
                 <div class="ticket-stub" aria-hidden="true">
                   <span class="stub-kicker">ADMIT 40</span>
-                  <span class="stub-code">WHS-PT</span>
+                  <span class="stub-code">WHS-BP</span>
                 </div>
               </article>
             </div>
+          </div>
+
+          <!-- COMMERCIAL & RECURRING ADMISSION TICKETS (TEAM & OFFSITE + VENUE SEASON) -->
+          <div class="tickets-pro-grid">
+            <article class="ticket ticket-compact ticket-pro" aria-label="Team and Offsite Pass">
+              <div class="ticket-main">
+                <div class="ticket-top-meta">
+                  <span class="ticket-serial">SER. WHS-TM-6900</span>
+                  <span class="ticket-chip">Commercial · Offsites</span>
+                </div>
+                <div class="ticket-compact-head">
+                  <h3 class="ticket-title">Team &amp; Offsite Pass</h3>
+                  <div class="ticket-price-inline">
+                    <span class="ticket-price">$69</span>
+                    <span class="ticket-cadence">one-time · 24h</span>
+                  </div>
+                </div>
+                <p class="ticket-subtitle">
+                  Commercial 40-player pass for company socials and offsites. Includes Tournament Batches, instant Gumroad PDF tax receipt, 60-minute Host Run-of-Show guide, and printable QR table cards.
+                </p>
+                <div class="ticket-spec-pills">
+                  <span>40 players · 24h</span>
+                  <span>PDF tax receipt</span>
+                  <span>60-min Run-of-Show</span>
+                  <span>Table cards</span>
+                </div>
+                <div class="ticket-dual-actions">
+                  <a class="btn-ticket-primary" href="#pricing" data-buy-plan="team">
+                    Buy Team Pass ($69)
+                  </a>
+                  <button class="btn-ticket-ghost" type="button" data-open-team-modal="team">
+                    Get Run-of-Show Kit
+                  </button>
+                </div>
+              </div>
+              <div class="ticket-stub" aria-hidden="true">
+                <span class="stub-kicker">COMMERCIAL 40</span>
+                <span class="stub-code">WHS-TM</span>
+              </div>
+            </article>
+
+            <article class="ticket ticket-compact ticket-pro" aria-label="Venue and Campus Season Pass">
+              <div class="ticket-main">
+                <div class="ticket-top-meta">
+                  <span class="ticket-serial">SER. WHS-VN-9900</span>
+                  <span class="ticket-stamp">Quarterly · Reusable Key</span>
+                </div>
+                <div class="ticket-compact-head">
+                  <h3 class="ticket-title">Venue &amp; Campus Season Pass</h3>
+                  <div class="ticket-price-inline">
+                    <span class="ticket-price">$99</span>
+                    <span class="ticket-cadence">90 days · unlimited</span>
+                  </div>
+                </div>
+                <p class="ticket-subtitle">
+                  One reusable 40-player host key valid for 90 days of unlimited nights. Built for Residence Life, student unions, board-game cafés, coliving lounges, and weekly Meetup hosts.
+                </p>
+                <div class="ticket-spec-pills">
+                  <span>Reusable 90-day key</span>
+                  <span>Unlimited 40p nights</span>
+                  <span>Commercial license</span>
+                </div>
+                <div class="ticket-dual-actions">
+                  <a class="btn-ticket-primary" href="#pricing" data-buy-plan="venue">
+                    Buy Season Pass ($99)
+                  </a>
+                  <button class="btn-ticket-ghost" type="button" data-open-team-modal="venue">
+                    Request Venue Preview
+                  </button>
+                </div>
+              </div>
+              <div class="ticket-stub" aria-hidden="true">
+                <span class="stub-kicker">90 DAYS · ∞</span>
+                <span class="stub-code">WHS-VN</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- P1 TEAM / CAMPUS / VENUE INQUIRY STRIP -->
+          <div class="team-inquiry-strip" id="teams" data-capture-surface>
+            <div class="trial-strip-copy">
+              <span class="trial-strip-tag">WORK · CAMPUS · VENUES</span>
+              <p>
+                <strong>Hosting 15–40 for Work, Campus, or a Venue?</strong> Grab the 60-minute Host Run-of-Show guide, instant PDF receipt links, and a free preview pass to test on your office or lounge TV today.
+              </p>
+            </div>
+            <button class="btn btn-outline btn-sm" type="button" data-open-team-modal="team">Get Host Kit &amp; Preview</button>
+          </div>
+
+          <!-- P1 "NOT HOSTING THIS WEEK?" LOW-COMMITMENT CAPTURE -->
+          <div class="later-host-bar" id="later-host-bar" data-capture-surface>
+            <div class="lhb-copy">
+              <span class="mono-tag">NOT HOSTING THIS WEEK?</span>
+              <p>
+                Planning a night later this month? Save Whisoo + get the <strong>7-Game Cheat Sheet</strong> by email (and activate your free 14-day pass whenever you’re ready).
+              </p>
+            </div>
+            <form class="lhb-form" id="later-host-form" novalidate>
+              <div class="lhb-row">
+                <input
+                  class="trial-input"
+                  id="later-host-email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  inputmode="email"
+                  placeholder="you@example.com"
+                  aria-label="Email for 7-Game Cheat Sheet"
+                  required
+                />
+                <button class="btn btn-brass btn-sm" id="later-host-submit" type="submit">Send Cheat Sheet</button>
+              </div>
+              <div class="trial-hp" aria-hidden="true">
+                <input id="later-host-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+              </div>
+              <p class="trial-error" id="later-host-error" role="alert" hidden></p>
+              <p class="trial-phone-ok" id="later-host-ok" role="status" hidden></p>
+            </form>
           </div>
 
           <div class="pricing-foot-bar">
@@ -971,7 +1117,7 @@
                 <span>READY FOR BROADCAST</span>
               </div>
               <h2 id="closing-heading">Gather the table. Put the night on air.</h2>
-              <p>Try your first game night free with up to 8 players, or grab a prepaid pass from $5.99 with zero subscriptions.</p>
+              <p>Try your first game night free with up to 10 players (valid 14 days), or grab a prepaid pass from $5.99 with zero subscriptions.</p>
             </div>
             <div class="closing-actions">
               <button class="btn btn-brass" type="button" data-open-trial>Claim a Free Host Pass</button>
@@ -1017,8 +1163,8 @@
           <h3 class="modal-title" id="trial-modal-title">Claim your free game night.</h3>
           <div class="trial-spec-row">
             <span data-all-games-cap>All 7 games included</span>
-            <span>Up to 8 players</span>
-            <span>Valid 7 days</span>
+            <span>Up to 10 players</span>
+            <span>Valid 14 days</span>
           </div>
           <ul class="trial-reassure-list" aria-label="What happens when you request your pass">
             <li>Preview solo on your TV before friends arrive</li>
@@ -1064,8 +1210,47 @@
           </div>
           <h3 class="modal-title" id="trial-sent-title">Check your inbox!</h3>
           <p class="trial-sent-copy" id="trial-sent-copy">
-            We emailed your 1-click Free Host Pass to <strong id="trial-sent-email"></strong>. Open it on your laptop or phone anytime in the next 7 days (all games included, up to 8 players).
+            We emailed your 1-click Free Host Pass to <strong id="trial-sent-email"></strong>. Open it on your laptop or phone anytime in the next 14 days (all games included, up to 10 players).
           </p>
+
+          <!-- OPTIONAL STEP-2 ENRICHMENT (ZERO STEP-1 FRICTION) -->
+          <div class="trial-enrich-box" id="trial-enrich-box">
+            <div class="enrich-block">
+              <p class="trial-phone-head">What are you hosting? <span>(Optional · 1 tap)</span></p>
+              <div class="enrich-chips" id="trial-segment-chips" role="group" aria-label="What are you hosting?">
+                <button type="button" class="enrich-chip" data-lead-segment="friends">Friends / House Party</button>
+                <button type="button" class="enrich-chip" data-lead-segment="campus">Campus / Dorm / Club</button>
+                <button type="button" class="enrich-chip" data-lead-segment="team">Work Team / Offsite</button>
+                <button type="button" class="enrich-chip" data-lead-segment="venue">Café / Meetup / Coliving</button>
+              </div>
+            </div>
+
+            <div class="enrich-block">
+              <p class="trial-phone-head">Quick bonus: how did you find Whisoo? <span>(Optional)</span></p>
+              <div class="enrich-chips" id="trial-heard-chips" role="group" aria-label="How did you find Whisoo?">
+                <button type="button" class="enrich-chip" data-heard-from="tiktok_reels">TikTok / Reels</button>
+                <button type="button" class="enrich-chip" data-heard-from="youtube">YouTube</button>
+                <button type="button" class="enrich-chip" data-heard-from="reddit">Reddit</button>
+                <button type="button" class="enrich-chip" data-heard-from="friend_night">Friend’s game night</button>
+                <button type="button" class="enrich-chip" data-heard-from="google">Google</button>
+                <button type="button" class="enrich-chip" data-heard-from="other">Other</button>
+              </div>
+              <form class="trial-phone-form" id="trial-heard-detail-form" novalidate style="margin-top:8px">
+                <div class="trial-phone-row">
+                  <input
+                    class="trial-input"
+                    id="trial-heard-detail"
+                    type="text"
+                    maxlength="60"
+                    placeholder="Creator, podcast, or friend’s name (optional)"
+                    aria-label="Creator, podcast, or friend name (optional)"
+                  />
+                  <button class="btn btn-outline btn-sm" id="trial-heard-save" type="submit">Save</button>
+                </div>
+              </form>
+            </div>
+            <p class="trial-phone-ok" id="trial-enrich-ok" role="status" hidden></p>
+          </div>
 
           <div class="trial-phone-box" id="trial-phone-box">
             <p class="trial-phone-head">Want new game drops on WhatsApp or SMS? <span>(Optional)</span></p>
@@ -1096,6 +1281,86 @@
       </div>
     </div>
 
+    <!-- ============================ TEAM / CAMPUS / VENUE HOST KIT MODAL ============================ -->
+    <div class="modal-backdrop" id="team-lead-modal" hidden role="dialog" aria-modal="true" aria-labelledby="team-modal-title">
+      <div class="modal-surface modal-compact" tabindex="-1">
+        <div id="team-modal-step-1">
+          <div class="modal-top">
+            <div class="modal-top-left">
+              <span class="tally-dot is-brass" aria-hidden="true"></span>
+              <span class="mono-tag">15–40 PLAYERS · RUN-OF-SHOW KIT</span>
+            </div>
+            <button type="button" class="modal-close" data-team-close aria-label="Close team kit dialog">✕</button>
+          </div>
+          <h3 class="modal-title" id="team-modal-title">Get the 60-minute Host Run-of-Show + TV preview pass.</h3>
+          <p class="trial-sent-copy" style="margin-bottom:14px">
+            We’ll email your 60-minute event run-of-show, direct checkout links for the $69 Team Pass &amp; $99 Quarterly Venue Pass (instant PDF tax receipt), and a free 10-player preview pass to test on your office or lounge TV.
+          </p>
+          <form class="trial-form" id="team-lead-form" novalidate>
+            <label class="trial-field">
+              <span class="trial-label">Work or .edu email</span>
+              <input class="trial-input" id="team-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="alex@company.com or ra@university.edu" required />
+            </label>
+            <div class="team-form-grid">
+              <label class="trial-field">
+                <span class="trial-label">Your name</span>
+                <input class="trial-input" id="team-name" name="name" type="text" maxlength="60" placeholder="Alex" />
+              </label>
+              <label class="trial-field">
+                <span class="trial-label">Organization / Venue</span>
+                <input class="trial-input" id="team-org" name="organization" type="text" maxlength="80" placeholder="Acme Corp / West Hall" />
+              </label>
+            </div>
+            <div class="team-form-grid">
+              <label class="trial-field">
+                <span class="trial-label">Setting</span>
+                <select class="trial-input" id="team-segment" name="leadSegment">
+                  <option value="team">Work Team / Offsite</option>
+                  <option value="campus">Campus / Dorm / Club</option>
+                  <option value="venue">Café / Meetup / Coliving</option>
+                </select>
+              </label>
+              <label class="trial-field">
+                <span class="trial-label">Group size</span>
+                <select class="trial-input" id="team-size" name="groupSize">
+                  <option value="12-20">12–20 people</option>
+                  <option value="20-40" selected>20–40 people</option>
+                  <option value="40+">40+ people</option>
+                </select>
+              </label>
+            </div>
+            <label class="trial-field">
+              <span class="trial-label">Target event date (optional)</span>
+              <input class="trial-input" id="team-date" name="eventDate" type="date" />
+            </label>
+            <div class="trial-hp" aria-hidden="true">
+              <input id="team-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+            <p class="trial-error" id="team-error" role="alert" hidden></p>
+            <button class="btn btn-brass trial-submit" id="team-submit" type="submit">Email Run-of-Show + Preview Pass</button>
+          </form>
+        </div>
+
+        <div id="team-modal-step-2" hidden>
+          <div class="modal-top">
+            <div class="modal-top-left">
+              <span class="tally-dot is-emerald" aria-hidden="true"></span>
+              <span class="mono-tag">HOST KIT SENT · CHECK YOUR INBOX</span>
+            </div>
+            <button type="button" class="modal-close" data-team-close aria-label="Close team kit dialog">✕</button>
+          </div>
+          <h3 class="modal-title">Your Host Run-of-Show is on its way!</h3>
+          <p class="trial-sent-copy" id="team-sent-copy">
+            Check your inbox for the 60-minute Run-of-Show guide, your free TV preview pass, and instant PDF receipt checkout links.
+          </p>
+          <div class="modal-actions">
+            <button class="btn btn-brass" type="button" data-team-close>Done</button>
+            <a class="btn btn-outline" href="#pricing" data-buy-plan="team">Buy Team Pass ($69)</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- ============================ PASS FALLBACK MODAL (PRICING_ENABLED=false) ============================ -->
     <div class="modal-backdrop" id="pass-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pass-modal-title">
       <div class="modal-surface modal-compact" tabindex="-1">
@@ -1112,7 +1377,7 @@
       </div>
     </div>
 
-    <script defer src="/js/shared/analytics.js?v=54"></script>
-    <script type="module" src="/js/marketing.js?v=54"></script>
+    <script defer src="/js/shared/analytics.js?v=56"></script>
+    <script type="module" src="/js/marketing.js?v=56"></script>
   </body>
 </html>

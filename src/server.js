@@ -46,13 +46,25 @@ import {
   subnetFromIp,
   hashDeviceFingerprint,
   cleanUtm,
+  cleanLeadText,
+  cleanLeadSegment,
+  cleanLeadType,
+  evaluateHighIntentLead,
   deriveSource,
   makeToken,
   leadStatus,
   leadsToCsv,
   sendTrialPassEmail,
+  sendTrialDay1LineupEmail,
+  sendTrialMidRescueEmail,
   sendTrialExpiryReminderEmail,
   sendTrialFollowupEmail,
+  sendTrialDay14WinbackEmail,
+  sendTeamRunOfShowEmail,
+  sendLaterHostCheatSheetEmail,
+  sendRemoteWaitlistEmail,
+  sendReferralBonusKeyEmail,
+  notifyFounderHighIntentLead,
 } from './leads.js';
 import {
   CAMPAIGN_TEMPLATES,
@@ -289,11 +301,122 @@ export function createAppServer(options = {}) {
   const TRIAL_MAX_RESENDS = options.trialMaxResends ?? 2;
   const TRIAL_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
   const TRIAL_DAILY_CAP = options.trialDailyCap ?? (Number(env.TRIAL_DAILY_CAP) || 80);
+  const RESEND_DAILY_LIMIT = options.resendDailyLimit ?? (Number(env.RESEND_DAILY_LIMIT) || 100);
+  const RESEND_TRANSACTIONAL_RESERVE = options.resendTransactionalReserve ?? (Number(env.RESEND_TRANSACTIONAL_RESERVE) || 25);
   const TRIAL_COOKIE_MS = 30 * 24 * 60 * 60 * 1000;
   const DEVICE_COOKIE_MS = 365 * 24 * 60 * 60 * 1000;
   const resolveMxImpl = options.resolveMx;
   const skipMxCheck = !!options.skipMxCheck;
   const fpSecret = String(env.TRIAL_FP_SECRET || env.ADMIN_KEY || 'whisoo-fp-key');
+
+  async function hasLifecycleEmailHeadroom(now = Date.now()) {
+    const budget = await data.getDailyEmailBudget(now);
+    const maxForLifecycle = Math.max(0, RESEND_DAILY_LIMIT - RESEND_TRANSACTIONAL_RESERVE);
+    return budget.total < maxForLifecycle;
+  }
+
+  async function maybeAlertFounder(lead, { forceIfSegmentChanged = false } = {}) {
+    if (!lead || isStagingEnv) return { alerted: false };
+    const { highIntent, reason } = evaluateHighIntentLead(lead);
+    if (!highIntent) return { alerted: false };
+    const alreadyAlertedSegment = lead.founderAlertedSegment || '';
+    if (lead.founderAlertSentAt && !(forceIfSegmentChanged && lead.leadSegment && lead.leadSegment !== alreadyAlertedSegment)) {
+      return { alerted: false, reason: 'already_alerted' };
+    }
+    const res = await notifyFounderHighIntentLead({ lead, reason, env, fetchImpl });
+    if (res?.sent) {
+      lead.founderAlertSentAt = Date.now();
+      lead.founderAlertedSegment = lead.leadSegment || lead.leadType || '';
+      await data.saveLead(lead);
+      await data.recordDailyEmailSend('alert', 1);
+      return { alerted: true, reason };
+    }
+    return { alerted: false, reason: res?.reason || 'not_sent' };
+  }
+
+  async function handleSessionActivationAndReferral(session, now = Date.now()) {
+    if (!session || session.sandbox) return;
+    const memberCount = (session.members || []).length;
+    const lead = await data.findLeadBySessionId(session.id);
+    if (!lead) return;
+    let dirty = false;
+    if (memberCount > (lead.maxSessionPlayers || 0)) {
+      lead.maxSessionPlayers = memberCount;
+      dirty = true;
+    }
+    if (memberCount >= 4 && !lead.activatedAt) {
+      lead.activatedAt = now;
+      dirty = true;
+    }
+    if (dirty) await data.saveLead(lead);
+
+    // Double-sided referral reward: when a referred guest actually hosts a room with >=4 players,
+    // automatically award +1 bonus 12-player Game Night Key to the original host.
+    if (memberCount >= 4 && (lead.referredByEmail || lead.referredByLeadId) && !lead.referralBonusAwardedAt) {
+      await withKeyLock(`refbonus:${lead.canonicalEmail}`, async () => {
+        const fresh = await data.getLead(lead.canonicalEmail);
+        if (!fresh || fresh.referralBonusAwardedAt) return;
+        let referrerEmail = fresh.referredByEmail || '';
+        let referrerLead = fresh.referredByLeadId ? await data.getLead(fresh.referredByLeadId) : null;
+        if (!referrerEmail && referrerLead?.email) referrerEmail = referrerLead.email;
+        if (!referrerEmail) return;
+        const refNorm = normalizeEmail(referrerEmail, { env });
+        if (refNorm.ok && refNorm.canonical === fresh.canonicalEmail) return; // no self-referral loop
+        if (!referrerLead && refNorm.ok) referrerLead = await data.getLead(refNorm.canonical);
+
+        const bonusExpiresAt = now + 180 * 24 * 60 * 60 * 1000;
+        const bonusKey = await data.createKey({
+          label: 'Referral Bonus Pass (12p)',
+          createdBy: 'referral',
+          tier: 'night',
+          maxPlayers: 12,
+          sessionHours: 12,
+          expiresAt: bonusExpiresAt,
+          buyerEmail: referrerEmail,
+        });
+        fresh.referralBonusAwardedAt = now;
+        fresh.referralBonusKeyId = bonusKey.id;
+        await data.saveLead(fresh);
+
+        if (referrerLead) {
+          referrerLead.referralCount = (referrerLead.referralCount || 0) + 1;
+          referrerLead.referralKeysEarned = [...(referrerLead.referralKeysEarned || []), bonusKey.id].slice(-20);
+          await data.saveLead(referrerLead);
+        }
+
+        const hostBase = String(env.PUBLIC_URL || 'https://play.whisoo.com').replace(/\/$/, '');
+        const unsubUrl = referrerLead?.unsubscribeToken
+          ? `${hostBase}/api/leads/unsubscribe?token=${encodeURIComponent(referrerLead.unsubscribeToken)}`
+          : '';
+        const mail = await sendReferralBonusKeyEmail({
+          to: referrerEmail,
+          keyId: bonusKey.id,
+          expiresAt: bonusExpiresAt,
+          hostBaseUrl: hostBase,
+          unsubUrl,
+          env,
+          fetchImpl,
+        });
+        if (mail.sent) {
+          await data.recordDailyEmailSend('transactional', 1, now);
+        }
+        analytics.record({
+          event: 'referral_key_awarded',
+          path: '/api/join',
+          target: session.code,
+          utmSource: 'in_room',
+          utmMedium: 'podium',
+          utmCampaign: 'guest_to_host',
+          refCode: fresh.refCode || '',
+          sessionId: `ref_${session.code}`,
+          meta: { bonusKeyId: bonusKey.id },
+          now,
+          ignoreBot: false,
+        });
+        log(`[referral] Awarded +1 bonus 12p Game Night Key to ${referrerEmail} (triggered by ${fresh.email} room ${session.code})`);
+      });
+    }
+  }
 
   function cleanDeviceId(raw) {
     const s = String(raw || '').trim();
@@ -326,45 +449,71 @@ export function createAppServer(options = {}) {
 
   async function runLifecycleEmailSweep(now = Date.now()) {
     // Never auto-send lifecycle reminders from staging/sandbox environments.
-    if (String(env.APP_ENV || 'production').trim().toLowerCase() === 'staging' || String(env.APP_ENV || '').trim().toLowerCase() === 'sandbox') {
-      return { remindersSent: 0, followupsSent: 0 };
+    const curAppEnv = String(env.APP_ENV || 'production').trim().toLowerCase();
+    if (curAppEnv === 'staging' || curAppEnv === 'sandbox') {
+      return { day1Sent: 0, midRescueSent: 0, remindersSent: 0, followupsSent: 0, winbackSent: 0, budgetSkipped: 0 };
     }
+    let day1Sent = 0;
+    let midRescueSent = 0;
     let remindersSent = 0;
     let followupsSent = 0;
+    let winbackSent = 0;
+    let budgetSkipped = 0;
     const leads = await data.listLeads();
     const hostBase = String(env.PUBLIC_URL || 'https://play.whisoo.com').replace(/\/$/, '');
     const marketingBase = String(env.MARKETING_URL || 'https://whisoo.com').replace(/\/$/, '');
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
     for (const lead of leads) {
       if (!lead || lead.unsubscribedAt || lead.paidOrderId || !lead.email) continue;
+      const leadType = lead.leadType || 'trial';
+      // Automated trial lifecycle only applies to trial / podium_guest leads with a pass key
+      if (!['trial', 'podium_guest'].includes(leadType)) continue;
       const unsubUrl = `${hostBase}/api/leads/unsubscribe?token=${encodeURIComponent(lead.unsubscribeToken || '')}`;
-      // Day-6 unused key expiry reminder (within 24h before expiry)
+      const ageMs = lead.createdAt ? now - lead.createdAt : 0;
+
+      // Helper to check daily Resend budget headroom before each automated send
+      const checkBudget = async () => {
+        const okHeadroom = await hasLifecycleEmailHeadroom(now);
+        if (!okHeadroom) budgetSkipped += 1;
+        return okHeadroom;
+      };
+
+      // Email 3 (Highest urgency): T-24h unused key expiry reminder
       if (!lead.sessionCreatedAt && !lead.expiryReminderSentAt && lead.keyId && lead.keyExpiresAt) {
         const remaining = lead.keyExpiresAt - now;
-        if (remaining > 0 && remaining <= 24 * 60 * 60 * 1000) {
+        if (remaining > 0 && remaining <= DAY_MS) {
           const key = await data.getKey(lead.keyId);
           if (key && !key.usedAt && !key.revokedAt) {
+            if (!(await checkBudget())) break;
             const res = await sendTrialExpiryReminderEmail({
               to: lead.email,
               keyId: key.id,
               hostBaseUrl: hostBase,
               unsubUrl,
               gameCount: listGameMetas().length,
+              maxPlayers: key.maxPlayers || TRIAL_PLAN.maxPlayers,
               env,
               fetchImpl,
             });
             if (res.sent) {
               lead.expiryReminderSentAt = now;
               await data.saveLead(lead);
+              await data.recordDailyEmailSend('lifecycle', 1, now);
               remindersSent += 1;
+              continue; // max 1 lifecycle email per lead per sweep
             }
           }
         }
       }
-      // Next-day (~20h) post-session feedback + upgrade follow-up
+
+      // Email 4: Next-day (~20h) post-session feedback + segment-aware upgrade follow-up
       const sessionAnchor = lead.gameFinishedAt || lead.sessionCreatedAt;
       if (sessionAnchor && !lead.followupSentAt && now - sessionAnchor >= 20 * 60 * 60 * 1000) {
+        if (!(await checkBudget())) break;
         const res = await sendTrialFollowupEmail({
           to: lead.email,
+          leadSegment: lead.leadSegment || '',
           marketingUrl: marketingBase,
           unsubUrl,
           env,
@@ -373,11 +522,89 @@ export function createAppServer(options = {}) {
         if (res.sent) {
           lead.followupSentAt = now;
           await data.saveLead(lead);
+          await data.recordDailyEmailSend('lifecycle', 1, now);
           followupsSent += 1;
+          continue;
+        }
+      }
+
+      // Email 1: Day-1 (+24h) unused trial lineup guidance
+      if (!lead.sessionCreatedAt && !lead.day1LineupSentAt && lead.keyId && ageMs >= DAY_MS && (!lead.keyExpiresAt || lead.keyExpiresAt - now > DAY_MS)) {
+        const key = await data.getKey(lead.keyId);
+        if (key && !key.usedAt && !key.revokedAt) {
+          if (!(await checkBudget())) break;
+          const res = await sendTrialDay1LineupEmail({
+            to: lead.email,
+            keyId: key.id,
+            leadSegment: lead.leadSegment || '',
+            hostBaseUrl: hostBase,
+            marketingUrl: marketingBase,
+            unsubUrl,
+            maxPlayers: key.maxPlayers || TRIAL_PLAN.maxPlayers,
+            env,
+            fetchImpl,
+          });
+          if (res.sent) {
+            lead.day1LineupSentAt = now;
+            await data.saveLead(lead);
+            await data.recordDailyEmailSend('lifecycle', 1, now);
+            day1Sent += 1;
+            continue;
+          }
+        }
+      }
+
+      // Email 2: Day-4 Date-Extension Rescue (when key valid window >= 7 days and >24h left)
+      const totalWindowMs = lead.keyExpiresAt && lead.createdAt ? lead.keyExpiresAt - lead.createdAt : 0;
+      if (
+        !lead.sessionCreatedAt &&
+        !lead.midTrialRescueSentAt &&
+        lead.keyId &&
+        ageMs >= 4 * DAY_MS &&
+        totalWindowMs >= 6.5 * DAY_MS &&
+        lead.keyExpiresAt - now > DAY_MS
+      ) {
+        const key = await data.getKey(lead.keyId);
+        if (key && !key.usedAt && !key.revokedAt) {
+          if (!(await checkBudget())) break;
+          const res = await sendTrialMidRescueEmail({
+            to: lead.email,
+            keyId: key.id,
+            expiresAt: key.expiresAt,
+            hostBaseUrl: hostBase,
+            unsubUrl,
+            env,
+            fetchImpl,
+          });
+          if (res.sent) {
+            lead.midTrialRescueSentAt = now;
+            await data.saveLead(lead);
+            await data.recordDailyEmailSend('lifecycle', 1, now);
+            midRescueSent += 1;
+            continue;
+          }
+        }
+      }
+
+      // Email 5: Day-14 Win-Back (strictly opted-in non-buyers only)
+      if (lead.marketingOptIn && !lead.winbackSentAt && ageMs >= 14 * DAY_MS) {
+        if (!(await checkBudget())) break;
+        const res = await sendTrialDay14WinbackEmail({
+          to: lead.email,
+          marketingUrl: marketingBase,
+          unsubUrl,
+          env,
+          fetchImpl,
+        });
+        if (res.sent) {
+          lead.winbackSentAt = now;
+          await data.saveLead(lead);
+          await data.recordDailyEmailSend('lifecycle', 1, now);
+          winbackSent += 1;
         }
       }
     }
-    return { remindersSent, followupsSent };
+    return { day1Sent, midRescueSent, remindersSent, followupsSent, winbackSent, budgetSkipped };
   }
 
   const lifecycleSweepTimer = options.disableLifecycleTimer
@@ -1702,6 +1929,9 @@ export function createAppServer(options = {}) {
       return {
         ...base,
         mode: 'final',
+        sessionId: session.id,
+        gamesPlayed: (session.history || []).map((h) => h.title).filter(Boolean),
+        podiumCtaEnabled: !isStagingEnv && !session.sandbox,
         finalRanking: ranking,
         finalPlace: mine ? { rank: mine.rank, points: mine.points } : null,
         gameSetup: null,
@@ -2457,7 +2687,7 @@ export function createAppServer(options = {}) {
   }
 
   async function buildAdminOverview() {
-    const [settings, keys, sessions, users, rawLeads, funnel, trialDailyUsed, orders, campaigns] = await Promise.all([
+    const [settings, keys, sessions, users, rawLeads, funnel, trialDailyUsed, orders, campaigns, dailyEmailBudget] = await Promise.all([
       data.getSettings(),
       data.listKeys(),
       data.listSessions(),
@@ -2467,6 +2697,7 @@ export function createAppServer(options = {}) {
       data.getRateLimitCount('trial:global:day', { windowMs: TRIAL_DAILY_WINDOW_MS }),
       data.listBillingOrders(),
       data.listCampaigns(),
+      data.getDailyEmailBudget(),
     ]);
     const rCfg = resendConfig(env);
     const segmentCounts = {
@@ -2474,23 +2705,48 @@ export function createAppServer(options = {}) {
       unused_trial: selectCampaignRecipients({ segment: 'unused_trial', leads: rawLeads, orders }).length,
       played_trial: selectCampaignRecipients({ segment: 'played_trial', leads: rawLeads, orders }).length,
       buyers: selectCampaignRecipients({ segment: 'buyers', leads: rawLeads, orders }).length,
+      team_leads: selectCampaignRecipients({ segment: 'team_leads', leads: rawLeads, orders }).length,
+      campus_venue: selectCampaignRecipients({ segment: 'campus_venue', leads: rawLeads, orders }).length,
+      later_hosts: selectCampaignRecipients({ segment: 'later_hosts', leads: rawLeads, orders }).length,
+      remote_waitlist: selectCampaignRecipients({ segment: 'remote_waitlist', leads: rawLeads, orders }).length,
+      podium_guests: selectCampaignRecipients({ segment: 'podium_guests', leads: rawLeads, orders }).length,
     };
     const keyById = new Map(keys.map((k) => [k.id, k]));
     const leads = rawLeads.map((l) => ({
+      canonicalEmail: l.canonicalEmail,
       email: l.email,
+      name: l.name || '',
       phone: l.phone || '',
+      leadType: l.leadType || 'trial',
+      leadSegment: l.leadSegment || '',
+      organization: l.organization || '',
+      groupSize: l.groupSize || '',
+      eventDate: l.eventDate || '',
+      heardFrom: l.heardFrom || '',
       marketingOptIn: !!l.marketingOptIn,
       phoneOptIn: !!l.phoneOptIn,
       unsubscribedAt: l.unsubscribedAt || null,
       source: l.source || 'direct',
       utmMedium: l.utmMedium || '',
       utmCampaign: l.utmCampaign || '',
+      utmContent: l.utmContent || '',
+      refCode: l.refCode || '',
+      referredByLeadId: l.referredByLeadId || null,
       status: leadStatus(l, keyById.get(l.keyId)),
+      keyId: l.keyId || null,
       createdAt: l.createdAt || null,
       sessionCreatedAt: l.sessionCreatedAt || null,
+      activatedAt: l.activatedAt || null,
+      maxSessionPlayers: l.maxSessionPlayers || 0,
       gameFinishedAt: l.gameFinishedAt || null,
       paidOrderId: l.paidOrderId || null,
+      revenueCents: l.revenueCents || 0,
       keyExpiresAt: l.keyExpiresAt || null,
+      day1LineupSentAt: l.day1LineupSentAt || null,
+      midTrialRescueSentAt: l.midTrialRescueSentAt || null,
+      winbackSentAt: l.winbackSentAt || null,
+      referralBonusAwardedAt: l.referralBonusAwardedAt || null,
+      referralCount: l.referralCount || 0,
     }));
     const humans = users.filter((u) => !u.bot);
     const rooms = new Map();
@@ -2560,6 +2816,12 @@ export function createAppServer(options = {}) {
       leads,
       funnel,
       trialBudget: { dailyUsed: trialDailyUsed, dailyCap: TRIAL_DAILY_CAP },
+      emailBudget: {
+        ...dailyEmailBudget,
+        dailyLimit: RESEND_DAILY_LIMIT,
+        transactionalReserve: RESEND_TRANSACTIONAL_RESERVE,
+        lifecycleCap: Math.max(0, RESEND_DAILY_LIMIT - RESEND_TRANSACTIONAL_RESERVE),
+      },
       campaigns: campaigns.slice(0, 30),
       campaignTemplates: CAMPAIGN_TEMPLATES,
       segmentCounts,
@@ -2778,6 +3040,7 @@ export function createAppServer(options = {}) {
       invalidateCtx(session.id);
       setAuthCookie(req, res, 'dp_user', user.token, USER_COOKIE_MS);
       log(`[join] ${user.name} → session ${session.code} (${session.members.length} members, ${sessionScoreFor(session, user.id)} pts tonight)`);
+      handleSessionActivationAndReferral(session).catch((err) => logErr('[referral] activation check:', err?.message || err));
       await broadcastSession(session);
       res.json({ ok: true, session: { code: session.code, name: session.name }, playerToken: user.token });
     }),
@@ -2844,14 +3107,21 @@ export function createAppServer(options = {}) {
       }
 
       // Serialize redemption per creation key so concurrent requests can never
-      // mint two sessions from one single-use pass.
+      // mint two sessions from one single-use pass, while reusable venue/season
+      // passes stay valid across multiple nights until expiry or revocation.
       const outcome = await withKeyLock(`key:${keyId}`, async () => {
         const key = await data.getKey(keyId);
-        if (!key || key.revokedAt || key.usedAt) {
+        if (!key || key.revokedAt) {
           return { status: 403, error: 'Invalid session creation key. Ask the admin for a fresh key.' };
         }
         if (key.expiresAt && Date.now() >= key.expiresAt) {
           return { status: 403, error: 'This session creation key has expired.' };
+        }
+        if (!key.reusable && key.usedAt) {
+          return { status: 403, error: 'Invalid session creation key. Ask the admin for a fresh key.' };
+        }
+        if (key.reusable && key.maxUses && (key.useCount || 0) >= key.maxUses) {
+          return { status: 403, error: 'This reusable pass has reached its maximum number of sessions.' };
         }
         const pinObj = hostPin ? hashHostPin(hostPin) : { salt: null, hash: null };
         const session = await data.createSession({
@@ -2865,8 +3135,15 @@ export function createAppServer(options = {}) {
           hostPinHash: pinObj.hash,
           hostPinSalt: pinObj.salt,
         });
-        key.usedAt = Date.now();
+        const nowTs = Date.now();
+        key.useCount = (key.useCount || 0) + 1;
+        key.lastUsedAt = nowTs;
         key.usedBySessionId = session.id;
+        if (key.reusable) {
+          key.sessionIds = [...(Array.isArray(key.sessionIds) ? key.sessionIds : []), session.id].slice(-50);
+        } else {
+          key.usedAt = nowTs;
+        }
         await data.saveKey(key);
         return { status: 200, session };
       });
@@ -3015,10 +3292,46 @@ export function createAppServer(options = {}) {
             maxPlayers: plan.maxPlayers,
             sessionHours: plan.sessionHours,
             expiresAt,
+            reusable: !!plan.reusable,
             orderId: parsed.orderId,
             buyerEmail: parsed.buyerEmail || null,
           });
           keys.push(k);
+        }
+        const revenueCents = Number.isFinite(Number(parsed.revenueCents)) && Number(parsed.revenueCents) > 0
+          ? Math.round(Number(parsed.revenueCents))
+          : Number(plan.priceCents || 0);
+        const whAttr = parsed.attribution || {};
+        let funnelSource = whAttr.utmSource || 'direct';
+        let attrMedium = whAttr.utmMedium || '';
+        let attrCampaign = whAttr.utmCampaign || '';
+        let attrContent = whAttr.utmContent || '';
+        let attrRef = whAttr.refCode || '';
+
+        if (parsed.buyerEmail) {
+          const norm = normalizeEmail(parsed.buyerEmail);
+          if (norm.ok) {
+            const lead = await data.getLead(norm.canonical);
+            if (lead) {
+              lead.paidOrderId = parsed.orderId;
+              lead.paidAt = Date.now();
+              lead.revenueCents = (lead.revenueCents || 0) + revenueCents;
+              if ((!lead.utmSource || lead.source === 'direct') && whAttr.utmSource) {
+                lead.utmSource = whAttr.utmSource;
+                lead.source = whAttr.utmSource;
+              }
+              if (!lead.utmMedium && whAttr.utmMedium) lead.utmMedium = whAttr.utmMedium;
+              if (!lead.utmCampaign && whAttr.utmCampaign) lead.utmCampaign = whAttr.utmCampaign;
+              if (!lead.utmContent && whAttr.utmContent) lead.utmContent = whAttr.utmContent;
+              if (!lead.refCode && whAttr.refCode) lead.refCode = whAttr.refCode;
+              await data.saveLead(lead);
+              if (funnelSource === 'direct' && lead.source) funnelSource = lead.source;
+              if (!attrMedium && lead.utmMedium) attrMedium = lead.utmMedium;
+              if (!attrCampaign && lead.utmCampaign) attrCampaign = lead.utmCampaign;
+              if (!attrContent && lead.utmContent) attrContent = lead.utmContent;
+              if (!attrRef && lead.refCode) attrRef = lead.refCode;
+            }
+          }
         }
         const order = {
           orderId: parsed.orderId,
@@ -3026,6 +3339,12 @@ export function createAppServer(options = {}) {
           planId: plan.id,
           planName: plan.name,
           buyerEmail: parsed.buyerEmail || null,
+          revenueCents,
+          utmSource: funnelSource,
+          utmMedium: attrMedium,
+          utmCampaign: attrCampaign,
+          utmContent: attrContent,
+          refCode: attrRef,
           keyIds: keys.map((k) => k.id),
           createdAt: Date.now(),
         };
@@ -3039,21 +3358,12 @@ export function createAppServer(options = {}) {
             gameCount: listGameMetas().length,
             env,
             fetchImpl,
-          }).catch(() => {});
+          })
+            .then((r) => {
+              if (r?.sent) data.recordDailyEmailSend('transactional', 1).catch(() => {});
+            })
+            .catch(() => {});
           syncResendContact({ email: parsed.buyerEmail, unsubscribed: false, env, fetchImpl }).catch(() => {});
-        }
-        let funnelSource = 'direct';
-        if (parsed.buyerEmail) {
-          const norm = normalizeEmail(parsed.buyerEmail);
-          if (norm.ok) {
-            const lead = await data.getLead(norm.canonical);
-            if (lead) {
-              lead.paidOrderId = parsed.orderId;
-              lead.paidAt = Date.now();
-              await data.saveLead(lead);
-              funnelSource = lead.source || 'direct';
-            }
-          }
         }
         await data.recordFunnelEvent('paid_pass_bought', funnelSource);
         analytics.record({
@@ -3061,10 +3371,15 @@ export function createAppServer(options = {}) {
           path: '/api/billing/webhook',
           target: plan.id,
           utmSource: funnelSource,
+          utmMedium: attrMedium,
+          utmCampaign: attrCampaign,
+          utmContent: attrContent,
+          refCode: attrRef,
           sessionId: `order_${parsed.orderId}`,
+          meta: { revenueCents, planId: plan.id },
           ignoreBot: false,
         });
-        log(`[billing] ${provider} order ${parsed.orderId} → minted ${keys.length} ${plan.id} key(s)`);
+        log(`[billing] ${provider} order ${parsed.orderId} → minted ${keys.length} ${plan.id} key(s) ($${(revenueCents / 100).toFixed(2)})`);
         return { order, duplicate: false };
       });
       res.json({ ok: true, orderId: result.order.orderId, keyCount: result.order.keyIds.length, duplicate: result.duplicate });
@@ -3104,6 +3419,8 @@ export function createAppServer(options = {}) {
         utmSource: body.utmSource || '',
         utmMedium: body.utmMedium || '',
         utmCampaign: body.utmCampaign || '',
+        utmContent: body.utmContent || '',
+        refCode: body.refCode || '',
         sessionId: body.sessionId || '',
         theme: body.theme || 'dark',
         device: body.device || '',
@@ -3124,11 +3441,105 @@ export function createAppServer(options = {}) {
         return;
       }
       const range = String(req.query?.range || '7d').toLowerCase();
-      const summary = analytics.summarize({ range });
+      const now = Date.now();
+      const summary = analytics.summarize({ range, now });
       const cfg = getPublicAnalyticsConfig(env);
+      const [allLeads, allOrders, dailyEmailBudget] = await Promise.all([
+        data.listLeads(),
+        data.listBillingOrders(),
+        data.getDailyEmailBudget(now),
+      ]);
+
+      // 1) Closed-Window Cohort Funnel (never divides open/pending trials into closed rates)
+      const trialLeads = allLeads.filter((l) => ['trial', 'podium_guest', ''].includes(l.leadType || 'trial'));
+      let closedTotal = 0;
+      let closedActivated = 0;
+      let closedPaid = 0;
+      let pendingTotal = 0;
+      let pendingActivated = 0;
+      let pendingPaid = 0;
+      const defaultWindowMs = TRIAL_PLAN.keyValidDays * 24 * 60 * 60 * 1000;
+      for (const l of trialLeads) {
+        const closeAt = l.keyExpiresAt || (l.createdAt ? l.createdAt + defaultWindowMs : 0);
+        const activated = !!(l.activatedAt || l.gameFinishedAt || (l.sessionCreatedAt && (l.maxSessionPlayers || 0) >= 4));
+        const paid = !!l.paidOrderId;
+        if (closeAt && now < closeAt) {
+          pendingTotal++;
+          if (activated) pendingActivated++;
+          if (paid) pendingPaid++;
+        } else {
+          closedTotal++;
+          if (activated) closedActivated++;
+          if (paid) closedPaid++;
+        }
+      }
+      const cohorts = {
+        windowDays: TRIAL_PLAN.keyValidDays,
+        closedTotal,
+        closedActivated,
+        closedPaid,
+        closedActivationRate: closedTotal ? Math.round((closedActivated / closedTotal) * 100) : null,
+        closedPaidRate: closedTotal ? Math.round((closedPaid / closedTotal) * 100) : null,
+        pendingTotal,
+        pendingActivated,
+        pendingPaid,
+      };
+
+      // 2) Source & Creator Attribution Revenue Table (combining analytics + leads + orders)
+      const attrMap = new Map();
+      const getAttrRow = (source, utmCampaign, utmContent, refCode) => {
+        const s = String(source || 'direct').toLowerCase() || 'direct';
+        const c = String(utmCampaign || '');
+        const ct = String(utmContent || '');
+        const rf = String(refCode || '');
+        const k = `${s}|${c}|${ct}|${rf}`;
+        if (!attrMap.has(k)) {
+          attrMap.set(k, {
+            source: s,
+            utmCampaign: c,
+            utmContent: ct,
+            refCode: rf,
+            visitors: 0,
+            trialClaims: 0,
+            roomsHosted: 0,
+            paidOrders: 0,
+            revenueCents: 0,
+          });
+        }
+        return attrMap.get(k);
+      };
+      for (const tc of summary.topContent || []) {
+        const row = getAttrRow(tc.source, tc.utmCampaign, tc.utmContent, tc.refCode);
+        row.visitors += tc.visitors || 0;
+      }
+      for (const l of allLeads) {
+        const row = getAttrRow(l.source || l.utmSource || 'direct', l.utmCampaign, l.utmContent, l.refCode);
+        if (['trial', 'podium_guest', 'team_kit', ''].includes(l.leadType || 'trial')) row.trialClaims += 1;
+        if (l.sessionCreatedAt) row.roomsHosted += 1;
+      }
+      let totalRevenueCents = 0;
+      for (const o of allOrders) {
+        const cents = Number(o.revenueCents || 0);
+        totalRevenueCents += cents;
+        const row = getAttrRow(o.utmSource || 'direct', o.utmCampaign, o.utmContent, o.refCode);
+        row.paidOrders += 1;
+        row.revenueCents += cents;
+      }
+      const attributionTable = Array.from(attrMap.values())
+        .sort((a, b) => b.revenueCents - a.revenueCents || b.paidOrders - a.paidOrders || b.trialClaims - a.trialClaims || b.visitors - a.visitors)
+        .slice(0, 30);
+
       res.json({
         ok: true,
         ...summary,
+        cohorts,
+        attributionTable,
+        totalRevenueCents,
+        emailBudget: {
+          ...dailyEmailBudget,
+          dailyLimit: RESEND_DAILY_LIMIT,
+          transactionalReserve: RESEND_TRANSACTIONAL_RESERVE,
+        },
         providers: Object.keys(cfg.providers || {}),
         externalDisabledOnStaging: !!cfg.externalDisabledOnStaging,
       });
@@ -3169,9 +3580,7 @@ export function createAppServer(options = {}) {
     }),
   );
 
-  api.post(
-    '/trial/claim',
-    wrap(async (req, res) => {
+  const handleTrialClaim = wrap(async (req, res) => {
       if (isStagingEnv) {
         res.status(403).json({
           ok: false,
@@ -3246,19 +3655,50 @@ export function createAppServer(options = {}) {
       const scopedFpBucket = `trial:fp:${subnet}:${fpHash}`;
 
       const marketingOptIn = !!req.body?.marketingOptIn;
-      const utmSource = cleanUtm(req.body?.utmSource, 48);
-      const utmMedium = cleanUtm(req.body?.utmMedium, 48);
-      const utmCampaign = cleanUtm(req.body?.utmCampaign, 64);
-      const utmContent = cleanUtm(req.body?.utmContent, 64);
+      const requestedType = cleanLeadType(req.body?.leadType || req.body?.lead_type, 'trial');
+      const leadType = requestedType === 'podium_guest' ? 'podium_guest' : 'trial';
+      const leadSegment = cleanLeadSegment(req.body?.leadSegment || req.body?.lead_segment);
+      const utmSource = cleanUtm(req.body?.utmSource || req.body?.utm_source, 48);
+      const utmMedium = cleanUtm(req.body?.utmMedium || req.body?.utm_medium, 48);
+      const utmCampaign = cleanUtm(req.body?.utmCampaign || req.body?.utm_campaign, 64);
+      const utmContent = cleanUtm(req.body?.utmContent || req.body?.utm_content, 64);
+      const refCode = cleanUtm(req.body?.refCode || req.body?.ref_code || req.body?.ref, 64);
       const referrer = cleanUtm(req.body?.referrer, 120);
       const source = deriveSource({ utmSource, referrer });
       const hostBaseUrl = hostBaseUrlFor(req);
 
+      // Resolve Victory Podium or host referral attribution
+      const referredBySessionId = cleanLeadText(req.body?.referredBySessionId || req.body?.referred_by_session_id, 80);
+      let referredByLeadId = cleanLeadText(req.body?.referredByLeadId || req.body?.referred_by_lead_id, 160).toLowerCase();
+      let referredByEmail = '';
+      if (referredBySessionId) {
+        const hostLead = await data.findLeadBySessionId(referredBySessionId);
+        if (hostLead) {
+          referredByLeadId = hostLead.canonicalEmail;
+          referredByEmail = hostLead.email;
+        } else {
+          const origSess = await data.getSession(referredBySessionId);
+          if (origSess?.creationKeyId) {
+            const origKey = await data.getKey(origSess.creationKeyId);
+            if (origKey?.buyerEmail) {
+              referredByEmail = origKey.buyerEmail;
+              const origNorm = normalizeEmail(origKey.buyerEmail, { env });
+              if (origNorm.ok) referredByLeadId = origNorm.canonical;
+            }
+          }
+        }
+      } else if (referredByLeadId) {
+        const refLead = await data.getLead(referredByLeadId);
+        if (refLead) referredByEmail = refLead.email;
+      }
+
       const outcome = await withKeyLock(`trial:${norm.canonical}`, async () => {
         const now = Date.now();
         const existing = await data.getLead(norm.canonical);
-        if (existing) {
-          const existingKey = existing.keyId ? await data.getKey(existing.keyId) : null;
+        // Only treat as already-claimed/resend when this lead has already been issued a pass key!
+        // Leads from `later_host` or `remote_waitlist` (no keyId yet) can upgrade cleanly into a Free Host Pass.
+        if (existing && existing.keyId) {
+          const existingKey = await data.getKey(existing.keyId);
           const keyStillUsable =
             existingKey && !existingKey.usedAt && !existingKey.revokedAt && (!existingKey.expiresAt || existingKey.expiresAt > now);
           if (!keyStillUsable) {
@@ -3295,6 +3735,8 @@ export function createAppServer(options = {}) {
             hostBaseUrl,
             unsubUrl: unsubUrlFor(req, existing.unsubscribeToken),
             gameCount: listGameMetas().length,
+            maxPlayers: existingKey.maxPlayers || TRIAL_PLAN.maxPlayers,
+            keyValidDays: TRIAL_PLAN.keyValidDays,
             env,
             fetchImpl,
           });
@@ -3305,6 +3747,7 @@ export function createAppServer(options = {}) {
               body: { ok: false, error: 'Could not resend your pass right now. Please try again in a minute.' },
             };
           }
+          if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
           existing.lastEmailSentAt = now;
           existing.resendCount = (existing.resendCount || 0) + 1;
           if (marketingOptIn) existing.marketingOptIn = true;
@@ -3429,15 +3872,15 @@ export function createAppServer(options = {}) {
         const expiresAt = now + TRIAL_PLAN.keyValidDays * 24 * 60 * 60 * 1000;
         const key = await data.createKey({
           label: TRIAL_PLAN.name,
-          createdBy: 'trial',
+          createdBy: leadType === 'podium_guest' ? 'podium' : 'trial',
           tier: TRIAL_PLAN.tier,
           maxPlayers: TRIAL_PLAN.maxPlayers,
           sessionHours: TRIAL_PLAN.sessionHours,
           expiresAt,
           buyerEmail: norm.email,
         });
-        const leadToken = makeToken(20);
-        const unsubscribeToken = makeToken(20);
+        const leadToken = existing?.leadToken || makeToken(20);
+        const unsubscribeToken = existing?.unsubscribeToken || makeToken(20);
 
         const mail = await sendTrialPassEmail({
           to: norm.email,
@@ -3446,6 +3889,8 @@ export function createAppServer(options = {}) {
           hostBaseUrl,
           unsubUrl: unsubUrlFor(req, unsubscribeToken),
           gameCount: listGameMetas().length,
+          maxPlayers: TRIAL_PLAN.maxPlayers,
+          keyValidDays: TRIAL_PLAN.keyValidDays,
           env,
           fetchImpl,
         });
@@ -3461,41 +3906,64 @@ export function createAppServer(options = {}) {
             },
           };
         }
+        if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
 
         const lead = {
+          ...(existing || {}),
           canonicalEmail: norm.canonical,
           email: norm.email,
-          phone: '',
-          marketingOptIn,
-          phoneOptIn: false,
-          source,
-          utmSource,
-          utmMedium,
-          utmCampaign,
-          utmContent,
-          referrer,
+          name: existing?.name || '',
+          phone: existing?.phone || '',
+          leadType,
+          leadSegment: leadSegment || existing?.leadSegment || '',
+          organization: existing?.organization || '',
+          groupSize: existing?.groupSize || '',
+          eventDate: existing?.eventDate || '',
+          heardFrom: existing?.heardFrom || '',
+          marketingOptIn: !!(marketingOptIn || existing?.marketingOptIn),
+          phoneOptIn: !!existing?.phoneOptIn,
+          source: existing?.source && existing.source !== 'direct' ? existing.source : source,
+          utmSource: existing?.utmSource || utmSource,
+          utmMedium: existing?.utmMedium || utmMedium,
+          utmCampaign: existing?.utmCampaign || utmCampaign,
+          utmContent: existing?.utmContent || utmContent,
+          refCode: existing?.refCode || refCode,
+          referredBySessionId: referredBySessionId || existing?.referredBySessionId || null,
+          referredByLeadId: referredByLeadId || existing?.referredByLeadId || null,
+          referredByEmail: referredByEmail || existing?.referredByEmail || null,
+          referrer: existing?.referrer || referrer,
           keyId: key.id,
           keyExpiresAt: expiresAt,
           leadToken,
           unsubscribeToken,
           deviceId: activeDeviceId,
-          createdAt: now,
+          createdAt: existing?.createdAt || now,
           lastEmailSentAt: now,
           resendCount: 0,
-          sessionId: null,
-          sessionCode: null,
-          sessionCreatedAt: null,
-          gameFinishedAt: null,
-          paidOrderId: null,
-          paidAt: null,
-          expiryReminderSentAt: null,
-          followupSentAt: null,
-          unsubscribedAt: null,
+          sessionId: existing?.sessionId || null,
+          sessionCode: existing?.sessionCode || null,
+          sessionCreatedAt: existing?.sessionCreatedAt || null,
+          activatedAt: existing?.activatedAt || null,
+          maxSessionPlayers: existing?.maxSessionPlayers || 0,
+          gameFinishedAt: existing?.gameFinishedAt || null,
+          paidOrderId: existing?.paidOrderId || null,
+          paidAt: existing?.paidAt || null,
+          revenueCents: existing?.revenueCents || 0,
+          day1LineupSentAt: existing?.day1LineupSentAt || null,
+          midTrialRescueSentAt: existing?.midTrialRescueSentAt || null,
+          expiryReminderSentAt: existing?.expiryReminderSentAt || null,
+          followupSentAt: existing?.followupSentAt || null,
+          winbackSentAt: existing?.winbackSentAt || null,
+          referralBonusAwardedAt: existing?.referralBonusAwardedAt || null,
+          founderAlertSentAt: existing?.founderAlertSentAt || null,
+          unsubscribedAt: existing?.unsubscribedAt || null,
         };
         await data.saveLead(lead);
         if (lead.marketingOptIn) {
           syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
         }
+        // Instant founder alert if .edu or non-freemail corporate domain or org segment
+        await maybeAlertFounder(lead).catch(() => {});
 
         // Persist all rate-limit hits to SQLite so deploys/restarts never reset them.
         const allDevIds = [...new Set([...deviceIds, activeDeviceId])];
@@ -3507,20 +3975,22 @@ export function createAppServer(options = {}) {
           data.recordRateLimitHit('trial:global:day', { windowMs: TRIAL_DAILY_WINDOW_MS, now }),
         ]);
 
-        await data.recordFunnelEvent('trial_claimed', source);
+        await data.recordFunnelEvent('trial_claimed', lead.source || source);
         analytics.record({
-          event: 'trial_claimed',
-          path: '/',
-          target: 'free-host-pass',
-          utmSource: req.body?.utmSource || source,
-          utmMedium: req.body?.utmMedium || '',
-          utmCampaign: req.body?.utmCampaign || '',
+          event: leadType === 'podium_guest' ? 'podium_cta_claimed' : 'trial_claimed',
+          path: leadType === 'podium_guest' ? '/play' : '/',
+          target: leadType === 'podium_guest' ? 'podium-guest-pass' : 'free-host-pass',
+          utmSource: utmSource || source,
+          utmMedium,
+          utmCampaign,
+          utmContent,
+          refCode,
           sessionId: req.body?.sessionId || req.headers['x-whisoo-sid'] || '',
           ip,
           ua: req.headers['user-agent'] || '',
           ignoreBot: false,
         });
-        log(`[trial] Free Host Pass emailed to ${lead.email} (source: ${source}, delivered: ${!!mail.sent})`);
+        log(`[trial] Free Host Pass (${leadType}) emailed to ${lead.email} (source: ${lead.source}, delivered: ${!!mail.sent})`);
         return {
           status: 200,
           setCookieCanonical: norm.canonical,
@@ -3529,7 +3999,7 @@ export function createAppServer(options = {}) {
             ok: true,
             email: lead.email,
             leadToken: lead.leadToken,
-            hasPhone: false,
+            hasPhone: !!lead.phone,
             maxPlayers: TRIAL_PLAN.maxPlayers,
             keyValidDays: TRIAL_PLAN.keyValidDays,
             emailDelivered: !!mail.sent,
@@ -3548,6 +4018,456 @@ export function createAppServer(options = {}) {
         res.setHeader('Retry-After', String(Math.max(1, Math.ceil(outcome.retryAfterMs / 1000))));
       }
       res.status(outcome.status).json(outcome.body);
+  });
+
+  api.post('/trial/claim', handleTrialClaim);
+  api.post('/leads/trial', handleTrialClaim);
+
+  // ---- Step-2 Trial Lead Enrichment (lead_segment + heard_from) ---------------
+  api.patch(
+    '/leads/enrich',
+    wrap(async (req, res) => {
+      if (isStagingEnv) {
+        res.status(403).json({ ok: false, error: 'Self-serve lead capture is disabled on staging.' });
+        return;
+      }
+      const ip = clientIpFromReq(req);
+      const ipLim = await data.hitRateLimit(`lead:enrich:ip:${ip}`, { max: 20, windowMs: 10 * 60 * 1000 });
+      if (!ipLim.allowed) {
+        sendRateLimited(res, 'Too many update attempts. Please wait a few minutes.', ipLim.retryAfterMs);
+        return;
+      }
+      const leadToken = String(req.body?.leadToken || '').trim();
+      if (!leadToken) {
+        res.status(400).json({ ok: false, error: 'Missing lead token.' });
+        return;
+      }
+      const lead = await data.getLeadByToken(leadToken);
+      if (!lead) {
+        res.status(404).json({ ok: false, error: 'Lead record not found.' });
+        return;
+      }
+      const prevSeg = lead.leadSegment || '';
+      const rawSeg = req.body?.leadSegment ?? req.body?.lead_segment;
+      const seg = rawSeg !== undefined ? cleanLeadSegment(rawSeg) : lead.leadSegment || '';
+      const rawHeard = req.body?.heardFrom ?? req.body?.heard_from;
+      const heardDetail = cleanLeadText(req.body?.heardFromDetail ?? req.body?.heard_from_detail, 60);
+      let heardFrom = lead.heardFrom || '';
+      if (rawHeard !== undefined) {
+        const baseHeard = cleanLeadText(rawHeard, 40);
+        heardFrom = baseHeard && heardDetail ? `${baseHeard}: ${heardDetail}` : baseHeard || heardDetail;
+      } else if (heardDetail) {
+        heardFrom = heardDetail;
+      }
+      const organization = req.body?.organization !== undefined ? cleanLeadText(req.body.organization, 80) : lead.organization || '';
+      const groupSize = req.body?.groupSize !== undefined ? cleanLeadText(req.body.groupSize, 24) : lead.groupSize || '';
+      const eventDate = req.body?.eventDate !== undefined ? cleanLeadText(req.body.eventDate, 32) : lead.eventDate || '';
+
+      lead.leadSegment = seg;
+      lead.heardFrom = heardFrom;
+      lead.organization = organization;
+      lead.groupSize = groupSize;
+      lead.eventDate = eventDate;
+      await data.saveLead(lead);
+
+      const sid = req.body?.sessionId || req.headers['x-whisoo-sid'] || '';
+      if (rawSeg !== undefined && seg) {
+        analytics.record({
+          event: 'segment_selected',
+          path: '/',
+          target: seg,
+          utmSource: lead.utmSource || lead.source || 'direct',
+          utmMedium: lead.utmMedium || '',
+          utmCampaign: lead.utmCampaign || '',
+          utmContent: lead.utmContent || '',
+          refCode: lead.refCode || '',
+          sessionId: sid,
+          ip,
+          ua: req.headers['user-agent'] || '',
+          ignoreBot: false,
+        });
+      }
+      if ((rawHeard !== undefined || heardDetail) && heardFrom) {
+        analytics.record({
+          event: 'heard_from_saved',
+          path: '/',
+          target: heardFrom.slice(0, 60),
+          utmSource: lead.utmSource || lead.source || 'direct',
+          utmMedium: lead.utmMedium || '',
+          utmCampaign: lead.utmCampaign || '',
+          utmContent: lead.utmContent || '',
+          refCode: lead.refCode || '',
+          sessionId: sid,
+          ip,
+          ua: req.headers['user-agent'] || '',
+          ignoreBot: false,
+        });
+      }
+
+      if (seg && seg !== prevSeg && ['team', 'campus', 'venue'].includes(seg)) {
+        await maybeAlertFounder(lead, { forceIfSegmentChanged: true }).catch(() => {});
+      }
+
+      res.json({
+        ok: true,
+        leadSegment: lead.leadSegment,
+        heardFrom: lead.heardFrom,
+      });
+    }),
+  );
+
+  // ---- P1 Capture Surface: Team, Campus & Venue Run-of-Show Kit ---------------
+  api.post(
+    '/leads/team',
+    wrap(async (req, res) => {
+      if (isStagingEnv) {
+        res.status(403).json({ ok: false, error: 'Self-serve lead capture is disabled on staging.' });
+        return;
+      }
+      const ip = clientIpFromReq(req);
+      const burst = await data.hitRateLimit(`lead:team:ip:${ip}`, { max: 6, windowMs: 10 * 60 * 1000 });
+      if (!burst.allowed) {
+        sendRateLimited(res, 'Too many requests. Please wait a few minutes and try again.', burst.retryAfterMs);
+        return;
+      }
+      if (String(req.body?.website || '').trim()) {
+        res.json({ ok: true, message: 'Check your inbox! We sent your 60-Minute Host Run-of-Show and preview pass.' });
+        return;
+      }
+      const norm = normalizeEmail(req.body?.email, { env });
+      if (!norm.ok) {
+        res.status(400).json({ ok: false, code: norm.code, error: norm.error });
+        return;
+      }
+      if (!skipMxCheck) {
+        const mx = await verifyEmailDomain(norm.domain, { resolveMx: resolveMxImpl, env, skipCache: !!resolveMxImpl });
+        if (!mx.ok) {
+          res.status(400).json({ ok: false, code: mx.code, error: mx.error });
+          return;
+        }
+      }
+      const name = cleanLeadText(req.body?.name, 60);
+      const organization = cleanLeadText(req.body?.organization, 80);
+      const groupSize = cleanLeadText(req.body?.groupSize || req.body?.group_size, 24);
+      const eventDate = cleanLeadText(req.body?.eventDate || req.body?.event_date, 32);
+      const rawSeg = cleanLeadSegment(req.body?.leadSegment || req.body?.lead_segment || req.body?.segment);
+      const leadSegment = ['team', 'campus', 'venue'].includes(rawSeg) ? rawSeg : 'team';
+      const utmSource = cleanUtm(req.body?.utmSource || req.body?.utm_source, 48);
+      const utmMedium = cleanUtm(req.body?.utmMedium || req.body?.utm_medium, 48);
+      const utmCampaign = cleanUtm(req.body?.utmCampaign || req.body?.utm_campaign, 64);
+      const utmContent = cleanUtm(req.body?.utmContent || req.body?.utm_content, 64);
+      const refCode = cleanUtm(req.body?.refCode || req.body?.ref_code || req.body?.ref, 64);
+      const referrer = cleanUtm(req.body?.referrer, 120);
+      const source = deriveSource({ utmSource, referrer });
+      const hostBaseUrl = hostBaseUrlFor(req);
+      const marketingUrl = marketingBaseUrlFor(req);
+
+      const outcome = await withKeyLock(`lead:team:${norm.canonical}`, async () => {
+        const now = Date.now();
+        const existing = await data.getLead(norm.canonical);
+        let previewKeyId = '';
+        let keyExpiresAt = existing?.keyExpiresAt || null;
+
+        if (existing?.keyId) {
+          const existingKey = await data.getKey(existing.keyId);
+          if (existingKey && !existingKey.usedAt && !existingKey.revokedAt && (!existingKey.expiresAt || existingKey.expiresAt > now)) {
+            previewKeyId = existingKey.id;
+          }
+        }
+        if (!previewKeyId) {
+          const dailyLim = await data.checkRateLimit('trial:global:day', { max: TRIAL_DAILY_CAP, windowMs: TRIAL_DAILY_WINDOW_MS, now });
+          if (dailyLim.allowed) {
+            keyExpiresAt = now + TRIAL_PLAN.keyValidDays * 24 * 60 * 60 * 1000;
+            const previewKey = await data.createKey({
+              label: `${leadSegment.toUpperCase()} Preview Pass`,
+              createdBy: 'team_kit',
+              tier: 'trial',
+              maxPlayers: TRIAL_PLAN.maxPlayers,
+              sessionHours: TRIAL_PLAN.sessionHours,
+              expiresAt: keyExpiresAt,
+              buyerEmail: norm.email,
+            });
+            previewKeyId = previewKey.id;
+            await data.recordRateLimitHit('trial:global:day', { windowMs: TRIAL_DAILY_WINDOW_MS, now });
+          }
+        }
+
+        const leadToken = existing?.leadToken || makeToken(20);
+        const unsubscribeToken = existing?.unsubscribeToken || makeToken(20);
+        const lead = {
+          ...(existing || {}),
+          canonicalEmail: norm.canonical,
+          email: norm.email,
+          name: name || existing?.name || '',
+          organization: organization || existing?.organization || '',
+          groupSize: groupSize || existing?.groupSize || '',
+          eventDate: eventDate || existing?.eventDate || '',
+          leadType: 'team_kit',
+          leadSegment,
+          marketingOptIn: req.body?.marketingOptIn !== false,
+          source: existing?.source && existing.source !== 'direct' ? existing.source : source,
+          utmSource: existing?.utmSource || utmSource,
+          utmMedium: existing?.utmMedium || utmMedium,
+          utmCampaign: existing?.utmCampaign || utmCampaign,
+          utmContent: existing?.utmContent || utmContent,
+          refCode: existing?.refCode || refCode,
+          referrer: existing?.referrer || referrer,
+          keyId: previewKeyId || existing?.keyId || null,
+          keyExpiresAt: keyExpiresAt || existing?.keyExpiresAt || null,
+          leadToken,
+          unsubscribeToken,
+          createdAt: existing?.createdAt || now,
+          lastEmailSentAt: now,
+        };
+        await data.saveLead(lead);
+
+        const plans = getPlans(env);
+        const teamUrl = plans.find((p) => p.id === 'team')?.checkoutUrl || `${marketingUrl}/#pricing`;
+        const venueUrl = plans.find((p) => p.id === 'venue')?.checkoutUrl || `${marketingUrl}/#pricing`;
+        const mail = await sendTeamRunOfShowEmail({
+          to: norm.email,
+          name: lead.name,
+          organization: lead.organization,
+          leadSegment,
+          previewKeyId,
+          teamCheckoutUrl: teamUrl,
+          venueCheckoutUrl: venueUrl,
+          hostBaseUrl,
+          marketingUrl,
+          unsubUrl: unsubUrlFor(req, unsubscribeToken),
+          env,
+          fetchImpl,
+        });
+        if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
+        if (lead.marketingOptIn) {
+          syncResendContact({ email: lead.email, firstName: lead.name, unsubscribed: false, env, fetchImpl }).catch(() => {});
+        }
+        await maybeAlertFounder(lead, { forceIfSegmentChanged: true }).catch(() => {});
+
+        analytics.record({
+          event: 'team_lead_submitted',
+          path: '/',
+          target: leadSegment,
+          utmSource: utmSource || source,
+          utmMedium,
+          utmCampaign,
+          utmContent,
+          refCode,
+          sessionId: req.body?.sessionId || req.headers['x-whisoo-sid'] || '',
+          ip,
+          ua: req.headers['user-agent'] || '',
+          meta: { groupSize, org: organization.slice(0, 40) },
+          ignoreBot: false,
+        });
+        log(`[leads] Team/Venue kit sent to ${lead.email} (${leadSegment}${organization ? ` · ${organization}` : ''})`);
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            email: lead.email,
+            leadToken,
+            previewIncluded: !!previewKeyId,
+            message: 'Sent! Check your inbox for the 60-Minute Host Run-of-Show, pass links, and TV preview key.',
+          },
+        };
+      });
+      res.status(outcome.status).json(outcome.body);
+    }),
+  );
+
+  // ---- P1 Capture Surface: "Not Hosting This Week?" (later_host) --------------
+  api.post(
+    '/leads/later-host',
+    wrap(async (req, res) => {
+      if (isStagingEnv) {
+        res.status(403).json({ ok: false, error: 'Self-serve lead capture is disabled on staging.' });
+        return;
+      }
+      const ip = clientIpFromReq(req);
+      const burst = await data.hitRateLimit(`lead:later:ip:${ip}`, { max: 8, windowMs: 10 * 60 * 1000 });
+      if (!burst.allowed) {
+        sendRateLimited(res, 'Too many requests. Please wait a few minutes and try again.', burst.retryAfterMs);
+        return;
+      }
+      if (String(req.body?.website || '').trim()) {
+        res.json({ ok: true, message: 'Saved! Check your inbox for the 7-Game Cheat Sheet.' });
+        return;
+      }
+      const norm = normalizeEmail(req.body?.email, { env });
+      if (!norm.ok) {
+        res.status(400).json({ ok: false, code: norm.code, error: norm.error });
+        return;
+      }
+      if (!skipMxCheck) {
+        const mx = await verifyEmailDomain(norm.domain, { resolveMx: resolveMxImpl, env, skipCache: !!resolveMxImpl });
+        if (!mx.ok) {
+          res.status(400).json({ ok: false, code: mx.code, error: mx.error });
+          return;
+        }
+      }
+      const utmSource = cleanUtm(req.body?.utmSource || req.body?.utm_source, 48);
+      const utmMedium = cleanUtm(req.body?.utmMedium || req.body?.utm_medium, 48);
+      const utmCampaign = cleanUtm(req.body?.utmCampaign || req.body?.utm_campaign, 64);
+      const utmContent = cleanUtm(req.body?.utmContent || req.body?.utm_content, 64);
+      const refCode = cleanUtm(req.body?.refCode || req.body?.ref_code || req.body?.ref, 64);
+      const referrer = cleanUtm(req.body?.referrer, 120);
+      const source = deriveSource({ utmSource, referrer });
+      const marketingUrl = marketingBaseUrlFor(req);
+      const now = Date.now();
+
+      const existing = await data.getLead(norm.canonical);
+      const leadToken = existing?.leadToken || makeToken(20);
+      const unsubscribeToken = existing?.unsubscribeToken || makeToken(20);
+      const lead = {
+        ...(existing || {}),
+        canonicalEmail: norm.canonical,
+        email: norm.email,
+        leadType: existing?.keyId ? existing.leadType || 'trial' : 'later_host',
+        marketingOptIn: true,
+        source: existing?.source && existing.source !== 'direct' ? existing.source : source,
+        utmSource: existing?.utmSource || utmSource,
+        utmMedium: existing?.utmMedium || utmMedium,
+        utmCampaign: existing?.utmCampaign || utmCampaign,
+        utmContent: existing?.utmContent || utmContent,
+        refCode: existing?.refCode || refCode,
+        referrer: existing?.referrer || referrer,
+        leadToken,
+        unsubscribeToken,
+        createdAt: existing?.createdAt || now,
+        lastEmailSentAt: now,
+      };
+      await data.saveLead(lead);
+
+      const mail = await sendLaterHostCheatSheetEmail({
+        to: norm.email,
+        marketingUrl,
+        unsubUrl: unsubUrlFor(req, unsubscribeToken),
+        gameCount: listGameMetas().length,
+        env,
+        fetchImpl,
+      });
+      if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
+      syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
+      await maybeAlertFounder(lead).catch(() => {});
+
+      analytics.record({
+        event: 'later_host_saved',
+        path: '/',
+        target: 'cheat-sheet',
+        utmSource: utmSource || source,
+        utmMedium,
+        utmCampaign,
+        utmContent,
+        refCode,
+        sessionId: req.body?.sessionId || req.headers['x-whisoo-sid'] || '',
+        ip,
+        ua: req.headers['user-agent'] || '',
+        ignoreBot: false,
+      });
+      res.json({
+        ok: true,
+        email: lead.email,
+        message: 'Sent! Check your inbox for the 7-Game Cheat Sheet — your free pass timer stays paused until you activate.',
+      });
+    }),
+  );
+
+  // ---- P1 Capture Surface: Remote Video-Call Play Waitlist --------------------
+  api.post(
+    '/leads/waitlist',
+    wrap(async (req, res) => {
+      if (isStagingEnv) {
+        res.status(403).json({ ok: false, error: 'Self-serve waitlist is disabled on staging.' });
+        return;
+      }
+      const ip = clientIpFromReq(req);
+      const burst = await data.hitRateLimit(`lead:waitlist:ip:${ip}`, { max: 8, windowMs: 10 * 60 * 1000 });
+      if (!burst.allowed) {
+        sendRateLimited(res, 'Too many requests. Please wait a few minutes and try again.', burst.retryAfterMs);
+        return;
+      }
+      if (String(req.body?.website || '').trim()) {
+        res.json({ ok: true, message: 'You’re on the Remote Beta waitlist!' });
+        return;
+      }
+      const norm = normalizeEmail(req.body?.email, { env });
+      if (!norm.ok) {
+        res.status(400).json({ ok: false, code: norm.code, error: norm.error });
+        return;
+      }
+      if (!skipMxCheck) {
+        const mx = await verifyEmailDomain(norm.domain, { resolveMx: resolveMxImpl, env, skipCache: !!resolveMxImpl });
+        if (!mx.ok) {
+          res.status(400).json({ ok: false, code: mx.code, error: mx.error });
+          return;
+        }
+      }
+      const groupSize = cleanLeadText(req.body?.groupSize || req.body?.teamSize || req.body?.team_size, 24);
+      const utmSource = cleanUtm(req.body?.utmSource || req.body?.utm_source, 48);
+      const utmMedium = cleanUtm(req.body?.utmMedium || req.body?.utm_medium, 48);
+      const utmCampaign = cleanUtm(req.body?.utmCampaign || req.body?.utm_campaign, 64);
+      const utmContent = cleanUtm(req.body?.utmContent || req.body?.utm_content, 64);
+      const refCode = cleanUtm(req.body?.refCode || req.body?.ref_code || req.body?.ref, 64);
+      const referrer = cleanUtm(req.body?.referrer, 120);
+      const source = deriveSource({ utmSource, referrer });
+      const marketingUrl = marketingBaseUrlFor(req);
+      const now = Date.now();
+
+      const existing = await data.getLead(norm.canonical);
+      const leadToken = existing?.leadToken || makeToken(20);
+      const unsubscribeToken = existing?.unsubscribeToken || makeToken(20);
+      const lead = {
+        ...(existing || {}),
+        canonicalEmail: norm.canonical,
+        email: norm.email,
+        leadType: existing?.keyId ? existing.leadType || 'trial' : 'remote_waitlist',
+        groupSize: groupSize || existing?.groupSize || '',
+        marketingOptIn: true,
+        source: existing?.source && existing.source !== 'direct' ? existing.source : source,
+        utmSource: existing?.utmSource || utmSource,
+        utmMedium: existing?.utmMedium || utmMedium,
+        utmCampaign: existing?.utmCampaign || utmCampaign,
+        utmContent: existing?.utmContent || utmContent,
+        refCode: existing?.refCode || refCode,
+        referrer: existing?.referrer || referrer,
+        leadToken,
+        unsubscribeToken,
+        createdAt: existing?.createdAt || now,
+        lastEmailSentAt: now,
+      };
+      await data.saveLead(lead);
+
+      const mail = await sendRemoteWaitlistEmail({
+        to: norm.email,
+        groupSize: lead.groupSize,
+        marketingUrl,
+        unsubUrl: unsubUrlFor(req, unsubscribeToken),
+        env,
+        fetchImpl,
+      });
+      if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
+      syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
+      await maybeAlertFounder(lead).catch(() => {});
+
+      analytics.record({
+        event: 'waitlist_joined',
+        path: '/',
+        target: groupSize || 'remote-beta',
+        utmSource: utmSource || source,
+        utmMedium,
+        utmCampaign,
+        utmContent,
+        refCode,
+        sessionId: req.body?.sessionId || req.headers['x-whisoo-sid'] || '',
+        ip,
+        ua: req.headers['user-agent'] || '',
+        ignoreBot: false,
+      });
+      res.json({
+        ok: true,
+        email: lead.email,
+        message: 'You’re on the Remote Beta list — we’ll email you first when Zoom, Google Meet & Teams play opens.',
+      });
     }),
   );
 
@@ -3684,6 +4604,8 @@ export function createAppServer(options = {}) {
             id: k.id,
             label: k.label,
             used: !!k.usedAt,
+            reusable: !!k.reusable,
+            useCount: k.useCount || 0,
             revoked: !!k.revokedAt,
             maxPlayers: k.maxPlayers || null,
             sessionHours: k.sessionHours || null,
@@ -3857,6 +4779,7 @@ export function createAppServer(options = {}) {
         return;
       }
       await data.saveCampaign(result.record);
+      if (result.sent > 0) await data.recordDailyEmailSend('campaign', result.sent);
       log(`[campaigns] ${result.record.templateId} → ${result.record.segment}: ${result.sent}/${result.total} sent`);
       res.status(result.ok ? 200 : 502).json({
         ok: result.ok,
@@ -3927,6 +4850,7 @@ export function createAppServer(options = {}) {
         const maxPlayers = action.maxPlayers ? Math.trunc(Number(action.maxPlayers)) : null;
         const sessionHours = action.sessionHours ? Number(action.sessionHours) : null;
         const validDays = action.validDays ? Number(action.validDays) : null;
+        const reusable = !!action.reusable;
         const expiresAt = validDays && validDays > 0 ? Date.now() + Math.round(validDays * 24 * 3600 * 1000) : null;
         const created = [];
         for (let i = 0; i < count; i++) {
@@ -3938,10 +4862,70 @@ export function createAppServer(options = {}) {
               maxPlayers: Number.isFinite(maxPlayers) && maxPlayers > 0 ? maxPlayers : null,
               sessionHours: Number.isFinite(sessionHours) && sessionHours > 0 ? sessionHours : null,
               expiresAt,
+              reusable,
             }),
           );
         }
         res.json({ ok: true, keys: created });
+        return;
+      }
+
+      if (type === 'extendLeadKey') {
+        const canonical = String(action.canonicalEmail || '').trim().toLowerCase();
+        const days = Math.min(90, Math.max(1, Math.trunc(Number(action.days) || 7)));
+        const lead = canonical ? await data.getLead(canonical) : null;
+        if (!lead || !lead.keyId) {
+          res.status(404).json({ ok: false, error: 'Lead or associated host key not found.' });
+          return;
+        }
+        const key = await data.getKey(lead.keyId);
+        if (!key || key.revokedAt || (!key.reusable && key.usedAt)) {
+          res.status(409).json({ ok: false, error: 'This lead’s key has already been used or revoked.' });
+          return;
+        }
+        const baseTs = Math.max(Date.now(), Number(key.expiresAt || 0));
+        const nextExp = baseTs + days * 24 * 60 * 60 * 1000;
+        key.expiresAt = nextExp;
+        await data.saveKey(key);
+        lead.keyExpiresAt = nextExp;
+        lead.expiryReminderSentAt = null;
+        await data.saveLead(lead);
+        log(`[admin] Extended key ${key.id} for ${lead.email} by +${days}d`);
+        res.json({ ok: true, keyId: key.id, expiresAt: nextExp });
+        return;
+      }
+
+      if (type === 'sendVipKey') {
+        const canonical = String(action.canonicalEmail || '').trim().toLowerCase();
+        const lead = canonical ? await data.getLead(canonical) : null;
+        if (!lead || !lead.email) {
+          res.status(404).json({ ok: false, error: 'Lead not found.' });
+          return;
+        }
+        const expiresAt = Date.now() + 90 * 24 * 60 * 60 * 1000;
+        const vipKey = await data.createKey({
+          label: `VIP Host Pass (${lead.organization || lead.email})`,
+          createdBy: 'admin:' + admin.token.slice(0, 6),
+          tier: 'party',
+          maxPlayers: 40,
+          sessionHours: 24,
+          expiresAt,
+          buyerEmail: lead.email,
+        });
+        const mail = await sendPassEmail({
+          to: lead.email,
+          plan: { name: 'VIP Host Pass (40 Players)', maxPlayers: 40, sessionHours: 24, keyValidDays: 90 },
+          keys: [vipKey],
+          orderId: `VIP-${vipKey.id.slice(0, 8).toUpperCase()}`,
+          hostBaseUrl: hostBaseUrlFor(req),
+          marketingUrl: marketingBaseUrlFor(req),
+          gameCount: listGameMetas().length,
+          env,
+          fetchImpl,
+        });
+        if (mail.sent) await data.recordDailyEmailSend('transactional', 1);
+        log(`[admin] Minted VIP 40p key ${vipKey.id} for ${lead.email} (emailed: ${!!mail.sent})`);
+        res.json({ ok: true, key: vipKey, emailed: !!mail.sent });
         return;
       }
 
