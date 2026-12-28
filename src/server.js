@@ -3052,8 +3052,12 @@ export function createAppServer(options = {}) {
   // -------------------------------------------------------------------------
 
   if (serveStatic) {
+    const sendNoCacheHtml = (res, file) => {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.sendFile(path.join(PUBLIC_DIR, file));
+    };
     for (const page of ['play', 'tv', 'host', 'privacy', 'terms']) {
-      app.get(`/${page}`, (req, res) => res.sendFile(path.join(PUBLIC_DIR, `${page}.html`)));
+      app.get(`/${page}`, (req, res) => sendNoCacheHtml(res, `${page}.html`));
     }
     // Never expose /admin.html via express.static; only serve admin console at
     // ADMIN_PATH (default /admin locally) and never on the marketing apex domain.
@@ -3075,7 +3079,7 @@ export function createAppServer(options = {}) {
       const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
       res.redirect(302, `/play${qs}`);
     });
-    app.get('/marketing', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'marketing.html')));
+    app.get('/marketing', (req, res) => sendNoCacheHtml(res, 'marketing.html'));
     app.get('/', (req, res) => {
       // play.whisoo.com goes straight to /host (with Buy Passes & Join links);
       // whisoo.com (and localhost) serve the conversion marketing landing page.
@@ -3084,14 +3088,18 @@ export function createAppServer(options = {}) {
         res.redirect(302, '/host');
         return;
       }
-      res.sendFile(path.join(PUBLIC_DIR, 'marketing.html'));
+      sendNoCacheHtml(res, 'marketing.html');
     });
     app.use(
       express.static(PUBLIC_DIR, {
         etag: true,
         index: false,
         setHeaders(res, filePath) {
-          if (filePath.endsWith('sw.js') || filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+          // Always revalidate HTML, JS, CSS, SVG & manifest with ETag so Cloudflare
+          // and browsers pick up new deploys immediately instead of serving stale 4h edge cache.
+          if (/\.(html|js|css|svg|webmanifest|png)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          }
         },
       }),
     );
