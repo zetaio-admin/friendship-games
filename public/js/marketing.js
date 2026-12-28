@@ -688,6 +688,7 @@ hydrateGames();
 // ---------------------------------------------------------------------------
 let livePlans = {};
 let pricingEnabled = false;
+let isStagingSite = /^(staging|play-staging)\./i.test(location.hostname);
 
 async function hydratePlans() {
   try {
@@ -695,8 +696,15 @@ async function hydratePlans() {
     const res = await apiGet(base, '/billing/plans');
     if (res.ok && res.json) {
       pricingEnabled = !!res.json.pricingEnabled;
+      if (res.json.staging) isStagingSite = true;
       for (const p of res.json.plans || []) livePlans[p.id] = p;
-      if (pricingEnabled) {
+      if (isStagingSite) {
+        const pricingSec = document.getElementById('pricing');
+        if (pricingSec) pricingSec.hidden = true;
+        document.querySelectorAll('a[href="#pricing"], [data-open-trial]').forEach((el) => {
+          el.hidden = true;
+        });
+      } else if (pricingEnabled) {
         document.querySelectorAll('[data-buy-plan]').forEach((el) => {
           const plan = livePlans[el.dataset.buyPlan || 'night'];
           if (plan?.checkoutUrl && el.tagName === 'A') {

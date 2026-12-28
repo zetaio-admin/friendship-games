@@ -367,6 +367,7 @@ function renderCreate() {
   document.title = 'Host — Whisoo';
   const passHref = buyPassUrl();
   const trialHref = trialPassUrl();
+  const onStaging = /^(staging|play-staging)\./i.test(location.hostname);
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
@@ -374,20 +375,36 @@ function renderCreate() {
         <h1>Host a game night</h1>
         <p>One room, one scoreboard — every Whisoo game included.</p>
       </header>
-      <div class="card auth-card host-pass-cta">
-        <div class="hpc-copy">
-          <span class="pill">First night free</span>
-          <div>
-            <b>Need a host key?</b>
-            <span>Try 1 night free (up to 8 players) or grab a prepaid pass from $5.99.</span>
-          </div>
-        </div>
-        <div class="hpc-actions">
-          <a class="btn primary small" id="try-free-cta" href="${esc(trialHref)}">Try 1 Night Free</a>
-          <a class="btn ghost small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass</a>
-          <a class="btn ghost small" href="/play">Join as Player</a>
-        </div>
-      </div>
+      ${
+        onStaging
+          ? `<div class="card auth-card host-pass-cta">
+              <div class="hpc-copy">
+                <span class="pill">Staging Sandbox</span>
+                <div>
+                  <b>Admin-only pass minting</b>
+                  <span>Public pricing &amp; trials are disabled on staging. Mint a single-use host key from Admin to test.</span>
+                </div>
+              </div>
+              <div class="hpc-actions">
+                <a class="btn primary small" href="/admin#keys">Open Admin Keys</a>
+                <a class="btn ghost small" href="/play">Join as Player</a>
+              </div>
+            </div>`
+          : `<div class="card auth-card host-pass-cta">
+              <div class="hpc-copy">
+                <span class="pill">First night free</span>
+                <div>
+                  <b>Need a host key?</b>
+                  <span>Try 1 night free (up to 8 players) or grab a prepaid pass from $5.99.</span>
+                </div>
+              </div>
+              <div class="hpc-actions">
+                <a class="btn primary small" id="try-free-cta" href="${esc(trialHref)}">Try 1 Night Free</a>
+                <a class="btn ghost small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass</a>
+                <a class="btn ghost small" href="/play">Join as Player</a>
+              </div>
+            </div>`
+      }
       <form id="create-form" class="card auth-card" autocomplete="off">
         <label class="field"><span class="label-row">Session creation key ${tipBtn('Single-use host key from your Whisoo Pass email receipt.', 'About session creation key')}</span>
           <input id="f-key" class="mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${esc(form.creationKey)}" required>

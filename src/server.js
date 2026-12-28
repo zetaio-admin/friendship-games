@@ -2906,15 +2906,19 @@ export function createAppServer(options = {}) {
 
   // ---- Prepaid Game Night Pass catalog, billing webhook & order claim ----------
   api.get('/billing/plans', (req, res) => {
-    const pricingEnabled = isPricingEnabled(env);
+    const pricingEnabled = !isStagingEnv && isPricingEnabled(env);
     const plans = pricingEnabled ? getPlans(env) : [];
     const billingEnabled = pricingEnabled && plans.some((p) => !!p.checkoutUrl);
-    res.json({ ok: true, pricingEnabled, plans, billingEnabled });
+    res.json({ ok: true, pricingEnabled, plans, billingEnabled, staging: isStagingEnv });
   });
 
   api.post(
     '/billing/webhook',
     wrap(async (req, res) => {
+      if (isStagingEnv) {
+        res.status(403).json({ ok: false, error: 'Public checkout is disabled on staging. Mint passes via Admin.' });
+        return;
+      }
       const stripeSig = req.headers['stripe-signature'];
       const lemonSig = req.headers['x-signature'];
       const gumroadSecretHeader = req.query.gumroad_secret || req.headers['x-gumroad-secret'];
@@ -3130,6 +3134,13 @@ export function createAppServer(options = {}) {
   api.post(
     '/trial/claim',
     wrap(async (req, res) => {
+      if (isStagingEnv) {
+        res.status(403).json({
+          ok: false,
+          error: 'Self-serve passes are disabled on staging. Only an admin can mint host keys in /admin.',
+        });
+        return;
+      }
       const ip = clientIpFromReq(req);
       const subnet = subnetFromIp(ip);
 
@@ -3505,6 +3516,10 @@ export function createAppServer(options = {}) {
   api.post(
     '/trial/phone',
     wrap(async (req, res) => {
+      if (isStagingEnv) {
+        res.status(403).json({ ok: false, error: 'Self-serve trials are disabled on staging.' });
+        return;
+      }
       const ip = clientIpFromReq(req);
       const ipLim = await data.hitRateLimit(`trial:phone:ip:${ip}`, { max: 5, windowMs: 10 * 60 * 1000 });
       if (!ipLim.allowed) {

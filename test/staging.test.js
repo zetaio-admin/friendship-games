@@ -9,11 +9,14 @@ import { MemoryStore } from '../src/core/store.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 
-test('APP_ENV=staging sets X-Robots-Tag noindex, reports env=staging in health, and blocks bulk email blasts', async () => {
+test('APP_ENV=staging sets X-Robots-Tag noindex, disables pricing/trials so only Admin can mint keys, and blocks bulk email blasts', async () => {
   const prevEnv = process.env.APP_ENV;
   const prevAdmin = process.env.ADMIN_KEY;
+  const prevPricing = process.env.PRICING_ENABLED;
   process.env.APP_ENV = 'staging';
   process.env.ADMIN_KEY = 'staging-test-key';
+  // Even if PRICING_ENABLED=true is accidentally set in env, staging MUST force pricing off!
+  process.env.PRICING_ENABLED = 'true';
 
   const app = createAppServer({ store: new MemoryStore() });
   const port = await new Promise((resolve) => {
@@ -29,6 +32,29 @@ test('APP_ENV=staging sets X-Robots-Tag noindex, reports env=staging in health, 
     const hJson = await hRes.json();
     assert.equal(hJson.env, 'staging');
 
+    // Public pricing MUST be disabled on staging
+    const plansRes = await fetch(`${base}/api/billing/plans`);
+    assert.equal(plansRes.status, 200);
+    const plansJson = await plansRes.json();
+    assert.equal(plansJson.pricingEnabled, false);
+    assert.equal(plansJson.staging, true);
+    assert.deepEqual(plansJson.plans, []);
+
+    // Public webhook & self-serve trials MUST be blocked on staging
+    const whRes = await fetch(`${base}/api/billing/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(whRes.status, 403);
+
+    const trRes = await fetch(`${base}/api/trial/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'tester@example.com' }),
+    });
+    assert.equal(trRes.status, 403);
+
     // Log in as admin
     const login = await fetch(`${base}/api/admin/login`, {
       method: 'POST',
@@ -37,6 +63,17 @@ test('APP_ENV=staging sets X-Robots-Tag noindex, reports env=staging in health, 
     });
     assert.equal(login.status, 200);
     const cookie = login.headers.get('set-cookie')?.split(';')[0] || '';
+
+    // Admin CAN still mint host keys on staging
+    const mintRes = await fetch(`${base}/api/admin/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ type: 'createKeys', count: 1, label: 'Staging test pass' }),
+    });
+    assert.equal(mintRes.status, 200);
+    const mintJson = await mintRes.json();
+    assert.equal(mintJson.ok, true);
+    assert.ok(mintJson.keys?.[0]?.id);
 
     // Bulk campaign send MUST be blocked on staging
     const bulk = await fetch(`${base}/api/admin/campaigns/send`, {
@@ -53,6 +90,8 @@ test('APP_ENV=staging sets X-Robots-Tag noindex, reports env=staging in health, 
     else process.env.APP_ENV = prevEnv;
     if (prevAdmin === undefined) delete process.env.ADMIN_KEY;
     else process.env.ADMIN_KEY = prevAdmin;
+    if (prevPricing === undefined) delete process.env.PRICING_ENABLED;
+    else process.env.PRICING_ENABLED = prevPricing;
   }
 });
 

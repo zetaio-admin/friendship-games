@@ -21,7 +21,7 @@ export const DEFAULT_PLANS = [
     tier: 'night',
     features: [
       '1 single-use host session key',
-      'All 6 games in one room & scoreboard',
+      'Every Whisoo game in one room & scoreboard',
       'Up to 12 players (friends join free)',
       '12-hour session pass + TV pairing lock',
     ],
@@ -54,7 +54,7 @@ export const DEFAULT_PLANS = [
     priceCents: 1299,
     priceLabel: '$12.99',
     cadence: 'one-time · 24 hours',
-    description: 'Built for house parties, birthdays, and remote or in-person company team socials.',
+    description: 'Built for house parties, birthdays, and large in-person company team socials.',
     keyCount: 1,
     maxPlayers: 40,
     sessionHours: 24,
@@ -70,6 +70,8 @@ export const DEFAULT_PLANS = [
 ];
 
 export function isPricingEnabled(env = process.env) {
+  const appEnv = String(env.APP_ENV || '').trim().toLowerCase();
+  if (appEnv === 'staging' || appEnv === 'sandbox') return false;
   const v = String(env.PRICING_ENABLED || '').trim().toLowerCase();
   return v === '1' || v === 'true' || v === 'yes' || v === 'on';
 }
