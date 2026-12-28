@@ -1,7 +1,16 @@
 // Platform TV shell: enter session code → session waiting room (join QR, members,
 // tonight's standings, game rules slides) → mount the active game's TV module for play.
 // Visual language: "Midnight Studio" (see /css/kit.css + /css/tv.css).
-import { detectBase, makeSocket, forceReconnect, emitAck } from '/js/shared/conn.js';
+import {
+  detectBase,
+  makeSocket,
+  forceReconnect,
+  emitAck,
+  isEmbedded,
+  safeStorageGet,
+  safeStorageSet,
+  safeStorageRemove,
+} from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
 import { confetti } from '/js/shared/reveal.js';
 import { TvSound } from '/js/tv-sound.js';
@@ -17,11 +26,14 @@ let base = '';
 let socket = null;
 let payload = null;
 let phase = null; // 'waiting' | 'briefing' | 'dealing' | 'playing' | 'ended' | 'final'
+const embedded = isEmbedded();
+if (embedded) document.documentElement.dataset.embed = '1';
+
 const tvParams = new URLSearchParams(location.search);
 const urlTvCode = (tvParams.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 const urlTvToken = (tvParams.get('token') || '').trim();
-const savedTvCode = (localStorage.getItem('dp_tv_code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-const savedTvToken = (localStorage.getItem('dp_tv_token') || '').trim();
+const savedTvCode = (safeStorageGet('dp_tv_code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+const savedTvToken = (safeStorageGet('dp_tv_token') || '').trim();
 
 let attachedCode = urlTvCode || savedTvCode;
 let attachedToken = urlTvToken || (attachedCode && attachedCode === savedTvCode ? savedTvToken : '');
@@ -31,10 +43,10 @@ let currentScreen = ''; // 'landing' | 'pairing' | 'waiting' | 'briefing' | 'gam
 function persistTvPairing(code, token) {
   attachedCode = code || '';
   attachedToken = token || '';
-  if (attachedCode) localStorage.setItem('dp_tv_code', attachedCode);
-  else localStorage.removeItem('dp_tv_code');
-  if (attachedToken) localStorage.setItem('dp_tv_token', attachedToken);
-  else localStorage.removeItem('dp_tv_token');
+  if (attachedCode) safeStorageSet('dp_tv_code', attachedCode);
+  else safeStorageRemove('dp_tv_code');
+  if (attachedToken) safeStorageSet('dp_tv_token', attachedToken);
+  else safeStorageRemove('dp_tv_token');
   // Strip secret token from the address bar once stored locally so over-the-shoulder
   // viewers or TV screenshots never expose the pairing token.
   try {
@@ -116,7 +128,11 @@ async function boot() {
   wireChrome();
   socket = makeSocket(base, 'tv');
   wireSocket();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (!embedded && 'serviceWorker' in navigator) {
+    try {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    } catch {}
+  }
   if (!attachedCode) showLanding();
 }
 
@@ -143,7 +159,7 @@ function buildSkeleton() {
     <div class="tv-corner">
       <button type="button" data-theme-toggle title="Toggle light / dark mode (T)" aria-label="Toggle light or dark mode">${themeIconFor()}</button>
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">${TV_ICONS.soundOn}</button>
-      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">${TV_ICONS.fullscreen}</button>
+      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen"${embedded ? ' hidden' : ''}>${TV_ICONS.fullscreen}</button>
       <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">${TV_ICONS.reconnect}</span></button>
       <button type="button" data-tv-btn="leave" class="tv-close-btn" title="Change session" aria-label="Leave this session" hidden>${TV_ICONS.close}</button>
     </div>
@@ -182,7 +198,7 @@ function wireChrome() {
     if (currentScreen === 'game') return; // the game module handles its own keys (R/M/F/arrows)
     const k = e.key;
     if (k === 'm' || k === 'M') toggleMute();
-    else if (k === 'f' || k === 'F') toggleFullscreen();
+    else if (!embedded && (k === 'f' || k === 'F')) toggleFullscreen();
     else if (k === 't' || k === 'T') toggleTheme();
     else if (currentScreen === 'briefing') {
       if (k === 'ArrowRight' || k === ' ' || k === 'Enter' || k === 'PageDown') {

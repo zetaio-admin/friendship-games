@@ -11,6 +11,15 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Height-aware root scaling for meeting stage iframes (Google Meet / Zoom / Teams)
+   so shorter stages with participant filmstrips never clip vertical content. */
+html[data-embed='1'] {
+  font-size: clamp(9.5px, min(1.02vw, 1.8vh), 22px);
+}
+html[data-embed='1'] [data-tv-btn='fullscreen'] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   height: 100%;

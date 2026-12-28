@@ -1,7 +1,65 @@
 // Runtime connection helpers — work both on a standalone server (Hetzner/VPS/local,
-// base '') and on Vercel Functions (base '/api/server').
+// base '') and on Vercel Functions (base '/api/server'), plus iframe-safe auth &
+// storage fallbacks for Google Meet, Zoom, and Microsoft Teams embeds.
 
 let cachedBase = null;
+const memoryStore = new Map();
+
+export function isEmbedded() {
+  try {
+    const sp = new URLSearchParams(location.search);
+    const q = (sp.get('embed') || '').toLowerCase();
+    if (q === '1' || q === 'true' || q === 'meet' || q === 'zoom' || q === 'teams') return true;
+  } catch {}
+  try {
+    return typeof window !== 'undefined' && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function safeStorageGet(key, { session = false } = {}) {
+  try {
+    const store = session ? window.sessionStorage : window.localStorage;
+    const val = store.getItem(key);
+    if (val !== null) return val;
+  } catch {}
+  return memoryStore.has(key) ? memoryStore.get(key) : null;
+}
+
+export function safeStorageSet(key, value, { session = false } = {}) {
+  const str = String(value);
+  memoryStore.set(key, str);
+  try {
+    const store = session ? window.sessionStorage : window.localStorage;
+    store.setItem(key, str);
+  } catch {}
+}
+
+export function safeStorageRemove(key, { session = false } = {}) {
+  memoryStore.delete(key);
+  try {
+    const store = session ? window.sessionStorage : window.localStorage;
+    store.removeItem(key);
+  } catch {}
+}
+
+function authKeyFor(role) {
+  return role === 'host' ? 'whisoo_host_token' : 'whisoo_player_token';
+}
+
+export function setAuthToken(role, token) {
+  if (!token) return;
+  safeStorageSet(authKeyFor(role), String(token).trim(), { session: true });
+}
+
+export function getAuthToken(role) {
+  return (safeStorageGet(authKeyFor(role), { session: true }) || '').trim();
+}
+
+export function clearAuthToken(role) {
+  safeStorageRemove(authKeyFor(role), { session: true });
+}
 
 async function probeHealth(base) {
   try {
@@ -11,7 +69,7 @@ async function probeHealth(base) {
     clearTimeout(t);
     if (!res.ok) return false;
     const json = await res.json().catch(() => null);
-    return !!(json && json.app === 'dp-party');
+    return !!(json && (json.app === 'whisoo' || json.app === 'dp-party'));
   } catch {
     return false;
   }
@@ -51,7 +109,12 @@ export function forceReconnect(socket) {
 export function makeSocket(base, role = 'player') {
   const opts = {
     path: `${base}/socket.io`,
-    auth: { role },
+    // Dynamic auth callback: ensures every reconnect carries the freshest
+    // iframe-safe Bearer token when third-party cookies are blocked.
+    auth: (cb) => {
+      const token = role === 'host' || role === 'player' ? getAuthToken(role) : '';
+      cb(token ? { role, token } : { role });
+    },
     // Fast, aggressive reconnection for mobile Wi-Fi/cellular handoffs and
     // server restarts: retry every 300ms, backing off only to 2s.
     timeout: 20000,
@@ -142,10 +205,15 @@ export function makeSocket(base, role = 'player') {
   return socket;
 }
 
-export async function apiPost(base, path, body) {
+function authHeadersFor(opts = {}) {
+  const token = opts.token || (opts.role ? getAuthToken(opts.role) : '');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function apiPost(base, path, body, opts = {}) {
   const res = await fetch(`${base}/api${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeadersFor(opts) },
     credentials: 'same-origin',
     body: JSON.stringify(body || {}),
   });
@@ -153,23 +221,35 @@ export async function apiPost(base, path, body) {
   return { ok: res.ok && json.ok !== false, status: res.status, json, error: json.error };
 }
 
-export async function apiGet(base, path) {
-  const res = await fetch(`${base}/api${path}`, { credentials: 'same-origin', cache: 'no-store' });
+export async function apiGet(base, path, opts = {}) {
+  const res = await fetch(`${base}/api${path}`, {
+    headers: authHeadersFor(opts),
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
   const json = await res.json().catch(() => ({}));
   return { ok: res.ok && json.ok !== false, status: res.status, json, error: json.error };
 }
 
-export function emitAck(socket, event, data, timeoutMs = 6000) {
+export function emitAck(socket, event, payload, timeoutMs = 6000) {
   return new Promise((resolve) => {
     if (!socket || !socket.connected) {
-      resolve({ ok: false, error: 'You are offline. Wait for the connection to come back.' });
+      resolve({ ok: false, error: 'Connection lost. Reconnecting…' });
       return;
     }
-    const cb = (err, res) => {
-      if (err) resolve({ ok: false, error: 'The server did not respond. Try again.' });
-      else resolve(res || { ok: false, error: 'No response from the server.' });
+    let done = false;
+    const t = setTimeout(() => {
+      if (done) return;
+      done = true;
+      resolve({ ok: false, error: 'No response from the server. Check your connection and try again.' });
+    }, timeoutMs);
+    const finish = (res) => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      resolve(res || { ok: false, error: 'Empty response.' });
     };
-    if (data === undefined) socket.timeout(timeoutMs).emit(event, cb);
-    else socket.timeout(timeoutMs).emit(event, data, cb);
+    if (payload === undefined) socket.emit(event, finish);
+    else socket.emit(event, payload, finish);
   });
 }

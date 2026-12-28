@@ -951,3 +951,57 @@ body[data-screen='game'] .phone-reconnect.is-offline .conn-label { display: inli
 }
 .tpc-roster span, .tpc-live-strip span { color: var(--muted); font-weight: 600; margin-right: 4px; }
 .tpc-live-strip { width: 100%; max-width: 360px; padding: 10px 12px; border-radius: 10px; background: var(--ink-2); border: 1px solid var(--line); }
+
+/* ==========================================================================
+   MEETING SIDE-PANEL EMBED MODE (?embed=1 & 280–320px narrow panels)
+   ========================================================================== */
+html[data-embed='1'] body {
+  min-height: 100vh;
+}
+html[data-embed='1'] .landing {
+  padding: 16px 12px 24px;
+  gap: 12px;
+}
+html[data-embed='1'] .landing-brand h1 {
+  font-size: 1.45rem;
+}
+html[data-embed='1'] .join-card {
+  padding: 14px 12px;
+  gap: 10px;
+}
+html[data-embed='1'] .phone-reconnect {
+  right: 10px;
+  bottom: 10px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+html[data-embed='1'] .phone-theme-btn {
+  left: 10px;
+  bottom: 10px;
+  width: 34px;
+  height: 34px;
+}
+
+@media (max-width: 340px) {
+  .landing,
+  .screen-wrap,
+  .waiting-wrap {
+    padding-inline: 10px;
+  }
+  .join-card {
+    padding: 14px 12px;
+  }
+  .btn {
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+  .btn.big {
+    min-height: 48px;
+    font-size: 13px;
+  }
+  .field input {
+    font-size: 15px;
+    padding: 10px 11px;
+  }
+}

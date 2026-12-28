@@ -2,7 +2,7 @@
 // game module (dealing / playing / ended) → session final ranking.
 // Identity is the global dp_user cookie. Visual language: "Midnight Studio"
 // (/css/kit.css + /css/app.css). Sound: /js/phone-sound.js (unlocked on first tap).
-import { detectBase, makeSocket, forceReconnect, apiPost, emitAck } from '/js/shared/conn.js';
+import { detectBase, makeSocket, forceReconnect, apiPost, emitAck, isEmbedded, setAuthToken } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
 import { initTooltips } from '/js/shared/tooltip.js';
 import { PhoneSound } from '/js/phone-sound.js';
@@ -60,8 +60,12 @@ function isStaleState(p) {
   return false;
 }
 
+const embedded = isEmbedded();
+if (embedded) document.documentElement.dataset.embed = '1';
+
 const params = new URLSearchParams(location.search);
 let landCode = (params.get('session') || params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+landName = (params.get('name') || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
 
 // ---------------------------------------------------------------------------
 // Sound unlock + shared sound toggle (delegated, works on every screen)
@@ -131,7 +135,11 @@ async function boot() {
   base = await detectBase();
   socket = makeSocket(base, 'player');
   wireSocket();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (!embedded && 'serviceWorker' in navigator) {
+    try {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    } catch {}
+  }
 }
 
 function ensureReconnectButton() {
@@ -345,7 +353,8 @@ function renderLanding() {
   const codeInput = document.getElementById('code-input');
   const nameInput = document.getElementById('name-input');
   const phraseInput = document.getElementById('phrase-input');
-  if (landCode && !landName) nameInput.focus();
+  if (landCode && landName && !landPhrase) phraseInput.focus();
+  else if (landCode && !landName) nameInput.focus();
   else if (!landCode) codeInput.focus();
   codeInput.addEventListener('input', () => {
     codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -375,7 +384,7 @@ function renderLanding() {
     const btn = document.getElementById('join-btn');
     btn.disabled = true;
     btn.textContent = 'Joining…';
-    const res = await apiPost(base, '/join', { code, name, winningPhrase });
+    const res = await apiPost(base, '/join', { code, name, winningPhrase }, { role: 'player' });
     landBusy = false;
     if (!res.ok) {
       showErr(res.error || 'Could not join. Check the code and try again.');
@@ -383,6 +392,7 @@ function renderLanding() {
       btn.textContent = 'Join';
       return;
     }
+    if (res.json?.playerToken) setAuthToken('player', res.json.playerToken);
     sound.playLock();
     reconnectSocket();
   });

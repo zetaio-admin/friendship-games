@@ -96,6 +96,22 @@ function parseCookies(header) {
   return out;
 }
 
+function bearerTokenFromReq(req) {
+  const raw = String(req?.headers?.authorization || '').trim();
+  if (!raw.toLowerCase().startsWith('bearer ')) return '';
+  return raw.slice(7).trim();
+}
+
+function hostTokenFromReq(req) {
+  const cookies = parseCookies(req?.headers?.cookie);
+  return cookies.dp_host || bearerTokenFromReq(req) || '';
+}
+
+function playerTokenFromReq(req) {
+  const cookies = parseCookies(req?.headers?.cookie);
+  return cookies.dp_user || bearerTokenFromReq(req) || '';
+}
+
 function normalizeName(raw) {
   return String(raw ?? '')
     .replace(/[\u0000-\u001f\u007f]/g, '')
@@ -2567,14 +2583,37 @@ export function createAppServer(options = {}) {
   const appEnv = String(env.APP_ENV || 'production').trim().toLowerCase() || 'production';
   const isStagingEnv = appEnv === 'staging' || appEnv === 'sandbox';
 
-  // Protect staging/sandbox instances from search engine indexing on every response.
-  if (isStagingEnv) {
-    app.use((_req, res, next) => {
+  // OWASP secure headers + iframe framing policy (required for Zoom Apps,
+  // Google Meet Add-ons, and Microsoft Teams embeds). Admin routes remain
+  // strictly unframeable (frame-ancestors 'none').
+  const EMBED_FRAME_ANCESTORS =
+    "'self' https://meet.google.com https://*.meet.google.com https://*.zoom.us https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft";
+  const BASE_CSP_DIRECTIVES = [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://plausible.io https://www.googletagmanager.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com https://appssdk.zoom.us https://www.gstatic.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' ws: wss: https://www.google-analytics.com https://cloudflareinsights.com https://plausible.io https://us.i.posthog.com https://eu.i.posthog.com",
+    "media-src 'self' data: blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ];
+  const APP_CSP = [...BASE_CSP_DIRECTIVES, `frame-ancestors ${EMBED_FRAME_ANCESTORS}`].join('; ');
+  const ADMIN_CSP = [...BASE_CSP_DIRECTIVES, "frame-ancestors 'none'"].join('; ');
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    const isAdminRoute = req.path === adminPath || req.path.startsWith(`${adminPath}/`) || req.path === '/admin.html';
+    res.setHeader('Content-Security-Policy', isAdminRoute ? ADMIN_CSP : APP_CSP);
+    if (isStagingEnv) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       res.setHeader('X-Whisoo-Env', appEnv);
-      next();
-    });
-  }
+    }
+    next();
+  });
 
   // -------------------------------------------------------------------------
   // HTTP API
@@ -2646,8 +2685,8 @@ export function createAppServer(options = {}) {
         res.status(409).json({ ok: false, error: 'This game night pass has expired. Ask the host to open a new session.' });
         return;
       }
-      const cookies = parseCookies(req.headers.cookie);
-      let user = await data.getUserByToken(cookies.dp_user);
+      const existingPlayerToken = playerTokenFromReq(req);
+      let user = await data.getUserByToken(existingPlayerToken);
       if (user) rememberUser(user);
       rememberSession(session);
 
@@ -2673,7 +2712,7 @@ export function createAppServer(options = {}) {
         }
         setAuthCookie(req, res, 'dp_user', user.token, USER_COOKIE_MS);
         await broadcastSession(session);
-        res.json({ ok: true, session: { code: session.code, name: session.name }, resumed: true });
+        res.json({ ok: true, session: { code: session.code, name: session.name }, playerToken: user.token, resumed: true });
         return;
       }
 
@@ -2740,7 +2779,7 @@ export function createAppServer(options = {}) {
       setAuthCookie(req, res, 'dp_user', user.token, USER_COOKIE_MS);
       log(`[join] ${user.name} → session ${session.code} (${session.members.length} members, ${sessionScoreFor(session, user.id)} pts tonight)`);
       await broadcastSession(session);
-      res.json({ ok: true, session: { code: session.code, name: session.name } });
+      res.json({ ok: true, session: { code: session.code, name: session.name }, playerToken: user.token });
     }),
   );
 
@@ -2751,8 +2790,7 @@ export function createAppServer(options = {}) {
   api.get(
     '/host/state',
     wrap(async (req, res) => {
-      const cookies = parseCookies(req.headers.cookie);
-      let session = await data.getSessionByHostToken(cookies.dp_host);
+      let session = await data.getSessionByHostToken(hostTokenFromReq(req));
       if (!session) {
         res.status(401).json({ ok: false, error: 'No open host session.' });
         return;
@@ -2772,8 +2810,7 @@ export function createAppServer(options = {}) {
   api.post(
     '/host/create',
     wrap(async (req, res) => {
-      const cookies = parseCookies(req.headers.cookie);
-      const existing = await data.getSessionByHostToken(cookies.dp_host);
+      const existing = await data.getSessionByHostToken(hostTokenFromReq(req));
       if (existing) {
         res.status(409).json({ ok: false, error: 'You already have an open session. Close it before creating a new one.' });
         return;
@@ -2864,6 +2901,7 @@ export function createAppServer(options = {}) {
       log(`[session] "${session.name}" created by ${session.hostName} · code ${session.code} · starting points ${session.startingPoints}`);
       res.json({
         ok: true,
+        hostToken: session.hostToken,
         session: {
           id: session.id,
           code: session.code,
@@ -2900,7 +2938,7 @@ export function createAppServer(options = {}) {
       clearCodeMisses(ip);
       rememberSession(session);
       setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
-      res.json({ ok: true, session: { id: session.id, code: session.code, name: session.name } });
+      res.json({ ok: true, hostToken: session.hostToken, session: { id: session.id, code: session.code, name: session.name } });
     }),
   );
 
@@ -4295,7 +4333,7 @@ export function createAppServer(options = {}) {
 
       // ---------- HOST DASHBOARD ----------
       if (role === 'host') {
-        const token = cookies.dp_host;
+        const token = cookies.dp_host || String(socket.handshake.auth?.token || '').trim();
         const session = await data.getSessionByHostToken(token);
         if (!session) {
           socket.emit('host:no_session');
@@ -4517,7 +4555,8 @@ export function createAppServer(options = {}) {
       }
 
       // ---------- PLAYER PHONE ----------
-      let user = await data.getUserByToken(cookies.dp_user);
+      const playerToken = cookies.dp_user || String(socket.handshake.auth?.token || '').trim();
+      let user = await data.getUserByToken(playerToken);
       // Always verify against authoritative store on connect so a stale cache
       // can never wrongly clear user.sessionId and kick a newly joined player.
       let session = user?.sessionId ? await data.getSession(user.sessionId) : null;
@@ -4532,7 +4571,7 @@ export function createAppServer(options = {}) {
       }
       rememberUser(user);
       rememberSession(session);
-      socket.data.user = { token: cookies.dp_user, userId: user.id };
+      socket.data.user = { token: playerToken, userId: user.id };
       socket.join(`user:${user.id}`);
       await sendPlayerState(socket, session, user);
 

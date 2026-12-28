@@ -1444,3 +1444,27 @@ button:focus-visible,
   .an-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .an-f-row { grid-template-columns: 120px minmax(0, 1fr) 72px; }
 }
+
+/* ==========================================================================
+   MEETING SIDE-PANEL EMBED MODE (/host?embed=1 at 280–340px width)
+   ========================================================================== */
+html[data-embed='1'] .dash-wrap,
+html[data-embed='1'] .create-wrap {
+  padding: 12px 10px 24px;
+  max-width: 100%;
+}
+html[data-embed='1'] .dash-grid,
+html[data-embed='1'] .create-grid,
+html[data-embed='1'] .two-col {
+  grid-template-columns: 1fr !important;
+  gap: 12px;
+}
+html[data-embed='1'] .dash-header {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+}
+html[data-embed='1'] .card,
+html[data-embed='1'] .panel {
+  padding: 12px;
+}

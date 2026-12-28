@@ -1,7 +1,17 @@
 // Host dashboard: create a session with a creation key, share the join code/QR/TV
 // link, watch members join, configure & start games, run the live clock, and see
 // points settle into players' global accounts after each game.
-import { detectBase, makeSocket, forceReconnect, apiGet, apiPost, emitAck } from '/js/shared/conn.js';
+import {
+  detectBase,
+  makeSocket,
+  forceReconnect,
+  apiGet,
+  apiPost,
+  emitAck,
+  isEmbedded,
+  setAuthToken,
+  clearAuthToken,
+} from '/js/shared/conn.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { initTooltips, tipBtn } from '/js/shared/tooltip.js';
 import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
@@ -41,10 +51,13 @@ let offlineTimer = null;
 let offlineNotified = false;
 const OFFLINE_GRACE_MS = 2000; // fast auto-reconnect should not flash an error toast
 
+const embedded = isEmbedded();
+if (embedded) document.documentElement.dataset.embed = '1';
+
 const params = new URLSearchParams(location.search);
 let form = {
   creationKey: (params.get('key') || '').trim(),
-  hostName: '',
+  hostName: (params.get('hostName') || params.get('name') || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24),
   sessionName: '',
   startingPoints: '',
   hostPin: '',
@@ -171,6 +184,7 @@ function wireSocket() {
     render();
   });
   socket.on('host:closed', (d) => {
+    clearAuthToken('host');
     state = null;
     lastRev = -1;
     lastEpoch = '';
@@ -247,7 +261,7 @@ async function resyncHostState(force = false) {
   if (!force && active && /INPUT|TEXTAREA|SELECT/.test(active.tagName)) return;
   pollBusy = true;
   try {
-    const res = await apiGet(base, '/host/state');
+    const res = await apiGet(base, '/host/state', { role: 'host' });
     if (res.ok && res.json && res.json.session && screen === 'dashboard') {
       const p = res.json;
       if (isStaleState(p)) return;
@@ -490,13 +504,18 @@ function renderCreate() {
     const btn = document.getElementById('create-btn');
     btn.disabled = true;
     btn.textContent = 'Creating…';
-    const res = await apiPost(base, '/host/create', {
-      creationKey: form.creationKey,
-      hostName: form.hostName,
-      sessionName: form.sessionName,
-      startingPoints: form.startingPoints === '' ? undefined : Number(form.startingPoints),
-      hostPin: form.hostPin || undefined,
-    });
+    const res = await apiPost(
+      base,
+      '/host/create',
+      {
+        creationKey: form.creationKey,
+        hostName: form.hostName,
+        sessionName: form.sessionName,
+        startingPoints: form.startingPoints === '' ? undefined : Number(form.startingPoints),
+        hostPin: form.hostPin || undefined,
+      },
+      { role: 'host' },
+    );
     createBusy = false;
     if (!res.ok) {
       showErr(res.error || 'Could not create the session.');
@@ -504,6 +523,7 @@ function renderCreate() {
       btn.textContent = 'Create session';
       return;
     }
+    if (res.json?.hostToken) setAuthToken('host', res.json.hostToken);
     form.creationKey = '';
     form.hostPin = '';
     reconnectSocket(); // host:state will arrive on the new socket
@@ -546,6 +566,7 @@ function renderCreate() {
         rBtn.textContent = 'Resume hosting';
         return;
       }
+      if (res.json?.hostToken) setAuthToken('host', res.json.hostToken);
       recoverOpen = false;
       recoverPin = '';
       reconnectSocket();
