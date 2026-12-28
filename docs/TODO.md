@@ -5,7 +5,7 @@
 ---
 
 ## 1. Active / Immediate (Validation & Conversion)
-- [ ] **Pick & ship SOTA landing page redesign** — Review screenshots from the 3 throwaway branch demos (`ON-AIR STUDIO`, `VELVET & DOSSIER`, `SWISS TABLETOP POSTER`), choose winner, run `ui-ux-critic` final pass, and merge to `main`.
+- [x] **Pick & ship SOTA landing page redesign** — Shipped `ON-AIR STUDIO` (late-night broadcast soundstage + live dual-screen TV/Phone simulator + Warm-Chalk physical admission tickets).
 - [ ] **Deploy latest release to Hetzner VPS** — Run `sudo bash /opt/friendship-games/deploy/hetzner/deploy.sh <latest-tag>` so the full Whisoo rebrand (`/host`, `/play`, `/tv`), unified `€` pricing, and `whisoo-v41` service worker go live.
 - [ ] **Gumroad portal trust & currency polish** *(manual in Gumroad)*:
   - [ ] Switch `whisoo-night` from `$5.99` → `€5.99` so all 3 passes are unified in `€` (`€5.99`, `€15.99`, `€12.99`).
