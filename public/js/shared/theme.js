@@ -72,6 +72,7 @@ export function toggleTheme() {
 let wired = false;
 export function initTheme() {
   syncThemeDom(getTheme());
+  mountStagingBadge();
   if (wired) return;
   wired = true;
 
@@ -94,4 +95,20 @@ export function initTheme() {
 // Re-sync newly rendered DOM chunks (e.g. after innerHTML replacement)
 export function refreshThemeUi() {
   syncThemeDom(getTheme());
+}
+
+// Show a discreet, unmistakable STAGING pill whenever browsing staging.whisoo.com
+function mountStagingBadge() {
+  if (typeof window === 'undefined' || !document.body) return;
+  if (!/^(staging|play-staging)\./i.test(location.hostname)) return;
+  if (document.getElementById('whisoo-staging-badge')) return;
+  const badge = document.createElement('div');
+  badge.id = 'whisoo-staging-badge';
+  badge.textContent = 'STAGING · SANDBOX';
+  badge.title = 'You are viewing the Whisoo staging environment (isolated from production)';
+  badge.style.cssText =
+    'position:fixed;right:12px;bottom:12px;z-index:9999;padding:5px 10px;border-radius:4px;' +
+    'background:#E03C31;color:#FFFFFF;font:700 10.5px/1 "IBM Plex Mono",ui-monospace,monospace;' +
+    'letter-spacing:0.12em;box-shadow:0 6px 18px rgba(0,0,0,0.35);pointer-events:none;opacity:0.92;';
+  document.body.appendChild(badge);
 }

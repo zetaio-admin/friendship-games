@@ -1,6 +1,6 @@
-# Same-repo hosting for both the marketing site (whisoo.com) and the live game
-# app (play.whisoo.com) on a single Hetzner VPS. Caddy provisions & renews
-# HTTPS certificates automatically for all domains and proxies HTTP + WebSockets.
+# Same-repo hosting for Production (whisoo.com + play.whisoo.com -> :3000)
+# and isolated Staging / Sandbox (staging.whisoo.com -> :3001) on one Hetzner VPS.
+# Caddy provisions & renews HTTPS certificates automatically for all domains.
 
 www.whisoo.com {
 	redir https://whisoo.com{uri} permanent
@@ -26,5 +26,28 @@ whisoo.com, play.whisoo.com {
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
+
+staging.whisoo.com {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:3001 {
+		flush_interval -1
+	}
+
+	handle_errors {
+		@upstream status 500 502 503 504
+		handle @upstream {
+			root * /opt/whisoo-staging/public
+			rewrite * /500.html
+			file_server
+		}
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Robots-Tag "noindex, nofollow"
 	}
 }

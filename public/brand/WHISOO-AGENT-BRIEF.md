@@ -10,7 +10,7 @@
 - **Brand Direction:** **The Dual-OO Stage** (`ON-AIR STUDIO × Studio Eclipse`)
 - **Primary Tagline:** *"One table. Every mind in the room."*
 - **Product Headline:** *"Turn any TV into a live game show."*
-- **Today's Product:** Turns any living-room TV (or shared Zoom/Meet/Teams tab) into a live broadcast mind-game show while 2–40 players scheme secretly on their phones via QR code. Zero app installs, zero guest accounts, prepaid USD host passes (from `$5.99`, plus a free 1st Night Host Pass).
+- **Today's Product:** Turns any living-room TV into a live broadcast mind-game show while 2–40 players scheme secretly on their phones via QR code. Zero app installs, zero guest accounts, prepaid USD host passes (from `$5.99`, plus a free 1st Night Host Pass).
 - **Grand Plan (10-Year Horizon):** Build the cultural social arena where **humans and AI (chat agents, frontier models, voice/video AIs, and future humanoids) bluff, ally, negotiate, and socialize as equals at the same table.**
 - **Brand Rule:** Own the *table*, never the species. Feel warm, smart, and prestige late-night studio today — never gimmicky sci-fi AI hype.
 

@@ -307,6 +307,10 @@ export function createAppServer(options = {}) {
   }
 
   async function runLifecycleEmailSweep(now = Date.now()) {
+    // Never auto-send lifecycle reminders from staging/sandbox environments.
+    if (String(env.APP_ENV || 'production').trim().toLowerCase() === 'staging' || String(env.APP_ENV || '').trim().toLowerCase() === 'sandbox') {
+      return { remindersSent: 0, followupsSent: 0 };
+    }
     let remindersSent = 0;
     let followupsSent = 0;
     const leads = await data.listLeads();
@@ -2551,6 +2555,18 @@ export function createAppServer(options = {}) {
     };
   }
 
+  const appEnv = String(env.APP_ENV || 'production').trim().toLowerCase() || 'production';
+  const isStagingEnv = appEnv === 'staging' || appEnv === 'sandbox';
+
+  // Protect staging/sandbox instances from search engine indexing on every response.
+  if (isStagingEnv) {
+    app.use((_req, res, next) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('X-Whisoo-Env', appEnv);
+      next();
+    });
+  }
+
   // -------------------------------------------------------------------------
   // HTTP API
   // -------------------------------------------------------------------------
@@ -2558,7 +2574,7 @@ export function createAppServer(options = {}) {
   const api = express.Router();
 
   api.get('/health', (req, res) => {
-    res.json({ ok: true, app: 'dp-party', mode: basePath ? 'vercel' : 'local', store: store.constructor.name, now: Date.now() });
+    res.json({ ok: true, app: 'whisoo', env: appEnv, mode: basePath ? 'vercel' : 'local', store: store.constructor.name, now: Date.now() });
   });
 
   api.get('/games', (req, res) => {
@@ -3634,6 +3650,13 @@ export function createAppServer(options = {}) {
       const templateId = String(req.body?.templateId || 'new-game');
       const vars = req.body?.vars && typeof req.body.vars === 'object' ? req.body.vars : {};
       const segment = String(req.body?.segment || 'test');
+      if (isStagingEnv && segment !== 'test') {
+        res.status(403).json({
+          ok: false,
+          error: 'Bulk email campaigns are disabled on staging. Switch recipient segment to "Test email" only.',
+        });
+        return;
+      }
       const testEmail = String(req.body?.testEmail || '').trim();
       const [leads, orders] = await Promise.all([data.listLeads(), data.listBillingOrders()]);
       const result = await sendCampaign({

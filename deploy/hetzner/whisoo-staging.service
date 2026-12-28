@@ -1,0 +1,33 @@
+[Unit]
+Description=Whisoo Staging / Sandbox (Node.js + Socket.IO + Isolated SQLite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=friendship
+Group=friendship
+WorkingDirectory=/opt/whisoo-staging
+EnvironmentFile=/etc/whisoo-staging/env
+ExecStart=/usr/bin/node /opt/whisoo-staging/server.js
+
+# Graceful shutdown: flushes staging rooms to its own isolated SQLite file.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=always
+RestartSec=2
+
+LimitNOFILE=65536
+
+# Strict filesystem isolation: staging CANNOT write to /var/lib/friendship-games.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/whisoo-staging
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=whisoo-staging
+
+[Install]
+WantedBy=multi-user.target
