@@ -2,6 +2,8 @@
 // (supports Stripe Checkout and Lemon Squeezy) + optional Resend email delivery.
 // All passes mint single-use session creation keys — zero user accounts, zero subscriptions.
 import crypto from 'node:crypto';
+import { paymentConfirmationEmail } from './email-templates.js';
+import { sendResendEmail } from './campaigns.js';
 
 export const DEFAULT_PLANS = [
   {
@@ -218,45 +220,35 @@ export function parseBillingWebhook(provider, body, env = process.env) {
 }
 
 /**
- * Optional transactional email via Resend API when RESEND_API_KEY + EMAIL_FROM are set.
+ * Branded transactional Payment Confirmation + Host Key delivery via Resend.
  * Fails gracefully (never blocks key minting if email delivery hiccups).
  */
-export async function sendPassEmail({ to, plan, keys, hostBaseUrl, env = process.env, fetchImpl = fetch }) {
-  const apiKey = String(env.RESEND_API_KEY || '').trim();
-  const from = String(env.EMAIL_FROM || '').trim();
-  if (!apiKey || !from || !to || !keys?.length) return { sent: false, reason: 'not_configured' };
-  const base = String(hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com').replace(/\/$/, '');
-  const linksHtml = keys
-    .map(
-      (k, i) =>
-        `<li style="margin:8px 0"><a href="${base}/host?key=${encodeURIComponent(k.id)}" style="color:#E6A83A;font-weight:700">Host Key #${i + 1}: ${k.id}</a></li>`,
-    )
-    .join('');
-  const html = `
-    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#0C0B0A;color:#F4EFE4;border:1px solid rgba(244,239,228,0.16);border-radius:10px">
-      <p style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#E6A83A;margin:0 0 8px">WHISOO · ON-AIR STUDIO</p>
-      <h1 style="margin:0 0 12px;font-size:24px">Your ${plan.name} is ready</h1>
-      <p style="color:#B7AEA0;line-height:1.5">Click any single-use host link below to open your game night session. Each key works once${plan.maxPlayers ? ` for up to ${plan.maxPlayers} players` : ''}${plan.sessionHours ? ` (${plan.sessionHours} hours)` : ''}.</p>
-      <ul style="padding-left:20px;margin:16px 0">${linksHtml}</ul>
-      <p style="font-size:13px;color:#9B9286;margin-top:20px">Tip: Set a 4-digit recovery PIN when creating your session so you can resume hosting from any device.</p>
-    </div>`;
-  try {
-    const res = await fetchImpl('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        reply_to: env.REPLY_TO || 'hello@whisoo.com',
-        subject: `Your Whisoo ${plan.name} (${keys.length} host key${keys.length === 1 ? '' : 's'})`,
-        html,
-      }),
-    });
-    return { sent: res.ok, status: res.status };
-  } catch (err) {
-    return { sent: false, error: err?.message || 'email_failed' };
-  }
+export async function sendPassEmail({
+  to,
+  plan,
+  keys,
+  orderId = '',
+  hostBaseUrl,
+  marketingUrl,
+  gameCount = null,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  if (!to || !keys?.length) return { sent: false, reason: 'missing_recipient_or_keys' };
+  const rendered = paymentConfirmationEmail({
+    plan,
+    keys,
+    orderId,
+    hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
+    marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
+    gameCount,
+  });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    env,
+    fetchImpl,
+  });
 }

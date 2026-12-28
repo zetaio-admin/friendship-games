@@ -15,6 +15,7 @@ export const K = {
   lead: (canon) => `dp:lead:${canon}`,
   leadToken: (tok) => `dp:leadtok:${tok}`,
   leadUnsub: (tok) => `dp:leadunsub:${tok}`,
+  campaign: (id) => `dp:campaign:${id}`,
   rateLimit: (bucket) => `dp:rl:${bucket}`,
   funnel: 'dp:funnel',
   adminSess: (token) => `dp:adminsession:${token}`,
@@ -292,6 +293,22 @@ export class Data {
     if (!order?.orderId) return null;
     await this.store.set(K.billingOrder(order.orderId), order);
     return order;
+  }
+
+  async listBillingOrders() {
+    const entries = await this.store.list('dp:order:');
+    return entries.map((e) => e.value).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  async saveCampaign(record) {
+    if (!record?.id) return null;
+    await this.store.set(K.campaign(record.id), record);
+    return record;
+  }
+
+  async listCampaigns() {
+    const entries = await this.store.list('dp:campaign:');
+    return entries.map((e) => e.value).sort((a, b) => (b.sentAt || 0) - (a.sentAt || 0));
   }
 
   async getKey(id) {

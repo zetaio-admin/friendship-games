@@ -370,7 +370,7 @@ function renderCreate() {
       <header class="auth-head">
         <div class="eyebrow"><img src="/icons/whisoo.svg" alt="" width="24" height="24" style="vertical-align:-6px;border-radius:5px;margin-right:8px">WHISOO · HOST DECK</div>
         <h1>Host a game night</h1>
-        <p>One room, one scoreboard, all 7 games.</p>
+        <p>One room, one scoreboard — every Whisoo game included.</p>
       </header>
       <div class="card auth-card host-pass-cta">
         <div class="hpc-copy">

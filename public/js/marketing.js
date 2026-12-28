@@ -630,8 +630,33 @@ async function hydrateGames() {
 
     renderLedgerRows();
     renderDossier(selectedGameId);
+    updateDynamicGameCopy(catalogGames);
   } catch {
     /* keep static fallback schematics */
+  }
+}
+
+function updateDynamicGameCopy(list) {
+  const count = Array.isArray(list) ? list.length : 0;
+  if (!count) return;
+  document.querySelectorAll('[data-game-count-label]').forEach((el) => {
+    el.textContent = `${count} live games & growing`;
+  });
+  document.querySelectorAll('[data-all-games-phrase]').forEach((el) => {
+    el.textContent = `all ${count} games`;
+  });
+  document.querySelectorAll('[data-all-games-cap]').forEach((el) => {
+    el.textContent = `All ${count} games`;
+  });
+  const faqEl = document.getElementById('faq-player-counts');
+  if (faqEl) {
+    const small = list.filter((g) => !g.isBig).map((g) => `<strong>${esc(g.title)}</strong>`);
+    const big = list.filter((g) => g.isBig).map((g) => `<strong>${esc(g.title)}</strong>`);
+    const joinList = (arr) =>
+      arr.length <= 1 ? arr[0] || '' : `${arr.slice(0, -1).join(', ')}, and ${arr[arr.length - 1]}`;
+    faqEl.innerHTML = `${small.length ? `${joinList(small)} start at just <strong>2 players</strong>. ` : ''}${
+      big.length ? `${joinList(big)} are tuned for larger tables (6–8+ players). ` : ''
+    }Big groups (up to 40 players) can also play in built-in <strong>Tournament Batches</strong> (Quarterfinals → Grand Final).`;
   }
 }
 hydrateGames();
@@ -1013,15 +1038,19 @@ function closeTrialModal() {
   lastTrialTrigger = null;
 }
 
-document.querySelectorAll('[data-open-trial]').forEach((btn) => {
-  btn.addEventListener('click', (e) => {
+document.addEventListener('click', (e) => {
+  const openTrigger = e.target.closest?.('[data-open-trial]');
+  if (openTrigger) {
     e.preventDefault();
-    openTrialModal(btn);
-  });
-});
-
-document.querySelectorAll('[data-trial-close]').forEach((btn) => {
-  btn.addEventListener('click', closeTrialModal);
+    setMobileDrawer(false);
+    openTrialModal(openTrigger);
+    return;
+  }
+  const closeTrigger = e.target.closest?.('[data-trial-close]');
+  if (closeTrigger) {
+    e.preventDefault();
+    closeTrialModal();
+  }
 });
 
 trialModal?.addEventListener('click', (e) => {
@@ -1075,7 +1104,8 @@ trialEmailForm?.addEventListener('submit', async (e) => {
     if (trialSentCopy && res.json?.alreadySent) {
       trialSentCopy.innerHTML = `We already sent your 1-click Free Host Pass to <strong>${esc(res.json.email || email)}</strong>. Check your inbox (and spam folder) — it’s valid for 7 days.`;
     } else if (trialSentCopy) {
-      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next 7 days (all 7 games, up to 8 players).`;
+      const countText = catalogGames.length ? `all ${catalogGames.length} games` : 'all games included';
+      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next 7 days (${esc(countText)}, up to 8 players).`;
     }
     if (trialPhoneBox) {
       trialPhoneBox.hidden = !currentLeadToken || !!res.json?.hasPhone;

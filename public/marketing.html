@@ -6,7 +6,7 @@
     <title>Whisoo — Turn Any TV Into a Live Game Show</title>
     <meta
       name="description"
-      content="Turn any TV into a live broadcast game show. Seven strategic mind-games run on one screen while friends play secretly from their phones. Zero apps, zero subscriptions."
+      content="Turn any TV into a live broadcast game show. Strategic mind-games run on one screen while friends play secretly from their phones. Zero apps, zero subscriptions."
     />
     <meta name="theme-color" content="#0C0B0A" />
     <meta name="color-scheme" content="dark" />
@@ -18,7 +18,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
     />
-    <link rel="stylesheet" href="/css/marketing.css" />
+    <link rel="stylesheet" href="/css/marketing.css?v=48" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -92,7 +92,7 @@
             </div>
             <div class="hero-copy-col">
               <p class="hero-prop">
-                One living-room TV runs the countdowns, reveals, and soundtrack while every player schemes privately from their phone across seven high-stakes mind-games. Only the host buys a one-time pass — friends scan a QR code and play free.
+                One living-room TV runs the countdowns, reveals, and soundtrack while every player schemes privately from their phone across our growing library of high-stakes mind-games. Only the host buys a one-time pass — friends scan a QR code and play free.
               </p>
               <div class="hero-cta-row">
                 <button class="btn btn-brass" type="button" data-open-trial>Try 1 Night Free</button>
@@ -382,7 +382,7 @@
                 <span>Safari &amp; Chrome, no app install</span>
               </div>
               <div class="telemetry-cell">
-                <strong>7 games included</strong>
+                <strong data-game-count-label>All games included</strong>
                 <span>One room, one live scoreboard</span>
               </div>
               <div class="telemetry-cell">
@@ -398,102 +398,20 @@
         </div>
       </section>
 
-      <!-- ============================ 6 GAMES PROGRAM LEDGER ============================ -->
+      <!-- ============================ DYNAMIC GAMES PROGRAM LEDGER ============================ -->
       <section class="section games-section" id="games" aria-labelledby="games-heading">
         <div class="container">
           <div class="section-head-split">
-            <h2 id="games-heading">Seven mind-games on one scoreboard.</h2>
+            <h2 id="games-heading">Every mind-game on one scoreboard.</h2>
             <p class="section-lead">
-              Select any broadcast program below to inspect what runs publicly on the living-room TV alongside what stays secret on every player’s phone.
+              Select any live broadcast program below to inspect what runs publicly on the living-room TV alongside what stays secret on every player’s phone. New games drop automatically into every pass.
             </p>
           </div>
 
           <div class="ledger-grid">
-            <!-- LEFT 5 COLS: CLICKABLE PROGRAM LEDGER -->
-            <div class="program-ledger" id="program-ledger" role="listbox" aria-label="Seven Whisoo games">
-              <button class="ledger-row is-active" type="button" role="option" aria-selected="true" data-game-id="virus">
-                <span class="ledger-ch">01</span>
-                <div class="ledger-main">
-                  <div class="ledger-title-line">
-                    <span class="ledger-title">The Virus Game</span>
-                    <span class="ledger-dur">45–120 min</span>
-                  </div>
-                  <span class="ledger-hook">Whispers, hidden roles, and a spreading infection.</span>
-                  <span class="ledger-players is-big">7+ · big table (up to pass limit)</span>
-                </div>
-              </button>
-
-              <button class="ledger-row" type="button" role="option" aria-selected="false" data-game-id="remove-one">
-                <span class="ledger-ch">02</span>
-                <div class="ledger-main">
-                  <div class="ledger-title-line">
-                    <span class="ledger-title">Remove One</span>
-                    <span class="ledger-dur">15–30 min</span>
-                  </div>
-                  <span class="ledger-hook">Play two cards. Keep one. Don’t get matched.</span>
-                  <span class="ledger-players">2+ · up to pass limit</span>
-                </div>
-              </button>
-
-              <button class="ledger-row" type="button" role="option" aria-selected="false" data-game-id="hidden-word">
-                <span class="ledger-ch">03</span>
-                <div class="ledger-main">
-                  <div class="ledger-title-line">
-                    <span class="ledger-title">Hidden Word</span>
-                    <span class="ledger-dur">30–60 min</span>
-                  </div>
-                  <span class="ledger-hook">AI semantic clues — push past 95% proximity or pay.</span>
-                  <span class="ledger-players">2+ · up to pass limit</span>
-                </div>
-              </button>
-
-              <button class="ledger-row" type="button" role="option" aria-selected="false" data-game-id="rules-race">
-                <span class="ledger-ch">04</span>
-                <div class="ledger-main">
-                  <div class="ledger-title-line">
-                    <span class="ledger-title">Rules Race</span>
-                    <span class="ledger-dur">20–35 min</span>
-                  </div>
-                  <span class="ledger-hook">Draft secret rules that bend every dice roll.</span>
-                  <span class="ledger-players">2+ · up to pass limit</span>
-                </div>
-              </button>
-
-              <button class="ledger-row" type="button" role="option" aria-selected="false" data-game-id="gem-black-market">
-                <span class="ledger-ch">05</span>
-                <div class="ledger-main">
-                  <div class="ledger-title-line">
-                    <span class="ledger-title">Gem Black Market</span>
-                    <span class="ledger-dur">30–45 min</span>
-                  </div>
-                  <span class="ledger-hook">Forced swaps, dumped bombs, and a secret Manitto ally.</span>
-                  <span class="ledger-players is-big">8+ · big table (up to pass limit)</span>
-                </div>
-              </button>
-
-              <button class="ledger-row" type="button" role="option" aria-selected="false" data-game-id="time-auction">
-                <span class="ledger-ch">06</span>
-                <div class="ledger-main">
-                  <div class="ledger-title-line">
-                    <span class="ledger-title">Time Auction</span>
-                    <span class="ledger-dur">15–35 min</span>
-                  </div>
-                  <span class="ledger-hook">Hold to bid. Spend your own clock to steal the gems.</span>
-                  <span class="ledger-players">2+ · up to pass limit</span>
-                </div>
-              </button>
-
-              <button class="ledger-row" type="button" role="option" aria-selected="false" data-game-id="russian-roulette">
-                <span class="ledger-ch">07</span>
-                <div class="ledger-main">
-                  <div class="ledger-title-line">
-                    <span class="ledger-title">Russian Roulette</span>
-                    <span class="ledger-dur">10–25 min</span>
-                  </div>
-                  <span class="ledger-hook">33% live chambers. Peek, pass, spin — or pull the trigger.</span>
-                  <span class="ledger-players is-big">6+ · big table (or tournament batches)</span>
-                </div>
-              </button>
+            <!-- LEFT 5 COLS: DYNAMIC PROGRAM LEDGER (HYDRATED FROM /api/games) -->
+            <div class="program-ledger" id="program-ledger" role="listbox" aria-label="Whisoo live game catalog">
+              <div class="ledger-loading" style="padding:18px;color:var(--tungsten);font-size:0.9rem">Loading live game catalog…</div>
             </div>
 
             <!-- RIGHT 7 COLS: STICKY ON-AIR DOSSIER -->
@@ -502,16 +420,14 @@
                 <div>
                   <div class="dossier-meta-line">
                     <span class="mono-tag" id="dossier-code">CH 01</span>
-                    <span class="mono-tag" id="dossier-players">7+ · big table (up to pass limit)</span>
-                    <span class="mono-tag" id="dossier-duration">45–120 min</span>
+                    <span class="mono-tag" id="dossier-players">Live table</span>
+                    <span class="mono-tag" id="dossier-duration">—</span>
                   </div>
-                  <h3 class="dossier-title" id="dossier-title">The Virus Game</h3>
+                  <h3 class="dossier-title" id="dossier-title">Loading program…</h3>
                 </div>
                 <span class="dossier-ready">Playable now</span>
               </div>
-              <p class="dossier-desc" id="dossier-desc">
-                Hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.
-              </p>
+              <p class="dossier-desc" id="dossier-desc"></p>
 
               <div class="schematic-split">
                 <div class="schematic-box is-tv">
@@ -609,7 +525,7 @@
           <div class="section-head-split">
             <h2 id="pricing-heading">Only the host buys a pass. Friends play free.</h2>
             <p class="section-lead">
-              One retail board game costs $30+ for a single title. A prepaid Whisoo pass unlocks all seven games in one room — instant single-use host keys, zero recurring subscriptions.
+              One retail board game costs $30+ for a single title. A prepaid Whisoo pass unlocks our entire growing library in one room — instant single-use host keys, zero recurring subscriptions.
             </p>
           </div>
 
@@ -617,7 +533,7 @@
             <div class="trial-strip-copy">
               <span class="trial-strip-tag">FIRST NIGHT FREE</span>
               <p>
-                Not sure yet? <strong>Try your first game night free</strong> — all 7 games, up to 8 players, valid 7 days, no card required.
+                Not sure yet? <strong>Try your first game night free</strong> — <span data-all-games-phrase>all games included</span>, up to 8 players, valid 7 days, no card required.
               </p>
             </div>
             <button class="btn btn-brass btn-sm" type="button" data-open-trial>Get a Free Host Pass</button>
@@ -645,7 +561,7 @@
                 <ul class="ticket-specs">
                   <li><strong>5 shareable keys</strong> — use anytime over 12 months</li>
                   <li><strong>Up to 12 players</strong> per night (friends join free)</li>
-                  <li><strong>All 7 games</strong> on one cumulative scoreboard</li>
+                  <li><strong data-all-games-cap>Every game included</strong> on one cumulative scoreboard</li>
                   <li><strong>TV Pairing Lock</strong> + 4-digit Host Recovery PIN</li>
                 </ul>
 
@@ -680,7 +596,7 @@
                     </div>
                   </div>
                   <p class="ticket-subtitle">
-                    One host key for up to 12 players across all 7 games — ideal for Friday night around the living-room TV.
+                    One host key for up to 12 players across every Whisoo game — ideal for Friday night around the living-room TV.
                   </p>
                   <div class="ticket-spec-pills">
                     <span>1 host key</span>
@@ -763,8 +679,8 @@
 
               <details>
                 <summary>What if we only have 2 to 6 players?</summary>
-                <p>
-                  Four of the six games — <strong>Remove One</strong>, <strong>Hidden Word</strong>, <strong>Rules Race</strong>, and <strong>Time Auction</strong> — start at just <strong>2 players</strong>. <strong>The Virus Game</strong> (7+) and <strong>Gem Black Market</strong> (8+) are tuned for larger tables up to your pass limit (12 or 40 players).
+                <p id="faq-player-counts">
+                  Several Whisoo games start at just <strong>2 players</strong>, while larger hidden-role and elimination games unlock at <strong>6–8+ players</strong> up to your pass limit (12 or 40 players). Bigger groups can also run built-in <strong>Tournament Batches</strong> (Quarterfinals → Grand Final).
                 </p>
               </details>
 
@@ -810,7 +726,7 @@
                 <span>READY FOR BROADCAST</span>
               </div>
               <h2 id="closing-heading">Gather the table. Put the night on air.</h2>
-              <p>Unlock all seven games in one locked room for tonight’s crew or your next team social — starting at $5.99, zero subscriptions.</p>
+              <p>Unlock our full game library in one locked room for tonight’s crew or your next team social — starting at $5.99, zero subscriptions.</p>
             </div>
             <div class="closing-actions">
               <button class="btn btn-brass" type="button" data-open-trial>Try 1 Night Free</button>
@@ -895,7 +811,7 @@
           </div>
           <h3 class="modal-title" id="trial-modal-title">Try your first game night free.</h3>
           <div class="trial-spec-row">
-            <span>All 7 games</span>
+            <span data-all-games-cap>All games included</span>
             <span>Up to 8 players</span>
             <span>Valid 7 days</span>
           </div>
@@ -938,7 +854,7 @@
           </div>
           <h3 class="modal-title" id="trial-sent-title">Check your inbox!</h3>
           <p class="trial-sent-copy" id="trial-sent-copy">
-            We emailed your 1-click Free Host Pass to <strong id="trial-sent-email"></strong>. Open it on your laptop or phone anytime in the next 7 days (all 7 games, up to 8 players).
+            We emailed your 1-click Free Host Pass to <strong id="trial-sent-email"></strong>. Open it on your laptop or phone anytime in the next 7 days (all games included, up to 8 players).
           </p>
 
           <div class="trial-phone-box" id="trial-phone-box">
@@ -986,6 +902,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/marketing.js"></script>
+    <script type="module" src="/js/marketing.js?v=48"></script>
   </body>
 </html>

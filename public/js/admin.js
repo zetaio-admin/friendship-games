@@ -19,12 +19,23 @@ let busy = false;
 let refreshTimer = null;
 // Remember the test-bench form so the 6s overview refresh never wipes a selection.
 let benchForm = { gameId: '', bots: null, botSpeed: 'normal' };
+let campaignForm = {
+  templateId: 'new-game',
+  segment: 'test',
+  testEmail: 'hello@whisoo.com',
+  vars: null,
+  previewHtml: '',
+  previewSubject: '',
+  sending: false,
+  syncing: false,
+};
 // Open admin action-log viewer: null | { sessionId, loading, error, data, gameCode }.
 let logState = null;
 // Admin sections (tabs). Default is numbers + sessions; the hash deep-links a tab.
 const ADMIN_TABS = [
   { id: 'sessions', label: 'Sessions' },
   { id: 'leads', label: 'Leads & Funnel' },
+  { id: 'campaigns', label: 'Emails & Campaigns' },
   { id: 'test-bench', label: 'Test bench' },
   { id: 'keys', label: 'Keys' },
   { id: 'users', label: 'Users & points' },
@@ -136,9 +147,9 @@ function startRefresh() {
   stopRefresh();
   refreshTimer = setInterval(async () => {
     if (view !== 'overview' || busy) return;
-    // Don't re-render underneath an admin who is using the test-bench form.
+    // Don't re-render underneath an admin who is using the test-bench or campaign composer.
     const active = document.activeElement;
-    if (active && active.closest && active.closest('.test-bench')) return;
+    if (active && active.closest && (active.closest('.test-bench') || active.closest('.campaigns-card'))) return;
     const res = await apiGet(base, '/admin/overview');
     if (res.ok) {
       data = res.json;
@@ -470,9 +481,11 @@ function renderOverview() {
       ? String(sessions.length)
       : id === 'leads'
         ? String(leadsList.length)
-        : id === 'keys'
-          ? String(unusedKeys || d.keys.length)
-          : '';
+        : id === 'campaigns'
+          ? String((d.campaigns || []).length || '')
+          : id === 'keys'
+            ? String(unusedKeys || d.keys.length)
+            : '';
   const panel = (id, inner) =>
     `<section class="admin-panel" id="apanel-${id}" data-admin-panel="${id}" role="tabpanel" aria-labelledby="atab-${id}" ${adminTab === id ? '' : 'hidden'}>${inner}</section>`;
   app.innerHTML = `
@@ -614,6 +627,8 @@ function renderOverview() {
           }
         </section>`,
       )}
+
+      ${panel('campaigns', renderCampaignsPanel(d))}
 
       ${panel(
         'test-bench',
@@ -1040,5 +1055,289 @@ function bindOverview() {
       if (!u) return;
       act({ type: 'deleteUser', userId: u.id }, { confirmText: `Delete player "${u.name}" (${u.points} pts)? This cannot be undone.`, okMessage: 'Player deleted.' });
     });
+  });
+
+  bindCampaigns();
+}
+
+function getTemplateMeta(d, id) {
+  const list = Array.isArray(d?.campaignTemplates) ? d.campaignTemplates : [];
+  return list.find((t) => t.id === id) || list[0] || { id: 'new-game', kind: 'marketing', label: 'New Game Drop', defaults: {} };
+}
+
+function activeCampaignVars(d) {
+  const tpl = getTemplateMeta(d, campaignForm.templateId);
+  if (!campaignForm.vars || campaignForm.vars._tpl !== tpl.id) {
+    campaignForm.vars = { _tpl: tpl.id, ...(tpl.defaults || {}) };
+  }
+  return campaignForm.vars;
+}
+
+function renderCampaignsPanel(d) {
+  const templates = Array.isArray(d.campaignTemplates) ? d.campaignTemplates : [];
+  const tpl = getTemplateMeta(d, campaignForm.templateId);
+  const vars = activeCampaignVars(d);
+  const isMarketing = tpl.kind === 'marketing';
+  const seg = d.segmentCounts || {};
+  const rs = d.resendStatus || {};
+  const sentList = Array.isArray(d.campaigns) ? d.campaigns : [];
+
+  const fieldsHtml = !isMarketing
+    ? `<p class="hint" style="margin:6px 0 10px">Transactional template preview — sent automatically by the server. Click <b>Preview email</b> to inspect the exact HTML &amp; copy.</p>`
+    : tpl.id === 'new-game'
+      ? `<div class="camp-fields">
+          <label class="field">Subject
+            <input id="camp-subject" value="${esc(vars.subject || '')}" placeholder="New game on Whisoo">
+          </label>
+          <div class="setup-row">
+            <label class="field">Game title
+              <input id="camp-gameTitle" value="${esc(vars.gameTitle || '')}">
+            </label>
+            <label class="field">Game tagline
+              <input id="camp-gameTagline" value="${esc(vars.gameTagline || '')}">
+            </label>
+          </div>
+          <label class="field">Intro paragraph
+            <textarea id="camp-body" rows="3">${esc(vars.body || '')}</textarea>
+          </label>
+          <label class="field">Highlights (one per line)
+            <textarea id="camp-highlights" rows="3">${esc(vars.highlights || '')}</textarea>
+          </label>
+          <div class="setup-row">
+            <label class="field">CTA label
+              <input id="camp-ctaLabel" value="${esc(vars.ctaLabel || '')}">
+            </label>
+            <label class="field">CTA URL
+              <input id="camp-ctaHref" value="${esc(vars.ctaHref || '')}">
+            </label>
+          </div>
+        </div>`
+      : `<div class="camp-fields">
+          <div class="setup-row">
+            <label class="field">Subject
+              <input id="camp-subject" value="${esc(vars.subject || '')}">
+            </label>
+            ${
+              tpl.id === 'custom'
+                ? `<label class="field">Kicker
+                    <input id="camp-kicker" value="${esc(vars.kicker || 'WHISOO · STUDIO NOTE')}">
+                  </label>`
+                : ''
+            }
+          </div>
+          <label class="field">Headline
+            <input id="camp-headline" value="${esc(vars.headline || '')}">
+          </label>
+          <label class="field">Message body (blank line = new paragraph)
+            <textarea id="camp-body" rows="4">${esc(vars.body || '')}</textarea>
+          </label>
+          <div class="setup-row">
+            <label class="field">CTA label
+              <input id="camp-ctaLabel" value="${esc(vars.ctaLabel || '')}">
+            </label>
+            <label class="field">CTA URL
+              <input id="camp-ctaHref" value="${esc(vars.ctaHref || '')}">
+            </label>
+          </div>
+        </div>`;
+
+  return `
+    <section class="card admin-card sessions-card campaigns-card">
+      <div class="card-head">
+        <div>
+          <h2>Resend emails &amp; campaigns</h2>
+          <span class="muted small">Transactional templates, marketing broadcasts &amp; Resend Audience sync</span>
+        </div>
+        <div class="label-row">
+          <span class="pill ${rs.configured ? 'live' : 'red'}">${rs.configured ? `Resend ready` : 'RESEND_API_KEY not set'}</span>
+          ${
+            rs.audienceConfigured
+              ? `<button type="button" class="btn small ghost" id="camp-sync-aud-btn" ${campaignForm.syncing ? 'disabled' : ''}>${campaignForm.syncing ? 'Syncing…' : 'Sync Resend Audience'}</button>`
+              : `<span class="pill" title="Set RESEND_AUDIENCE_ID in env to auto-sync contacts to Resend Broadcasts">Audience ID optional</span>`
+          }
+        </div>
+      </div>
+
+      <form id="campaign-form" class="camp-form" autocomplete="off">
+        <div class="setup-row">
+          <label class="field">Template
+            <select id="camp-template">
+              ${templates
+                .map((t) => `<option value="${esc(t.id)}" ${t.id === tpl.id ? 'selected' : ''}>${esc(t.label)}</option>`)
+                .join('')}
+            </select>
+          </label>
+          ${
+            isMarketing
+              ? `<label class="field">Audience segment
+                  <select id="camp-segment">
+                    <option value="test" ${campaignForm.segment === 'test' ? 'selected' : ''}>Test email only (safe preview)</option>
+                    <option value="opted_in" ${campaignForm.segment === 'opted_in' ? 'selected' : ''}>All opted-in leads (${seg.opted_in || 0})</option>
+                    <option value="unused_trial" ${campaignForm.segment === 'unused_trial' ? 'selected' : ''}>Opted-in unused trials (${seg.unused_trial || 0})</option>
+                    <option value="played_trial" ${campaignForm.segment === 'played_trial' ? 'selected' : ''}>Opted-in played, not paid (${seg.played_trial || 0})</option>
+                    <option value="buyers" ${campaignForm.segment === 'buyers' ? 'selected' : ''}>Past pass buyers (${seg.buyers || 0})</option>
+                  </select>
+                </label>`
+              : ''
+          }
+          ${
+            isMarketing && campaignForm.segment === 'test'
+              ? `<label class="field">Test email
+                  <input id="camp-test-email" type="email" value="${esc(campaignForm.testEmail || '')}" placeholder="hello@whisoo.com">
+                </label>`
+              : ''
+          }
+        </div>
+
+        ${fieldsHtml}
+
+        <div class="camp-actions">
+          <button type="button" class="btn ghost small" id="camp-preview-btn">Preview email</button>
+          ${
+            isMarketing
+              ? `<button type="submit" class="btn primary small" id="camp-send-btn" ${campaignForm.sending ? 'disabled' : ''}>${
+                  campaignForm.sending
+                    ? 'Sending via Resend…'
+                    : campaignForm.segment === 'test'
+                      ? 'Send Test Email'
+                      : 'Send Campaign via Resend'
+                }</button>`
+              : ''
+          }
+        </div>
+      </form>
+
+      ${
+        campaignForm.previewHtml
+          ? `<div class="camp-preview-box">
+              <div class="cpb-head">
+                <span>Subject: <b>${esc(campaignForm.previewSubject)}</b></span>
+                <button type="button" class="btn small ghost" id="camp-close-preview">Hide preview</button>
+              </div>
+              <iframe class="camp-preview-frame" title="Email preview" sandbox="" srcdoc="${esc(campaignForm.previewHtml)}"></iframe>
+            </div>`
+          : ''
+      }
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <h2>Sent campaigns</h2>
+        <span class="muted small">${sentList.length} logged</span>
+      </div>
+      ${
+        sentList.length
+          ? `<div class="leads-ledger">
+              ${sentList
+                .map(
+                  (c) => `<div class="lead-row">
+                    <div class="lr-main">
+                      <div class="lr-email-line">
+                        <span class="lr-email">${esc(c.subject)}</span>
+                        <span class="pill ${c.failed > 0 ? 'red' : 'live'}">${c.sent}/${c.total} sent</span>
+                        <span class="pill">${esc(c.segment)}</span>
+                        ${c.isTest ? '<span class="pill gold">Test</span>' : ''}
+                      </div>
+                      <div class="lr-sub">
+                        <span>Template: <b>${esc(c.templateLabel || c.templateId)}</b></span>
+                        <span>Sent ${esc(fmtWhen(c.sentAt))}</span>
+                      </div>
+                    </div>
+                  </div>`,
+                )
+                .join('')}
+            </div>`
+          : '<p class="empty-note">No campaigns sent yet. Pick a template above, click Preview email, and send a test to hello@whisoo.com first.</p>'
+      }
+    </section>`;
+}
+
+function readCampaignVarsFromDom() {
+  const v = activeCampaignVars(data);
+  const grab = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) v[key] = el.value;
+  };
+  grab('camp-subject', 'subject');
+  grab('camp-kicker', 'kicker');
+  grab('camp-headline', 'headline');
+  grab('camp-gameTitle', 'gameTitle');
+  grab('camp-gameTagline', 'gameTagline');
+  grab('camp-body', 'body');
+  grab('camp-highlights', 'highlights');
+  grab('camp-ctaLabel', 'ctaLabel');
+  grab('camp-ctaHref', 'ctaHref');
+  const te = document.getElementById('camp-test-email');
+  if (te) campaignForm.testEmail = te.value.trim();
+  return v;
+}
+
+function bindCampaigns() {
+  const tplSel = document.getElementById('camp-template');
+  tplSel?.addEventListener('change', () => {
+    campaignForm.templateId = tplSel.value;
+    campaignForm.vars = null;
+    campaignForm.previewHtml = '';
+    renderKeepScroll();
+  });
+
+  const segSel = document.getElementById('camp-segment');
+  segSel?.addEventListener('change', () => {
+    readCampaignVarsFromDom();
+    campaignForm.segment = segSel.value;
+    renderKeepScroll();
+  });
+
+  document.getElementById('camp-close-preview')?.addEventListener('click', () => {
+    campaignForm.previewHtml = '';
+    renderKeepScroll();
+  });
+
+  document.getElementById('camp-preview-btn')?.addEventListener('click', async () => {
+    const vars = readCampaignVarsFromDom();
+    const res = await apiPost(base, '/admin/campaigns/preview', {
+      templateId: campaignForm.templateId,
+      vars,
+    });
+    if (!res.ok) {
+      toast(res.error || 'Could not generate preview.', 'error');
+      return;
+    }
+    campaignForm.previewSubject = res.json.subject || '';
+    campaignForm.previewHtml = res.json.html || '';
+    renderKeepScroll();
+  });
+
+  document.getElementById('camp-sync-aud-btn')?.addEventListener('click', async () => {
+    if (campaignForm.syncing) return;
+    campaignForm.syncing = true;
+    renderKeepScroll();
+    const res = await apiPost(base, '/admin/campaigns/sync-audience', {});
+    campaignForm.syncing = false;
+    if (!res.ok) toast(res.error || 'Audience sync failed.', 'error');
+    else toast(`Synced ${res.json.synced} contact(s) to Resend Audience.`, 'ok');
+    renderKeepScroll();
+  });
+
+  document.getElementById('campaign-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (campaignForm.sending) return;
+    const vars = readCampaignVarsFromDom();
+    campaignForm.sending = true;
+    renderKeepScroll();
+    const res = await apiPost(base, '/admin/campaigns/send', {
+      templateId: campaignForm.templateId,
+      vars,
+      segment: campaignForm.segment,
+      testEmail: campaignForm.testEmail,
+    });
+    campaignForm.sending = false;
+    if (!res.ok) {
+      toast(res.error || 'Campaign send failed.', 'error');
+      renderKeepScroll();
+      return;
+    }
+    toast(`Sent ${res.json.sent}/${res.json.total} email(s) via Resend!`, 'ok');
+    await refreshNow();
   });
 }

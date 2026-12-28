@@ -5,6 +5,8 @@ import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { isDisposableDomain, isDisposableMxHost } from './disposable-domains.js';
+import { trialPassEmail, trialExpiryReminderEmail, trialPostNightFollowupEmail } from './email-templates.js';
+import { sendResendEmail } from './campaigns.js';
 
 export const TRIAL_PLAN = {
   id: 'trial',
@@ -285,125 +287,80 @@ export function leadsToCsv(leads = []) {
 }
 
 // ---------------------------------------------------------------------------
-// Resend Email Senders (ON-AIR STUDIO branded, with 1-click Unsubscribe)
+// Resend Email Senders (delegated to unified ON-AIR STUDIO templates)
 // ---------------------------------------------------------------------------
 
-function emailShell({ kicker, title, bodyHtml, ctaLabel, ctaHref, footerNote, unsubUrl }) {
-  return `
-    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:28px 24px;background:#0C0B0A;color:#F4EFE4;border:1px solid rgba(244,239,228,0.16);border-radius:10px">
-      <p style="font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#E6A83A;margin:0 0 10px;font-weight:700">${kicker}</p>
-      <h1 style="margin:0 0 14px;font-size:26px;line-height:1.15;color:#F4EFE4">${title}</h1>
-      <div style="color:#DDD5C7;font-size:15px;line-height:1.58">${bodyHtml}</div>
-      ${
-        ctaLabel && ctaHref
-          ? `<p style="margin:22px 0"><a href="${ctaHref}" style="display:inline-block;padding:13px 22px;background:#E6A83A;color:#0C0B0A;font-weight:800;text-decoration:none;border-radius:6px;font-size:15px">${ctaLabel}</a></p>`
-          : ''
-      }
-      ${footerNote ? `<p style="font-size:13px;color:#9B9286;line-height:1.5;margin:18px 0 0">${footerNote}</p>` : ''}
-      ${
-        unsubUrl
-          ? `<p style="font-size:11px;color:#756D63;margin:22px 0 0;padding-top:14px;border-top:1px solid rgba(244,239,228,0.12)">Whisoo · <a href="${unsubUrl}" style="color:#9B9286">Unsubscribe from follow-up emails</a></p>`
-          : ''
-      }
-    </div>`;
-}
-
-async function sendResend({ to, subject, html, replyTo, env = process.env, fetchImpl = fetch }) {
-  const apiKey = String(env.RESEND_API_KEY || '').trim();
-  const from = String(env.EMAIL_FROM || '').trim();
-  if (!apiKey || !from || !to) return { sent: false, reason: 'not_configured' };
-  const payload = { from, to: [to], subject, html };
-  if (replyTo) payload.reply_to = replyTo;
-  try {
-    const res = await fetchImpl('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const txt = await res.text().catch(() => '');
-      return { sent: false, reason: `http_${res.status}`, detail: txt.slice(0, 200) };
-    }
-    return { sent: true };
-  } catch (err) {
-    return { sent: false, reason: String(err?.message || err) };
-  }
-}
-
-export async function sendTrialPassEmail({ to, keyId, expiresAt, hostBaseUrl, unsubUrl, env = process.env, fetchImpl = fetch }) {
-  const base = String(hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com').replace(/\/$/, '');
-  const hostLink = `${base}/host?key=${encodeURIComponent(keyId)}`;
-  const expDate = expiresAt ? new Date(expiresAt).toUTCString().replace(/ GMT$/, ' UTC') : '7 days';
-  const html = emailShell({
-    kicker: 'WHISOO · FREE HOST PASS',
-    title: 'Your free game night is ready',
-    bodyHtml: `
-      <p style="margin:0 0 12px">Tap the button below when you’re ready to host. Your free night unlocks <strong>all 7 games</strong> for <strong>up to 8 players</strong> (12-hour room — friends always join free on their phones, no app required).</p>
-      <p style="margin:0 0 8px;font-size:13px;color:#9B9286">Or paste this single-use host key at <code>play.whisoo.com/host</code>:</p>
-      <p style="margin:0 0 14px;padding:10px 12px;background:#161412;border:1px solid rgba(244,239,228,0.16);border-radius:6px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#E6A83A;word-break:break-all">${keyId}</p>
-    `,
-    ctaLabel: 'Open Host Dashboard',
-    ctaHref: hostLink,
-    footerNote: `Key valid until ${expDate} (works once). Tip: set a 4-digit Recovery PIN when creating your room so you can switch devices mid-night.`,
+export async function sendTrialPassEmail({
+  to,
+  keyId,
+  expiresAt,
+  hostBaseUrl,
+  unsubUrl,
+  gameCount = null,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = trialPassEmail({
+    keyId,
+    expiresAt,
+    hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
     unsubUrl,
+    gameCount,
   });
-  return sendResend({
+  return sendResendEmail({
     to,
-    subject: 'Your free Whisoo Host Pass (all 7 games, up to 8 players)',
-    html,
-    replyTo: env.REPLY_TO || 'hello@whisoo.com',
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
     env,
     fetchImpl,
   });
 }
 
-export async function sendTrialExpiryReminderEmail({ to, keyId, hostBaseUrl, unsubUrl, env = process.env, fetchImpl = fetch }) {
-  const base = String(hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com').replace(/\/$/, '');
-  const hostLink = `${base}/host?key=${encodeURIComponent(keyId)}`;
-  const html = emailShell({
-    kicker: 'WHISOO · REMINDER',
-    title: 'Your free Whisoo night expires tomorrow',
-    bodyHtml: `
-      <p style="margin:0 0 12px">Your single-use Free Host Pass (all 7 games, up to 8 players) hasn’t been used yet and expires in 24 hours.</p>
-      <p style="margin:0">Got friends coming over tonight or tomorrow? Open the link below on your laptop or TV to start in 60 seconds.</p>
-    `,
-    ctaLabel: 'Start My Free Night',
-    ctaHref: hostLink,
-    footerNote: `Host key: ${keyId}`,
+export async function sendTrialExpiryReminderEmail({
+  to,
+  keyId,
+  hostBaseUrl,
+  unsubUrl,
+  gameCount = null,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = trialExpiryReminderEmail({
+    keyId,
+    hostBaseUrl: hostBaseUrl || env.PUBLIC_URL || 'https://play.whisoo.com',
     unsubUrl,
+    gameCount,
   });
-  return sendResend({
+  return sendResendEmail({
     to,
-    subject: 'Your free Whisoo game night expires tomorrow',
-    html,
-    replyTo: env.REPLY_TO || 'hello@whisoo.com',
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
     env,
     fetchImpl,
   });
 }
 
-export async function sendTrialFollowupEmail({ to, marketingUrl, unsubUrl, env = process.env, fetchImpl = fetch }) {
-  const site = String(marketingUrl || env.MARKETING_URL || 'https://whisoo.com').replace(/\/$/, '');
-  const html = emailShell({
-    kicker: 'WHISOO · HOW DID IT GO?',
-    title: 'How was your game night?',
-    bodyHtml: `
-      <p style="margin:0 0 12px">Hope your table had a blast! Just hit <strong>Reply</strong> and tell me in one honest sentence: which game landed best, and did anything feel clunky?</p>
-      <p style="margin:0">Ready to run it back with up to <strong>12 players</strong>? Grab a one-time Game Night Pass ($5.99) or save with the 5-Night Bundle ($15.99) — zero subscriptions, friends always play free.</p>
-    `,
-    ctaLabel: 'See Prepaid Passes — from $5.99',
-    ctaHref: `${site}/#pricing`,
-    footerNote: 'Prices in USD excl. applicable VAT (calculated at checkout).',
+export async function sendTrialFollowupEmail({
+  to,
+  marketingUrl,
+  unsubUrl,
+  env = process.env,
+  fetchImpl = fetch,
+}) {
+  const rendered = trialPostNightFollowupEmail({
+    marketingUrl: marketingUrl || env.MARKETING_URL || 'https://whisoo.com',
     unsubUrl,
   });
-  return sendResend({
+  return sendResendEmail({
     to,
-    subject: 'How was your Whisoo game night?',
-    html,
-    replyTo: env.REPLY_TO || 'hello@whisoo.com',
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    headers: rendered.headers,
     env,
     fetchImpl,
   });

@@ -54,6 +54,14 @@ import {
   sendTrialExpiryReminderEmail,
   sendTrialFollowupEmail,
 } from './leads.js';
+import {
+  CAMPAIGN_TEMPLATES,
+  resendConfig,
+  syncResendContact,
+  renderTemplate,
+  selectCampaignRecipients,
+  sendCampaign,
+} from './campaigns.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -318,6 +326,7 @@ export function createAppServer(options = {}) {
               keyId: key.id,
               hostBaseUrl: hostBase,
               unsubUrl,
+              gameCount: listGameMetas().length,
               env,
               fetchImpl,
             });
@@ -2419,7 +2428,7 @@ export function createAppServer(options = {}) {
   }
 
   async function buildAdminOverview() {
-    const [settings, keys, sessions, users, rawLeads, funnel, trialDailyUsed] = await Promise.all([
+    const [settings, keys, sessions, users, rawLeads, funnel, trialDailyUsed, orders, campaigns] = await Promise.all([
       data.getSettings(),
       data.listKeys(),
       data.listSessions(),
@@ -2427,7 +2436,16 @@ export function createAppServer(options = {}) {
       data.listLeads(),
       data.getFunnel(),
       data.getRateLimitCount('trial:global:day', { windowMs: TRIAL_DAILY_WINDOW_MS }),
+      data.listBillingOrders(),
+      data.listCampaigns(),
     ]);
+    const rCfg = resendConfig(env);
+    const segmentCounts = {
+      opted_in: selectCampaignRecipients({ segment: 'opted_in', leads: rawLeads, orders }).length,
+      unused_trial: selectCampaignRecipients({ segment: 'unused_trial', leads: rawLeads, orders }).length,
+      played_trial: selectCampaignRecipients({ segment: 'played_trial', leads: rawLeads, orders }).length,
+      buyers: selectCampaignRecipients({ segment: 'buyers', leads: rawLeads, orders }).length,
+    };
     const keyById = new Map(keys.map((k) => [k.id, k]));
     const leads = rawLeads.map((l) => ({
       email: l.email,
@@ -2513,6 +2531,14 @@ export function createAppServer(options = {}) {
       leads,
       funnel,
       trialBudget: { dailyUsed: trialDailyUsed, dailyCap: TRIAL_DAILY_CAP },
+      campaigns: campaigns.slice(0, 30),
+      campaignTemplates: CAMPAIGN_TEMPLATES,
+      segmentCounts,
+      resendStatus: {
+        configured: rCfg.configured,
+        audienceConfigured: rCfg.audienceConfigured,
+        from: rCfg.from || '',
+      },
       stats: {
         users: humans.length,
         leads: leads.length,
@@ -2929,7 +2955,16 @@ export function createAppServer(options = {}) {
         };
         await data.saveBillingOrder(order);
         if (parsed.buyerEmail) {
-          sendPassEmail({ to: parsed.buyerEmail, plan, keys, env, fetchImpl }).catch(() => {});
+          sendPassEmail({
+            to: parsed.buyerEmail,
+            plan,
+            keys,
+            orderId: parsed.orderId,
+            gameCount: listGameMetas().length,
+            env,
+            fetchImpl,
+          }).catch(() => {});
+          syncResendContact({ email: parsed.buyerEmail, unsubscribed: false, env, fetchImpl }).catch(() => {});
         }
         let funnelSource = 'direct';
         if (parsed.buyerEmail) {
@@ -3089,6 +3124,7 @@ export function createAppServer(options = {}) {
             expiresAt: existingKey.expiresAt,
             hostBaseUrl,
             unsubUrl: unsubUrlFor(req, existing.unsubscribeToken),
+            gameCount: listGameMetas().length,
             env,
             fetchImpl,
           });
@@ -3239,6 +3275,7 @@ export function createAppServer(options = {}) {
           expiresAt,
           hostBaseUrl,
           unsubUrl: unsubUrlFor(req, unsubscribeToken),
+          gameCount: listGameMetas().length,
           env,
           fetchImpl,
         });
@@ -3286,6 +3323,9 @@ export function createAppServer(options = {}) {
           unsubscribedAt: null,
         };
         await data.saveLead(lead);
+        if (lead.marketingOptIn) {
+          syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
+        }
 
         // Persist all rate-limit hits to SQLite so deploys/restarts never reset them.
         const allDevIds = [...new Set([...deviceIds, activeDeviceId])];
@@ -3383,6 +3423,7 @@ export function createAppServer(options = {}) {
         lead.marketingOptIn = false;
         lead.phoneOptIn = false;
         await data.saveLead(lead);
+        syncResendContact({ email: lead.email, unsubscribed: true, env, fetchImpl }).catch(() => {});
       }
       const siteUrl = marketingBaseUrlFor(req);
       res
@@ -3547,6 +3588,113 @@ export function createAppServer(options = {}) {
       res.setHeader('Content-Disposition', 'attachment; filename="whisoo-leads.csv"');
       res.setHeader('Cache-Control', 'no-store');
       res.send(csv);
+    }),
+  );
+
+  api.post(
+    '/admin/campaigns/preview',
+    wrap(async (req, res) => {
+      const admin = await authAdmin(req);
+      if (!admin) {
+        res.status(401).json({ ok: false, error: 'Admin login required.' });
+        return;
+      }
+      const templateId = String(req.body?.templateId || 'new-game');
+      const vars = req.body?.vars && typeof req.body.vars === 'object' ? req.body.vars : {};
+      const hostBaseUrl = hostBaseUrlFor(req);
+      const marketingUrl = marketingBaseUrlFor(req);
+      const rendered = renderTemplate({
+        templateId,
+        vars,
+        unsubUrl: `${hostBaseUrl}/api/leads/unsubscribe?token=preview`,
+        hostBaseUrl,
+        marketingUrl,
+        gameCount: listGameMetas().length,
+      });
+      res.json({ ok: true, subject: rendered.subject, html: rendered.html, text: rendered.text });
+    }),
+  );
+
+  api.post(
+    '/admin/campaigns/send',
+    wrap(async (req, res) => {
+      const admin = await authAdmin(req);
+      if (!admin) {
+        res.status(401).json({ ok: false, error: 'Admin login required.' });
+        return;
+      }
+      const templateId = String(req.body?.templateId || 'new-game');
+      const vars = req.body?.vars && typeof req.body.vars === 'object' ? req.body.vars : {};
+      const segment = String(req.body?.segment || 'test');
+      const testEmail = String(req.body?.testEmail || '').trim();
+      const [leads, orders] = await Promise.all([data.listLeads(), data.listBillingOrders()]);
+      const result = await sendCampaign({
+        templateId,
+        vars,
+        segment,
+        testEmail,
+        leads,
+        orders,
+        hostBaseUrl: hostBaseUrlFor(req),
+        marketingUrl: marketingBaseUrlFor(req),
+        gameCount: listGameMetas().length,
+        env,
+        fetchImpl,
+      });
+      if (!result.record) {
+        res.status(400).json({ ok: false, error: result.error || 'Could not send campaign.' });
+        return;
+      }
+      await data.saveCampaign(result.record);
+      log(`[campaigns] ${result.record.templateId} → ${result.record.segment}: ${result.sent}/${result.total} sent`);
+      res.status(result.ok ? 200 : 502).json({
+        ok: result.ok,
+        sent: result.sent,
+        failed: result.failed,
+        total: result.total,
+        errors: result.errors,
+        record: result.record,
+        error: result.ok ? undefined : result.errors?.[0] || 'Partial or failed delivery.',
+      });
+    }),
+  );
+
+  api.post(
+    '/admin/campaigns/sync-audience',
+    wrap(async (req, res) => {
+      const admin = await authAdmin(req);
+      if (!admin) {
+        res.status(401).json({ ok: false, error: 'Admin login required.' });
+        return;
+      }
+      const rCfg = resendConfig(env);
+      if (!rCfg.audienceConfigured) {
+        res.status(400).json({
+          ok: false,
+          error: 'Set RESEND_API_KEY and RESEND_AUDIENCE_ID in your server env to sync Resend Contacts.',
+        });
+        return;
+      }
+      const [leads, orders] = await Promise.all([data.listLeads(), data.listBillingOrders()]);
+      const contacts = new Map();
+      for (const o of orders) {
+        const em = String(o?.buyerEmail || '').trim().toLowerCase();
+        if (em) contacts.set(em, { email: em, unsubscribed: false });
+      }
+      for (const l of leads) {
+        if (!l?.email) continue;
+        const em = String(l.email).trim().toLowerCase();
+        if (l.unsubscribedAt) contacts.set(em, { email: em, unsubscribed: true });
+        else if (l.marketingOptIn) contacts.set(em, { email: em, unsubscribed: false });
+      }
+      let synced = 0;
+      let failed = 0;
+      for (const c of contacts.values()) {
+        const r = await syncResendContact({ email: c.email, unsubscribed: c.unsubscribed, env, fetchImpl });
+        if (r.synced) synced += 1;
+        else failed += 1;
+      }
+      res.json({ ok: failed === 0, synced, failed, total: contacts.size });
     }),
   );
 
@@ -3869,6 +4017,8 @@ export function createAppServer(options = {}) {
   if (serveStatic) {
     const sendNoCacheHtml = (res, file) => {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
       res.sendFile(path.join(PUBLIC_DIR, file));
     };
     for (const page of ['play', 'tv', 'host', 'privacy', 'terms']) {
@@ -3914,6 +4064,8 @@ export function createAppServer(options = {}) {
           // and browsers pick up new deploys immediately instead of serving stale 4h edge cache.
           if (/\.(html|js|css|svg|webmanifest|png)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+            res.setHeader('CDN-Cache-Control', 'no-store');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
           }
         },
       }),
