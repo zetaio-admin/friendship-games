@@ -15,7 +15,7 @@ whisoo.com, play.whisoo.com {
 
 	# Serve Whisoo's self-contained 500 page even while Node is briefly restarting (502/503/504).
 	handle_errors {
-		@upstream status 500 502 503 504
+		@upstream expression `{http.error.status_code} == 500 || {http.error.status_code} == 502 || {http.error.status_code} == 503 || {http.error.status_code} == 504`
 		handle @upstream {
 			root * /opt/friendship-games/public
 			rewrite * /500.html
@@ -37,7 +37,7 @@ staging.whisoo.com {
 	}
 
 	handle_errors {
-		@upstream status 500 502 503 504
+		@upstream expression `{http.error.status_code} == 500 || {http.error.status_code} == 502 || {http.error.status_code} == 503 || {http.error.status_code} == 504`
 		handle @upstream {
 			root * /opt/whisoo-staging/public
 			rewrite * /500.html
