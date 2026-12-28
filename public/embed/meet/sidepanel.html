@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Whisoo — Google Meet Side Panel</title>
+    <meta name="theme-color" content="#0C0B0A" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/embed/meet/meet.css?v=57" />
+    <script src="https://www.gstatic.com/meetjs/addons/1.1.0/meet.addons.js"></script>
+  </head>
+  <body>
+    <div class="meet-sp-shell">
+      <header class="meet-sp-bar">
+        <div class="meet-brand">
+          <img src="/icons/whisoo-mark.svg" alt="" width="24" height="15" />
+          <span>Whisoo</span>
+        </div>
+        <div class="meet-tabs" id="meet-tabs" hidden>
+          <button type="button" class="meet-tab" id="tab-host" data-mode="host">Host</button>
+          <button type="button" class="meet-tab" id="tab-play" data-mode="play">Play</button>
+        </div>
+      </header>
+
+      <!-- Shown automatically when host creates/resumes a room -->
+      <section class="meet-stage-banner" id="stage-banner" hidden aria-live="polite">
+        <div class="meet-stage-row">
+          <span><span class="meet-dot"></span><span id="stage-status-label">ROOM READY FOR CALL</span></span>
+          <span id="stage-room-code"></span>
+        </div>
+        <button type="button" class="meet-btn meet-btn-brass" id="btn-broadcast-stage">
+          Broadcast TV to Everyone in Call
+        </button>
+      </section>
+
+      <!-- Clean Launcher (before room is selected) -->
+      <main class="meet-launcher" id="meet-launcher">
+        <span class="meet-kicker">GOOGLE MEET STAGE</span>
+        <h1>Play Whisoo right inside this call.</h1>
+        <p>
+          Put the live TV stage on everyone’s main screen while each player makes secret moves from their side panel or phone.
+        </p>
+        <div class="meet-launcher-actions">
+          <button type="button" class="meet-btn meet-btn-brass" id="btn-open-host">
+            Host a Game Night
+          </button>
+          <button type="button" class="meet-btn meet-btn-outline" id="btn-open-play">
+            Join an Existing Room
+          </button>
+        </div>
+        <p class="meet-status-note" id="meet-sdk-status">Connecting to Google Meet…</p>
+      </main>
+
+      <!-- Embedded Whisoo Host / Player surface -->
+      <iframe
+        id="meet-app-frame"
+        class="meet-frame"
+        title="Whisoo Game Controller"
+        allow="autoplay"
+        hidden
+      ></iframe>
+    </div>
+
+    <script type="module" src="/embed/meet/sidepanel.js?v=57"></script>
+  </body>
+</html>

@@ -1526,3 +1526,9 @@ html[data-embed='1'] .card,
 html[data-embed='1'] .panel {
   padding: 12px;
 }
+html[data-embed='1'] .btn {
+  white-space: normal;
+  line-height: 1.2;
+  padding: 8px 10px;
+  text-align: center;
+}
