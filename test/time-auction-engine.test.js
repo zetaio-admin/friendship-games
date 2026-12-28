@@ -105,11 +105,11 @@ test('createGame enforces minimum 2 and allows large tables; options normalize',
   assert.equal(two.players.p1.holdingSince, null);
   assert.throws(() => createGame({ players: [] }), /at least 2/);
 
-  const big = createGame({ players: makePlayers(24), options: { lots: 13, startSeconds: 300, bidWindowSeconds: 12, revealSeconds: 5 } });
+  const big = createGame({ players: makePlayers(24), options: { lots: 13, startSeconds: 300, bidWindowSeconds: 60, revealSeconds: 5 } });
   assert.equal(big.order.length, 24);
   assert.equal(big.lots.length, 13);
   assert.equal(big.options.startMs, 300_000);
-  assert.equal(big.options.bidWindowMs, 12_000);
+  assert.equal(big.options.bidWindowMs, 60_000);
   assert.equal(big.options.revealMs, 5_000);
   assert.equal(big.players.p24.remainingMs, 300_000);
 
@@ -135,8 +135,8 @@ test('beginRound1 opens bidding; cannot begin twice or act before start', () => 
   assert.equal(state.step, 'bidding');
   assert.equal(state.round, 1);
   assert.equal(state.lotIndex, 0);
-  assert.equal(state.timer.endsAt, now + 10_000);
-  assert.equal(state.roundMs, 10_000);
+  assert.equal(state.timer.endsAt, now + DEFAULTS.bidWindowSeconds * 1000);
+  assert.equal(state.roundMs, DEFAULTS.bidWindowSeconds * 1000);
   assert.throws(() => beginRound1(state, now + 1), /already begun/);
 });
 
@@ -584,7 +584,7 @@ test('reveal timer starts the next lot automatically, and the final lot ends the
   assert.equal(state.step, 'bidding');
   assert.equal(state.round, 2);
   assert.equal(state.lotIndex, 1);
-  assert.equal(state.timer.endsAt, revealEnds + 10_000);
+  assert.equal(state.timer.endsAt, revealEnds + DEFAULTS.bidWindowSeconds * 1000);
   assert.equal(Object.keys(state.lotBids).length, 0);
   assert.equal(state.players.p1.holdingSince, null);
   // p1 can bid again in lot 2; bids history keeps lot 1.
@@ -925,7 +925,7 @@ test('full 9-lot game via timers: token wins accumulate and payout settles', () 
   let t = now;
   let lotDeadline = state.timer.endsAt;
   for (let lot = 1; lot <= 9; lot++) {
-    const base = lotDeadline - 10_000;
+    const base = lotDeadline - DEFAULTS.bidWindowSeconds * 1000;
     // p2 always holds 2.4s; p1 holds 1.2s; p3 never bids.
     hold(state, 'p1', base + 1000, base + 2200);
     hold(state, 'p2', base + 1000, base + 3400);

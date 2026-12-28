@@ -250,6 +250,7 @@ export async function sendPassEmail({ to, plan, keys, hostBaseUrl, env = process
       body: JSON.stringify({
         from,
         to: [to],
+        reply_to: env.REPLY_TO || 'hello@whisoo.com',
         subject: `Your Whisoo ${plan.name} (${keys.length} host key${keys.length === 1 ? '' : 's'})`,
         html,
       }),

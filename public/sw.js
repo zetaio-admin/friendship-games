@@ -1,6 +1,6 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'whisoo-v45';
+const CACHE = 'whisoo-v46';
 const CORE = [
   '/',
   '/play',
@@ -66,6 +66,13 @@ const CORE = [
   '/games/time-auction/player.css',
   '/games/time-auction/tv.js',
   '/games/time-auction/tv.css',
+  '/games/russian-roulette/engine.js',
+  '/games/russian-roulette/content.js',
+  '/games/russian-roulette/bot.js',
+  '/games/russian-roulette/player.js',
+  '/games/russian-roulette/player.css',
+  '/games/russian-roulette/tv.js',
+  '/games/russian-roulette/tv.css',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

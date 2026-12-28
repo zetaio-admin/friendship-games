@@ -1447,3 +1447,44 @@ kbd {
   .tv-briefing-slide .slide-body { font-size: 1.05rem; }
   .tv-briefing-slide .tv-lead { font-size: 1.12rem; }
 }
+
+/* Broadcast Tournament Chyron + Between-Heats TV Bracket */
+.tv-tourn-chyron {
+  position: fixed;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 85;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(12, 11, 10, 0.92);
+  border: 1px solid rgba(230, 168, 58, 0.45);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--paper);
+  pointer-events: none;
+}
+.tv-tourn-chyron[hidden] { display: none; }
+.tv-tourn-chyron b { color: var(--spot); }
+.ttc-dot { width: 0.48rem; height: 0.48rem; border-radius: 50%; background: var(--flame); }
+.ttc-adv { color: var(--muted); border-left: 1px solid var(--line-2); padding-left: 0.65rem; }
+
+.tv-br-grid { display: flex; flex-direction: column; gap: 0.65rem; width: 100%; }
+.tv-br-stage { padding: 0.6rem 0.75rem; border-radius: 0.7rem; background: var(--ink-3); border: 1px solid var(--line-2); }
+.tv-br-stage.is-current { border-color: var(--spot); }
+.tv-br-head { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--spot); margin-bottom: 0.45rem; }
+.tv-br-heats { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.5rem; }
+.tv-br-heat { padding: 0.45rem 0.6rem; border-radius: 0.5rem; background: var(--ink-2); border: 1px solid var(--line); }
+.tv-br-heat.is-active { border-color: var(--spot); }
+.tv-br-htop { display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 0.35rem; }
+.tv-br-htop span { font-family: var(--font-mono); color: var(--muted); text-transform: uppercase; font-size: 0.64rem; }
+.tv-br-players { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.tv-br-pl { font-size: 0.72rem; font-weight: 600; padding: 0.12rem 0.42rem; border-radius: 0.3rem; background: var(--ink-3); color: var(--paper); }
+.tv-br-pl.is-adv { color: #6CE4B0; border: 1px solid rgba(47, 179, 126, 0.45); }
+.tv-br-pl.is-elim { opacity: 0.38; text-decoration: line-through; }

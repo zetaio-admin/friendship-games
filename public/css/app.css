@@ -875,3 +875,41 @@ body[data-screen='game'] .phone-reconnect.is-offline .conn-label { display: inli
 .briefing-doc .ro-rule-sec h3 { font-size: 1.2rem; color: var(--spot); margin-bottom: 6px; }
 .briefing-doc .ro-rule-sec p, .briefing-doc .ro-rule-sec li { font-size: 15px; line-height: 1.55; color: #d7dde8; }
 .briefing-doc .briefing-fallback .btn { margin-top: 6px; }
+
+/* Tournament waiting / up-next / qualified / eliminated phone cards */
+.tourn-phone-card {
+  width: 100%;
+  max-width: 360px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--muted);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tourn-phone-card.is-gold { border-left-color: var(--spot); background: rgba(230, 168, 58, 0.08); }
+.tourn-phone-card.is-ok { border-left-color: var(--mint); background: rgba(47, 179, 126, 0.08); }
+.tourn-phone-card.is-elim { opacity: 0.72; border-left-color: var(--flame); }
+.tpc-kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--spot);
+}
+.tourn-phone-card.is-ok .tpc-kicker { color: var(--mint); }
+.tourn-phone-card.is-elim .tpc-kicker { color: var(--flame); }
+.tourn-phone-card h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1.1; color: var(--paper); }
+.tourn-phone-card p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.tpc-roster, .tpc-live-strip {
+  font-size: 12.5px;
+  color: var(--paper);
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.tpc-roster span, .tpc-live-strip span { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.tpc-live-strip { width: 100%; max-width: 360px; padding: 10px 12px; border-radius: 10px; background: var(--ink-2); border: 1px solid var(--line); }

@@ -12,6 +12,18 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createStoreFromEnv } from './core/store.js';
 import { Data, randomCode, randomToken, publicUser } from './core/data.js';
+import {
+  tournamentConfigFor,
+  canRunTournament,
+  createTournament,
+  currentStage,
+  currentHeat,
+  recordHeatResult,
+  advanceToNextHeat,
+  removePlayerFromTournament,
+  tournamentPublicView,
+  tournamentPlayerStatus,
+} from './core/tournament.js';
 import { getGame, listGameMetas } from './games.js';
 import { getBot } from './bots.js';
 import { createSimilarity } from './similarity.js';
@@ -730,6 +742,7 @@ export function createAppServer(options = {}) {
       version: Number.isFinite(room.version) ? room.version : 1,
       phase: room.phase,
       options: { ...room.options },
+      tournamentMeta: room.tournamentMeta ? { ...room.tournamentMeta } : null,
       gameState: room.gameState,
       settled: !!room.settled,
       players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot })),
@@ -749,6 +762,7 @@ export function createAppServer(options = {}) {
       version: Number.isFinite(snap.version) ? snap.version : 1,
       phase: snap.phase,
       options: { ...(snap.options || {}) },
+      tournamentMeta: snap.tournamentMeta ? { ...snap.tournamentMeta } : null,
       gameState: snap.gameState || null,
       settled: !!snap.settled,
       players: new Map((snap.players || []).map((p) => [p.id, { id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot }])),
@@ -1047,6 +1061,17 @@ export function createAppServer(options = {}) {
       session.usedWords[room.gameId] = merged.length > 1500 ? merged.slice(-1500) : merged;
     }
     room.settled = true;
+    if (
+      session.tournament &&
+      session.tournament.status === 'active' &&
+      room.tournamentMeta?.tournamentId === session.tournament.id
+    ) {
+      try {
+        recordHeatResult(session.tournament, res, { now });
+      } catch (err) {
+        logErr('[tournament] recordHeatResult failed:', err?.message || err);
+      }
+    }
     await saveSessionCached(session);
     if (!session.sandbox) {
       if (session.tier === 'trial') {
@@ -1453,8 +1478,13 @@ export function createAppServer(options = {}) {
       // switched sharing on for this session.
       if (session.hostLog) game.actionLog = (room.actionLog || []).slice(-120);
     }
-    const games = listGameMetas().map((m) => ({ ...m, optionDefs: getGame(m.id).meta.optionDefs }));
+    const games = listGameMetas().map((m) => ({
+      ...m,
+      optionDefs: getGame(m.id).meta.optionDefs,
+      tournament: tournamentConfigFor(getGame(m.id).meta),
+    }));
     const standings = standingsFor(session, members);
+    const tournament = session.tournament ? tournamentPublicView(session.tournament) : null;
     return {
       session: {
         id: session.id,
@@ -1481,6 +1511,7 @@ export function createAppServer(options = {}) {
         defaultGameId: session.defaultGameId || 'virus',
         gameOptions: session.gameOptions || {},
         gameCode: session.gameCode || null,
+        tournament,
         createdAt: session.createdAt,
         members: members.map((u) => ({
           id: u.id,
@@ -1506,6 +1537,7 @@ export function createAppServer(options = {}) {
 
   function tvPayloadFrom({ session, members, leaderboard, room }) {
     const standings = standingsFor(session, members);
+    const tournament = session.tournament ? tournamentPublicView(session.tournament) : null;
     const base = {
       session: {
         name: session.name,
@@ -1526,6 +1558,7 @@ export function createAppServer(options = {}) {
             finishedAt: h.finishedAt,
           })),
       },
+      tournament,
       standings,
       leaderboard: leaderboard.slice(0, 10),
       joinUrls: joinUrlsFor(session.code),
@@ -1602,6 +1635,8 @@ export function createAppServer(options = {}) {
       globalPoints: baseUser.points || 0,
       winningPhrase: winningPhraseFor(session, user.id),
     };
+    const tournament = session.tournament ? tournamentPublicView(session.tournament) : null;
+    const tournamentYou = session.tournament ? tournamentPlayerStatus(session.tournament, user.id) : null;
     const base = {
       session: {
         name: session.name,
@@ -1617,6 +1652,8 @@ export function createAppServer(options = {}) {
         })),
       },
       you,
+      tournament,
+      tournamentYou,
       standings: standingsFor(session, members),
       leaderboard: leaderboard.slice(0, 10),
       serverNow: Date.now(),
@@ -1656,7 +1693,14 @@ export function createAppServer(options = {}) {
       return {
         ...base,
         mode: 'spectator',
-        game: { title: mod.meta.title, phase: room.phase, round: room.gameState?.round ?? 0 },
+        game: {
+          title: mod.meta.title,
+          gameId: room.gameId,
+          phase: room.phase,
+          round: room.gameState?.round ?? 0,
+          players: list.map((p) => p.name),
+          tournamentMeta: room.tournamentMeta || null,
+        },
       };
     }
     const drawnCount = list.filter((p) => p.drawn).length;
@@ -1752,7 +1796,7 @@ export function createAppServer(options = {}) {
     }
   }
 
-  async function startGameOnSession(session, gameId) {
+  async function startGameOnSession(session, gameId, { playerIds = null, tournamentMeta = null } = {}) {
     if (session.finalizedAt) return fail('The session has ended. Return to the lobby to play more games.');
     if (isSessionExpired(session)) {
       return fail('This game night pass has expired. End the session to reveal final standings, or start a new pass.');
@@ -1760,7 +1804,9 @@ export function createAppServer(options = {}) {
     if (session.gameCode) return fail('A game is already running. Finish it first.');
     const mod = getGame(gameId);
     if (!mod) return fail('Unknown game.');
-    const members = await sessionMembers(session);
+    const allMembers = await sessionMembers(session);
+    const byId = new Map(allMembers.map((u) => [u.id, u]));
+    const members = Array.isArray(playerIds) ? playerIds.map((id) => byId.get(id)).filter(Boolean) : allMembers;
     if (members.length < mod.meta.minPlayers) {
       return fail(`Need at least ${mod.meta.minPlayers} members to start ${mod.meta.title} (currently ${members.length}).`);
     }
@@ -1797,6 +1843,7 @@ export function createAppServer(options = {}) {
       // (admin test bench) rooms keep the immediate card draw.
       phase: session.sandbox ? 'dealing' : 'briefing',
       options,
+      tournamentMeta: tournamentMeta ? { ...tournamentMeta } : null,
       gameState: state,
       settled: false,
       players: new Map(members.map((u) => [u.id, { id: u.id, name: u.name, drawn: false, bot: !!u.bot }])),
@@ -1814,8 +1861,23 @@ export function createAppServer(options = {}) {
     session.gameOptions = options;
     await saveSessionCached(session);
     await persistRoom(room);
-    log(`[game] ${mod.meta.title} started in session ${session.code} (${members.length} players, room ${code})`);
+    log(`[game] ${mod.meta.title} started in session ${session.code} (${members.length} players${tournamentMeta ? ` · ${tournamentMeta.stageLabel} ${tournamentMeta.heatLabel}` : ''}, room ${code})`);
     return ok({ room });
+  }
+
+  function tournamentMetaForActiveHeat(tournament) {
+    if (!tournament) return null;
+    const st = currentStage(tournament);
+    const ht = currentHeat(tournament);
+    if (!st || !ht) return null;
+    return {
+      tournamentId: tournament.id,
+      stageLabel: st.label,
+      heatLabel: ht.label,
+      heatNumber: ht.index + 1,
+      heatTotal: st.heats.length,
+      advanceCount: ht.advanceCount,
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -1869,6 +1931,7 @@ export function createAppServer(options = {}) {
       session.members = session.members.filter((id) => id !== userId);
       if (session.scores) delete session.scores[userId];
       if (session.winningPhrases) delete session.winningPhrases[userId];
+      if (session.tournament?.status === 'active') removePlayerFromTournament(session.tournament, userId);
       const user = await getUserCached(userId);
       if (user && user.sessionId === session.id) {
         user.sessionId = null;
@@ -1916,6 +1979,7 @@ export function createAppServer(options = {}) {
       session.members = (session.members || []).filter((id) => id !== userId);
       if (session.scores) delete session.scores[userId];
       if (session.winningPhrases) delete session.winningPhrases[userId];
+      if (session.tournament?.status === 'active') removePlayerFromTournament(session.tournament, userId);
       if (user && user.sessionId === session.id) {
         user.sessionId = null;
         await saveUserCached(user);
@@ -1973,15 +2037,96 @@ export function createAppServer(options = {}) {
       session.gameCode = null;
       await saveSessionCached(session);
       const wasBriefing = room.phase === 'briefing';
-      const started = await startGameOnSession(session, gameId);
+      const heatPlayerIds =
+        room.tournamentMeta && session.tournament?.status === 'active' ? currentHeat(session.tournament)?.playerIds || null : null;
+      const started = await startGameOnSession(session, gameId, {
+        playerIds: heatPlayerIds,
+        tournamentMeta: room.tournamentMeta || null,
+      });
       if (!started.ok) return started;
       recordHostAction(started.room, wasBriefing ? 'restarted the briefing' : 'restarted the game mid-play', 'host');
       return ok({ code: started.room.code });
     }
 
     if (type === 'startGame') {
-      const started = await startGameOnSession(session, String(action.gameId || session.defaultGameId || 'virus'));
+      const gameId = String(action.gameId || session.defaultGameId || 'virus');
+      const useTournament = !!action.tournamentMode;
+      if (useTournament) {
+        if (session.finalizedAt) return fail('The session has ended. Return to the lobby to play more games.');
+        if (isSessionExpired(session)) return fail('This game night pass has expired.');
+        if (session.gameCode) return fail('A game is already running. Finish it first.');
+        const mod = getGame(gameId);
+        if (!mod) return fail('Unknown game.');
+        const members = await sessionMembers(session);
+        if (!canRunTournament(members.length, mod.meta)) {
+          const cfg = tournamentConfigFor(mod.meta);
+          return fail(`Need at least ${cfg.minBatchSize * 2} players to run ${mod.meta.title} in tournament batches.`);
+        }
+        const missingPhrase = members.filter((u) => !winningPhraseFor(session, u.id));
+        if (missingPhrase.length) {
+          return fail(`Waiting for a winning phrase from ${missingPhrase.map((u) => u.name).join(', ')}.`);
+        }
+        const tournament = createTournament({
+          gameId,
+          gameTitle: mod.meta.title,
+          players: members.map((u) => ({ id: u.id, name: u.name })),
+          gameMeta: mod.meta,
+        });
+        session.tournament = tournament;
+        const heat = currentHeat(tournament);
+        const tMeta = tournamentMetaForActiveHeat(tournament);
+        const started = await startGameOnSession(session, gameId, {
+          playerIds: heat.playerIds,
+          tournamentMeta: tMeta,
+        });
+        if (!started.ok) {
+          session.tournament = null;
+          await saveSessionCached(session);
+          return started;
+        }
+        return ok();
+      }
+      if (session.tournament && session.tournament.status !== 'active') {
+        session.tournament = null;
+      }
+      const started = await startGameOnSession(session, gameId);
       return started.ok ? ok() : started;
+    }
+
+    if (type === 'startNextHeat') {
+      if (session.finalizedAt) return fail('The session has ended.');
+      const t = session.tournament;
+      if (!t || t.status !== 'active') return fail('No active tournament is running.');
+      if (session.gameCode) {
+        const room = await getLiveRoom(session.gameCode);
+        if (room && !room.gameState?.ended) return fail('Finish the current heat before starting the next one.');
+        if (room) await deleteRoom(room);
+        session.gameCode = null;
+      }
+      const adv = advanceToNextHeat(t);
+      if (!adv.ok) return fail(adv.error || 'Could not start the next heat.');
+      await saveSessionCached(session);
+      const tMeta = tournamentMetaForActiveHeat(t);
+      const started = await startGameOnSession(session, t.gameId, {
+        playerIds: adv.heat.playerIds,
+        tournamentMeta: tMeta,
+      });
+      return started.ok ? ok() : started;
+    }
+
+    if (type === 'endTournament') {
+      if (session.gameCode) {
+        const room = await getLiveRoom(session.gameCode);
+        if (room && room.phase !== 'briefing' && !room.gameState?.ended) {
+          return fail('Finish or cancel the current heat before ending the tournament.');
+        }
+        if (room) await deleteRoom(room);
+        session.gameCode = null;
+      }
+      session.tournament = null;
+      await saveSessionCached(session);
+      invalidateCtx(session.id);
+      return ok();
     }
 
     if (type === 'startDealing') {
@@ -4202,6 +4347,7 @@ export function createAppServer(options = {}) {
           freshSession.members = (freshSession.members || []).filter((id) => id !== freshUser.id);
           if (freshSession.scores) delete freshSession.scores[freshUser.id];
           if (freshSession.winningPhrases) delete freshSession.winningPhrases[freshUser.id];
+          if (freshSession.tournament?.status === 'active') removePlayerFromTournament(freshSession.tournament, freshUser.id);
           freshUser.sessionId = null;
           await saveUserCached(freshUser);
           await saveSessionCached(freshSession);

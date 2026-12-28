@@ -49,6 +49,7 @@ let waitingEl = null;
 let gameLayerEl = null;
 let cornerEl = null;
 let hintEl = null;
+let tournChyronEl = null;
 
 let slides = [];
 let slideIndex = 0;
@@ -122,6 +123,7 @@ function buildSkeleton() {
     <div class="tv-layer" id="tv-landing"></div>
     <div class="tv-layer" id="tv-waiting" hidden></div>
     <div class="tv-layer tv-game-layer" id="tv-game-layer" hidden></div>
+    <div class="tv-tourn-chyron" id="tv-tourn-chyron" hidden aria-live="polite"></div>
     <div class="tv-corner">
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
       <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
@@ -134,6 +136,7 @@ function buildSkeleton() {
   gameLayerEl = root.querySelector('#tv-game-layer');
   cornerEl = root.querySelector('.tv-corner');
   hintEl = root.querySelector('#tv-sound-hint');
+  tournChyronEl = root.querySelector('#tv-tourn-chyron');
   particles = initParticles(root.querySelector('.tv-bg'));
 }
 
@@ -492,10 +495,20 @@ function showLanding(message = '') {
 // Screens: session waiting room
 // ---------------------------------------------------------------------------
 
+function syncTournamentChyron(p) {
+  if (!tournChyronEl) return;
+  const t = p?.tournament;
+  const show = !!(t && t.status === 'active' && p.phase !== 'waiting' && p.phase !== 'final');
+  tournChyronEl.hidden = !show;
+  if (!show) return;
+  tournChyronEl.innerHTML = `<span class="ttc-dot" aria-hidden="true"></span><b>${esc(t.stageLabel)}</b><span>Heat ${t.heatNumber} of ${t.heatTotal}</span><span class="ttc-adv">Top ${t.advanceCount} advance</span>`;
+}
+
 function onTvState(p) {
   if (!p || isStaleState(p)) return; // ignore stale/out-of-order snapshots
   payload = p;
   phase = p.phase;
+  syncTournamentChyron(p);
   if (p.phase === 'waiting') {
     finalKey = '';
     stopBriefingTimer();
@@ -752,9 +765,51 @@ function stopSlides() {
   }
 }
 
+function renderTvTournamentBracket(t) {
+  const stages = (t.stages || [])
+    .map(
+      (st) => `<div class="tv-br-stage ${st.isCurrent ? 'is-current' : ''}">
+        <div class="tv-br-head">${esc(st.label)}</div>
+        <div class="tv-br-heats">
+          ${st.heats
+            .map((h) => {
+              const adv = new Set(h.advancingIds || []);
+              const elim = new Set(h.eliminatedIds || []);
+              return `<div class="tv-br-heat is-${esc(h.status)}">
+                <div class="tv-br-htop"><b>${esc(h.label)}</b><span>${h.status === 'done' ? 'Done' : h.status === 'active' ? 'Live' : 'Up next'} · top ${h.advanceCount}</span></div>
+                <div class="tv-br-players">${(h.players || [])
+                  .map((pl) => `<span class="tv-br-pl ${adv.has(pl.id) ? 'is-adv' : elim.has(pl.id) ? 'is-elim' : ''}">${adv.has(pl.id) ? '✓ ' : ''}${esc(pl.name)}</span>`)
+                  .join('')}</div>
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </div>`,
+    )
+    .join('');
+  return `<div class="slide-card tv-bracket-card">
+    <div class="slide-top">
+      <div class="slide-kicker">TOURNAMENT BRACKET · ${esc(t.gameTitle)}</div>
+      <div class="slide-num">${t.status === 'completed' ? 'FINAL' : `${esc(t.stageLabel)} · ${t.heatNumber}/${t.heatTotal}`}</div>
+    </div>
+    <h2 class="slide-title">${
+      t.status === 'completed' && (t.champions || []).length
+        ? `♛ ${esc(t.champions.map((c) => c.name).join(' & '))} wins!`
+        : t.nextActionLabel
+          ? `Up next: ${esc(t.nextActionLabel.replace(/^Start\s+/i, ''))}`
+          : esc(t.stageLabel)
+    }</h2>
+    <div class="slide-body"><div class="tv-br-grid">${stages}</div></div>
+  </div>`;
+}
+
 function updateSlideBox() {
   const box = waitingEl?.querySelector('#ltv-slide-box');
   if (!box) return;
+  if (payload?.tournament) {
+    box.innerHTML = renderTvTournamentBracket(payload.tournament);
+    return;
+  }
   if (!slides.length) {
     box.innerHTML = `<div class="slide-card"><div class="slide-top"><div class="slide-kicker">GET READY</div></div><h2 class="slide-title">Waiting for the host</h2><div class="slide-body"><div class="slide-inner"><p class="tv-lead">Join on your phone, then keep your eyes on this screen. The host picks the game and starts it from the host dashboard.</p></div></div></div>`;
     return;

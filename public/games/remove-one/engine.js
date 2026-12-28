@@ -53,6 +53,7 @@ export const meta = {
   playersLabel: '2+ players',
   durationLabel: '15–30 min',
   accent: '#e8b85a',
+  tournament: { minBatchSize: 2, idealBatchSize: 6, maxBatchSize: 8 },
   optionDefs: [
     {
       key: 'cycles',

@@ -427,10 +427,11 @@ function renderWaiting() {
       </header>
       <main class="lobby-main waiting-main">
         <div class="waiting-hero">
-          <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>Waiting for the host</span>
+          <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>${p.tournament?.status === 'active' ? `${esc(p.tournament.stageLabel)} · between heats` : 'Waiting for the host'}</span>
           <h1>You’re in, ${esc(you.name)}</h1>
           <p class="waiting-sub">${gs ? `Next up: ${esc(gs.title)}` : 'Next game starts soon.'}</p>
         </div>
+        ${renderTournamentPhoneBanner(p.tournament, p.tournamentYou)}
         ${phraseCardHTML}
         <div class="waiting-actions">
           <button class="btn primary big" id="rules-btn" type="button" ${gs ? '' : 'hidden'}>How to play</button>
@@ -586,13 +587,76 @@ function renderFinal() {
   syncSoundButtons();
 }
 
+function renderTournamentPhoneBanner(t, tYou) {
+  if (!t || !tYou) return '';
+  if (tYou.status === 'champion') {
+    return `<div class="tourn-phone-card is-gold">
+      <div class="tpc-kicker">♛ TOURNAMENT CHAMPION</div>
+      <h2>You won the ${esc(t.gameTitle)} Grand Final!</h2>
+      <p>Eyes on the TV for the podium and points.</p>
+    </div>`;
+  }
+  if (tYou.status === 'up_next') {
+    const mates = (tYou.teammates || []).map((m) => m.name).join(', ');
+    return `<div class="tourn-phone-card is-gold">
+      <div class="tpc-kicker">UP NEXT · ${esc(tYou.stageLabel)}</div>
+      <h2>You’re up next — ${esc(tYou.heatLabel)} of ${tYou.heatTotal}</h2>
+      <p>Top ${tYou.advanceCount} from your heat advance. Stay ready while the current heat finishes on the TV.</p>
+      ${mates ? `<div class="tpc-roster"><span>Your batch:</span> ${esc(mates)}</div>` : ''}
+    </div>`;
+  }
+  if (tYou.status === 'waiting_heat') {
+    const mates = (tYou.teammates || []).map((m) => m.name).join(', ');
+    return `<div class="tourn-phone-card">
+      <div class="tpc-kicker">WAITING YOUR TURN · ${esc(tYou.stageLabel)}</div>
+      <h2>${esc(tYou.heatLabel)} of ${tYou.heatTotal}</h2>
+      <p>${tYou.heatsAhead} heat${tYou.heatsAhead === 1 ? '' : 's'} ahead of you · Top ${tYou.advanceCount} advance. Watch the action on the TV!</p>
+      ${mates ? `<div class="tpc-roster"><span>Your batch:</span> ${esc(mates)}</div>` : ''}
+    </div>`;
+  }
+  if (tYou.status === 'qualified') {
+    return `<div class="tourn-phone-card is-ok">
+      <div class="tpc-kicker">✓ QUALIFIED · ${esc(tYou.nextStageLabel || 'NEXT STAGE')}</div>
+      <h2>You advanced from ${esc(tYou.fromHeatLabel)}!</h2>
+      <p>Waiting for the remaining ${esc(tYou.stageLabel)} heats to finish. Watch on the TV.</p>
+    </div>`;
+  }
+  if (tYou.status === 'eliminated') {
+    return `<div class="tourn-phone-card is-elim">
+      <div class="tpc-kicker">ELIMINATED · ${esc(tYou.stageLabel)}</div>
+      <h2>Knocked out in ${esc(tYou.heatLabel)}${tYou.rank ? ` (#${tYou.rank})` : ''}</h2>
+      <p>Cheer on the remaining contenders on the TV — you’ll be back in for the next game!</p>
+    </div>`;
+  }
+  return '';
+}
+
 function renderSpectator() {
   document.body.dataset.screen = 'session';
   const p = payload;
   const s = p.session;
   const you = p.you;
   const g = p.game;
+  const t = p.tournament;
+  const tYou = p.tournamentYou;
   const n = s.memberCount ?? (s.members || []).length;
+  const liveNow = g?.players?.length ? g.players.join(', ') : '';
+  const tCard = renderTournamentPhoneBanner(t, tYou);
+  const headline = tYou
+    ? tYou.status === 'up_next'
+      ? 'You’re up next!'
+      : tYou.status === 'waiting_heat'
+        ? 'Wait your turn'
+        : tYou.status === 'qualified'
+          ? 'You qualified!'
+          : tYou.status === 'eliminated'
+            ? 'Out of this bracket'
+            : 'Watch on the TV'
+    : 'You’re in line for the next game';
+  const sub = t
+    ? `${t.stageLabel} · Heat ${t.heatNumber} of ${t.heatTotal} is live on the TV right now.`
+    : `${g?.title || 'A game'} is being played now. The host will bring you in when it ends.`;
+
   app.innerHTML = `
     <div class="lobby-screen waiting-room spectator-screen" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}">
       <header class="topbar">
@@ -600,13 +664,20 @@ function renderSpectator() {
         <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main spectator-main">
-        <div class="eyebrow">${esc(g?.title || 'A game')} · in progress</div>
-        <h1>You’re in line for the next game</h1>
-        <p>${esc(g?.title || 'A game')} is being played now. The host will bring you in when it ends.</p>
+        <div class="eyebrow">${esc(g?.title || 'A game')} · ${t ? esc(t.stageLabel) : 'in progress'}</div>
+        <h1>${esc(headline)}</h1>
+        <p>${esc(sub)}</p>
+        ${tCard}
+        ${liveNow ? `<div class="tpc-live-strip"><span>Playing now on TV:</span> ${esc(liveNow)}</div>` : ''}
+        ${g?.gameId ? '<button class="btn primary big" id="spec-rules-btn" type="button" style="width:100%;max-width:340px">How to play</button>' : ''}
         <button class="btn ghost subtle waiting-leave" id="leave-btn" type="button">Leave session</button>
       </main>
     </div>`;
   syncSoundButtons();
+  document.getElementById('spec-rules-btn')?.addEventListener('click', async () => {
+    const mod = await ensureGame(g.gameId);
+    if (mod && typeof mod.showRules === 'function') mod.showRules({ playersCount: n });
+  });
   document.getElementById('leave-btn').addEventListener('click', async () => {
     const res = await emitAck(socket, 'session:leave');
     if (!res.ok) {

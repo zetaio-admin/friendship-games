@@ -7,6 +7,7 @@ import hiddenWord from '../public/games/hidden-word/engine.js';
 import rulesRace from '../public/games/rules-race/engine.js';
 import gemBlackMarket from '../public/games/gem-black-market/engine.js';
 import timeAuction from '../public/games/time-auction/engine.js';
+import russianRoulette from '../public/games/russian-roulette/engine.js';
 import { hasBot } from './bots.js';
 
 export const games = {
@@ -16,6 +17,7 @@ export const games = {
   [rulesRace.meta.id]: rulesRace,
   [gemBlackMarket.meta.id]: gemBlackMarket,
   [timeAuction.meta.id]: timeAuction,
+  [russianRoulette.meta.id]: russianRoulette,
 };
 
 export function getGame(id) {
@@ -33,6 +35,7 @@ export function listGameMetas() {
     playersLabel: g.meta.playersLabel,
     durationLabel: g.meta.durationLabel,
     accent: g.meta.accent,
+    tournament: g.meta.tournament || null,
     // Games with a registered public/games/<id>/bot.js brain can be run from
     // the admin test bench without real phones.
     bots: hasBot(g.meta.id),

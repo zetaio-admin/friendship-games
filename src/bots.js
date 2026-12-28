@@ -10,6 +10,7 @@ import hiddenWordBot from '../public/games/hidden-word/bot.js';
 import rulesRaceBot from '../public/games/rules-race/bot.js';
 import gemBlackMarketBot from '../public/games/gem-black-market/bot.js';
 import timeAuctionBot from '../public/games/time-auction/bot.js';
+import russianRouletteBot from '../public/games/russian-roulette/bot.js';
 
 const bots = {
   virus: virusBot,
@@ -18,6 +19,7 @@ const bots = {
   'rules-race': rulesRaceBot,
   'gem-black-market': gemBlackMarketBot,
   'time-auction': timeAuctionBot,
+  'russian-roulette': russianRouletteBot,
 };
 
 export function getBot(gameId) {

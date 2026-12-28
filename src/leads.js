@@ -341,7 +341,7 @@ export async function sendTrialPassEmail({ to, keyId, expiresAt, hostBaseUrl, un
     kicker: 'WHISOO · FREE HOST PASS',
     title: 'Your free game night is ready',
     bodyHtml: `
-      <p style="margin:0 0 12px">Tap the button below when you’re ready to host. Your free night unlocks <strong>all 6 games</strong> for <strong>up to 8 players</strong> (12-hour room — friends always join free on their phones, no app required).</p>
+      <p style="margin:0 0 12px">Tap the button below when you’re ready to host. Your free night unlocks <strong>all 7 games</strong> for <strong>up to 8 players</strong> (12-hour room — friends always join free on their phones, no app required).</p>
       <p style="margin:0 0 8px;font-size:13px;color:#9B9286">Or paste this single-use host key at <code>play.whisoo.com/host</code>:</p>
       <p style="margin:0 0 14px;padding:10px 12px;background:#161412;border:1px solid rgba(244,239,228,0.16);border-radius:6px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#E6A83A;word-break:break-all">${keyId}</p>
     `,
@@ -352,7 +352,7 @@ export async function sendTrialPassEmail({ to, keyId, expiresAt, hostBaseUrl, un
   });
   return sendResend({
     to,
-    subject: 'Your free Whisoo Host Pass (all 6 games, up to 8 players)',
+    subject: 'Your free Whisoo Host Pass (all 7 games, up to 8 players)',
     html,
     replyTo: env.REPLY_TO || 'hello@whisoo.com',
     env,
@@ -367,7 +367,7 @@ export async function sendTrialExpiryReminderEmail({ to, keyId, hostBaseUrl, uns
     kicker: 'WHISOO · REMINDER',
     title: 'Your free Whisoo night expires tomorrow',
     bodyHtml: `
-      <p style="margin:0 0 12px">Your single-use Free Host Pass (all 6 games, up to 8 players) hasn’t been used yet and expires in 24 hours.</p>
+      <p style="margin:0 0 12px">Your single-use Free Host Pass (all 7 games, up to 8 players) hasn’t been used yet and expires in 24 hours.</p>
       <p style="margin:0">Got friends coming over tonight or tomorrow? Open the link below on your laptop or TV to start in 60 seconds.</p>
     `,
     ctaLabel: 'Start My Free Night',

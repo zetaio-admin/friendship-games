@@ -120,7 +120,7 @@ export const rulesSections = ({ playersCount } = {}) => [
     html: `<ul>
       <li>Your remaining time is <b>private</b> until each lot reveal. Your budget can never go below zero — a hold longer than your remaining time is clamped to what you have left.</li>
       <li>When your budget reaches <b>0:00</b>, you can no longer bid. You still keep every gemstone you have won.</li>
-      <li>Each lot: a short <b>bid window</b> (default 10 seconds), then a <b>reveal</b> (default 4 seconds), then the next lot starts automatically.</li>
+      <li>Each lot: a <b>bid window</b> (default 45 seconds — host configurable up to 2 minutes), then a <b>reveal</b> (default 4 seconds), then the next lot starts automatically.</li>
       <li>The host can <b>pause the clock</b> (active holds end at the pause moment and lock in) or <b>force-close</b> the current lot early.</li>
       <li>Losing connection mid-hold is safe: the server closes your hold automatically no later than the bid deadline.</li>
     </ul>`,

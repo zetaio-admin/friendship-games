@@ -27,6 +27,7 @@ let screen = 'loading'; // loading | create | dashboard
 let clockSkew = 0;
 let busy = false;
 let hostLogOpen = false; // action-log modal (only when the admin shares the log)
+let formatChoice = 'auto'; // 'auto' | 'single' | 'tournament'
 let lastStateSig = '';
 let lastRev = -1;
 let lastEpoch = '';
@@ -369,7 +370,7 @@ function renderCreate() {
       <header class="auth-head">
         <div class="eyebrow"><img src="/icons/whisoo.svg" alt="" width="24" height="24" style="vertical-align:-6px;border-radius:5px;margin-right:8px">WHISOO · HOST DECK</div>
         <h1>Host a game night</h1>
-        <p>One room, one scoreboard, all 6 games.</p>
+        <p>One room, one scoreboard, all 7 games.</p>
       </header>
       <div class="card auth-card host-pass-cta">
         <div class="hpc-copy">
@@ -620,7 +621,8 @@ function renderDashboard() {
       <div class="layout">
         <div class="col">
           ${renderJoinCard(s, joinUrl, tvUrl)}
-          ${g ? renderGamePanel(p, g) : renderSetupCard(p, s, games, selectedGameId, selectedMeta)}
+          ${s.tournament ? renderTournamentCard(s.tournament, g) : ''}
+          ${g ? renderGamePanel(p, g) : s.tournament?.status === 'active' ? '' : renderSetupCard(p, s, games, selectedGameId, selectedMeta)}
           ${renderHistoryCard(s)}
         </div>
         <div class="col">
@@ -828,9 +830,85 @@ function renderMembersCard(s, meta, g) {
     </section>`;
 }
 
+function renderTournamentCard(t, g) {
+  if (!t) return '';
+  const liveHeatRunning = !!g && !g.ended;
+  const canStartNext = t.status === 'active' && t.canAdvance && !liveHeatRunning;
+  const stagesHtml = (t.stages || [])
+    .map(
+      (st) => `<div class="tourn-stage ${st.isCurrent ? 'is-current' : ''}">
+        <div class="tourn-stage-head">
+          <span>${esc(st.label)}</span>
+          <small>${st.heats.length} heat${st.heats.length === 1 ? '' : 's'}</small>
+        </div>
+        <div class="tourn-heats">
+          ${st.heats
+            .map((h) => {
+              const advSet = new Set(h.advancingIds || []);
+              const elimSet = new Set(h.eliminatedIds || []);
+              const badge =
+                h.status === 'active'
+                  ? '<span class="pill live">Live</span>'
+                  : h.status === 'done'
+                    ? '<span class="pill gold">Done</span>'
+                    : '<span class="pill">Up next</span>';
+              return `<div class="tourn-heat is-${esc(h.status)}">
+                <div class="th-top">
+                  <b>${esc(h.label)}</b>
+                  <span class="th-meta">top ${h.advanceCount} advance</span>
+                  ${badge}
+                </div>
+                <div class="th-players">
+                  ${(h.players || [])
+                    .map((pl) => {
+                      const cls = advSet.has(pl.id) ? 'is-adv' : elimSet.has(pl.id) ? 'is-elim' : '';
+                      return `<span class="th-player ${cls}">${advSet.has(pl.id) ? '✓ ' : ''}${esc(pl.name)}</span>`;
+                    })
+                    .join('')}
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </div>`,
+    )
+    .join('');
+
+  return `
+    <section class="card tourn-card">
+      <div class="card-head">
+        <div>
+          <div class="eyebrow">TOURNAMENT BRACKET · ${esc(t.gameTitle)}</div>
+          <h2>${t.status === 'completed' ? 'Tournament Complete' : `${esc(t.stageLabel)} · Heat ${t.heatNumber} of ${t.heatTotal}`}</h2>
+        </div>
+        <span class="pill ${t.status === 'completed' ? 'gold' : 'live'}">${t.status === 'completed' ? 'Champion crowned' : `Top ${t.advanceCount} advance`}</span>
+      </div>
+      ${
+        t.status === 'completed' && (t.champions || []).length
+          ? `<div class="tourn-champ-banner">♛ Champion${t.champions.length > 1 ? 's' : ''}: <b>${esc(t.champions.map((c) => c.name).join(' & '))}</b></div>`
+          : ''
+      }
+      <div class="tourn-stages">${stagesHtml}</div>
+      <div class="live-controls" style="margin-top:12px">
+        ${canStartNext ? `<button class="btn primary big" id="start-next-heat-btn" type="button">▶ ${esc(t.nextActionLabel)}</button>` : ''}
+        <button class="btn ghost small" id="end-tournament-btn" type="button" ${liveHeatRunning ? 'disabled title="Finish or cancel the current heat first"' : ''}>${t.status === 'completed' ? 'Close bracket & return to lobby' : 'End tournament'}</button>
+      </div>
+    </section>`;
+}
+
 function renderSetupCard(p, s, games, selectedGameId, meta) {
   const n = s.members.length;
   const limitLabel = meta ? (meta.maxPlayers != null ? `${meta.minPlayers}–${meta.maxPlayers}` : `${meta.minPlayers}+`) : '';
+  const tCfg = meta?.tournament || { minBatchSize: Math.max(2, meta?.minPlayers || 2), idealBatchSize: 6, maxBatchSize: 8 };
+  const canTournament = !!meta && n >= tCfg.minBatchSize * 2;
+  const suggestTournament = canTournament && n > tCfg.maxBatchSize;
+  const effectiveFormat = !canTournament
+    ? 'single'
+    : formatChoice === 'auto'
+      ? suggestTournament
+        ? 'tournament'
+        : 'single'
+      : formatChoice;
   const opts = (meta?.optionDefs || [])
     .map((def) => {
       if (def.type !== 'select') return '';
@@ -842,6 +920,14 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
       </label>`;
     })
     .join('');
+  const formatField = canTournament
+    ? `<label class="field"><span class="label-row">Play format ${tipBtn('Splits big teams into balanced elimination heats (Quarterfinals → Semifinals → Final). Waiting players see their exact turn status on their phone.', 'About tournament batches')}</span>
+        <select id="format-select">
+          <option value="single" ${effectiveFormat === 'single' ? 'selected' : ''}>Single table (all ${n} players)</option>
+          <option value="tournament" ${effectiveFormat === 'tournament' ? 'selected' : ''}>Tournament batches (Quarter/Semifinals)${suggestTournament ? ' · Recommended' : ''}</option>
+        </select>
+      </label>`
+    : '';
   const missingPhrase = s.members.filter((m) => m.hasWinningPhrase === false);
   let reason;
   let canStart = true;
@@ -860,6 +946,8 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
   } else if (missingPhrase.length) {
     reason = `Waiting for winning phrase from ${missingPhrase.map((m) => m.name).join(', ')}.`;
     canStart = false;
+  } else if (effectiveFormat === 'tournament') {
+    reason = `${n} players ready — Tournament batches (~${tCfg.idealBatchSize}/heat, winners advance to the Grand Final).`;
   } else {
     reason = `${n} players ready — ${meta.title} supports ${limitLabel}.`;
   }
@@ -872,12 +960,13 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
             ${games.map((gm) => `<option value="${esc(gm.id)}" ${gm.id === selectedGameId ? 'selected' : ''}>${esc(gm.title)} · ${esc(gm.playersLabel || (gm.maxPlayers != null ? gm.minPlayers + '–' + gm.maxPlayers : gm.minPlayers + '+') + ' players')}</option>`).join('')}
           </select>
         </label>
+        ${formatField}
         ${opts}
       </div>
       ${meta ? `<p class="hint" style="margin-top:0;margin-bottom:8px">${esc(meta.tagline || meta.description || '')}</p>` : ''}
       <div class="start-box">
         <p class="start-reason ${canStart ? 'ok' : ''}">${esc(reason)}</p>
-        <button class="btn primary big block" id="start-game-btn" ${canStart ? '' : 'disabled'}>Start ${meta ? esc(meta.title) : 'game'} with ${n} player${n === 1 ? '' : 's'}</button>
+        <button class="btn primary big block" id="start-game-btn" data-tournament-mode="${effectiveFormat === 'tournament' ? '1' : '0'}" ${canStart ? '' : 'disabled'}>${effectiveFormat === 'tournament' ? `Start ${meta ? esc(meta.title) : 'game'} Tournament (${n} players)` : `Start ${meta ? esc(meta.title) : 'game'} with ${n} player${n === 1 ? '' : 's'}`}</button>
       </div>
     </section>`;
 }
@@ -1105,7 +1194,12 @@ function renderGamePanel(p, g) {
             })
             .join('')}
         </div>
-        <button class="btn primary big block" id="finish-game-btn">↩ Return to lobby</button>
+        ${
+          p.session.tournament?.canAdvance
+            ? `<button class="btn primary big block" data-start-next-heat="1" type="button">▶ ${esc(p.session.tournament.nextActionLabel)}</button>`
+            : ''
+        }
+        <button class="btn ${p.session.tournament?.canAdvance ? 'ghost' : 'primary big'} block" id="finish-game-btn">↩ Return to lobby</button>
       </div>
     </section>`;
 }
@@ -1203,7 +1297,12 @@ function renderGenericEndedPanel(p, g) {
             })
             .join('')}
         </div>
-        <button class="btn primary big block" id="finish-game-btn">↩ Return to lobby</button>
+        ${
+          p.session.tournament?.canAdvance
+            ? `<button class="btn primary big block" data-start-next-heat="1" type="button">▶ ${esc(p.session.tournament.nextActionLabel)}</button>`
+            : ''
+        }
+        <button class="btn ${p.session.tournament?.canAdvance ? 'ghost' : 'primary big'} block" id="finish-game-btn">↩ Return to lobby</button>
       </div>
     </section>`;
 }
@@ -1373,7 +1472,15 @@ function bindDashboard(p, joinUrl, tvUrl) {
   const gameSel = document.getElementById('game-select');
   if (gameSel) {
     gameSel.addEventListener('change', async () => {
+      formatChoice = 'auto';
       await hostAct({ type: 'setGameSetup', gameId: gameSel.value });
+    });
+  }
+  const formatSel = document.getElementById('format-select');
+  if (formatSel) {
+    formatSel.addEventListener('change', () => {
+      formatChoice = formatSel.value;
+      render();
     });
   }
   app.querySelectorAll('[data-opt]').forEach((sel) => {
@@ -1387,10 +1494,31 @@ function bindDashboard(p, joinUrl, tvUrl) {
   if (startBtn) {
     startBtn.addEventListener('click', async () => {
       const gameId = gameSel ? gameSel.value : s.defaultGameId;
-      const res = await hostAct({ type: 'startGame', gameId });
-      if (res.ok) toast(s.sandbox ? 'Game started — players are drawing their cards.' : 'Game started — the pre-game briefing is on the TV and phones.', 'ok');
+      const tournamentMode = startBtn.dataset.tournamentMode === '1';
+      const res = await hostAct({ type: 'startGame', gameId, tournamentMode });
+      if (res.ok) {
+        toast(
+          tournamentMode
+            ? 'Tournament started — Heat 1 is live while other players wait their turn!'
+            : s.sandbox
+              ? 'Game started — players are drawing their cards.'
+              : 'Game started — the pre-game briefing is on the TV and phones.',
+          'ok',
+        );
+      }
     });
   }
+
+  const launchNextHeat = async () => {
+    const res = await hostAct({ type: 'startNextHeat' });
+    if (res.ok) toast('Next tournament heat started!', 'ok');
+  };
+  document.getElementById('start-next-heat-btn')?.addEventListener('click', launchNextHeat);
+  app.querySelectorAll('[data-start-next-heat]').forEach((b) => b.addEventListener('click', launchNextHeat));
+  document.getElementById('end-tournament-btn')?.addEventListener('click', async () => {
+    const res = await hostAct({ type: 'endTournament' });
+    if (res.ok) toast('Returned to the session lobby.', 'ok');
+  });
 
   const startDealingBtn = document.getElementById('start-dealing-btn');
   if (startDealingBtn) {

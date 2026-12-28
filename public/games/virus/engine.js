@@ -79,6 +79,7 @@ export const meta = {
   playersLabel: '7+ players',
   durationLabel: '45–120 min',
   accent: '#e5484d',
+  tournament: { minBatchSize: 7, idealBatchSize: 10, maxBatchSize: 12 },
   optionDefs: [
     {
       key: 'roundMinutes',

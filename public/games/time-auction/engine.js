@@ -29,13 +29,13 @@ export const MAX_PLAYERS = Infinity;
 
 export const LOT_CHOICES = Object.freeze([9, 13, 19]);
 export const START_SECONDS_CHOICES = Object.freeze([300, 600, 900]);
-export const BID_WINDOW_SECONDS_CHOICES = Object.freeze([8, 10, 12, 15]);
-export const REVEAL_SECONDS_CHOICES = Object.freeze([3, 4, 5]);
+export const BID_WINDOW_SECONDS_CHOICES = Object.freeze([20, 30, 45, 60, 90, 120]);
+export const REVEAL_SECONDS_CHOICES = Object.freeze([3, 4, 5, 6, 8]);
 
 export const DEFAULTS = Object.freeze({
   lots: 19,
   startSeconds: 600,
-  bidWindowSeconds: 10,
+  bidWindowSeconds: 45,
   revealSeconds: 4,
 });
 
@@ -156,6 +156,7 @@ export const meta = {
   playersLabel: '2+ players',
   durationLabel: '15–35 min',
   accent: '#f0a35c',
+  tournament: { minBatchSize: 2, idealBatchSize: 8, maxBatchSize: 10 },
   optionDefs: [
     {
       key: 'lots',
@@ -185,10 +186,12 @@ export const meta = {
       type: 'select',
       default: DEFAULTS.bidWindowSeconds,
       choices: [
-        { value: 8, label: '8 seconds' },
-        { value: 10, label: '10 seconds' },
-        { value: 12, label: '12 seconds' },
-        { value: 15, label: '15 seconds' },
+        { value: 20, label: '20 seconds (fast)' },
+        { value: 30, label: '30 seconds' },
+        { value: 45, label: '45 seconds (standard)' },
+        { value: 60, label: '60 seconds (1 min)' },
+        { value: 90, label: '90 seconds' },
+        { value: 120, label: '2 minutes (deep bids)' },
       ],
     },
     {
@@ -200,6 +203,8 @@ export const meta = {
         { value: 3, label: '3 seconds' },
         { value: 4, label: '4 seconds' },
         { value: 5, label: '5 seconds' },
+        { value: 6, label: '6 seconds' },
+        { value: 8, label: '8 seconds' },
       ],
     },
   ],

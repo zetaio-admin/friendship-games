@@ -494,6 +494,28 @@ const GAME_SCHEMATICS = {
       <div class="sch-btn-mock">Hold to Bid</div>
     `,
   },
+  'russian-roulette': {
+    code: 'CH 07',
+    defaultTitle: 'Russian Roulette',
+    defaultTagline: '33% live chambers. Peek, pass, spin — or pull the trigger.',
+    defaultDesc:
+      'A rotating cylinder loaded with live rounds scaled to ~33% of active players. Pull the trigger to survive and score Nerve points, or burn your 1× Peek, 1× Pass, and 1× Spin tokens to out-bluff the table. Larger teams run in Quarterfinal → Grand Final heats.',
+    defaultPlayers: '6+ · big table (or tournament batches)',
+    defaultDuration: '10–25 min',
+    isBig: true,
+    tvCopy: 'Rotating precision SVG cylinder, live chamber odds, shooter spotlight, faint eliminated seats, and round action log.',
+    phoneCopy: 'Giant Pull Trigger button, private 1× Chamber Check shield, 1× Pass the Gun betrayal, and 1× Spin Cylinder.',
+    tvHtml: `
+      <div class="sch-row is-alert"><span>Cylinder Odds</span><strong>3 LIVE / 9 CHAMBERS (33%)</strong></div>
+      <div class="sch-row is-brass"><span>Holding Gun</span><strong>SEAT #4 · MAYA</strong></div>
+      <div class="sch-row"><span>Last Shot</span><strong>CLICK · +1 NERVE</strong></div>
+    `,
+    phoneHtml: `
+      <div class="sch-row is-alert"><span>Private Peek</span><strong>LIVE ROUND</strong></div>
+      <div class="sch-row"><span>Tactics Left</span><strong>PASS 1× · SPIN 1×</strong></div>
+      <div class="sch-btn-mock is-alert">Pull Trigger / Pass</div>
+    `,
+  },
 };
 
 let catalogGames = Object.entries(GAME_SCHEMATICS).map(([id, s]) => ({
@@ -1053,7 +1075,7 @@ trialEmailForm?.addEventListener('submit', async (e) => {
     if (trialSentCopy && res.json?.alreadySent) {
       trialSentCopy.innerHTML = `We already sent your 1-click Free Host Pass to <strong>${esc(res.json.email || email)}</strong>. Check your inbox (and spam folder) — it’s valid for 7 days.`;
     } else if (trialSentCopy) {
-      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next 7 days (all 6 games, up to 8 players).`;
+      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next 7 days (all 7 games, up to 8 players).`;
     }
     if (trialPhoneBox) {
       trialPhoneBox.hidden = !currentLeadToken || !!res.json?.hasPhone;
