@@ -27,6 +27,7 @@ export function describe(action) {
   if (!action) return '';
   if (action.type === 'hold_start') return 'pressed HOLD TO BID';
   if (action.type === 'hold_end') return 'released — bid locked';
+  if (action.type === 'pass') return 'passed (0s)';
   return action.type || '';
 }
 

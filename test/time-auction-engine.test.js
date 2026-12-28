@@ -88,22 +88,29 @@ test('meta contract: 2+ players, no upper limit, required option defs', () => {
   const keys = meta.optionDefs.map((d) => d.key);
   assert.deepEqual(keys, ['lots', 'startSeconds', 'bidWindowSeconds', 'revealSeconds']);
   const lots = meta.optionDefs.find((d) => d.key === 'lots');
-  assert.deepEqual(lots.choices.map((c) => c.value), [9, 13, 19]);
-  assert.equal(lots.default, 19);
+  assert.deepEqual(lots.choices.map((c) => c.value), [0, 10, 14, 19, 24]);
+  assert.equal(lots.default, 0);
   const start = meta.optionDefs.find((d) => d.key === 'startSeconds');
   assert.deepEqual(start.choices.map((c) => c.value), [300, 600, 900]);
-  assert.equal(start.default, 600);
+  assert.equal(start.default, 300);
+  const win = meta.optionDefs.find((d) => d.key === 'bidWindowSeconds');
+  assert.equal(win.default, 45);
 });
 
-test('createGame enforces minimum 2 and allows large tables; options normalize', () => {
+test('createGame enforces minimum 2 and allows large tables; options normalize and auto-scale 10+ lots', () => {
   assert.throws(() => createGame({ players: [{ id: 'a', name: 'A' }] }), /at least 2/);
   const two = createGame({ players: makePlayers(2) });
   assert.equal(two.order.length, 2);
-  assert.equal(two.lots.length, 19);
-  assert.equal(two.players.p1.remainingMs, 600_000);
+  assert.equal(two.lots.length, 10);
+  assert.equal(two.players.p1.remainingMs, 300_000);
   assert.equal(two.players.p1.tokens, 0);
   assert.equal(two.players.p1.holdingSince, null);
   assert.throws(() => createGame({ players: [] }), /at least 2/);
+
+  // Auto lots scale cleanly 10+ with player count (up to 24)
+  assert.equal(createGame({ players: makePlayers(6) }).lots.length, 14);
+  assert.equal(createGame({ players: makePlayers(10) }).lots.length, 18);
+  assert.equal(createGame({ players: makePlayers(16) }).lots.length, 24);
 
   const big = createGame({ players: makePlayers(24), options: { lots: 13, startSeconds: 300, bidWindowSeconds: 60, revealSeconds: 5 } });
   assert.equal(big.order.length, 24);
@@ -113,9 +120,9 @@ test('createGame enforces minimum 2 and allows large tables; options normalize',
   assert.equal(big.options.revealMs, 5_000);
   assert.equal(big.players.p24.remainingMs, 300_000);
 
-  // Unknown / out-of-range choices fall back to defaults.
+  // Unknown / out-of-range choices fall back to defaults (3 players -> 11 auto lots).
   const bad = createGame({ players: makePlayers(3), options: { lots: 7, startSeconds: 123, bidWindowSeconds: 99, revealSeconds: 1 } });
-  assert.equal(bad.options.lots, DEFAULTS.lots);
+  assert.equal(bad.options.lots, 11);
   assert.equal(bad.options.startSeconds, DEFAULTS.startSeconds);
   assert.equal(bad.options.bidWindowSeconds, DEFAULTS.bidWindowSeconds);
   assert.equal(bad.options.revealMs, DEFAULTS.revealSeconds * 1000);
@@ -156,7 +163,7 @@ test('player deal view hides the draw until drawn; public dealing view leaks no 
   const after = playerView(state, 'p1', { phase: 'dealing', drawn: true, drawnCount: 1, totalPlayers: 3, now });
   assert.equal(after.drawn, true);
   assert.equal(after.you.draw, state.players.p1.draw);
-  assert.equal(after.you.remainingMs, 600_000);
+  assert.equal(after.you.remainingMs, 300_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -170,13 +177,13 @@ test('gemstone tokens: type multipliers, karat values and scaled catalogues', ()
   assert.equal(GEM_TYPES.emerald.multiplier, 4);
   assert.equal(GEM_TYPES.sapphire.multiplier, 5);
   assert.equal(GEM_TYPES.diamond.multiplier, 6);
-  assert.equal(TOKEN_CATALOG.length, 19);
+  assert.equal(TOKEN_CATALOG.length, 24);
   for (const token of TOKEN_CATALOG) {
     assert.equal(token.value, GEM_TYPES[token.type].multiplier * token.karat);
     assert.equal(token.multiplier, GEM_TYPES[token.type].multiplier);
     assert.equal(token.label, `${GEM_TYPES[token.type].label} ${token.karat}K`);
   }
-  assert.equal(new Set(TOKEN_CATALOG.map((t) => t.id)).size, 19);
+  assert.equal(new Set(TOKEN_CATALOG.map((t) => t.id)).size, 24);
   assert.deepEqual(makeToken('diamond', 2), {
     id: 'diamond-2k',
     type: 'diamond',
@@ -392,13 +399,13 @@ test('hold_start/hold_end measures server duration and deducts immediately', () 
   const end = handleAction(state, 'p1', { type: 'hold_end' }, now + 2500);
   assert.equal(end.ok, true);
   assert.equal(end.durationMs, 1500);
-  assert.equal(end.remainingMs, 600_000 - 1500);
-  assert.equal(state.players.p1.remainingMs, 600_000 - 1500);
+  assert.equal(end.remainingMs, 300_000 - 1500);
+  assert.equal(state.players.p1.remainingMs, 300_000 - 1500);
   assert.equal(state.players.p1.spentMs, 1500);
   assert.equal(state.players.p1.bids.length, 1);
   assert.deepEqual(
     { lot: state.players.p1.bids[0].lot, durationMs: state.players.p1.bids[0].durationMs, remainingAfterMs: state.players.p1.bids[0].remainingAfterMs },
-    { lot: 1, durationMs: 1500, remainingAfterMs: 600_000 - 1500 },
+    { lot: 1, durationMs: 1500, remainingAfterMs: 300_000 - 1500 },
   );
   assert.equal(state.players.p1.holdingSince, null);
   assert.equal(handleAction(state, 'p1', { type: 'hold_end' }, now + 2600).ok, false);
@@ -454,8 +461,8 @@ test('zero-duration release locks a 0 bid; all-zero lot is passed in', () => {
   assert.equal(r.winnerId, null);
   assert.equal(r.winningDurationMs, 0);
   assert.equal(r.bids.every((b) => b.isWinner === false), true);
-  assert.equal(state.players.p1.remainingMs, 600_000);
-  assert.equal(state.players.p2.remainingMs, 600_000);
+  assert.equal(state.players.p1.remainingMs, 300_000);
+  assert.equal(state.players.p2.remainingMs, 300_000);
   assert.equal(state.players.p1.bids.length, 1);
   assert.equal(state.players.p1.bids[0].durationMs, 0);
   assert.equal(state.players.p2.bids.length, 1);
@@ -477,11 +484,11 @@ test('active hold auto-closes at the bid deadline with duration capped to deadli
   assert.equal(r.winnerId, 'p1');
   assert.equal(r.winningDurationMs, deadline - (now + 1000));
   assert.equal(r.bids.find((b) => b.playerId === 'p1').durationMs, deadline - (now + 1000));
-  assert.equal(state.players.p1.remainingMs, 600_000 - (deadline - (now + 1000)));
+  assert.equal(state.players.p1.remainingMs, 300_000 - (deadline - (now + 1000)));
   assert.equal(r.bids.find((b) => b.playerId === 'p3').durationMs, 0);
   assert.equal(r.bids.find((b) => b.playerId === 'p3').hasBid, false);
   // Note: p3 never touched the button; no budget deducted.
-  assert.equal(state.players.p3.remainingMs, 600_000);
+  assert.equal(state.players.p3.remainingMs, 300_000);
   // Reveal timer is set relative to the resolution moment.
   assert.equal(state.timer.endsAt, deadline + 20 + 4000);
   assert.equal(state.roundMs, 4000);
@@ -515,16 +522,15 @@ test('hold_start after the deadline is rejected', () => {
 // Winner & tie-breaks
 // ---------------------------------------------------------------------------
 
-test('longest positive bid wins; tie goes to more remaining time', () => {
+test('longest positive bid wins; tie goes to more remaining time; resolves immediately when all bids are in', () => {
   const { state, now } = newGame({ n: 3 });
-  // p1 spent 1000 in an earlier lot so tied durations leave p1 with less time.
-  // Easier: bid 3000 each but p1 had 500 spent first (simulate via state).
-  state.players.p1.remainingMs = 599_500;
+  state.players.p1.remainingMs = 299_500;
   state.players.p1.spentMs = 500;
-  hold(state, 'p1', now + 1000, now + 4000); // 3000 → remaining 596500
-  hold(state, 'p2', now + 1000, now + 4000); // 3000 → remaining 597000
-  hold(state, 'p3', now + 1000, now + 3000); // 2000
-  onTimer(state, state.timer.endsAt);
+  hold(state, 'p1', now + 1000, now + 4000); // 3000 → remaining 296500
+  hold(state, 'p2', now + 1000, now + 4000); // 3000 → remaining 297000
+  assert.equal(state.step, 'bidding', 'still waiting on p3');
+  hold(state, 'p3', now + 1000, now + 3000); // 2000 → all 3 bids in, resolves immediately!
+  assert.equal(state.step, 'reveal', 'lot resolves immediately once all bids are in');
   const r = state.lastReveal;
   assert.equal(r.winnerId, 'p2');
   assert.equal(r.winningDurationMs, 3000);
@@ -534,12 +540,25 @@ test('longest positive bid wins; tie goes to more remaining time', () => {
   assert.equal(state.players.p1.tokens, 0);
   assert.equal(state.players.p3.tokens, 0);
   // All three paid (all-pay).
-  assert.equal(state.players.p1.remainingMs, 596_500);
-  assert.equal(state.players.p2.remainingMs, 597_000);
-  assert.equal(state.players.p3.remainingMs, 598_000);
+  assert.equal(state.players.p1.remainingMs, 296_500);
+  assert.equal(state.players.p2.remainingMs, 297_000);
+  assert.equal(state.players.p3.remainingMs, 298_000);
   // Sorted bids: p2 before p1 (tie on duration, more remaining), then p3.
   assert.deepEqual(r.bids.map((b) => b.playerId), ['p2', 'p1', 'p3']);
   assert.equal(r.bids[0].isWinner, true);
+});
+
+test('pass action locks a 0s bid and resolves immediately once remaining bidders pass or release', () => {
+  const { state, now } = newGame({ n: 3 });
+  hold(state, 'p1', now + 500, now + 2000); // 1.5s
+  assert.equal(state.step, 'bidding');
+  assert.equal(handleAction(state, 'p2', { type: 'pass' }, now + 2100).ok, true);
+  assert.equal(state.step, 'bidding', 'still waiting on p3');
+  assert.equal(handleAction(state, 'p3', { type: 'pass' }, now + 2200).ok, true);
+  assert.equal(state.step, 'reveal', 'resolves immediately when all players have bid or passed');
+  assert.equal(state.lastReveal.winnerId, 'p1');
+  assert.equal(state.players.p2.remainingMs, 300_000);
+  assert.equal(state.players.p3.remainingMs, 300_000);
 });
 
 test('duration + remaining tie is settled by the lower secret draw', () => {
@@ -634,7 +653,7 @@ test('host pause during bidding closes active holds as bids and freezes the wind
   // Active hold became a 2.0s bid; p1 can't hold again.
   assert.equal(state.players.p1.holdingSince, null);
   assert.equal(state.players.p1.bids[0].durationMs, 2000);
-  assert.equal(state.players.p1.remainingMs, 598_000);
+  assert.equal(state.players.p1.remainingMs, 298_000);
   // No bidding while paused; timer calls ignored.
   assert.equal(handleAction(state, 'p2', { type: 'hold_start' }, now + 4000).ok, false);
   assert.equal(handleAction(state, 'p1', { type: 'hold_end' }, now + 4000).ok, false);
@@ -682,7 +701,7 @@ test('host endRound force-closes bidding using force time and skips reveal', () 
   assert.equal(r.bids.find((b) => b.playerId === 'p2').durationMs, 2000);
   assert.equal(r.winnerId, 'p1');
   assert.equal(r.tieBreak, null);
-  assert.equal(state.players.p1.remainingMs, 597_500);
+  assert.equal(state.players.p1.remainingMs, 297_500);
 
   // Force during reveal starts the next lot immediately.
   assert.equal(handleHostAction(state, { type: 'endRound' }, now + 3600).ok, true);
@@ -779,8 +798,8 @@ test('during bidding, public and opponent views hide live budgets and bid amount
   assert.equal(JSON.stringify(opp.players).includes('remainingMs'), false);
   assert.equal(JSON.stringify(opp.standings).includes('remainingMs'), false);
   assert.equal(opp.you.id, 'p3');
-  assert.equal(opp.you.remainingMs, 600_000);
-  assert.equal(JSON.stringify(opp).includes('599'), false); // no p1 spend values
+  assert.equal(opp.you.remainingMs, 300_000);
+  assert.equal(JSON.stringify(opp).includes('297500'), false); // no p1 spend values
   // Live events never carry bid durations.
   for (const e of opp.events) {
     assert.equal('durationMs' in e, false);
@@ -790,7 +809,7 @@ test('during bidding, public and opponent views hide live budgets and bid amount
 
   // Owner view sees own budget, bid and holding state.
   const own = playerView(state, 'p1', { now: now + 3000 });
-  assert.equal(own.you.remainingMs, 597_500);
+  assert.equal(own.you.remainingMs, 297_500);
   assert.equal(own.you.hasBidThisLot, true);
   assert.equal(own.you.myBidThisLotMs, 2500);
   assert.equal(own.you.canHold, false);
@@ -810,9 +829,9 @@ test('reveal shows all bid durations and remaining budgets; ended carries full r
   assert.equal(pub.lastReveal.bids.length, 3);
   assert.equal(pub.lastReveal.bids.every((b) => typeof b.durationMs === 'number' && typeof b.remainingMs === 'number'), true);
   assert.equal(pub.players.every((p) => typeof p.remainingMs === 'number'), true);
-  assert.equal(pub.players.find((p) => p.id === 'p1').remainingMs, 597_000);
-  assert.equal(pub.players.find((p) => p.id === 'p2').remainingMs, 598_500);
-  assert.equal(pub.players.find((p) => p.id === 'p3').remainingMs, 600_000);
+  assert.equal(pub.players.find((p) => p.id === 'p1').remainingMs, 297_000);
+  assert.equal(pub.players.find((p) => p.id === 'p2').remainingMs, 298_500);
+  assert.equal(pub.players.find((p) => p.id === 'p3').remainingMs, 300_000);
   // Owner history marks wins.
   const own = playerView(state, 'p1', { now: now + 10_000 });
   assert.equal(own.you.myBidThisLotMs, 3000);
@@ -947,11 +966,11 @@ test('full 9-lot game via timers: token wins accumulate and payout settles', () 
   }
   assert.equal(state.ended, true);
   assert.equal(state.players.p2.tokens, 9);
-  assert.equal(state.players.p2.remainingMs, 600_000 - 9 * 2400);
+  assert.equal(state.players.p2.remainingMs, 300_000 - 9 * 2400);
   assert.equal(state.players.p1.tokens, 0);
-  assert.equal(state.players.p1.remainingMs, 600_000 - 9 * 1200);
+  assert.equal(state.players.p1.remainingMs, 300_000 - 9 * 1200);
   assert.equal(state.players.p3.tokens, 0);
-  assert.equal(state.players.p3.remainingMs, 600_000);
+  assert.equal(state.players.p3.remainingMs, 300_000);
   const res = state.result;
   assert.equal(res.winnerId, 'p2');
   assert.equal(res.winnerLabel, 'P2 wins Time Auction');

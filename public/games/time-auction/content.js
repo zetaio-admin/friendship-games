@@ -100,7 +100,7 @@ export const rulesSections = ({ playersCount } = {}) => [
     html: `<ul>
       <li><b>Press and hold</b> HOLD TO BID during the lot’s bid window. Keep holding for as long as you want to bid.</li>
       <li><b>Release to lock it in.</b> Your hold length is measured by the server, deducted from your clock immediately, and cannot be changed.</li>
-      <li><b>One hold per lot.</b> Once you release, your bid is in for that lot. Don’t touch the button if you want to pass (0 spent).</li>
+      <li><b>One hold per lot — or tap Pass (0s).</b> Once every player has released their bid or passed, the lot resolves immediately without waiting for the timer.</li>
       <li>If you are still holding when the bid window closes (or the host force-closes the lot), your hold ends at that moment and counts as your bid.</li>
       <li>The TV only shows the table and a green <b>BIDDING WINDOW OPEN</b> light while the lot is live — it never shows who is holding, who has bid, or how long anyone has held.</li>
     </ul>`,
@@ -120,7 +120,7 @@ export const rulesSections = ({ playersCount } = {}) => [
     html: `<ul>
       <li>Your remaining time is <b>private</b> until each lot reveal. Your budget can never go below zero — a hold longer than your remaining time is clamped to what you have left.</li>
       <li>When your budget reaches <b>0:00</b>, you can no longer bid. You still keep every gemstone you have won.</li>
-      <li>Each lot: a <b>bid window</b> (default 45 seconds — host configurable up to 2 minutes), then a <b>reveal</b> (default 4 seconds), then the next lot starts automatically.</li>
+      <li>Each lot: a <b>45-second bid window</b> (host configurable up to 2 minutes) that resolves <b>immediately</b> once all bids are in, then a <b>reveal</b> (default 4 seconds), then the next lot starts automatically.</li>
       <li>The host can <b>pause the clock</b> (active holds end at the pause moment and lock in) or <b>force-close</b> the current lot early.</li>
       <li>Losing connection mid-hold is safe: the server closes your hold automatically no later than the bid deadline.</li>
     </ul>`,

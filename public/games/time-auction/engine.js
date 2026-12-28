@@ -27,14 +27,15 @@
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = Infinity;
 
-export const LOT_CHOICES = Object.freeze([9, 13, 19]);
+export const LOT_CHOICES = Object.freeze([0, 10, 14, 19, 24]);
+const LEGACY_LOT_CHOICES = Object.freeze([9, 13]);
 export const START_SECONDS_CHOICES = Object.freeze([300, 600, 900]);
-export const BID_WINDOW_SECONDS_CHOICES = Object.freeze([20, 30, 45, 60, 90, 120]);
+export const BID_WINDOW_SECONDS_CHOICES = Object.freeze([30, 45, 60, 90, 120]);
 export const REVEAL_SECONDS_CHOICES = Object.freeze([3, 4, 5, 6, 8]);
 
 export const DEFAULTS = Object.freeze({
-  lots: 19,
-  startSeconds: 600,
+  lots: 0, // 0 = Auto (10+ lots scaling with player count)
+  startSeconds: 300, // 5:00 per player
   bidWindowSeconds: 45,
   revealSeconds: 4,
 });
@@ -79,10 +80,10 @@ export function makeToken(type, karat) {
 }
 
 /**
- * The 19-token master catalogue (Gold ×2, Ruby ×3, Emerald ×4, Sapphire ×5,
- * Diamond ×6; karats 1–6). Smaller auctions take an evenly spread subset of
- * the catalogue; `createGame` shuffles the order so no one can infer which
- * token comes up next from the catalogue.
+ * The 24-token master catalogue (Gold ×2, Ruby ×3, Emerald ×4, Sapphire ×5,
+ * Diamond ×6). Auto lot scaling deals 10+ lots based on player count so larger
+ * tables always have enough gemstones to contest; `createGame` shuffles the
+ * order so no one can infer which token comes up next from the catalogue.
  */
 export const TOKEN_CATALOG = Object.freeze([
   makeToken('gold', 2),
@@ -95,16 +96,27 @@ export const TOKEN_CATALOG = Object.freeze([
   makeToken('ruby', 3),
   makeToken('ruby', 4),
   makeToken('ruby', 5),
+  makeToken('ruby', 6),
   makeToken('emerald', 1),
   makeToken('emerald', 2),
   makeToken('emerald', 3),
   makeToken('emerald', 4),
+  makeToken('emerald', 5),
   makeToken('sapphire', 1),
   makeToken('sapphire', 2),
   makeToken('sapphire', 3),
+  makeToken('sapphire', 4),
   makeToken('diamond', 1),
   makeToken('diamond', 2),
+  makeToken('diamond', 3),
+  makeToken('diamond', 4),
 ]);
+
+/** Auto lot count: always 10+ lots, scaling up with player count up to 24. */
+export function recommendedLotsFor(playerCount) {
+  const n = Math.max(MIN_PLAYERS, Math.trunc(Number(playerCount) || MIN_PLAYERS));
+  return Math.max(10, Math.min(TOKEN_CATALOG.length, 8 + n));
+}
 
 /** Evenly spread catalogue subset for an auction of `count` lots (1–19). */
 export function catalogFor(count) {
@@ -164,9 +176,11 @@ export const meta = {
       type: 'select',
       default: DEFAULTS.lots,
       choices: [
-        { value: 9, label: '9 lots (quick)' },
-        { value: 13, label: '13 lots' },
-        { value: 19, label: '19 lots (full)' },
+        { value: 0, label: 'Auto (10+ by players)' },
+        { value: 10, label: '10 lots (quick)' },
+        { value: 14, label: '14 lots' },
+        { value: 19, label: '19 lots' },
+        { value: 24, label: '24 lots (epic)' },
       ],
     },
     {
@@ -175,7 +189,7 @@ export const meta = {
       type: 'select',
       default: DEFAULTS.startSeconds,
       choices: [
-        { value: 300, label: '5:00 per player' },
+        { value: 300, label: '5:00 per player (standard)' },
         { value: 600, label: '10:00 per player' },
         { value: 900, label: '15:00 per player' },
       ],
@@ -186,7 +200,6 @@ export const meta = {
       type: 'select',
       default: DEFAULTS.bidWindowSeconds,
       choices: [
-        { value: 20, label: '20 seconds (fast)' },
         { value: 30, label: '30 seconds' },
         { value: 45, label: '45 seconds (standard)' },
         { value: 60, label: '60 seconds (1 min)' },
@@ -214,12 +227,14 @@ export const meta = {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function normalizeOptions(options = {}) {
+function normalizeOptions(options = {}, playerCount = MIN_PLAYERS) {
   const pick = (value, choices, fallback) => {
     const n = Number(value);
     return choices.includes(n) ? n : fallback;
   };
-  const lots = pick(options.lots, LOT_CHOICES, DEFAULTS.lots);
+  const validLots = [...LOT_CHOICES, ...LEGACY_LOT_CHOICES];
+  const rawLots = pick(options.lots, validLots, DEFAULTS.lots);
+  const lots = rawLots === 0 ? recommendedLotsFor(playerCount) : rawLots;
   const startSeconds = pick(options.startSeconds, START_SECONDS_CHOICES, DEFAULTS.startSeconds);
   const bidWindowSeconds = pick(
     options.bidWindowSeconds,
@@ -229,6 +244,7 @@ function normalizeOptions(options = {}) {
   const revealSeconds = pick(options.revealSeconds, REVEAL_SECONDS_CHOICES, DEFAULTS.revealSeconds);
   return {
     lots,
+    lotsMode: rawLots,
     startSeconds,
     startMs: startSeconds * 1000,
     bidWindowSeconds,
@@ -330,7 +346,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   if (!Number.isInteger(n) || n < MIN_PLAYERS) {
     throw new Error(`Player count must be at least ${MIN_PLAYERS}.`);
   }
-  const opts = normalizeOptions(options);
+  const opts = normalizeOptions(options, n);
   const draws = shuffle(
     Array.from({ length: n }, (_, i) => i + 1),
     rng,
@@ -718,6 +734,18 @@ export function handleHostAction(state, action, now = Date.now()) {
 // Player actions
 // ---------------------------------------------------------------------------
 
+/** True when every eligible player has locked in a bid or passed (zero waiting left). */
+function allBidsIn(state) {
+  const players = allPlayers(state);
+  if (!players.length) return false;
+  for (const p of players) {
+    if (p.holdingSince != null) return false;
+    if (p.remainingMs <= 0) continue;
+    if (!state.lotBids[p.id]) return false;
+  }
+  return true;
+}
+
 export function handleAction(state, playerId, action, now = Date.now()) {
   if (!action || typeof action !== 'object') return fail('Invalid action.');
   if (state.ended) return fail('The game has ended.');
@@ -750,11 +778,30 @@ export function handleAction(state, playerId, action, now = Date.now()) {
     // the server timer fires) is still capped at the deadline.
     const endAt = deadline != null ? Math.min(now, deadline) : now;
     const rec = closeHold(state, actor, endAt, now, { silent: false });
-    if (deadline != null && now >= deadline) resolveLot(state, now);
+    if ((deadline != null && now >= deadline) || allBidsIn(state)) resolveLot(state, now);
     return ok({ durationMs: rec ? rec.durationMs : 0, remainingMs: actor.remainingMs });
   }
 
-  return fail('Hold the button to bid.');
+  if (action.type === 'pass') {
+    if (t.paused) return fail('The clock is paused.');
+    if (!t.endsAt) return fail('Bidding is not open.');
+    if (now > t.endsAt) return fail('Bidding has closed for this lot.');
+    if (actor.holdingSince != null) return fail('Release your hold instead of passing.');
+    if (state.lotBids[actor.id]) return fail('You already locked in for this lot.');
+    const rec = { durationMs: 0, at: now, remainingAfterMs: actor.remainingMs, passed: true };
+    state.lotBids[actor.id] = rec;
+    actor.bids.push({
+      lot: state.round,
+      durationMs: 0,
+      remainingAfterMs: actor.remainingMs,
+      at: now,
+      passed: true,
+    });
+    if (allBidsIn(state)) resolveLot(state, now);
+    return ok({ durationMs: 0, passed: true, remainingMs: actor.remainingMs });
+  }
+
+  return fail('Hold the button to bid or tap Pass.');
 }
 
 export function excludePlayer(state, playerId, now = Date.now()) {
@@ -777,6 +824,7 @@ export function excludePlayer(state, playerId, now = Date.now()) {
     }
   }
   if (state.order.length <= 1) endGame(state, now);
+  else if (state.step === 'bidding' && allBidsIn(state)) resolveLot(state, now);
   return ok();
 }
 
@@ -1135,6 +1183,9 @@ export function describePlayerAction(state, playerId, action, result) {
           ? `released — bid ${formatBid(ms)} on lot ${lot}`
           : `released their bid on lot ${lot}`,
     };
+  }
+  if (action.type === 'pass') {
+    return { kind: 'bid', text: `passed on lot ${lot} (0s)` };
   }
   return { kind: 'action', text: String(action.type || 'action') };
 }

@@ -449,6 +449,25 @@
   padding: 0 6px;
 }
 .ta-hold-hint b { color: var(--chalk); }
+.ta-pass-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 2px;
+}
+.ta-pass-btn {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--deck);
+  color: var(--chalk);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ta-pass-btn:hover { border-color: var(--brass); color: var(--brass); }
+.ta-pass-btn:disabled { opacity: 0.5; cursor: default; }
 
 /* Anti-Peeping Lock Mask on locked bid card */
 .ta-locked-card {

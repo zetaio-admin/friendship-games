@@ -221,6 +221,23 @@ function holdButtonHTML(mode) {
 
 function applyHoldUI() {
   if (!root) return;
+  const passBtn = root.querySelector('#ta-pass-btn');
+  if (passBtn) {
+    passBtn.addEventListener('click', async () => {
+      if (busy || holdState !== 'idle') return;
+      busy = true;
+      passBtn.disabled = true;
+      sfx('playTap');
+      vibe(10);
+      const res = await ctx.sendAction({ type: 'pass' });
+      busy = false;
+      if (!res || !res.ok) {
+        passBtn.disabled = false;
+        ctx?.toast?.(res?.error || 'Could not pass right now.', 'error');
+      }
+    });
+  }
+
   const btn = root.querySelector('#ta-hold-btn');
   if (!btn) return;
   const mode = modeOf();
@@ -689,12 +706,15 @@ function renderBidding() {
     : '';
   const helper =
     mode === 'ready'
-      ? `<p class="ta-hold-hint">One all-pay hold per lot — every second held is spent.</p>`
+      ? `<div class="ta-pass-row">
+          <button type="button" class="ta-pass-btn" id="ta-pass-btn">Pass this lot (0s)</button>
+        </div>
+        <p class="ta-hold-hint">One all-pay hold per lot — resolves as soon as everyone bids or passes.</p>`
       : mode === 'empty'
         ? `<p class="ta-pass-hint">You can still win nothing more, but you keep every token you already won.</p>`
         : mode === 'paused'
           ? `<p class="ta-pass-hint">The host paused the clock. Active holds were locked in at the pause moment.</p>`
-          : `<p class="ta-pass-hint">Don’t touch the button to pass — passing costs 0 time.</p>`;
+          : `<p class="ta-pass-hint">Waiting for remaining bidders — resolves immediately once all bids are in.</p>`;
 
   return `<section class="ta-bid-panel" aria-label="Bid on ${esc(view.lot?.label || 'gemstone')}">
       ${renderLotCard()}
@@ -1010,6 +1030,23 @@ function bindPlaying() {
       showSheet = true;
       sfx('playTap');
       render();
+    });
+  }
+
+  const passBtn = root.querySelector('#ta-pass-btn');
+  if (passBtn) {
+    passBtn.addEventListener('click', async () => {
+      if (busy || holdState !== 'idle') return;
+      busy = true;
+      passBtn.disabled = true;
+      sfx('playTap');
+      vibe(10);
+      const res = await ctx.sendAction({ type: 'pass' });
+      busy = false;
+      if (!res || !res.ok) {
+        passBtn.disabled = false;
+        ctx?.toast?.(res?.error || 'Could not pass right now.', 'error');
+      }
     });
   }
 
