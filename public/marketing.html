@@ -3,29 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Whisoo — Turn Any TV Into a Live Game Show</title>
+    <title>Whisoo — Secret Alliances on Phones. Big Reveals on TV.</title>
     <meta
       name="description"
-      content="Turn any TV into a live broadcast game show. Strategic mind-games run on one screen while friends play secretly from their phones. Zero apps, zero subscriptions."
+      content="Put Whisoo on your living-room TV. Friends scan a QR code free to bluff, make deals, and play live mind-games from their phones."
     />
     <meta name="theme-color" content="#0C0B0A" />
     <meta name="color-scheme" content="dark" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Whisoo" />
-    <meta property="og:title" content="Whisoo — Turn Any TV Into a Live Game Show" />
+    <meta property="og:title" content="Whisoo — Secret Alliances on Phones. Big Reveals on TV." />
     <meta
       property="og:description"
-      content="One table. Every mind in the room. High-stakes strategic mind-games on your TV while players scheme secretly from their phones — zero apps, zero subscriptions."
+      content="Put Whisoo on your TV. Friends scan in free to bluff, make deals, and play live TV + phone mind-games."
     />
     <meta property="og:url" content="https://whisoo.com/" />
     <meta property="og:image" content="https://whisoo.com/icons/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Whisoo — Turn Any TV Into a Live Game Show" />
+    <meta name="twitter:title" content="Whisoo — Secret Alliances on Phones. Big Reveals on TV." />
     <meta
       name="twitter:description"
-      content="One table. Every mind in the room. High-stakes strategic mind-games on your TV while players scheme secretly from their phones."
+      content="Put Whisoo on your TV. Friends scan in free to bluff, make deals, and play live TV + phone mind-games."
     />
     <meta name="twitter:image" content="https://whisoo.com/icons/og-image.png" />
     <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
@@ -39,7 +39,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap"
     />
-    <link rel="stylesheet" href="/css/marketing.css?v=53" />
+    <link rel="stylesheet" href="/css/marketing.css?v=54" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -53,6 +53,7 @@
         </a>
 
         <nav class="nav-links" aria-label="Primary">
+          <a href="#story">How it feels</a>
           <a href="#games">Games</a>
           <a href="#how">How it runs</a>
           <a href="#pricing">Passes</a>
@@ -63,7 +64,7 @@
           <a class="nav-utility" href="/play" data-app-href="/play">Join room</a>
           <a class="nav-utility" href="/host" data-app-href="/host">Host</a>
           <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode"></button>
-          <a class="btn btn-brass btn-sm" href="#pricing">Get a Pass</a>
+          <a class="btn btn-brass btn-sm" href="#pricing">See Passes</a>
           <button
             class="nav-menu-btn"
             id="nav-menu-btn"
@@ -83,14 +84,15 @@
       <div class="mobile-drawer" id="mobile-drawer" hidden>
         <div class="container mobile-drawer-inner">
           <nav class="mobile-nav-list" aria-label="Mobile primary">
+            <a href="#story" data-drawer-close>How it feels</a>
             <a href="#games" data-drawer-close>Games</a>
             <a href="#how" data-drawer-close>How it runs</a>
             <a href="#pricing" data-drawer-close>Passes</a>
             <a href="#faq" data-drawer-close>FAQ</a>
           </nav>
           <div class="mobile-nav-actions">
-            <button class="btn btn-brass" type="button" data-open-trial data-drawer-close>Try 1 Night Free</button>
-            <a class="btn btn-outline" href="#pricing" data-drawer-close>Get a Pass — from $5.99</a>
+            <button class="btn btn-brass" type="button" data-open-trial data-drawer-close>Claim a Free Host Pass</button>
+            <a class="btn btn-outline" href="#pricing" data-drawer-close>See Passes ($5.99)</a>
             <div class="mobile-nav-pair">
               <a class="btn btn-outline" href="/host" data-app-href="/host">Host a game</a>
               <a class="btn btn-outline" href="/play" data-app-href="/play">Join room</a>
@@ -107,52 +109,48 @@
         <div class="container">
           <div class="hero-header-grid">
             <div class="hero-title-col">
-              <h1 id="hero-heading">Turn any TV into a live game show.</h1>
+              <h1 id="hero-heading">Secret alliances on your phones. Big reveals on TV.</h1>
             </div>
             <div class="hero-copy-col">
               <p class="hero-prop">
-                One living-room TV runs the countdowns, reveals, and soundtrack while every player schemes privately from their phone across our growing library of high-stakes mind-games. Only the host buys a one-time pass — friends scan a QR code and play free.
+                Put Whisoo on your TV. Friends scan in free to bluff, make deals, and play <span data-game-count-inline>7 live games</span>.
               </p>
               <div class="hero-cta-row">
-                <button class="btn btn-brass" type="button" data-open-trial>Try 1 Night Free</button>
-                <a class="btn btn-outline" href="#pricing">Get a Pass — $5.99</a>
+                <button class="btn btn-brass" type="button" data-open-trial>Claim a Free Host Pass</button>
+                <a class="btn btn-outline" href="#pricing">See Passes ($5.99)</a>
               </div>
-              <p class="hero-inline-links">
-                <span>Have a pass? <a href="/host" data-app-href="/host">Host a game</a></span>
-                <span class="inline-sep" aria-hidden="true">/</span>
-                <span>Have a code? <a href="/play" data-app-href="/play">Join room</a></span>
-              </p>
+              <p class="hero-micro-proof">Emailed in 10 seconds. No card required.</p>
             </div>
           </div>
 
-          <!-- LIVE DUAL-SCREEN SYNC SIMULATOR -->
-          <div class="sim-shell" id="live-simulator" aria-label="Interactive dual-screen TV and phone simulator">
-            <div class="sim-channel-bar" role="tablist" aria-label="Live broadcast channels">
+          <!-- LIVE 3-CHANNEL PLAYABLE MICRO-ROUND SIMULATOR -->
+          <div class="sim-shell" id="live-simulator" aria-label="Playable TV and phone micro-round simulator">
+            <div class="sim-channel-bar" role="tablist" aria-label="Playable game channels">
               <button
                 class="sim-ch-btn is-active"
                 type="button"
                 role="tab"
-                id="tab-auction"
+                id="tab-remove-one"
                 aria-selected="true"
                 aria-controls="sim-viewport"
-                data-sim-channel="auction"
+                data-sim-channel="remove-one"
               >
                 <span class="mono-idx">01</span>
-                <span class="ch-title">Time Auction</span>
-                <span class="ch-hint">Hold to Bid</span>
+                <span class="ch-title">Remove One</span>
+                <span class="ch-hint">1-Tap Bluff</span>
               </button>
               <button
                 class="sim-ch-btn"
                 type="button"
                 role="tab"
-                id="tab-virus"
+                id="tab-roulette"
                 aria-selected="false"
                 aria-controls="sim-viewport"
-                data-sim-channel="virus"
+                data-sim-channel="roulette"
               >
                 <span class="mono-idx">02</span>
-                <span class="ch-title">The Virus Game</span>
-                <span class="ch-hint">Secret Action</span>
+                <span class="ch-title">Russian Roulette</span>
+                <span class="ch-hint">Peek or Pass</span>
               </button>
               <button
                 class="sim-ch-btn"
@@ -164,11 +162,10 @@
                 data-sim-channel="podium"
               >
                 <span class="mono-idx">03</span>
-                <span class="ch-title">Victory Podium</span>
-                <span class="ch-hint">Secret Phrase</span>
+                <span class="ch-title">Night Finale</span>
+                <span class="ch-hint">Winner’s Line</span>
               </button>
               <div class="sim-bar-right">
-                <button class="sim-demo-btn" type="button" data-open-demo="0">Watch 4-Step Demo</button>
                 <div class="sim-sync-badge" aria-live="polite">
                   <span class="tally-dot" aria-hidden="true"></span>
                   <span class="mono-label">TV + PHONE SYNCED</span>
@@ -176,129 +173,164 @@
               </div>
             </div>
 
-            <div class="sim-stage-grid" id="sim-viewport" role="tabpanel" aria-labelledby="tab-auction">
+            <div class="sim-stage-grid" id="sim-viewport" role="tabpanel" aria-labelledby="tab-remove-one">
               <!-- 16:9 TV BROADCAST MONITOR -->
               <div class="tv-monitor">
                 <div class="tv-bezel-top">
                   <div class="tv-tally">
                     <span class="tally-dot" aria-hidden="true"></span>
                     <span class="tv-tally-text">ON AIR</span>
-                    <span class="tv-program-name" id="sim-tv-program"><span class="tv-prog-full">TIME AUCTION · </span>LOT 04 / 13</span>
+                    <span class="tv-program-name" id="sim-tv-program"><span class="tv-prog-full">REMOVE ONE · </span>ROUND 4 / 6</span>
                   </div>
                   <div class="tv-meta-right">
                     <span class="tv-room-chip">ROOM <b>GVWZ</b></span>
-                    <span class="tv-clock" id="sim-tv-clock">00:11</span>
+                    <span class="tv-clock" id="sim-tv-clock">00:14</span>
                   </div>
                 </div>
 
-                <!-- TV PANEL 1: TIME AUCTION -->
-                <div class="tv-canvas" data-sim-tv="auction">
-                  <div class="tv-auction-layout">
-                    <div class="tv-lot-card">
-                      <div class="tv-lot-head">
-                        <span class="mono-tag">CURRENT LOT</span>
-                        <span class="tv-lot-value">18 PTS</span>
+                <!-- TV PANEL 1: REMOVE ONE (1-TAP BLUFF) -->
+                <div class="tv-canvas" data-sim-tv="remove-one">
+                  <div class="tv-micro-layout">
+                    <div class="tv-micro-main">
+                      <div class="tv-speech-bubble" id="rm-speech" aria-live="polite">
+                        <span class="speech-speaker" id="rm-speaker">LEO ACROSS THE COUCH</span>
+                        <p class="speech-line" id="rm-speech-line">“Save yourself the trouble, I’m keeping 1.”</p>
                       </div>
-                      <div class="tv-gem-stage">
-                        <svg class="gem-svg" width="54" height="54" viewBox="0 0 56 56" fill="none" aria-hidden="true">
-                          <polygon points="28,4 48,18 40,50 16,50 8,18" fill="rgba(230,168,58,0.14)" stroke="#E6A83A" stroke-width="2" />
-                          <polygon points="28,4 38,18 28,44 18,18" fill="rgba(230,168,58,0.22)" stroke="rgba(244,239,228,0.45)" stroke-width="1.2" />
-                          <line x1="8" y1="18" x2="48" y2="18" stroke="rgba(244,239,228,0.45)" stroke-width="1.2" />
-                        </svg>
-                        <div>
-                          <div class="tv-gem-name">Imperial Ruby</div>
-                          <div class="tv-gem-formula">6 Karat × 3 Multiplier</div>
+
+                      <div class="rm-players-grid" id="rm-players-grid">
+                        <div class="rm-player-card is-you" id="rm-card-you">
+                          <span class="rm-p-name">You</span>
+                          <div class="rm-p-slot" id="rm-slot-you">
+                            <span class="rm-mini-chip">1</span>
+                            <span class="rm-mini-chip">4</span>
+                          </div>
+                          <span class="rm-p-status" id="rm-status-you">Picking…</span>
                         </div>
-                      </div>
-                      <div class="tv-meter-block">
-                        <div class="tv-meter-head">
-                          <span id="auction-meter-label">Blind auction open — press your phone to bid</span>
-                          <span class="mono-val" id="auction-meter-val">0.00s</span>
+                        <div class="rm-player-card" id="rm-card-leo">
+                          <span class="rm-p-name">Leo</span>
+                          <div class="rm-p-slot" id="rm-slot-leo">
+                            <span class="rm-mini-chip">1</span>
+                            <span class="rm-mini-chip">2</span>
+                          </div>
+                          <span class="rm-p-status" id="rm-status-leo">Locked</span>
                         </div>
-                        <div class="tv-meter-track">
-                          <div class="tv-meter-fill" id="auction-meter-fill" style="width: 0%"></div>
+                        <div class="rm-player-card" id="rm-card-zoe">
+                          <span class="rm-p-name">Zoe</span>
+                          <div class="rm-p-slot" id="rm-slot-zoe">
+                            <span class="rm-mini-chip">2</span>
+                            <span class="rm-mini-chip">5</span>
+                          </div>
+                          <span class="rm-p-status" id="rm-status-zoe">Locked</span>
+                        </div>
+                        <div class="rm-player-card" id="rm-card-kai">
+                          <span class="rm-p-name">Kai</span>
+                          <div class="rm-p-slot" id="rm-slot-kai">
+                            <span class="rm-mini-chip">2</span>
+                            <span class="rm-mini-chip">3</span>
+                          </div>
+                          <span class="rm-p-status" id="rm-status-kai">Locked</span>
                         </div>
                       </div>
                     </div>
 
                     <div class="tv-side-rail">
                       <div class="tv-rail-title">Standings</div>
-                      <ul class="tv-standings" id="auction-standings">
+                      <ul class="tv-standings" id="rm-standings">
                         <li class="is-you">
-                          <span class="st-name">Maya <small>(You)</small></span>
-                          <span class="st-pts" id="auction-maya-pts">24 pts</span>
+                          <span class="st-name">You</span>
+                          <span class="st-pts" id="rm-pts-you">6 pts</span>
                         </li>
                         <li>
                           <span class="st-name">Leo</span>
-                          <span class="st-pts" id="auction-leo-pts">29 pts</span>
+                          <span class="st-pts" id="rm-pts-leo">6 pts</span>
                         </li>
                         <li>
                           <span class="st-name">Zoe</span>
-                          <span class="st-pts">19 pts</span>
+                          <span class="st-pts">4 pts</span>
                         </li>
                         <li>
                           <span class="st-name">Kai</span>
-                          <span class="st-pts">14 pts</span>
+                          <span class="st-pts">2 pts</span>
                         </li>
                       </ul>
-                      <div class="tv-chyron" id="auction-chyron" aria-live="polite">
-                        All-pay blind bid: hold longer than Leo’s 4.20s to steal Lot 04.
+                      <div class="tv-chyron" id="rm-chyron" aria-live="polite">
+                        Lowest unique card wins +2 pts. Ties cancel each other out.
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <!-- TV PANEL 2: THE VIRUS GAME -->
-                <div class="tv-canvas" data-sim-tv="virus" hidden>
-                  <div class="tv-virus-layout">
-                    <div class="tv-virus-main">
-                      <div class="tv-kpi-strip">
-                        <div class="tv-kpi">
-                          <span class="kpi-label">Alive</span>
-                          <strong class="kpi-val" id="virus-alive-count">7</strong>
-                        </div>
-                        <div class="tv-kpi is-alert">
-                          <span class="kpi-label">Infected</span>
-                          <strong class="kpi-val" id="virus-infected-count">3</strong>
-                        </div>
-                        <div class="tv-kpi">
-                          <span class="kpi-label">Cure Lab</span>
-                          <strong class="kpi-val" id="virus-cure-count">1 / 2</strong>
-                        </div>
+                <!-- TV PANEL 2: RUSSIAN ROULETTE (PEEK OR PASS) -->
+                <div class="tv-canvas" data-sim-tv="roulette" hidden>
+                  <div class="tv-micro-layout">
+                    <div class="tv-micro-main">
+                      <div class="tv-speech-bubble" id="rr-speech" aria-live="polite">
+                        <span class="speech-speaker" id="rr-speaker">MAYA FROM THE TABLE</span>
+                        <p class="speech-line" id="rr-speech-line">“Relax, it’s empty. Just pull it.”</p>
                       </div>
-                      <div class="tv-seats-grid" id="virus-seats">
-                        <div class="tv-seat"><span class="seat-num">01</span><span>Maya</span></div>
-                        <div class="tv-seat is-infected"><span class="seat-num">02</span><span>Leo</span></div>
-                        <div class="tv-seat"><span class="seat-num">03</span><span>Zoe</span></div>
-                        <div class="tv-seat is-out"><span class="seat-num">04</span><span>Kai</span></div>
-                        <div class="tv-seat is-infected"><span class="seat-num">05</span><span>Nia</span></div>
-                        <div class="tv-seat" id="virus-seat-ivy"><span class="seat-num">06</span><span>Ivy</span></div>
-                        <div class="tv-seat is-infected"><span class="seat-num">07</span><span>Rex</span></div>
-                        <div class="tv-seat"><span class="seat-num">08</span><span>Sam</span></div>
+
+                      <div class="rr-stage-row">
+                        <div class="rr-cylinder-wrap" id="rr-cylinder-wrap" aria-hidden="true">
+                          <svg class="rr-cylinder-svg" viewBox="0 0 100 100" width="88" height="88" fill="none">
+                            <circle cx="50" cy="50" r="44" class="rr-drum-outer" stroke-width="2.5" />
+                            <circle cx="50" cy="50" r="10" class="rr-drum-hub" stroke-width="2" />
+                            <circle cx="50" cy="21" r="10" class="rr-chamber is-top" id="rr-ch-0" stroke-width="2" />
+                            <circle cx="75" cy="35.5" r="10" class="rr-chamber" id="rr-ch-1" stroke-width="2" />
+                            <circle cx="75" cy="64.5" r="10" class="rr-chamber" id="rr-ch-2" stroke-width="2" />
+                            <circle cx="50" cy="79" r="10" class="rr-chamber" id="rr-ch-3" stroke-width="2" />
+                            <circle cx="25" cy="64.5" r="10" class="rr-chamber" id="rr-ch-4" stroke-width="2" />
+                            <circle cx="25" cy="35.5" r="10" class="rr-chamber" id="rr-ch-5" stroke-width="2" />
+                            <polygon points="50,2 45,10 55,10" class="rr-pointer" />
+                          </svg>
+                          <span class="rr-odds-label" id="rr-odds-label">2 LIVE / 6 CHAMBERS</span>
+                        </div>
+
+                        <div class="rr-seats-grid">
+                          <div class="rr-seat is-active-turn" id="rr-seat-you">
+                            <span class="seat-num">YOU</span>
+                            <strong id="rr-seat-you-state">Holding Gun</strong>
+                          </div>
+                          <div class="rr-seat" id="rr-seat-leo">
+                            <span class="seat-num">LEO</span>
+                            <strong id="rr-seat-leo-state">Safe · 2 pts</strong>
+                          </div>
+                          <div class="rr-seat" id="rr-seat-maya">
+                            <span class="seat-num">MAYA</span>
+                            <strong id="rr-seat-maya-state">Safe · 1 pt</strong>
+                          </div>
+                          <div class="rr-seat" id="rr-seat-zoe">
+                            <span class="seat-num">ZOE</span>
+                            <strong id="rr-seat-zoe-state">Safe · 2 pts</strong>
+                          </div>
+                        </div>
                       </div>
                     </div>
+
                     <div class="tv-side-rail">
-                      <div class="tv-rail-title">Broadcast Log</div>
-                      <ul class="tv-log-list" id="virus-log">
-                        <li>Round 3 opened — whispers active.</li>
-                        <li>Cure research reached 1 of 2 samples.</li>
-                        <li>Seat 04 Kai eliminated at dawn.</li>
-                      </ul>
-                      <div class="tv-chyron is-alert" id="virus-chyron" aria-live="polite">
-                        Waiting on secret phone actions before round resolution.
+                      <div class="tv-rail-title">Table Status</div>
+                      <div class="rr-tv-badge" id="rr-tv-badge">
+                        <span class="rr-badge-kicker" id="rr-badge-kicker">CHAMBER READY</span>
+                        <strong id="rr-tv-outcome">YOUR TURN</strong>
+                      </div>
+                      <div class="tv-chyron is-alert" id="rr-chyron" aria-live="polite">
+                        1 in 3 chance the next chamber is live. You still have 1 secret Peek.
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <!-- TV PANEL 3: VICTORY PODIUM -->
+                <!-- TV PANEL 3: NIGHT FINALE (WINNER'S LINE) -->
                 <div class="tv-canvas" data-sim-tv="podium" hidden>
                   <div class="tv-podium-layout">
                     <div class="tv-podium-banner">
-                      <span class="mono-tag" id="podium-status-tag">SESSION FINALE · 4 GAMES PLAYED</span>
+                      <div class="tv-speech-bubble is-compact" id="podium-speech" aria-live="polite">
+                        <span class="speech-speaker" id="podium-speaker">LEO AT THE TABLE</span>
+                        <p class="speech-line" id="podium-speech-line">“Wait, what did Maya write two hours ago?”</p>
+                      </div>
+                      <span class="mono-tag" id="podium-status-tag">NIGHT FINALE · 4 GAMES PLAYED</span>
                       <div class="tv-podium-winner" id="podium-winner-line">Tonight’s Champion: Maya</div>
                       <blockquote class="tv-podium-quote is-locked" id="podium-quote-box" aria-live="polite">
-                        Secret Winning Phrase sealed — trigger Reveal Winner on the phone deck.
+                        Maya’s secret victory line is sealed. Reveal it from the phone deck.
                       </blockquote>
                     </div>
                     <div class="tv-podium-bars">
@@ -315,7 +347,7 @@
                       <div class="podium-col p3">
                         <span class="podium-score">19 pts</span>
                         <div class="podium-block"><span>3</span></div>
-                        <span class="podium-name">Sam</span>
+                        <span class="podium-name">Zoe</span>
                       </div>
                     </div>
                   </div>
@@ -325,70 +357,91 @@
               <!-- OVERLAPPING LIVE INTERACTIVE PHONE CONTROLLER -->
               <aside class="phone-deck" aria-label="Interactive player phone controller">
                 <div class="phone-status-bar">
-                  <span class="phone-role-tag" id="phone-header-tag">PLAYER PHONE · PRIVATE</span>
-                  <span class="phone-signal">LIVE</span>
+                  <span class="phone-role-tag" id="phone-header-tag">YOUR PHONE</span>
+                  <span class="phone-signal" id="phone-action-cue">TAP A CARD · 1 ROUND</span>
                 </div>
 
-                <!-- PHONE PANEL 1: TIME AUCTION -->
-                <div class="phone-body" data-sim-phone="auction">
-                  <div class="phone-clock-readout">
-                    <span class="phone-sub-label">Private clock remaining</span>
-                    <div class="phone-big-clock" id="phone-auction-clock">04:32.80</div>
-                    <div class="phone-hold-meta">
-                      <span>Current hold</span>
-                      <strong id="phone-auction-hold">0.00s</strong>
-                    </div>
+                <!-- PHONE PANEL 1: REMOVE ONE -->
+                <div class="phone-body" data-sim-phone="remove-one">
+                  <p class="phone-prompt" id="rm-phone-prompt">
+                    Pick one card to keep. Lowest unique number wins. Ties cancel out.
+                  </p>
+                  <div class="phone-card-pair" id="rm-choice-pair">
+                    <button
+                      class="phone-card-choice"
+                      id="btn-rm-keep-1"
+                      type="button"
+                      data-sim-action="rm-keep-1"
+                    >
+                      <span class="card-choice-kicker">KEEP</span>
+                      <strong class="card-choice-num">1</strong>
+                      <span class="card-choice-sub">Call his bluff</span>
+                    </button>
+                    <button
+                      class="phone-card-choice"
+                      id="btn-rm-keep-4"
+                      type="button"
+                      data-sim-action="rm-keep-4"
+                    >
+                      <span class="card-choice-kicker">KEEP</span>
+                      <strong class="card-choice-num">4</strong>
+                      <span class="card-choice-sub">Play it safe</span>
+                    </button>
                   </div>
-                  <button
-                    class="phone-trigger btn-brass"
-                    id="btn-auction-hold"
-                    type="button"
-                  >
-                    Hold to Bid
-                  </button>
                   <div class="phone-foot-row">
-                    <span class="phone-micro" id="phone-auction-hint">Press &amp; hold (or tap) to burn live ms</span>
-                    <button class="phone-reset-link" id="btn-auction-reset" type="button">Reset</button>
+                    <span class="phone-micro" id="rm-phone-hint">Only your phone sees your pick</span>
+                    <button class="phone-reset-link" id="btn-rm-reset" type="button" hidden>Try the other card</button>
                   </div>
                 </div>
 
-                <!-- PHONE PANEL 2: THE VIRUS GAME -->
-                <div class="phone-body" data-sim-phone="virus" hidden>
-                  <div class="phone-secret-card">
-                    <div class="phone-secret-top">
-                      <span class="phone-role-name">Terrorist #7</span>
-                      <span class="phone-team-chip">Hidden Role</span>
-                    </div>
-                    <p class="phone-secret-note">
-                      Secret partner: <strong>#2 Leo</strong>. Target seat <strong>#6 Ivy</strong> before Citizens finish Cure 2/2.
-                    </p>
+                <!-- PHONE PANEL 2: RUSSIAN ROULETTE -->
+                <div class="phone-body" data-sim-phone="roulette" hidden>
+                  <div class="phone-peek-banner" id="rr-peek-banner" hidden>
+                    <span class="peek-alert-tag">LIVE ROUND NEXT</span>
+                    <p>Only your phone can see this. Pass the gun before pulling.</p>
                   </div>
-                  <button class="phone-trigger btn-crimson" id="btn-virus-release" type="button">
-                    Release Virus
-                  </button>
+                  <p class="phone-prompt" id="rr-phone-prompt">
+                    Your turn with the gun. Peek inside secretly, or pull the trigger.
+                  </p>
+                  <div class="phone-btn-stack" id="rr-step1-actions">
+                    <button class="phone-trigger btn-brass" id="btn-rr-peek" type="button" data-sim-action="rr-peek">
+                      Peek Chamber (1×)
+                    </button>
+                    <button class="phone-trigger btn-outline" id="btn-rr-pull" type="button" data-sim-action="rr-pull">
+                      Pull Trigger
+                    </button>
+                  </div>
+                  <div class="phone-btn-stack" id="rr-step2-actions" hidden>
+                    <button class="phone-trigger btn-crimson" id="btn-rr-pass" type="button" data-sim-action="rr-pass">
+                      Pass Gun to Leo
+                    </button>
+                    <button class="phone-trigger btn-outline" id="btn-rr-spin" type="button" data-sim-action="rr-spin">
+                      Spin Cylinder
+                    </button>
+                  </div>
                   <div class="phone-foot-row">
-                    <span class="phone-micro" id="phone-virus-hint">Updates TV infection count live</span>
-                    <button class="phone-reset-link" id="btn-virus-reset" type="button">Reset</button>
+                    <span class="phone-micro" id="rr-phone-hint">1× Peek stays private on your phone</span>
+                    <button class="phone-reset-link" id="btn-rr-reset" type="button" hidden>Reset round</button>
                   </div>
                 </div>
 
-                <!-- PHONE PANEL 3: VICTORY PODIUM -->
+                <!-- PHONE PANEL 3: NIGHT FINALE -->
                 <div class="phone-body" data-sim-phone="podium" hidden>
                   <div class="phone-secret-card">
                     <div class="phone-secret-top">
-                      <span class="phone-role-name">Host Cue Deck</span>
-                      <span class="phone-team-chip is-brass">Podium Ready</span>
+                      <span class="phone-role-name">Victory Line</span>
+                      <span class="phone-team-chip is-brass">Sealed at Join</span>
                     </div>
                     <p class="phone-secret-note">
-                      Maya locked a private Winning Phrase when she scanned the QR code. Blast it to the TV with victory music.
+                      Maya wrote a secret victory line when she scanned in. Put it on the TV with the finale music.
                     </p>
                   </div>
-                  <button class="phone-trigger btn-brass" id="btn-podium-reveal" type="button">
-                    Reveal Winner
+                  <button class="phone-trigger btn-brass" id="btn-podium-reveal" type="button" data-sim-action="podium-reveal">
+                    Reveal Tonight’s Champion
                   </button>
                   <div class="phone-foot-row">
-                    <span class="phone-micro" id="phone-podium-hint">Triggers TV finale chyron</span>
-                    <button class="phone-reset-link" id="btn-podium-reset" type="button">Reset</button>
+                    <span class="phone-micro" id="phone-podium-hint">Triggers the TV finale reveal</span>
+                    <button class="phone-reset-link" id="btn-podium-reset" type="button" hidden>Reset finale</button>
                   </div>
                 </div>
               </aside>
@@ -398,21 +451,146 @@
             <div class="telemetry-strip" aria-label="Platform specifications">
               <div class="telemetry-cell">
                 <strong>15s QR join</strong>
-                <span>Safari &amp; Chrome, no app install</span>
+                <span>Safari &amp; Chrome, zero app install</span>
               </div>
               <div class="telemetry-cell">
-                <strong data-game-count-label>All games included</strong>
+                <strong data-game-count-label>7 live games &amp; growing</strong>
                 <span>One room, one live scoreboard</span>
               </div>
               <div class="telemetry-cell">
                 <strong>2–40 players</strong>
-                <span>Duos, house parties &amp; offsites</span>
+                <span>Living rooms, parties &amp; offsites</span>
               </div>
               <div class="telemetry-cell">
-                <strong>Zero subscriptions</strong>
-                <span>Prepaid host passes from $5.99</span>
+                <strong>Pay per night</strong>
+                <span>Host passes from $5.99, zero auto-renew</span>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ 3-PANEL LIVING-ROOM STORYBOARD ============================ -->
+      <section class="section night-story-section" id="story" aria-labelledby="story-heading">
+        <div class="container">
+          <div class="section-head-split">
+            <h2 id="story-heading">How a Whisoo night plays out.</h2>
+            <p class="section-lead">
+              Built for real tables and loud rooms. You watch the drama unfold on the TV while making quiet deals with the people beside you.
+            </p>
+          </div>
+
+          <div class="story-grid">
+            <!-- PANEL 01: 60-SECOND SETUP -->
+            <article class="story-card">
+              <div class="story-meta">
+                <span class="mono-idx">01</span>
+                <span class="story-kicker">60-SECOND SETUP</span>
+              </div>
+              <div class="story-art" aria-hidden="true">
+                <svg class="story-svg" viewBox="0 0 320 150" fill="none">
+                  <!-- TV frame -->
+                  <rect x="28" y="14" width="174" height="102" rx="6" class="sv-panel" stroke-width="1.6" />
+                  <line x1="28" y1="34" x2="202" y2="34" class="sv-rule" stroke-width="1.2" />
+                  <circle cx="40" cy="24" r="3" class="sv-crimson" />
+                  <rect x="50" y="21" width="44" height="6" rx="2" class="sv-muted-fill" />
+                  <!-- QR block on TV -->
+                  <rect x="44" y="46" width="52" height="52" rx="3" class="sv-brass-box" stroke-width="1.5" />
+                  <rect x="51" y="53" width="12" height="12" class="sv-brass-fill" />
+                  <rect x="77" y="53" width="12" height="12" class="sv-brass-fill" />
+                  <rect x="51" y="79" width="12" height="12" class="sv-brass-fill" />
+                  <rect x="68" y="69" width="8" height="8" class="sv-ink-fill" />
+                  <rect x="80" y="79" width="9" height="9" class="sv-ink-fill" />
+                  <!-- Briefing lines on TV -->
+                  <rect x="108" y="50" width="76" height="8" rx="2" class="sv-ink-fill" />
+                  <rect x="108" y="66" width="64" height="5" rx="2" class="sv-muted-fill" />
+                  <rect x="108" y="78" width="56" height="5" rx="2" class="sv-muted-fill" />
+                  <rect x="108" y="90" width="44" height="5" rx="2" class="sv-brass-fill" />
+                  <!-- TV stand -->
+                  <line x1="94" y1="116" x2="136" y2="116" class="sv-ink-stroke" stroke-width="2" />
+                  <line x1="115" y1="116" x2="115" y2="128" class="sv-ink-stroke" stroke-width="2" />
+                  <line x1="88" y1="128" x2="142" y2="128" class="sv-ink-stroke" stroke-width="2" />
+                  <!-- Dashed scan ray -->
+                  <path d="M204 72 C222 72, 224 62, 238 62" class="sv-brass-dash" stroke-width="1.6" stroke-dasharray="4 4" />
+                  <!-- Phone silhouettes joining -->
+                  <rect x="242" y="34" width="44" height="80" rx="7" class="sv-panel" stroke-width="1.6" />
+                  <rect x="250" y="48" width="28" height="10" rx="2" class="sv-brass-fill" />
+                  <rect x="250" y="65" width="28" height="5" rx="2" class="sv-muted-fill" />
+                  <rect x="250" y="76" width="20" height="5" rx="2" class="sv-muted-fill" />
+                  <circle cx="264" cy="100" r="5" class="sv-brass-box" stroke-width="1.5" />
+                </svg>
+              </div>
+              <h3>Open the TV. Everyone joins in 15 seconds.</h3>
+              <blockquote class="story-quote">
+                “Scan the TV. It walks everyone through the rules before Round 1.”
+              </blockquote>
+            </article>
+
+            <!-- PANEL 02: THE WHISPERS -->
+            <article class="story-card">
+              <div class="story-meta">
+                <span class="mono-idx">02</span>
+                <span class="story-kicker">THE WHISPERS</span>
+              </div>
+              <div class="story-art" aria-hidden="true">
+                <svg class="story-svg" viewBox="0 0 320 150" fill="none">
+                  <!-- Overhead table circle -->
+                  <ellipse cx="160" cy="76" rx="78" ry="44" class="sv-panel" stroke-width="1.6" />
+                  <!-- Secret whisper arcs -->
+                  <path d="M108 42 Q160 66 212 42" class="sv-brass-dash" stroke-width="1.8" stroke-dasharray="4 4" />
+                  <path d="M108 110 Q160 88 212 110" class="sv-crimson-dash" stroke-width="1.6" stroke-dasharray="3 4" />
+                  <!-- 4 seated players holding glowing phones -->
+                  <circle cx="98" cy="40" r="14" class="sv-seat" stroke-width="1.6" />
+                  <rect x="114" y="32" width="14" height="20" rx="3" class="sv-brass-box" stroke-width="1.5" />
+                  <circle cx="222" cy="40" r="14" class="sv-seat" stroke-width="1.6" />
+                  <rect x="192" y="32" width="14" height="20" rx="3" class="sv-brass-box" stroke-width="1.5" />
+                  <circle cx="98" cy="112" r="14" class="sv-seat" stroke-width="1.6" />
+                  <rect x="114" y="100" width="14" height="20" rx="3" class="sv-crimson-box" stroke-width="1.5" />
+                  <circle cx="222" cy="112" r="14" class="sv-seat" stroke-width="1.6" />
+                  <rect x="192" y="100" width="14" height="20" rx="3" class="sv-panel" stroke-width="1.5" />
+                  <!-- Center whisper icon -->
+                  <circle cx="152" cy="76" r="10" class="sv-ink-stroke" stroke-width="1.6" />
+                  <circle cx="168" cy="76" r="10" class="sv-brass-stroke" stroke-width="1.6" />
+                </svg>
+              </div>
+              <h3>Private roles on phones. Deals across the couch.</h3>
+              <blockquote class="story-quote">
+                “Wait… why are you smiling? Did you just pass me the live round?!”
+              </blockquote>
+            </article>
+
+            <!-- PANEL 03: THE REVEAL & VICTORY PODIUM -->
+            <article class="story-card">
+              <div class="story-meta">
+                <span class="mono-idx">03</span>
+                <span class="story-kicker">THE REVEAL &amp; FINALE</span>
+              </div>
+              <div class="story-art" aria-hidden="true">
+                <svg class="story-svg" viewBox="0 0 320 150" fill="none">
+                  <!-- Podium blocks -->
+                  <rect x="52" y="78" width="60" height="52" rx="3" class="sv-panel" stroke-width="1.5" />
+                  <rect x="130" y="46" width="60" height="84" rx="3" class="sv-brass-box" stroke-width="1.8" />
+                  <rect x="208" y="94" width="60" height="36" rx="3" class="sv-panel" stroke-width="1.5" />
+                  <!-- Crown / winner quote pill -->
+                  <rect x="86" y="14" width="148" height="22" rx="4" class="sv-panel" stroke-width="1.5" />
+                  <circle cx="99" cy="25" r="3.5" class="sv-brass-fill" />
+                  <rect x="110" y="22" width="110" height="6" rx="2" class="sv-ink-fill" />
+                  <!-- Rank numbers -->
+                  <text x="82" y="110" text-anchor="middle" class="sv-rank-txt">2</text>
+                  <text x="160" y="96" text-anchor="middle" class="sv-rank-txt is-brass">1</text>
+                  <text x="238" y="118" text-anchor="middle" class="sv-rank-txt">3</text>
+                  <!-- Confetti sparks -->
+                  <line x1="62" y1="30" x2="70" y2="24" class="sv-brass-stroke" stroke-width="2" />
+                  <line x1="252" y1="24" x2="262" y2="30" class="sv-crimson-stroke" stroke-width="2" />
+                  <circle cx="248" cy="48" r="2.5" class="sv-brass-fill" />
+                  <circle cx="72" cy="52" r="2.5" class="sv-crimson" />
+                </svg>
+              </div>
+              <h3>Bluffs flip on TV. One scoreboard crowns the night.</h3>
+              <blockquote class="story-quote">
+                “One scoreboard all night. Chain 15-minute warmups into full thrillers.”
+              </blockquote>
+            </article>
           </div>
         </div>
       </section>
@@ -423,7 +601,7 @@
           <div class="section-head-split">
             <h2 id="games-heading">Every mind-game on one scoreboard.</h2>
             <p class="section-lead">
-              Select any live broadcast program below to inspect what runs publicly on the living-room TV alongside what stays secret on every player’s phone. More <strong>Devil’s Plan</strong> and Devil’s Plan–style mind-games are coming soon and drop automatically into every pass.
+              Click any game below to see what plays on your TV and what stays hidden on your phone. Inspired by mind-game shows like <em>The Devil’s Plan</em> and <em>The Traitors</em>, yet anyone can jump in within 60 seconds with zero prior knowledge.
             </p>
           </div>
 
@@ -482,7 +660,7 @@
               </div>
               <h3>More Devil’s Plan &amp; Devil’s Plan–style games</h3>
               <p>
-                New high-stakes deduction, bluffing, and alliance games inspired by <em>The Devil’s Plan</em> are in active production — every new title drops straight into your pass at no extra cost.
+                New deduction, bluffing, and alliance games inspired by <em>The Devil’s Plan</em> are in active production. Every new title drops straight into your pass at no extra cost.
               </p>
             </div>
             <div class="roadmap-card">
@@ -499,77 +677,89 @@
         </div>
       </section>
 
-      <!-- ============================ RUN-OF-SHOW CUE SHEET ============================ -->
+      <!-- ============================ WHAT HAPPENS WHEN YOU HOST ============================ -->
       <section class="section cue-section" id="how" aria-labelledby="how-heading">
         <div class="container">
           <div class="cue-layout">
             <div class="cue-intro-col">
-              <h2 id="how-heading">From cold room to live broadcast in 60 seconds.</h2>
+              <h2 id="how-heading">Zero rulebook prep. The TV runs the night.</h2>
               <p class="section-lead">
-                No accounts to register, no app store downloads, and no forgotten subscriptions. Everything runs in the browsers already on your table.
+                You never have to read a manual aloud or track scores by hand. Whisoo runs inside the browsers already on your TV and phones.
               </p>
-              <div class="remote-note">
-                <h3>Hosting 15–40 people in one room?</h3>
-                <p>
-                  Switch on built-in Tournament Batches from the Host Deck to split big groups into Quarterfinal, Semifinal, and Grand Final heats — waiting players see their exact turn status on their phones.
-                </p>
-              </div>
               <div class="remote-note is-soon">
                 <div class="roadmap-head">
                   <span class="coming-pill">Coming soon</span>
                 </div>
                 <h3>Playing via Google Meet or Zoom</h3>
                 <p>
-                  Remote play via Google Meet &amp; Zoom is coming soon — bringing the live shared TV stage into video calls for distributed teams and friends.
+                  Remote play via Google Meet &amp; Zoom is coming soon, bringing the live shared TV stage into video calls for distributed teams and friends.
                 </p>
               </div>
             </div>
 
-            <ol class="cue-list">
-              <li class="cue-row">
-                <div class="cue-num">CUE 01</div>
-                <div class="cue-body">
-                  <h3>Redeem your Host Key &amp; set a Recovery PIN</h3>
-                  <p>
-                    Paste your single-use key at <code>play.whisoo.com/host</code>, name tonight’s session, and add an optional 4-digit Recovery PIN so you can take over from another phone or laptop if your battery dies mid-game.
-                  </p>
-                </div>
-                <div class="cue-tag">Host Control</div>
-              </li>
+            <div class="cue-right-col">
+              <ol class="cue-list">
+                <li class="cue-row">
+                  <div class="cue-num">STEP 01</div>
+                  <div class="cue-body">
+                    <h3>Claim a free pass. Timer only starts when you open a room.</h3>
+                    <p>
+                      Your 1-click host link arrives by email in 10 seconds and stays valid for 7 days. Open it early to preview solo on your TV, or wait until friends arrive.
+                    </p>
+                  </div>
+                  <div class="cue-tag">7-Day Validity</div>
+                </li>
 
-              <li class="cue-row">
-                <div class="cue-num">CUE 02</div>
-                <div class="cue-body">
-                  <h3>Pair &amp; lock the big screen</h3>
-                  <p>
-                    Open your private host TV link on any smart TV or HDMI laptop, or approve the TV with a 4-digit pairing code. Built-in TV Pairing Lock prevents strangers or bots from hijacking your broadcast.
-                  </p>
-                </div>
-                <div class="cue-tag">TV Pairing Lock</div>
-              </li>
+                <li class="cue-row">
+                  <div class="cue-num">STEP 02</div>
+                  <div class="cue-body">
+                    <h3>Put one link on your TV. Friends scan in 15 seconds.</h3>
+                    <p>
+                      Connect a laptop via HDMI, cast a tab, or open your TV link on any smart TV browser. Friends point their camera at the QR code, enter a nickname, and write their secret victory line.
+                    </p>
+                  </div>
+                  <div class="cue-tag">15s QR Join</div>
+                </li>
 
-              <li class="cue-row">
-                <div class="cue-num">CUE 03</div>
-                <div class="cue-body">
-                  <h3>15-second QR join + Secret Winning Phrase</h3>
-                  <p>
-                    Friends point their phone camera at the TV QR code, type a nickname and their private Winning Phrase, and land directly in the lobby. No passwords, no email confirmations, no app installs.
-                  </p>
-                </div>
-                <div class="cue-tag">Zero Accounts</div>
-              </li>
+                <li class="cue-row">
+                  <div class="cue-num">STEP 03</div>
+                  <div class="cue-body">
+                    <h3>The TV teaches every game before Round 1.</h3>
+                    <p>
+                      Visual briefing slides explain the rules on the big screen before the first timer starts, while private tips sit right on each phone so newcomers play confidently from turn one.
+                    </p>
+                  </div>
+                  <div class="cue-tag">Zero Homework</div>
+                </li>
 
-              <li class="cue-row">
-                <div class="cue-num">CUE 04</div>
-                <div class="cue-body">
-                  <h3>Cumulative scoreboard &amp; Victory Podium</h3>
-                  <p>
-                    Jump straight from one game to the next while points accumulate across the whole evening. Hit End Session to drop confetti, roll the victory soundtrack, and flash the champion’s secret phrase on the TV.
-                  </p>
+                <li class="cue-row">
+                  <div class="cue-num">STEP 04</div>
+                  <div class="cue-body">
+                    <h3>One scoreboard all night, ending on the Victory Podium.</h3>
+                    <p>
+                      Warm up with a 15-minute bluffing round and roll straight into bigger thrillers. Hit End Session to drop confetti, play the victory soundtrack, and flash the winner’s secret line on TV.
+                    </p>
+                  </div>
+                  <div class="cue-tag">Night Finale</div>
+                </li>
+              </ol>
+
+              <!-- HOST PEACE OF MIND STRIP -->
+              <div class="peace-strip" aria-label="Host peace of mind features">
+                <div class="peace-item">
+                  <strong>TV Pairing Lock</strong>
+                  <span>Approve your screen with a 4-digit code so strangers can never hijack your TV.</span>
                 </div>
-                <div class="cue-tag">Season Finale</div>
-              </li>
-            </ol>
+                <div class="peace-item">
+                  <strong>4-Digit Recovery PIN</strong>
+                  <span>Battery died mid-game? Reclaim full host control from another phone or laptop in seconds.</span>
+                </div>
+                <div class="peace-item">
+                  <strong>Tournament Batches</strong>
+                  <span>Hosting 15–40 people? Split big groups into Quarterfinal, Semifinal, and Grand Final heats.</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -580,7 +770,7 @@
           <div class="section-head-split">
             <h2 id="pricing-heading">Only the host buys a pass. Friends play free.</h2>
             <p class="section-lead">
-              One retail board game costs $30+ for a single title. A prepaid Whisoo pass unlocks our entire growing library in one room — instant single-use host keys, zero recurring subscriptions.
+              One board game costs $30+ for a single box. One prepaid Whisoo pass unlocks every game in our growing library for your whole room, with zero recurring subscriptions.
             </p>
           </div>
 
@@ -588,10 +778,10 @@
             <div class="trial-strip-copy">
               <span class="trial-strip-tag">FIRST NIGHT FREE</span>
               <p>
-                Not sure yet? <strong>Try your first game night free</strong> — <span data-all-games-phrase>all games included</span>, up to 8 players, valid 7 days, no card required.
+                New to Whisoo? <strong>Claim your first game night free</strong> (<span data-all-games-phrase>all 7 games</span>, up to 8 players, valid 7 days, no card required).
               </p>
             </div>
-            <button class="btn btn-brass btn-sm" type="button" data-open-trial>Get a Free Host Pass</button>
+            <button class="btn btn-brass btn-sm" type="button" data-open-trial>Claim a Free Host Pass</button>
           </div>
 
           <div class="tickets-layout">
@@ -614,15 +804,15 @@
                 </div>
 
                 <ul class="ticket-specs">
-                  <li><strong>5 shareable keys</strong> — use anytime over 12 months</li>
+                  <li><strong>5 shareable keys</strong> valid for 12 months</li>
                   <li><strong>Up to 12 players</strong> per night (friends join free)</li>
-                  <li><strong data-all-games-cap>Every game included</strong> on one cumulative scoreboard</li>
+                  <li><strong data-all-games-cap>All 7 games included</strong> on one scoreboard</li>
                   <li><strong>TV Pairing Lock</strong> + 4-digit Host Recovery PIN</li>
                 </ul>
 
                 <div class="ticket-action-row">
                   <a class="btn-ticket-primary" href="#pricing" data-buy-plan="bundle">
-                    Buy 5-Night Bundle — $15.99
+                    Buy 5-Night Bundle ($15.99)
                   </a>
                 </div>
               </div>
@@ -651,7 +841,7 @@
                     </div>
                   </div>
                   <p class="ticket-subtitle">
-                    One host key for up to 12 players across every Whisoo game — ideal for Friday night around the living-room TV.
+                    One host key for up to 12 players across every Whisoo game. Ideal for Friday night around the living-room TV.
                   </p>
                   <div class="ticket-spec-pills">
                     <span>1 host key</span>
@@ -659,7 +849,7 @@
                     <span>12-hour room</span>
                   </div>
                   <a class="btn-ticket-secondary" href="#pricing" data-buy-plan="night">
-                    Buy Game Night Pass — $5.99
+                    Buy Game Night Pass ($5.99)
                   </a>
                 </div>
                 <div class="ticket-stub" aria-hidden="true">
@@ -682,7 +872,7 @@
                     </div>
                   </div>
                   <p class="ticket-subtitle">
-                    High-capacity single-use key for up to 40 players over 24 hours — built for house parties, birthdays, and large in-person team socials.
+                    High-capacity single-use key for up to 40 players over 24 hours. Built for house parties, birthdays, and large in-person team socials.
                   </p>
                   <div class="ticket-spec-pills">
                     <span>1 host key</span>
@@ -690,7 +880,7 @@
                     <span>24-hour room</span>
                   </div>
                   <a class="btn-ticket-secondary" href="#pricing" data-buy-plan="party">
-                    Buy Party &amp; Team Pass — $12.99
+                    Buy Party &amp; Team Pass ($12.99)
                   </a>
                 </div>
                 <div class="ticket-stub" aria-hidden="true">
@@ -717,7 +907,7 @@
             <div class="faq-intro-col">
               <h2 id="faq-heading">Before Round 1.</h2>
               <p class="section-lead">
-                Straight answers on player counts, anonymous cookies, dead host batteries, and TV setup.
+                Straight answers on player counts, first-time groups, dead host batteries, and TV setup.
               </p>
               <p class="faq-contact">
                 Still have a question? Write <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.
@@ -728,14 +918,21 @@
               <details open>
                 <summary>Do my friends have to pay or download an app?</summary>
                 <p>
-                  Never. Only the host buys a prepaid pass. Everyone else scans the QR code on the TV and plays straight inside Safari or Chrome — no app install, no account creation, and zero cost for guests.
+                  Never. Only the host buys a prepaid pass (or claims a free trial). Everyone else scans the QR code on the TV and plays straight inside Safari or Chrome at zero cost.
+                </p>
+              </details>
+
+              <details>
+                <summary>What if nobody in our group has played these games before?</summary>
+                <p>
+                  You don’t need to teach anything ahead of time. Before Round 1 starts, the TV plays visual briefing slides for the whole room while private role tips appear on every phone. Most groups start with a 15-minute round of <strong>Remove One</strong> and are hooked immediately.
                 </p>
               </details>
 
               <details>
                 <summary>What if we only have 2 to 6 players?</summary>
                 <p id="faq-player-counts">
-                  Several Whisoo games start at just <strong>2 players</strong>, while larger hidden-role and elimination games unlock at <strong>6–8+ players</strong> up to your pass limit (12 or 40 players). Bigger groups can also run built-in <strong>Tournament Batches</strong> (Quarterfinals → Grand Final).
+                  Several Whisoo games start at just <strong>2 players</strong>, while larger hidden-role and elimination games unlock at <strong>6–8+ players</strong> up to your pass limit (12 or 40 players). Bigger groups can also run built-in <strong>Tournament Batches</strong> (Quarterfinals to Grand Final).
                 </p>
               </details>
 
@@ -754,16 +951,9 @@
               </details>
 
               <details>
-                <summary>Can strangers hijack our TV screen by guessing a 4-letter code?</summary>
-                <p>
-                  No. Every room uses a built-in TV Pairing Lock — a screen can only connect via your private host TV link or after you click <strong>Approve TV</strong> with a 4-digit pairing code. Wrong 4-letter code guesses are automatically rate-limited.
-                </p>
-              </details>
-
-              <details>
                 <summary>How do we put Whisoo on our living-room TV?</summary>
                 <p>
-                  Connect a laptop to your TV via HDMI, cast a Chrome tab via AirPlay or Chromecast, or open the private TV link directly in your smart TV browser. The TV runs the shared board, countdowns, and soundtrack while everyone plays on their phones.
+                  Connect a laptop to your TV via HDMI, cast a Chrome tab via AirPlay or Chromecast, or open the private TV link directly in your smart TV browser. Built-in TV Pairing Lock keeps your room private.
                 </p>
               </details>
             </div>
@@ -781,12 +971,11 @@
                 <span>READY FOR BROADCAST</span>
               </div>
               <h2 id="closing-heading">Gather the table. Put the night on air.</h2>
-              <p>Unlock our full game library in one locked room for tonight’s crew or your next team social — starting at $5.99, zero subscriptions.</p>
+              <p>Try your first game night free with up to 8 players, or grab a prepaid pass from $5.99 with zero subscriptions.</p>
             </div>
             <div class="closing-actions">
-              <button class="btn btn-brass" type="button" data-open-trial>Try 1 Night Free</button>
-              <a class="btn btn-outline" href="#pricing">See Passes — $5.99</a>
-              <button class="btn btn-outline" type="button" data-open-demo="0">Watch 4-Step Demo</button>
+              <button class="btn btn-brass" type="button" data-open-trial>Claim a Free Host Pass</button>
+              <a class="btn btn-outline" href="#pricing">See Passes ($5.99)</a>
             </div>
           </div>
         </div>
@@ -813,46 +1002,6 @@
       </div>
     </footer>
 
-    <!-- ============================ 4-STEP INTERACTIVE DEMO MODAL ============================ -->
-    <div class="modal-backdrop" id="demo-modal" hidden role="dialog" aria-modal="true" aria-labelledby="demo-title">
-      <div class="modal-surface" tabindex="-1">
-        <div class="modal-top">
-          <div class="modal-top-left">
-            <span class="tally-dot" aria-hidden="true"></span>
-            <span class="mono-tag">4-STEP STUDIO WALKTHROUGH</span>
-          </div>
-          <div class="modal-top-controls">
-            <button
-              type="button"
-              class="modal-toggle-btn"
-              id="demo-autoplay-toggle"
-              aria-pressed="false"
-            >
-              Pause
-            </button>
-            <button type="button" class="modal-close" id="demo-close" aria-label="Close demo">✕</button>
-          </div>
-        </div>
-
-        <h3 class="modal-title" id="demo-title">1. Host opens a private session &amp; locks the TV</h3>
-
-        <div class="demo-steps-bar" role="tablist" aria-label="Demo steps">
-          <button type="button" class="demo-step-btn is-active" role="tab" aria-selected="true" data-demo-step="0">01 Host &amp; TV</button>
-          <button type="button" class="demo-step-btn" role="tab" aria-selected="false" data-demo-step="1">02 Secret Phone</button>
-          <button type="button" class="demo-step-btn" role="tab" aria-selected="false" data-demo-step="2">03 Live Stage</button>
-          <button type="button" class="demo-step-btn" role="tab" aria-selected="false" data-demo-step="3">04 Victory Podium</button>
-        </div>
-
-        <div class="demo-stage-viewport" id="demo-stage"></div>
-        <p class="demo-caption" id="demo-caption"></p>
-
-        <div class="modal-actions">
-          <a class="btn btn-brass" href="#pricing" id="demo-buy-link">Get a Pass — from $5.99</a>
-          <a class="btn btn-outline" href="/host" data-app-href="/host">Host a Game</a>
-        </div>
-      </div>
-    </div>
-
     <!-- ============================ PROGRESSIVE 2-STEP FREE TRIAL MODAL ============================ -->
     <div class="modal-backdrop" id="trial-modal" hidden role="dialog" aria-modal="true" aria-labelledby="trial-modal-title">
       <div class="modal-surface modal-compact" tabindex="-1">
@@ -865,12 +1014,17 @@
             </div>
             <button type="button" class="modal-close" data-trial-close aria-label="Close free trial dialog">✕</button>
           </div>
-          <h3 class="modal-title" id="trial-modal-title">Try your first game night free.</h3>
+          <h3 class="modal-title" id="trial-modal-title">Claim your free game night.</h3>
           <div class="trial-spec-row">
-            <span data-all-games-cap>All games included</span>
+            <span data-all-games-cap>All 7 games included</span>
             <span>Up to 8 players</span>
             <span>Valid 7 days</span>
           </div>
+          <ul class="trial-reassure-list" aria-label="What happens when you request your pass">
+            <li>Preview solo on your TV before friends arrive</li>
+            <li>The TV walks everyone through the rules before Round 1</li>
+            <li>Room timer only starts when you open your game night</li>
+          </ul>
           <form class="trial-form" id="trial-email-form" novalidate>
             <label class="trial-field">
               <span class="trial-label">Your email address</span>
@@ -895,7 +1049,7 @@
             </label>
             <p class="trial-error" id="trial-error" role="alert" hidden></p>
             <button class="btn btn-brass trial-submit" id="trial-submit" type="submit">Email My Free Pass</button>
-            <p class="trial-micro">We email a 1-click host link directly to your inbox. Friends always join free.</p>
+            <p class="trial-micro">We email a 1-click host link in 10 seconds. Friends always join free.</p>
           </form>
         </div>
 
@@ -958,7 +1112,7 @@
       </div>
     </div>
 
-    <script defer src="/js/shared/analytics.js?v=52"></script>
-    <script type="module" src="/js/marketing.js?v=52"></script>
+    <script defer src="/js/shared/analytics.js?v=54"></script>
+    <script type="module" src="/js/marketing.js?v=54"></script>
   </body>
 </html>

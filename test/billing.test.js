@@ -264,8 +264,8 @@ test('host-based root routing serves marketing.html on whisoo.com and redirects 
     const mkt = await fetch(env.url + '/', { headers: { 'X-Forwarded-Host': 'whisoo.com' }, redirect: 'manual' });
     assert.equal(mkt.status, 200);
     const mktHtml = await mkt.text();
-    assert.match(mktHtml, /Turn any TV into a live game show/i);
-    assert.match(mktHtml, /Watch 4-Step Demo/i);
+    assert.match(mktHtml, /Secret alliances on your phones\. Big reveals on TV\./i);
+    assert.match(mktHtml, /Claim a Free Host Pass/i);
 
     const playHome = await fetch(env.url + '/', { headers: { 'X-Forwarded-Host': 'play.whisoo.com' }, redirect: 'manual' });
     assert.equal(playHome.status, 302);

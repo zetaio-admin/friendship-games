@@ -102,7 +102,7 @@
     'click',
     (e) => {
       const el = e.target?.closest?.(
-        '[data-open-trial],[data-buy-plan],[data-open-demo],[data-game-id],[data-sim-channel],#btn-auction-hold,[data-app-href],[data-theme-toggle]',
+        '[data-open-trial],[data-buy-plan],[data-open-demo],[data-game-id],[data-sim-channel],[data-sim-action],#btn-auction-hold,[data-app-href],[data-theme-toggle]',
       );
       if (!el) return;
       if (el.hasAttribute('data-open-trial')) send('trial_open', el.id || 'cta');
@@ -110,6 +110,7 @@
       else if (el.hasAttribute('data-open-demo')) send('demo_open', el.getAttribute('data-open-demo') || '0');
       else if (el.hasAttribute('data-game-id')) send('game_select', el.getAttribute('data-game-id') || '');
       else if (el.hasAttribute('data-sim-channel')) send('sim_interact', el.getAttribute('data-sim-channel') || 'channel');
+      else if (el.hasAttribute('data-sim-action')) send('sim_interact', el.getAttribute('data-sim-action') || 'play');
       else if (el.id === 'btn-auction-hold' && !simTracked) {
         simTracked = true;
         send('sim_interact', 'auction-bid');

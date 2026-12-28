@@ -1,9 +1,9 @@
 // Whisoo ON-AIR STUDIO marketing page interactions:
 // - Broadcast nav scroll elevation + accessible mobile drawer
-// - Working Live Dual-Screen Sync Simulator (Time Auction hold-to-bid, Virus release, Victory Podium reveal)
-// - Asymmetric 6-Game Broadcast Program Ledger hydrated from /api/games with TV vs Phone schematics
+// - Playable 3-Channel Dual-Screen Micro-Round Simulator (Remove One 1-Tap Bluff, Russian Roulette Peek/Pass, Night Finale)
+// - Dynamic Broadcast Program Ledger hydrated from /api/games with plain-English newbie copy + TV vs Phone schematics
 // - Live prepaid pass Gumroad checkout hydration from /api/billing/plans (+ fallback modal when disabled)
-// - 4-Step Interactive Demo Modal with explicit Pause/Play toggle, Escape/backdrop close, focus restoration
+// - Progressive 2-Step Free Trial Modal with UTM/device funnel capture
 
 import { detectBase, apiGet, apiPost } from '/js/shared/conn.js';
 import { initTheme } from '/js/shared/theme.js';
@@ -54,7 +54,7 @@ document.querySelectorAll('[data-drawer-close]').forEach((link) => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. Working Live Dual-Screen Sync Simulator (3 Live Channels)
+// 2. Playable 3-Channel Dual-Screen Micro-Round Simulator
 // ---------------------------------------------------------------------------
 const simTabs = Array.from(document.querySelectorAll('[data-sim-channel]'));
 const simTvPanels = Array.from(document.querySelectorAll('[data-sim-tv]'));
@@ -63,29 +63,33 @@ const simViewport = document.getElementById('sim-viewport');
 const simTvProgram = document.getElementById('sim-tv-program');
 const simTvClock = document.getElementById('sim-tv-clock');
 const phoneHeaderTag = document.getElementById('phone-header-tag');
+const phoneActionCue = document.getElementById('phone-action-cue');
 
 const CHANNEL_META = {
-  auction: {
-    prefix: 'TIME AUCTION · ',
-    short: 'LOT 04 / 13',
-    clock: '00:11',
-    phoneTag: 'PLAYER PHONE · MAYA',
+  'remove-one': {
+    prefix: 'REMOVE ONE · ',
+    short: 'ROUND 4 / 6',
+    clock: '00:14',
+    phoneTag: 'YOUR PHONE',
+    cue: 'TAP A CARD · 1 ROUND',
   },
-  virus: {
-    prefix: 'THE VIRUS GAME · ',
+  roulette: {
+    prefix: 'RUSSIAN ROULETTE · ',
     short: 'ROUND 3',
-    clock: '04:19',
-    phoneTag: 'PRIVATE ROLE · SEAT #7',
+    clock: '00:22',
+    phoneTag: 'YOUR PHONE · #1',
+    cue: 'PLAY YOUR TURN',
   },
   podium: {
-    prefix: 'FINAL STANDINGS · ',
-    short: 'FRIDAY NIGHT',
+    prefix: 'NIGHT FINALE · ',
+    short: '4 GAMES PLAYED',
     clock: 'FINALE',
-    phoneTag: 'HOST CUE DECK · FINALE',
+    phoneTag: 'HOST PHONE',
+    cue: 'REVEAL THE WINNER',
   },
 };
 
-let activeChannel = 'auction';
+let activeChannel = 'remove-one';
 
 function selectSimChannel(channel) {
   if (!CHANNEL_META[channel]) return;
@@ -108,429 +112,523 @@ function selectSimChannel(channel) {
   }
   if (simTvClock) simTvClock.textContent = meta.clock;
   if (phoneHeaderTag) phoneHeaderTag.textContent = meta.phoneTag;
+  if (phoneActionCue) phoneActionCue.textContent = meta.cue;
 }
 
 simTabs.forEach((btn) => {
   btn.addEventListener('click', () => selectSimChannel(btn.dataset.simChannel));
 });
 
-// ---- Channel 01: Time Auction (Real Hold-to-Bid + Single-Click Burst) ----
-const INITIAL_BUDGET_MS = 272800; // 04:32.80
-let auctionBudgetMs = INITIAL_BUDGET_MS;
-let auctionHolding = false;
-let auctionHoldStart = 0;
-let auctionLastHoldMs = 0;
-let auctionRaf = 0;
-let auctionLotWon = false;
+// ---- Channel 01: Remove One (1-Tap Bluff, 2 Playable Branches) ----
+const rmSpeech = document.getElementById('rm-speech');
+const rmSpeaker = document.getElementById('rm-speaker');
+const rmSpeechLine = document.getElementById('rm-speech-line');
+const rmChyron = document.getElementById('rm-chyron');
+const rmPtsYou = document.getElementById('rm-pts-you');
+const rmPtsLeo = document.getElementById('rm-pts-leo');
+const rmPhonePrompt = document.getElementById('rm-phone-prompt');
+const rmPhoneHint = document.getElementById('rm-phone-hint');
+const btnRmKeep1 = document.getElementById('btn-rm-keep-1');
+const btnRmKeep4 = document.getElementById('btn-rm-keep-4');
+const btnRmReset = document.getElementById('btn-rm-reset');
 
-const phoneAuctionClock = document.getElementById('phone-auction-clock');
-const phoneAuctionHold = document.getElementById('phone-auction-hold');
-const phoneAuctionHint = document.getElementById('phone-auction-hint');
-const btnAuctionHold = document.getElementById('btn-auction-hold');
-const btnAuctionReset = document.getElementById('btn-auction-reset');
-const auctionMeterLabel = document.getElementById('auction-meter-label');
-const auctionMeterVal = document.getElementById('auction-meter-val');
-const auctionMeterFill = document.getElementById('auction-meter-fill');
-const auctionChyron = document.getElementById('auction-chyron');
-const auctionMayaPts = document.getElementById('auction-maya-pts');
+const rmCards = {
+  you: {
+    box: document.getElementById('rm-card-you'),
+    slot: document.getElementById('rm-slot-you'),
+    status: document.getElementById('rm-status-you'),
+  },
+  leo: {
+    box: document.getElementById('rm-card-leo'),
+    slot: document.getElementById('rm-slot-leo'),
+    status: document.getElementById('rm-status-leo'),
+  },
+  zoe: {
+    box: document.getElementById('rm-card-zoe'),
+    slot: document.getElementById('rm-slot-zoe'),
+    status: document.getElementById('rm-status-zoe'),
+  },
+  kai: {
+    box: document.getElementById('rm-card-kai'),
+    slot: document.getElementById('rm-slot-kai'),
+    status: document.getElementById('rm-status-kai'),
+  },
+};
 
-function fmtClockMs(ms) {
-  const clamped = Math.max(0, Math.round(ms));
-  const mins = Math.floor(clamped / 60000);
-  const secs = Math.floor((clamped % 60000) / 1000);
-  const cs = Math.floor((clamped % 1000) / 10);
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+function setRmCardState(who, stateClass, slotHtml, statusText) {
+  const c = rmCards[who];
+  if (!c) return;
+  c.box?.classList.remove('is-win', 'is-tied', 'is-muted');
+  if (stateClass) c.box?.classList.add(stateClass);
+  if (c.slot) c.slot.innerHTML = slotHtml;
+  if (c.status) c.status.textContent = statusText;
 }
 
-function fmtHoldSec(ms) {
-  return `${(Math.max(0, ms) / 1000).toFixed(2)}s`;
+function resetRemoveOne() {
+  rmSpeech?.classList.remove('is-reaction', 'is-alert');
+  if (rmSpeaker) rmSpeaker.textContent = 'LEO ACROSS THE COUCH';
+  if (rmSpeechLine) rmSpeechLine.textContent = '“Save yourself the trouble, I’m keeping 1.”';
+  if (rmChyron) {
+    rmChyron.classList.remove('is-alert');
+    rmChyron.textContent = 'Lowest unique card wins +2 pts. Ties cancel each other out.';
+  }
+  if (rmPtsYou) rmPtsYou.textContent = '6 pts';
+  if (rmPtsLeo) rmPtsLeo.textContent = '6 pts';
+  if (rmPhonePrompt) rmPhonePrompt.textContent = 'Pick one card to keep. Lowest unique number wins. Ties cancel out.';
+  if (rmPhoneHint) rmPhoneHint.textContent = 'Only your phone sees your pick';
+  btnRmKeep1?.classList.remove('is-selected', 'is-dimmed');
+  btnRmKeep4?.classList.remove('is-selected', 'is-dimmed');
+  if (btnRmReset) btnRmReset.hidden = true;
+
+  setRmCardState('you', '', '<span class="rm-mini-chip">1</span><span class="rm-mini-chip">4</span>', 'Picking…');
+  setRmCardState('leo', '', '<span class="rm-mini-chip">1</span><span class="rm-mini-chip">2</span>', 'Locked');
+  setRmCardState('zoe', '', '<span class="rm-mini-chip">2</span><span class="rm-mini-chip">5</span>', 'Locked');
+  setRmCardState('kai', '', '<span class="rm-mini-chip">2</span><span class="rm-mini-chip">3</span>', 'Locked');
 }
 
-function updateAuctionUI(liveHoldMs) {
-  const liveBudget = Math.max(0, auctionBudgetMs - liveHoldMs);
-  if (phoneAuctionClock) {
-    phoneAuctionClock.textContent = fmtClockMs(liveBudget);
-    phoneAuctionClock.classList.toggle('is-burning', auctionHolding);
-  }
-  const shownHold = auctionHolding ? liveHoldMs : auctionLastHoldMs;
-  if (phoneAuctionHold) phoneAuctionHold.textContent = fmtHoldSec(shownHold);
-  if (auctionMeterVal) auctionMeterVal.textContent = fmtHoldSec(shownHold);
-  if (auctionMeterFill) {
-    const pct = Math.min(100, (shownHold / 6000) * 100);
-    auctionMeterFill.style.width = `${pct.toFixed(1)}%`;
-  }
-}
+function playRemoveOne(pick) {
+  btnRmKeep1?.classList.toggle('is-selected', pick === 1);
+  btnRmKeep1?.classList.toggle('is-dimmed', pick !== 1);
+  btnRmKeep4?.classList.toggle('is-selected', pick === 4);
+  btnRmKeep4?.classList.toggle('is-dimmed', pick !== 4);
+  if (btnRmReset) btnRmReset.hidden = false;
 
-function auctionTick() {
-  if (!auctionHolding) return;
-  const elapsed = performance.now() - auctionHoldStart;
-  updateAuctionUI(elapsed);
-  if (auctionMeterLabel) {
-    auctionMeterLabel.textContent = 'LIVE BID IN PROGRESS — burning private clock…';
-  }
-  auctionRaf = requestAnimationFrame(auctionTick);
-}
+  rmSpeech?.classList.add('is-reaction');
+  rmSpeech?.classList.toggle('is-alert', pick === 4);
 
-function commitAuctionBid(holdMs) {
-  auctionBudgetMs = Math.max(0, auctionBudgetMs - holdMs);
-  auctionLastHoldMs = holdMs;
-  auctionHolding = false;
-  if (auctionRaf) cancelAnimationFrame(auctionRaf);
-  auctionRaf = 0;
-
-  btnAuctionHold?.classList.remove('is-holding');
-  if (btnAuctionHold) btnAuctionHold.textContent = 'Hold to Bid Again';
-
-  const won = holdMs >= 4200;
-  if (won && !auctionLotWon) {
-    auctionLotWon = true;
-    if (auctionMayaPts) auctionMayaPts.textContent = '42 pts';
-  }
-
-  updateAuctionUI(0);
-
-  if (auctionMeterLabel) {
-    auctionMeterLabel.textContent = won
-      ? `LOT 04 WON — Maya outlasted Leo (4.20s)`
-      : `Bid locked at ${fmtHoldSec(holdMs)} — Leo leads at 4.20s`;
-  }
-  if (auctionChyron) {
-    auctionChyron.textContent = won
-      ? `SOLD! Maya held ${fmtHoldSec(holdMs)} and stole the Imperial Ruby (+18 pts) to take 1st place.`
-      : `Maya burned ${fmtHoldSec(holdMs)} (all-pay). Hold past 4.20s to beat Leo’s hidden bid.`;
-  }
-  if (phoneAuctionHint) {
-    phoneAuctionHint.textContent = `Deducted ${fmtHoldSec(holdMs)} from private clock`;
+  if (pick === 1) {
+    // Branch A: You called Leo's bluff — Leo actually played 2, tying Zoe!
+    setRmCardState('you', 'is-win', '<span class="rm-big-flip">1</span>', 'WIN +2 PTS');
+    setRmCardState('leo', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
+    setRmCardState('zoe', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
+    setRmCardState('kai', 'is-muted', '<span class="rm-big-flip">3</span>', 'Safe · 0');
+    if (rmSpeaker) rmSpeaker.textContent = 'LEO · ROOM REACTION';
+    if (rmSpeechLine) rmSpeechLine.textContent = '“No way you actually called that. Who plays a 1?”';
+    if (rmChyron) {
+      rmChyron.classList.remove('is-alert');
+      rmChyron.textContent = 'You called Leo’s bluff. Lowest unique card takes Round 4 (+2 pts).';
+    }
+    if (rmPtsYou) rmPtsYou.textContent = '8 pts';
+    if (rmPtsLeo) rmPtsLeo.textContent = '6 pts';
+    if (rmPhonePrompt) rmPhonePrompt.textContent = 'You kept 1 and stole the round. Want to see what happens if you played safe?';
+    if (rmPhoneHint) rmPhoneHint.textContent = 'TV flipped all 4 cards live';
+  } else {
+    // Branch B: You played safe with 4 — Leo wasn't bluffing!
+    setRmCardState('you', 'is-muted', '<span class="rm-big-flip">4</span>', 'Too high · 0');
+    setRmCardState('leo', 'is-win', '<span class="rm-big-flip">1</span>', 'WIN +2 PTS');
+    setRmCardState('zoe', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
+    setRmCardState('kai', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
+    if (rmSpeaker) rmSpeaker.textContent = 'LEO · ROOM REACTION';
+    if (rmSpeechLine) rmSpeechLine.textContent = '“Told you I wasn’t lying. Next round’s on you.”';
+    if (rmChyron) {
+      rmChyron.classList.add('is-alert');
+      rmChyron.textContent = 'Zoe and Kai tied on 2. Leo stole Round 4 with a 1.';
+    }
+    if (rmPtsYou) rmPtsYou.textContent = '6 pts';
+    if (rmPtsLeo) rmPtsLeo.textContent = '8 pts';
+    if (rmPhonePrompt) rmPhonePrompt.textContent = 'You played it safe and Leo took the lead. Tap 1 to call his bluff instead.';
+    if (rmPhoneHint) rmPhoneHint.textContent = 'Try Keep 1 to see the bluff flip';
   }
 }
 
-function startAuctionHold() {
-  if (auctionHolding) return;
-  auctionHolding = true;
-  auctionHoldStart = performance.now();
-  btnAuctionHold?.classList.add('is-holding');
-  if (btnAuctionHold) btnAuctionHold.textContent = 'Burning Clock… Release';
-  auctionRaf = requestAnimationFrame(auctionTick);
+btnRmKeep1?.addEventListener('click', () => playRemoveOne(1));
+btnRmKeep4?.addEventListener('click', () => playRemoveOne(4));
+btnRmReset?.addEventListener('click', resetRemoveOne);
+
+// ---- Channel 02: Russian Roulette (Peek → Pass/Spin or Direct Pull) ----
+const rrSpeech = document.getElementById('rr-speech');
+const rrSpeaker = document.getElementById('rr-speaker');
+const rrSpeechLine = document.getElementById('rr-speech-line');
+const rrCylinderWrap = document.getElementById('rr-cylinder-wrap');
+const rrOddsLabel = document.getElementById('rr-odds-label');
+const rrSeatYou = document.getElementById('rr-seat-you');
+const rrSeatYouState = document.getElementById('rr-seat-you-state');
+const rrSeatLeo = document.getElementById('rr-seat-leo');
+const rrSeatLeoState = document.getElementById('rr-seat-leo-state');
+const rrTvBadge = document.getElementById('rr-tv-badge');
+const rrBadgeKicker = document.getElementById('rr-badge-kicker');
+const rrTvOutcome = document.getElementById('rr-tv-outcome');
+const rrChyron = document.getElementById('rr-chyron');
+const rrPeekBanner = document.getElementById('rr-peek-banner');
+const rrPhonePrompt = document.getElementById('rr-phone-prompt');
+const rrPhoneHint = document.getElementById('rr-phone-hint');
+const rrStep1Actions = document.getElementById('rr-step1-actions');
+const rrStep2Actions = document.getElementById('rr-step2-actions');
+const btnRrPeek = document.getElementById('btn-rr-peek');
+const btnRrPull = document.getElementById('btn-rr-pull');
+const btnRrPass = document.getElementById('btn-rr-pass');
+const btnRrSpin = document.getElementById('btn-rr-spin');
+const btnRrReset = document.getElementById('btn-rr-reset');
+
+function resetRoulette() {
+  rrSpeech?.classList.remove('is-reaction', 'is-alert');
+  if (rrSpeaker) rrSpeaker.textContent = 'MAYA FROM THE TABLE';
+  if (rrSpeechLine) rrSpeechLine.textContent = '“Relax, it’s empty. Just pull it.”';
+  rrCylinderWrap?.classList.remove('is-bang', 'is-safe', 'is-spun');
+  if (rrOddsLabel) rrOddsLabel.textContent = '2 LIVE / 6 CHAMBERS';
+  rrSeatYou?.classList.remove('is-out', 'is-safe-win');
+  rrSeatYou?.classList.add('is-active-turn');
+  if (rrSeatYouState) rrSeatYouState.textContent = 'Holding Gun';
+  rrSeatLeo?.classList.remove('is-out', 'is-active-turn');
+  if (rrSeatLeoState) rrSeatLeoState.textContent = 'Safe · 2 pts';
+  rrTvBadge?.classList.remove('is-bang', 'is-safe');
+  if (rrBadgeKicker) rrBadgeKicker.textContent = 'CHAMBER READY';
+  if (rrTvOutcome) rrTvOutcome.textContent = 'YOUR TURN';
+  if (rrChyron) {
+    rrChyron.classList.add('is-alert');
+    rrChyron.textContent = '1 in 3 chance the next chamber is live. You still have 1 secret Peek.';
+  }
+  if (rrPeekBanner) rrPeekBanner.hidden = true;
+  if (rrPhonePrompt) {
+    rrPhonePrompt.hidden = false;
+    rrPhonePrompt.textContent = 'Your turn with the gun. Peek inside secretly, or pull the trigger.';
+  }
+  if (rrStep1Actions) rrStep1Actions.hidden = false;
+  if (rrStep2Actions) rrStep2Actions.hidden = true;
+  if (rrPhoneHint) rrPhoneHint.textContent = '1× Peek stays private on your phone';
+  if (btnRrReset) {
+    btnRrReset.hidden = true;
+    btnRrReset.textContent = 'Reset round';
+  }
 }
 
-function endAuctionHold() {
-  if (!auctionHolding) return;
-  const elapsed = performance.now() - auctionHoldStart;
-  // A quick tap/click (< 220ms) commits a crisp 4.35s winning burst so both press-hold and single-click work cleanly.
-  const effectiveMs = elapsed < 220 ? 4350 : elapsed;
-  commitAuctionBid(effectiveMs);
-}
-
-let pointerBidHandled = false;
-
-btnAuctionHold?.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  pointerBidHandled = true;
-  startAuctionHold();
+btnRrPeek?.addEventListener('click', () => {
+  if (rrPeekBanner) rrPeekBanner.hidden = false;
+  if (rrPhonePrompt) rrPhonePrompt.hidden = true;
+  if (rrStep1Actions) rrStep1Actions.hidden = true;
+  if (rrStep2Actions) rrStep2Actions.hidden = false;
+  if (rrChyron) {
+    rrChyron.classList.remove('is-alert');
+    rrChyron.textContent = 'A player performed a secret action on their phone…';
+  }
+  if (rrPhoneHint) rrPhoneHint.textContent = 'Table only sees “secret action” on TV';
+  if (btnRrReset) {
+    btnRrReset.hidden = false;
+    btnRrReset.textContent = 'Reset round';
+  }
 });
-window.addEventListener('pointerup', () => {
-  if (auctionHolding) endAuctionHold();
-});
-btnAuctionHold?.addEventListener('pointercancel', () => {
-  if (auctionHolding) endAuctionHold();
-});
-btnAuctionHold?.addEventListener('click', () => {
-  if (pointerBidHandled) {
-    pointerBidHandled = false;
-    return;
+
+btnRrPass?.addEventListener('click', () => {
+  rrSpeech?.classList.add('is-reaction', 'is-alert');
+  if (rrSpeaker) rrSpeaker.textContent = 'LEO · ROOM REACTION';
+  if (rrSpeechLine) rrSpeechLine.textContent = '“Wait, why are you smiling? YOU PEEKED!”';
+  rrCylinderWrap?.classList.add('is-bang');
+  if (rrOddsLabel) rrOddsLabel.textContent = 'LIVE CHAMBER FIRED';
+  rrSeatYou?.classList.remove('is-active-turn');
+  rrSeatYou?.classList.add('is-safe-win');
+  if (rrSeatYouState) rrSeatYouState.textContent = 'Survived · +2';
+  rrSeatLeo?.classList.add('is-out');
+  if (rrSeatLeoState) rrSeatLeoState.textContent = 'BANG · OUT';
+  rrTvBadge?.classList.add('is-bang');
+  if (rrBadgeKicker) rrBadgeKicker.textContent = 'ROUND RESULT';
+  if (rrTvOutcome) rrTvOutcome.textContent = 'LEO ELIMINATED';
+  if (rrChyron) {
+    rrChyron.classList.add('is-alert');
+    rrChyron.textContent = 'Leo is out. You survived Round 3 (+2 Nerve).';
   }
-  commitAuctionBid(4350);
+  if (rrStep2Actions) rrStep2Actions.hidden = true;
+  if (rrPhoneHint) rrPhoneHint.textContent = 'Betrayal complete. Leo is out.';
 });
-btnAuctionHold?.addEventListener('keydown', (e) => {
-  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-    e.preventDefault();
-    startAuctionHold();
+
+btnRrSpin?.addEventListener('click', () => {
+  rrSpeech?.classList.add('is-reaction');
+  rrSpeech?.classList.remove('is-alert');
+  if (rrSpeaker) rrSpeaker.textContent = 'MAYA · ROOM REACTION';
+  if (rrSpeechLine) rrSpeechLine.textContent = '“No chance you just spun out of that alive.”';
+  rrCylinderWrap?.classList.add('is-safe', 'is-spun');
+  if (rrOddsLabel) rrOddsLabel.textContent = 'CYLINDER SPUN · EMPTY';
+  rrSeatYou?.classList.remove('is-active-turn');
+  rrSeatYou?.classList.add('is-safe-win');
+  if (rrSeatYouState) rrSeatYouState.textContent = 'SAFE · +2';
+  rrTvBadge?.classList.add('is-safe');
+  if (rrBadgeKicker) rrBadgeKicker.textContent = 'ROUND RESULT';
+  if (rrTvOutcome) rrTvOutcome.textContent = 'CLICK · SAFE';
+  if (rrChyron) {
+    rrChyron.classList.remove('is-alert');
+    rrChyron.textContent = 'Cylinder spun. Empty chamber — you survive Round 3 (+2 Nerve).';
   }
+  if (rrStep2Actions) rrStep2Actions.hidden = true;
+  if (rrPhoneHint) rrPhoneHint.textContent = 'Empty chamber. You survived.';
 });
-btnAuctionHold?.addEventListener('keyup', (e) => {
-  if (e.key === ' ' || e.key === 'Enter') {
-    e.preventDefault();
-    endAuctionHold();
+
+btnRrPull?.addEventListener('click', () => {
+  rrSpeech?.classList.add('is-reaction', 'is-alert');
+  if (rrSpeaker) rrSpeaker.textContent = 'MAYA · ROOM REACTION';
+  if (rrSpeechLine) rrSpeechLine.textContent = '“Okay, I genuinely thought it was empty. Sorry.”';
+  rrCylinderWrap?.classList.add('is-bang');
+  if (rrOddsLabel) rrOddsLabel.textContent = 'LIVE CHAMBER FIRED';
+  rrSeatYou?.classList.remove('is-active-turn');
+  rrSeatYou?.classList.add('is-out');
+  if (rrSeatYouState) rrSeatYouState.textContent = 'BANG · OUT';
+  rrTvBadge?.classList.add('is-bang');
+  if (rrBadgeKicker) rrBadgeKicker.textContent = 'ROUND RESULT';
+  if (rrTvOutcome) rrTvOutcome.textContent = 'YOU ARE OUT';
+  if (rrChyron) {
+    rrChyron.classList.add('is-alert');
+    rrChyron.textContent = 'Live round! Use your 1× secret Peek next time before pulling.';
+  }
+  if (rrStep1Actions) rrStep1Actions.hidden = true;
+  if (rrPhonePrompt) rrPhonePrompt.textContent = 'You trusted Maya and hit the live chamber. Reset and try Peeking first.';
+  if (rrPhoneHint) rrPhoneHint.textContent = 'Never trust Maya on Round 3';
+  if (btnRrReset) {
+    btnRrReset.hidden = false;
+    btnRrReset.textContent = 'Try Peeking first';
   }
 });
 
-btnAuctionReset?.addEventListener('click', () => {
-  if (auctionRaf) cancelAnimationFrame(auctionRaf);
-  auctionHolding = false;
-  auctionBudgetMs = INITIAL_BUDGET_MS;
-  auctionLastHoldMs = 0;
-  auctionLotWon = false;
-  if (btnAuctionHold) {
-    btnAuctionHold.classList.remove('is-holding');
-    btnAuctionHold.textContent = 'Hold to Bid';
-  }
-  if (auctionMayaPts) auctionMayaPts.textContent = '24 pts';
-  if (auctionMeterLabel) auctionMeterLabel.textContent = 'Blind auction open — press your phone to bid';
-  if (auctionChyron) auctionChyron.textContent = 'All-pay blind bid: hold longer than Leo’s 4.20s to steal Lot 04.';
-  if (phoneAuctionHint) phoneAuctionHint.textContent = 'Press & hold (or tap) to burn live ms';
-  updateAuctionUI(0);
-});
+btnRrReset?.addEventListener('click', resetRoulette);
 
-// ---- Channel 02: The Virus Game (Live Secret Release) ----
-let virusReleased = false;
-const btnVirusRelease = document.getElementById('btn-virus-release');
-const btnVirusReset = document.getElementById('btn-virus-reset');
-const virusInfectedCount = document.getElementById('virus-infected-count');
-const virusSeatIvy = document.getElementById('virus-seat-ivy');
-const virusLog = document.getElementById('virus-log');
-const virusChyron = document.getElementById('virus-chyron');
-const phoneVirusHint = document.getElementById('phone-virus-hint');
-
-function setVirusState(released) {
-  virusReleased = released;
-  if (virusInfectedCount) virusInfectedCount.textContent = released ? '4' : '3';
-  virusSeatIvy?.classList.toggle('is-infected', released);
-  if (btnVirusRelease) {
-    btnVirusRelease.textContent = released ? 'Virus Released — Seat #6 Infected' : 'Release Virus';
-  }
-  if (virusChyron) {
-    virusChyron.textContent = released
-      ? 'ALERT · Outbreak spread to #6 Ivy — 4 players infected across the circle.'
-      : 'Waiting on secret phone actions before round resolution.';
-  }
-  if (phoneVirusHint) {
-    phoneVirusHint.textContent = released ? 'TV roster & chyron updated live' : 'Updates TV infection count live';
-  }
-  if (virusLog) {
-    virusLog.innerHTML = released
-      ? `<li class="is-new">ALERT · #6 Ivy contracted the virus silently.</li>
-         <li>Round 3 opened — whispers active.</li>
-         <li>Cure research reached 1 of 2 samples.</li>`
-      : `<li>Round 3 opened — whispers active.</li>
-         <li>Cure research reached 1 of 2 samples.</li>
-         <li>Seat 04 Kai eliminated at dawn.</li>`;
-  }
-}
-
-btnVirusRelease?.addEventListener('click', () => setVirusState(true));
-btnVirusReset?.addEventListener('click', () => setVirusState(false));
-
-// ---- Channel 03: Victory Podium (Live Secret Winning Phrase Reveal) ----
-let podiumRevealed = false;
+// ---- Channel 03: Night Finale (Winner's Line Reveal) ----
 const btnPodiumReveal = document.getElementById('btn-podium-reveal');
 const btnPodiumReset = document.getElementById('btn-podium-reset');
 const podiumQuoteBox = document.getElementById('podium-quote-box');
 const podiumStatusTag = document.getElementById('podium-status-tag');
 const podiumColWinner = document.getElementById('podium-col-winner');
+const podiumSpeech = document.getElementById('podium-speech');
+const podiumSpeaker = document.getElementById('podium-speaker');
+const podiumSpeechLine = document.getElementById('podium-speech-line');
 const phonePodiumHint = document.getElementById('phone-podium-hint');
 
 function setPodiumState(revealed) {
-  podiumRevealed = revealed;
   if (podiumQuoteBox) {
     podiumQuoteBox.classList.toggle('is-revealed', revealed);
     podiumQuoteBox.textContent = revealed
-      ? '“Crown stays with me all season long.”'
-      : 'Secret Winning Phrase sealed — trigger Reveal Winner on the phone deck.';
+      ? '“Stop trusting me just because I poured your drink.”'
+      : 'Maya’s secret victory line is sealed. Reveal it from the phone deck.';
   }
   if (podiumStatusTag) {
     podiumStatusTag.textContent = revealed
       ? '♫ VICTORY THEME PLAYING · CHAMPION CROWNED'
-      : 'SESSION FINALE · 4 GAMES PLAYED';
+      : 'NIGHT FINALE · 4 GAMES PLAYED';
+  }
+  podiumSpeech?.classList.toggle('is-reaction', revealed);
+  if (podiumSpeaker) {
+    podiumSpeaker.textContent = revealed ? 'ZOE · ROOM REACTION' : 'LEO AT THE TABLE';
+  }
+  if (podiumSpeechLine) {
+    podiumSpeechLine.textContent = revealed
+      ? '“I knew it. Rematch right now.”'
+      : '“Wait, what did Maya write two hours ago?”';
   }
   podiumColWinner?.classList.toggle('is-crowned', revealed);
   if (btnPodiumReveal) {
-    btnPodiumReveal.textContent = revealed ? 'Winner Revealed on TV' : 'Reveal Winner';
+    btnPodiumReveal.textContent = revealed ? 'Champion Revealed on TV' : 'Reveal Tonight’s Champion';
   }
   if (phonePodiumHint) {
-    phonePodiumHint.textContent = revealed ? 'Maya’s Winning Phrase is live on screen' : 'Triggers TV finale chyron';
+    phonePodiumHint.textContent = revealed ? 'Maya’s victory line is live on TV' : 'Triggers the TV finale reveal';
   }
+  if (btnPodiumReset) btnPodiumReset.hidden = !revealed;
 }
 
 btnPodiumReveal?.addEventListener('click', () => setPodiumState(true));
 btnPodiumReset?.addEventListener('click', () => setPodiumState(false));
 
-// Subtle live broadcast clock tick on Virus channel when visible
-let virusSecs = 4 * 60 + 19;
+// Subtle live broadcast countdown tick on active micro-round channels
+let rmSecs = 14;
+let rrSecs = 22;
 setInterval(() => {
-  if (document.hidden || activeChannel !== 'virus' || !simTvClock) return;
-  virusSecs = virusSecs <= 0 ? 4 * 60 + 19 : virusSecs - 1;
-  simTvClock.textContent = `${String(Math.floor(virusSecs / 60)).padStart(2, '0')}:${String(virusSecs % 60).padStart(2, '0')}`;
+  if (document.hidden || !simTvClock) return;
+  if (activeChannel === 'remove-one') {
+    rmSecs = rmSecs <= 3 ? 14 : rmSecs - 1;
+    simTvClock.textContent = `00:${String(rmSecs).padStart(2, '0')}`;
+  } else if (activeChannel === 'roulette') {
+    rrSecs = rrSecs <= 4 ? 22 : rrSecs - 1;
+    simTvClock.textContent = `00:${String(rrSecs).padStart(2, '0')}`;
+  }
 }, 1000);
 
 // ---------------------------------------------------------------------------
-// 3. Asymmetric 6-Game Broadcast Program Ledger (Hydrated from /api/games)
+// 3. Dynamic Broadcast Program Ledger (Hydrated from /api/games, plain-English newbie copy)
 // ---------------------------------------------------------------------------
 const GAME_SCHEMATICS = {
-  virus: {
+  'remove-one': {
     code: 'CH 01',
-    defaultTitle: 'The Virus Game',
-    defaultTagline: 'Whispers, hidden roles, and a spreading infection.',
-    defaultDesc:
-      'Hidden Terrorists release a virus that spreads along a circle of numbers while Citizens race to develop a cure — and neutral roles chase points of their own.',
-    defaultPlayers: '7+ · big table (up to pass limit)',
-    defaultDuration: '45–120 min',
-    isBig: true,
-    tvCopy: 'Public seat circle, round timer, alive/infected counts, and dawn outbreak reveals.',
-    phoneCopy: 'Your hidden role, secret partner, and private action deck (Release Virus, Research Cure, Seal Guess).',
+    defaultTitle: 'Remove One',
+    marketingTagline: 'Play two cards, keep one. Out-bluff the table for the lowest unique number.',
+    marketingDesc:
+      'The easiest 15-minute opener for any group. Everyone lays down two cards, talks trash across the table, then secretly keeps one. Matching numbers cancel out, so the lowest unique card takes the points.',
+    defaultPlayers: '2+ · Great opener',
+    defaultDuration: '15–30 min',
+    isBig: false,
+    tvCopy: 'Reveals every pair, strikes out tied numbers live, and crowns the lowest unique card.',
+    phoneCopy: 'Your private cards (1–8), face-down pair picker, and secret keep-one lock.',
     tvHtml: `
-      <div class="sch-row is-alert"><span>Infected count</span><strong>3 / 7 ALIVE</strong></div>
-      <div class="sch-row"><span>Cure research progress</span><strong>1 / 2 LABS</strong></div>
-      <div class="sch-row"><span>Round 3 clock</span><strong>04:19</strong></div>
+      <div class="sch-cards">
+        <div class="sch-card is-void">2</div>
+        <div class="sch-card is-void">2</div>
+        <div class="sch-card is-picked">1</div>
+        <div class="sch-card">4</div>
+      </div>
+      <div class="sch-row is-brass"><span>Lowest unique wins</span><strong>CARD 1 · +2 PTS</strong></div>
+      <div class="sch-row"><span>Round progress</span><strong>ROUND 4 / 6</strong></div>
     `,
     phoneHtml: `
-      <div class="sch-row is-alert"><span>Role</span><strong>TERRORIST #7</strong></div>
-      <div class="sch-row"><span>Partner</span><strong>#2 LEO</strong></div>
+      <div class="sch-cards">
+        <div class="sch-card is-picked">1</div>
+        <div class="sch-card">4</div>
+        <div class="sch-card">6</div>
+        <div class="sch-card is-void">8</div>
+      </div>
+      <div class="sch-btn-mock">Keep Card 1 · Return 4</div>
+    `,
+  },
+  'russian-roulette': {
+    code: 'CH 02',
+    defaultTitle: 'Russian Roulette',
+    marketingTagline: 'One live round in three. Peek secretly, pass the gun, or pull the trigger.',
+    marketingDesc:
+      'Pure living-room nerve. A chamber spins with 33% live rounds. Pull the trigger to score Nerve points, or spend your one-time Peek, Pass, and Spin tactics to bluff a friend into taking the live shot. Large groups play in tournament heats.',
+    defaultPlayers: '6+ · High nerve',
+    defaultDuration: '10–25 min',
+    isBig: true,
+    tvCopy: 'Spinning chamber display, live odds, player spotlight, faint eliminated seats, and round action log.',
+    phoneCopy: 'Giant Pull Trigger button, private 1× Chamber Peek, 1× Pass the Gun betrayal, and 1× Spin.',
+    tvHtml: `
+      <div class="sch-row is-alert"><span>Chamber Odds</span><strong>2 LIVE / 6 CHAMBERS</strong></div>
+      <div class="sch-row is-brass"><span>Holding Gun</span><strong>SEAT #4 · MAYA</strong></div>
+      <div class="sch-row"><span>Last Turn</span><strong>CLICK · +1 NERVE</strong></div>
+    `,
+    phoneHtml: `
+      <div class="sch-row is-alert"><span>Private Peek</span><strong>LIVE ROUND NEXT</strong></div>
+      <div class="sch-row"><span>Tactics Left</span><strong>PASS 1× · SPIN 1×</strong></div>
+      <div class="sch-btn-mock is-alert">Pass Gun / Pull Trigger</div>
+    `,
+  },
+  virus: {
+    code: 'CH 03',
+    defaultTitle: 'The Virus Game',
+    marketingTagline: 'Hunt the hidden Terrorists before their virus wipes out the room — or bluff as one.',
+    marketingDesc:
+      'A full-table social-deduction hunt for the hidden Terrorists. Citizens whisper across the room to spot who is lying and complete the cure, while the hidden Terrorists quietly spread an infection and try to blend in.',
+    defaultPlayers: '7+ · Flagship hunt',
+    defaultDuration: '45–120 min',
+    isBig: true,
+    tvCopy: 'Public seat circle, round countdown, alive vs. infected tally, cure progress, and dawn outbreak reveals.',
+    phoneCopy: 'Your secret role (Citizen or hidden Terrorist), secret partner, and private action deck.',
+    tvHtml: `
+      <div class="sch-row is-alert"><span>Outbreak Status</span><strong>3 INFECTED · 7 ALIVE</strong></div>
+      <div class="sch-row"><span>Cure Lab Progress</span><strong>1 / 2 SAMPLES</strong></div>
+      <div class="sch-row"><span>Round 3 Clock</span><strong>04:19</strong></div>
+    `,
+    phoneHtml: `
+      <div class="sch-row is-alert"><span>Secret Role</span><strong>TERRORIST #7</strong></div>
+      <div class="sch-row"><span>Secret Partner</span><strong>#2 LEO</strong></div>
       <div class="sch-btn-mock is-alert">Release Virus</div>
     `,
   },
-  'remove-one': {
-    code: 'CH 02',
-    defaultTitle: 'Remove One',
-    defaultTagline: 'Play two cards. Keep one. Don’t get matched.',
-    defaultDesc:
-      'Everyone plays two cards face down, then secretly keeps one. Duplicate numbers cancel out — the lowest unique number wins points across three deck cycles.',
-    defaultPlayers: '2+ · up to pass limit',
-    defaultDuration: '15–30 min',
+  'time-auction': {
+    code: 'CH 04',
+    defaultTitle: 'Time Auction',
+    marketingTagline: 'Hold your phone to bid seconds from your own private clock.',
+    marketingDesc:
+      'Every player starts with 5 minutes on their phone. Rare gemstones go up on the TV one by one. Press and hold your phone to bid in secret — the longest hold wins the gem, but every second you burn is gone for good.',
+    defaultPlayers: '2+ · Mind-game',
+    defaultDuration: '15–35 min',
     isBig: false,
-    tvCopy: 'Revealed 2-card pairs, voided duplicate matches struck out, lowest unique winner, and checkpoint bonuses.',
-    phoneCopy: 'Your private hand of cards 1–8, face-down pair selector, and secret keep-one lock.',
+    tvCopy: 'Current gemstone value, live silent bidding window, and dramatic reveal of who held longest.',
+    phoneCopy: 'Your private remaining minutes, full list of upcoming gems, and tactile Hold-to-Bid button.',
     tvHtml: `
-      <div class="sch-cards">
-        <div class="sch-card is-void">1</div>
-        <div class="sch-card is-void">1</div>
-        <div class="sch-card is-picked">2</div>
-        <div class="sch-card">5</div>
-      </div>
-      <div class="sch-row is-brass"><span>Lowest unique wins</span><strong>CARD 2 · +2 PTS</strong></div>
-      <div class="sch-row"><span>Checkpoint tally</span><strong>ROUND 3 / 6</strong></div>
+      <div class="sch-row is-brass"><span>Lot 04 · Imperial Ruby</span><strong>18 PTS</strong></div>
+      <div class="sch-meter"><span style="width:72%"></span></div>
+      <div class="sch-row"><span>Bidding Window</span><strong>OPEN · BLIND HOLD</strong></div>
     `,
     phoneHtml: `
-      <div class="sch-cards">
-        <div class="sch-card is-picked">2</div>
-        <div class="sch-card">4</div>
-        <div class="sch-card is-picked">6</div>
-        <div class="sch-card is-void">8</div>
-      </div>
-      <div class="sch-btn-mock">Keep Card 2 · Return 6</div>
+      <div class="sch-row is-brass"><span>Your Clock Left</span><strong>04:32.80</strong></div>
+      <div class="sch-row"><span>Gems Remaining</span><strong>10 LOTS LEFT</strong></div>
+      <div class="sch-btn-mock">Hold to Bid</div>
     `,
   },
   'hidden-word': {
-    code: 'CH 03',
+    code: 'CH 05',
     defaultTitle: 'Hidden Word',
-    defaultTagline: 'AI semantic clues — push past 95% proximity or pay.',
-    defaultDesc:
-      'Each setter works through five given nouns, giving one-word clues until a clue scores 95% or higher on the AI similarity engine — triggering an all-table guessing race.',
-    defaultPlayers: '2+ · up to pass limit',
+    marketingTagline: 'Give one-word clues to an AI meter until someone cracks the secret word.',
+    marketingDesc:
+      'One player gets five secret nouns and feeds one-word clues to a live AI similarity meter on the TV. The moment a clue hits 95% closeness, the whole room races on their phones to guess the exact word first.',
+    defaultPlayers: '2+ · Word race',
     defaultDuration: '30–60 min',
     isBig: false,
-    tvCopy: 'Live AI semantic similarity bar, 20-clue history log, stage multiplier (1 → 2 → 6 pts), and guess timer.',
-    phoneCopy: 'Setter’s secret 5-word envelope or guessers’ simultaneous answer input + extra slot purchase.',
+    tvCopy: 'Live AI closeness bar, clue history, rising point multiplier (1 → 2 → 6 pts), and guess timer.',
+    phoneCopy: 'Your private 5-word list when setting clues, or a fast answer keyboard when guessing.',
     tvHtml: `
-      <div class="sch-row is-brass"><span>Clue #07 · “glacier”</span><strong>96.4% HIT</strong></div>
+      <div class="sch-row is-brass"><span>Clue #07 · “glacier”</span><strong>96.4% MATCH</strong></div>
       <div class="sch-meter"><span style="width:96%"></span></div>
-      <div class="sch-row"><span>Guessing window</span><strong>OPEN · STAGE 2</strong></div>
+      <div class="sch-row"><span>Guessing Race</span><strong>OPEN · 2× POINTS</strong></div>
     `,
     phoneHtml: `
-      <div class="sch-row"><span>Envelope word 2/5</span><strong>ICEBERG</strong></div>
-      <div class="sch-row is-brass"><span>Setter bank</span><strong>+2 PTS</strong></div>
+      <div class="sch-row"><span>Secret Word 2/5</span><strong>ICEBERG</strong></div>
+      <div class="sch-row is-brass"><span>Your Points</span><strong>+2 PTS</strong></div>
       <div class="sch-btn-mock">Submit Clue / Guess</div>
     `,
   },
   'rules-race': {
-    code: 'CH 04',
+    code: 'CH 06',
     defaultTitle: 'Rules Race',
-    defaultTagline: 'Draft secret rules that bend every dice roll.',
-    defaultDesc:
-      'Every player secretly picks a personal movement rule before racing down a shared tile track. Land on an office to grab an escape ticket, roll again, or rewrite the public group rule.',
-    defaultPlayers: '2+ · up to pass limit',
+    marketingTagline: 'Pick a secret personal rule that bends your dice rolls down the board.',
+    marketingDesc:
+      'Before racing down the TV board, everyone secretly chooses a private rule that boosts their own rolls or sabotages rivals. Land on special spaces to rewrite the public group rule or grab a jail-escape ticket.',
+    defaultPlayers: '2+ · Chaotic race',
     defaultDuration: '20–35 min',
     isBig: false,
-    tvCopy: 'Full tile race board, live dice rolls, Prison cell status, and the active public Group Rule.',
-    phoneCopy: 'Your secret Personal Rule card (only you know why you jumped forward) plus Escape Ticket actions.',
+    tvCopy: 'Full racing board, live dice rolls, Prison cell status, and the active public Group Rule.',
+    phoneCopy: 'Your current tile, your secret Personal Rule card, and Escape Ticket actions.',
     tvHtml: `
-      <div class="sch-row is-brass"><span>Active Group Rule</span><strong>ROLL 1 → +2 TILES</strong></div>
-      <div class="sch-row"><span>Board leader</span><strong>ZOE · TILE 19</strong></div>
+      <div class="sch-row is-brass"><span>Public Group Rule</span><strong>ROLL 1 → JUMP +2</strong></div>
+      <div class="sch-row"><span>Race Leader</span><strong>ZOE · TILE 19</strong></div>
       <div class="sch-row is-alert"><span>In Prison</span><strong>KAI (0 TICKETS)</strong></div>
     `,
     phoneHtml: `
-      <div class="sch-row is-brass"><span>Personal Rule</span><strong>SECRET TRIGGER</strong></div>
+      <div class="sch-row is-brass"><span>Personal Rule</span><strong>SECRET BOOST</strong></div>
       <div class="sch-row"><span>Escape Tickets</span><strong>2 HELD</strong></div>
-      <div class="sch-btn-mock">Roll Standard Die</div>
+      <div class="sch-btn-mock">Roll Die</div>
     `,
   },
   'gem-black-market': {
-    code: 'CH 05',
+    code: 'CH 07',
     defaultTitle: 'Gem Black Market',
-    defaultTagline: 'Forced swaps, dumped bombs, and a secret Manitto ally.',
-    defaultDesc:
-      'Two forced swap passes send gems and bombs around the table. Dump a bomb for +3 points, pay to peek at Buyers’ slots, and multiply your total by your secret Manitto partner.',
-    defaultPlayers: '8+ · big table (up to pass limit)',
+    marketingTagline: 'Forced swaps, hidden bombs, and a secret ally you don’t know yet.',
+    marketingDesc:
+      'Gems and explosive bombs circulate around the table through forced swaps. Pay to spy on what the buyers want, dump a bomb for bonus points, and score big when your secret ally is revealed at the end.',
+    defaultPlayers: '8+ · Dealmaking',
     defaultDuration: '30–45 min',
     isBig: true,
-    tvCopy: 'Active CW/CCW swap order, hidden Buyers’ demand slots, trash pile, and dramatic round scoring.',
-    phoneCopy: 'Your private gem or Bomb (−6 / −4), swap target picker, Pay-to-Peek spy tool, and Manitto status.',
+    tvCopy: 'Live swap turn order, sealed buyer demand slots, dumped bombs, and dramatic end-of-round scoring.',
+    phoneCopy: 'Your hidden gem or Bomb, swap target picker, spy peek button, and secret ally reveal.',
     tvHtml: `
-      <div class="sch-row"><span>Swap Pass 2 (CCW)</span><strong>TURN: SEAT #4</strong></div>
-      <div class="sch-row is-brass"><span>Buyers’ Demand</span><strong>3 SEALED SLOTS</strong></div>
-      <div class="sch-row is-alert"><span>Bomb dump bonus</span><strong>+3 PTS INSTANT</strong></div>
+      <div class="sch-row"><span>Swap Round 2</span><strong>TURN: SEAT #4</strong></div>
+      <div class="sch-row is-brass"><span>Buyer Demand</span><strong>3 SEALED SLOTS</strong></div>
+      <div class="sch-row is-alert"><span>Bomb Dump Bonus</span><strong>+3 PTS INSTANT</strong></div>
     `,
     phoneHtml: `
-      <div class="sch-row is-alert"><span>Current Hand</span><strong>BOMB −6</strong></div>
-      <div class="sch-row"><span>Secret Manitto</span><strong>REVEALED AT END</strong></div>
-      <div class="sch-btn-mock">Swap Card / Peek (−1)</div>
-    `,
-  },
-  'time-auction': {
-    code: 'CH 06',
-    defaultTitle: 'Time Auction',
-    defaultTagline: 'Hold to bid. Spend your own clock to steal the gems.',
-    defaultDesc:
-      'Every player starts with a private clock. Each lot is a blind all-pay auction for a gemstone token — hold your phone to bid, longest hold wins, and every second burned is gone forever.',
-    defaultPlayers: '2+ · up to pass limit',
-    defaultDuration: '15–35 min',
-    isBig: false,
-    tvCopy: 'Current gemstone lot (type × karat value), silent blind bidding window, and post-lot duration reveal.',
-    phoneCopy: 'Your private remaining clock, full unsorted token catalogue, and tactile Hold-to-Bid trigger.',
-    tvHtml: `
-      <div class="sch-row is-brass"><span>Lot 04 · Ruby</span><strong>6 KT × 3 = 18 PTS</strong></div>
-      <div class="sch-meter"><span style="width:72%"></span></div>
-      <div class="sch-row"><span>Bid visibility</span><strong>BLIND ALL-PAY</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-brass"><span>Private Clock</span><strong>04:32.80</strong></div>
-      <div class="sch-row"><span>Catalogue</span><strong>13 LOTS VIEWED</strong></div>
-      <div class="sch-btn-mock">Hold to Bid</div>
-    `,
-  },
-  'russian-roulette': {
-    code: 'CH 07',
-    defaultTitle: 'Russian Roulette',
-    defaultTagline: '33% live chambers. Peek, pass, spin — or pull the trigger.',
-    defaultDesc:
-      'A rotating cylinder loaded with live rounds scaled to ~33% of active players. Pull the trigger to survive and score Nerve points, or burn your 1× Peek, 1× Pass, and 1× Spin tokens to out-bluff the table. Larger teams run in Quarterfinal → Grand Final heats.',
-    defaultPlayers: '6+ · big table (or tournament batches)',
-    defaultDuration: '10–25 min',
-    isBig: true,
-    tvCopy: 'Rotating precision SVG cylinder, live chamber odds, shooter spotlight, faint eliminated seats, and round action log.',
-    phoneCopy: 'Giant Pull Trigger button, private 1× Chamber Check shield, 1× Pass the Gun betrayal, and 1× Spin Cylinder.',
-    tvHtml: `
-      <div class="sch-row is-alert"><span>Cylinder Odds</span><strong>3 LIVE / 9 CHAMBERS (33%)</strong></div>
-      <div class="sch-row is-brass"><span>Holding Gun</span><strong>SEAT #4 · MAYA</strong></div>
-      <div class="sch-row"><span>Last Shot</span><strong>CLICK · +1 NERVE</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-alert"><span>Private Peek</span><strong>LIVE ROUND</strong></div>
-      <div class="sch-row"><span>Tactics Left</span><strong>PASS 1× · SPIN 1×</strong></div>
-      <div class="sch-btn-mock is-alert">Pull Trigger / Pass</div>
+      <div class="sch-row is-alert"><span>In Your Hand</span><strong>BOMB (−6 PTS)</strong></div>
+      <div class="sch-row"><span>Secret Ally</span><strong>REVEALED AT END</strong></div>
+      <div class="sch-btn-mock">Swap Card / Spy (−1)</div>
     `,
   },
 };
 
-let catalogGames = Object.entries(GAME_SCHEMATICS).map(([id, s]) => ({
-  id,
-  title: s.defaultTitle,
-  tagline: s.defaultTagline,
-  description: s.defaultDesc,
-  playersText: s.defaultPlayers,
-  durationText: s.defaultDuration,
-  isBig: s.isBig,
-  ...s,
-}));
+const DISPLAY_ORDER = [
+  'remove-one',
+  'russian-roulette',
+  'virus',
+  'time-auction',
+  'hidden-word',
+  'rules-race',
+  'gem-black-market',
+];
+
+let catalogGames = DISPLAY_ORDER.map((id) => {
+  const s = GAME_SCHEMATICS[id];
+  return {
+    id,
+    title: s.defaultTitle,
+    tagline: s.marketingTagline,
+    description: s.marketingDesc,
+    playersText: s.defaultPlayers,
+    durationText: s.defaultDuration,
+    isBig: s.isBig,
+    ...s,
+  };
+});
 
 const ledgerEl = document.getElementById('program-ledger');
 const dossierIcon = document.getElementById('dossier-icon');
@@ -559,7 +657,7 @@ function gameIconUrl(id) {
   return KNOWN_GAME_ICONS.has(id) ? `/icons/games/${id}.svg` : '/icons/whisoo-mark.svg';
 }
 
-let selectedGameId = 'virus';
+let selectedGameId = 'remove-one';
 
 function renderDossier(gameId) {
   const g = catalogGames.find((item) => item.id === gameId) || catalogGames[0];
@@ -620,30 +718,40 @@ async function hydrateGames() {
     const games = res.ok && Array.isArray(res.json?.games) ? res.json.games : null;
     if (!games || !games.length) return;
 
-    catalogGames = games.map((g, i) => {
+    // Sort newcomers-friendly order first while automatically including any newly shipped games
+    const sorted = [...games].sort((a, b) => {
+      const ia = DISPLAY_ORDER.indexOf(a.id);
+      const ib = DISPLAY_ORDER.indexOf(b.id);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
+
+    catalogGames = sorted.map((g, i) => {
       const sch = GAME_SCHEMATICS[g.id] || {
         code: `CH ${String(i + 1).padStart(2, '0')}`,
-        isBig: Number(g.minPlayers) >= 7,
+        isBig: Number(g.minPlayers) >= 6,
         tvCopy: 'Public stage clock, standings, and dramatic round reveals.',
         phoneCopy: 'Private actions, secret hands, and real-time room sync.',
         tvHtml: `<div class="sch-row is-brass"><span>Live TV Stage</span><strong>ACTIVE</strong></div>`,
         phoneHtml: `<div class="sch-btn-mock">Private Controller</div>`,
       };
       const min = Number(g.minPlayers) || 2;
-      const isBig = min >= 7;
-      const playersText = isBig
-        ? `${min}+ · big table (up to pass limit)`
-        : g.maxPlayers != null
-          ? `${min}–${g.maxPlayers} players`
-          : `${min}+ · up to pass limit`;
+      const isBig = min >= 6;
+      const playersText =
+        sch.defaultPlayers ||
+        (isBig
+          ? `${min}+ · big table`
+          : g.maxPlayers != null
+            ? `${min}–${g.maxPlayers} players`
+            : `${min}+ players`);
 
       return {
         ...sch,
         id: g.id,
         code: `CH ${String(i + 1).padStart(2, '0')}`,
         title: g.title || sch.defaultTitle,
-        tagline: g.tagline || sch.defaultTagline || '',
-        description: g.description || sch.defaultDesc || '',
+        // Prefer our plain-English marketing copy so rulebook jargon never overwrites the landing page
+        tagline: sch.marketingTagline || g.tagline || '',
+        description: sch.marketingDesc || g.description || '',
         playersText,
         durationText: g.durationLabel || sch.defaultDuration || '',
         isBig,
@@ -661,6 +769,9 @@ async function hydrateGames() {
 function updateDynamicGameCopy(list) {
   const count = Array.isArray(list) ? list.length : 0;
   if (!count) return;
+  document.querySelectorAll('[data-game-count-inline]').forEach((el) => {
+    el.textContent = `${count} live games`;
+  });
   document.querySelectorAll('[data-game-count-label]').forEach((el) => {
     el.textContent = `${count} live games & growing`;
   });
@@ -668,7 +779,7 @@ function updateDynamicGameCopy(list) {
     el.textContent = `all ${count} games`;
   });
   document.querySelectorAll('[data-all-games-cap]').forEach((el) => {
-    el.textContent = `All ${count} games`;
+    el.textContent = `All ${count} games included`;
   });
   const faqEl = document.getElementById('faq-player-counts');
   if (faqEl) {
@@ -678,7 +789,7 @@ function updateDynamicGameCopy(list) {
       arr.length <= 1 ? arr[0] || '' : `${arr.slice(0, -1).join(', ')}, and ${arr[arr.length - 1]}`;
     faqEl.innerHTML = `${small.length ? `${joinList(small)} start at just <strong>2 players</strong>. ` : ''}${
       big.length ? `${joinList(big)} are tuned for larger tables (6–8+ players). ` : ''
-    }Big groups (up to 40 players) can also play in built-in <strong>Tournament Batches</strong> (Quarterfinals → Grand Final).`;
+    }Big groups (up to 40 players) can also play in built-in <strong>Tournament Batches</strong> (Quarterfinals to Grand Final).`;
   }
 }
 hydrateGames();
@@ -770,170 +881,8 @@ document.addEventListener('click', async (e) => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// 5. 4-Step Interactive Demo Modal (Pause/Play toggle + Focus Restoration)
-// ---------------------------------------------------------------------------
-const DEMO_SCENES = [
-  {
-    title: '1. Host opens a private session & locks the TV',
-    caption:
-      'Redeem your single-use key, set an optional 4-digit Recovery PIN, and pair the living-room TV via private link or 4-digit host approval.',
-    html: `
-      <div class="tv-kpi-strip" style="margin-bottom:14px">
-        <div class="tv-kpi"><span class="kpi-label">Room Code</span><strong class="kpi-val">GVWZ</strong></div>
-        <div class="tv-kpi"><span class="kpi-label">TV Lock</span><strong class="kpi-val">ACTIVE</strong></div>
-        <div class="tv-kpi"><span class="kpi-label">Players</span><strong class="kpi-val">9</strong></div>
-      </div>
-      <div class="sch-row is-brass" style="margin-bottom:8px"><span>Host Recovery PIN</span><strong>SET · 4 DIGITS</strong></div>
-      <div class="sch-row" style="margin-bottom:8px"><span>QR Lobby</span><strong>9 FRIENDS SCANNED IN 15s</strong></div>
-      <div class="sch-row"><span>Next Cue</span><strong>LAUNCH THE VIRUS GAME</strong></div>
-    `,
-  },
-  {
-    title: '2. Every phone becomes a private game controller',
-    caption:
-      'Zero app installs. Secret roles, hidden cards, blind bid clocks, and private clues appear strictly on each player’s phone browser.',
-    html: `
-      <div class="sch-row is-alert" style="margin-bottom:10px"><span>Private Screen · Maya</span><strong>TERRORIST #7</strong></div>
-      <div class="sch-row" style="margin-bottom:10px"><span>Secret Partner</span><strong>#2 LEO</strong></div>
-      <div class="sch-row" style="margin-bottom:12px"><span>Table Status</span><strong>KEEP HIDDEN FROM NEIGHBORS</strong></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="sch-btn-mock is-alert">Release Virus</div>
-        <div class="sch-btn-mock">Seal Guess</div>
-      </div>
-    `,
-  },
-  {
-    title: '3. Big-screen tension, timers & live reveals',
-    caption:
-      'The shared TV orchestrates every countdown, public broadcast chyron, and round resolution with studio audio cues.',
-    html: `
-      <div class="tv-kpi-strip" style="margin-bottom:14px">
-        <div class="tv-kpi"><span class="kpi-label">Alive</span><strong class="kpi-val">7</strong></div>
-        <div class="tv-kpi is-alert"><span class="kpi-label">Infected</span><strong class="kpi-val">4</strong></div>
-        <div class="tv-kpi"><span class="kpi-label">Cure Lab</span><strong class="kpi-val">1 / 2</strong></div>
-      </div>
-      <div class="tv-chyron is-alert">Round 3 resolved — Cure lab advanced to 1/2 while outbreak reached Seat #6 Ivy.</div>
-    `,
-  },
-  {
-    title: '4. Cumulative scoreboard & Winning Phrase podium',
-    caption:
-      'Play back-to-back games in one room. End Session triggers confetti, the victory theme, and blasts the winner’s secret Winning Phrase onto the TV.',
-    html: `
-      <div class="demo-podium-scene">
-        <div class="tv-podium-quote is-revealed">“Crown stays with me all season long.”</div>
-        <div class="demo-podium-bars">
-          <div class="podium-col p2">
-            <span class="podium-score">28 pts</span>
-            <div class="podium-block"><span>2</span></div>
-            <span class="podium-name">Leo</span>
-          </div>
-          <div class="podium-col p1 is-crowned">
-            <span class="podium-score">42 pts</span>
-            <div class="podium-block"><span>1</span></div>
-            <span class="podium-name">Maya</span>
-          </div>
-          <div class="podium-col p3">
-            <span class="podium-score">19 pts</span>
-            <div class="podium-block"><span>3</span></div>
-            <span class="podium-name">Sam</span>
-          </div>
-        </div>
-      </div>
-    `,
-  },
-];
-
-const demoModal = document.getElementById('demo-modal');
-const demoStage = document.getElementById('demo-stage');
-const demoTitle = document.getElementById('demo-title');
-const demoCaption = document.getElementById('demo-caption');
-const demoStepBtns = Array.from(document.querySelectorAll('[data-demo-step]'));
-const demoAutoplayToggle = document.getElementById('demo-autoplay-toggle');
-
-let demoIdx = 0;
-let demoTimer = null;
-let demoPaused = false;
-let lastDemoTrigger = null;
-
-function syncAutoplayButton() {
-  if (!demoAutoplayToggle) return;
-  demoAutoplayToggle.textContent = demoPaused ? 'Play' : 'Pause';
-  demoAutoplayToggle.setAttribute('aria-pressed', String(demoPaused));
-}
-
-function startDemoTimer() {
-  if (demoTimer) clearInterval(demoTimer);
-  demoTimer = null;
-  if (demoPaused) return;
-  demoTimer = setInterval(() => renderDemoStep(demoIdx + 1), 6000);
-}
-
-function renderDemoStep(idx) {
-  demoIdx = ((idx % DEMO_SCENES.length) + DEMO_SCENES.length) % DEMO_SCENES.length;
-  const sc = DEMO_SCENES[demoIdx];
-  if (demoTitle) demoTitle.textContent = sc.title;
-  if (demoCaption) demoCaption.textContent = sc.caption;
-  if (demoStage) demoStage.innerHTML = sc.html;
-  demoStepBtns.forEach((b, i) => {
-    const active = i === demoIdx;
-    b.classList.toggle('is-active', active);
-    b.setAttribute('aria-selected', String(active));
-  });
-}
-
-function openDemo(startIdx = 0, triggerEl = null) {
-  if (!demoModal) return;
-  lastDemoTrigger = triggerEl || document.activeElement;
-  demoPaused = false;
-  syncAutoplayButton();
-  renderDemoStep(startIdx);
-  demoModal.hidden = false;
-  demoModal.querySelector('.modal-surface')?.focus();
-  startDemoTimer();
-}
-
-function closeDemo() {
-  if (!demoModal || demoModal.hidden) return;
-  demoModal.hidden = true;
-  if (demoTimer) clearInterval(demoTimer);
-  demoTimer = null;
-  if (lastDemoTrigger && typeof lastDemoTrigger.focus === 'function') {
-    lastDemoTrigger.focus();
-  }
-  lastDemoTrigger = null;
-}
-
-document.querySelectorAll('[data-open-demo]').forEach((btn) => {
-  btn.addEventListener('click', (e) => {
-    e.preventDefault();
-    openDemo(Number(btn.dataset.openDemo) || 0, btn);
-  });
-});
-
-demoStepBtns.forEach((b) => {
-  b.addEventListener('click', () => {
-    renderDemoStep(Number(b.dataset.demoStep) || 0);
-    if (!demoPaused) startDemoTimer();
-  });
-});
-
-demoAutoplayToggle?.addEventListener('click', () => {
-  demoPaused = !demoPaused;
-  syncAutoplayButton();
-  startDemoTimer();
-});
-
-document.getElementById('demo-close')?.addEventListener('click', closeDemo);
-document.getElementById('demo-buy-link')?.addEventListener('click', closeDemo);
-demoModal?.addEventListener('click', (e) => {
-  if (e.target === demoModal) closeDemo();
-});
-
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    closeDemo();
     closePassModal();
     closeTrialModal();
     setMobileDrawer(false);
@@ -941,7 +890,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// 6. Silent UTM / Referrer Funnel Capture + Progressive 2-Step Free Trial Modal
+// 5. Silent UTM / Referrer Funnel Capture + Progressive 2-Step Free Trial Modal
 // ---------------------------------------------------------------------------
 const UTM_STORAGE_KEY = 'whisoo_utm_v1';
 const VISIT_SENT_KEY = 'whisoo_visit_sent_v1';
