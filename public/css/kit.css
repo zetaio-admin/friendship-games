@@ -60,10 +60,11 @@
   --line-flame: rgba(224, 60, 49, 0.52);
   --line-mint: rgba(47, 179, 126, 0.45);
 
-  /* --- Typography -------------------------------------------------------- */
-  --font-display: 'Barlow Condensed', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-ui: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* --- Typography ("Studio Eclipse" — SIL OFL Google Fonts) -------------- */
+  --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-editorial: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-ui: 'Onest', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
   /* --- Broadcast Hardware Geometry --------------------------------------- */
   --radius: 10px;
@@ -132,10 +133,11 @@
 
 .fg-display {
   font-family: var(--font-display);
+  font-variation-settings: 'wdth' 80, 'opsz' 72;
   font-weight: 800;
   text-transform: uppercase;
   line-height: 0.94;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 /* ==========================================================================
@@ -253,11 +255,12 @@
 /* The headline word — ELIMINATED / ROUND 2 / CURE COMPLETE / ANA WINS */
 .br-title {
   font-family: var(--font-display);
+  font-variation-settings: 'wdth' 80, 'opsz' 72;
   font-weight: 800;
   text-transform: uppercase;
   font-size: 2.5em;
   line-height: 0.94;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
   color: var(--tone);
   margin: 0 0 0.22em;
   text-wrap: balance;

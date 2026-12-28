@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Whisoo — Studio Letterhead</title>
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap"
+    />
+    <style>
+      :root {
+        --obsidian: #0c0b0a;
+        --deck: #161412;
+        --chalk: #f4efe4;
+        --tungsten: #6e665c;
+        --brass: #c4871d;
+        --brass-dark: #e6a83a;
+        --crimson: #e03c31;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #1a1816;
+        color: var(--obsidian);
+        font-family: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
+        padding: 28px 16px 56px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 18px;
+      }
+      .toolbar {
+        width: 100%;
+        max-width: 210mm;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: #0c0b0a;
+        color: #f4efe4;
+        border: 1px solid rgba(244, 239, 228, 0.16);
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 13px;
+      }
+      .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .tb-btn {
+        font: 600 12.5px/1 'Onest', sans-serif;
+        padding: 8px 13px;
+        border-radius: 5px;
+        border: 1px solid rgba(244, 239, 228, 0.22);
+        background: #161412;
+        color: #f4efe4;
+        cursor: pointer;
+      }
+      .tb-btn.primary {
+        background: #e6a83a;
+        color: #0c0b0a;
+        border-color: #e6a83a;
+        font-weight: 700;
+      }
+      .sheet {
+        width: 210mm;
+        min-height: 297mm;
+        background: #faf7f0;
+        color: #0c0b0a;
+        padding: 22mm 22mm 18mm;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+        position: relative;
+      }
+      body.dark-edition .sheet {
+        background: #0c0b0a;
+        color: #f4efe4;
+      }
+      .lh-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 20px;
+        padding-bottom: 14px;
+        border-bottom: 1.5px solid rgba(12, 11, 10, 0.16);
+      }
+      body.dark-edition .lh-head {
+        border-bottom-color: rgba(244, 239, 228, 0.18);
+      }
+      .lh-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .lh-word {
+        font-family: 'Bricolage Grotesque', sans-serif;
+        font-weight: 800;
+        font-size: 26px;
+        letter-spacing: 0.02em;
+        line-height: 1;
+      }
+      .lh-tagline {
+        font-family: 'Newsreader', Georgia, serif;
+        font-style: italic;
+        font-size: 13.5px;
+        color: #6e665c;
+        margin-top: 4px;
+      }
+      body.dark-edition .lh-tagline { color: #9b9286; }
+      .lh-meta {
+        text-align: right;
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 10.5px;
+        line-height: 1.65;
+        color: #6e665c;
+      }
+      body.dark-edition .lh-meta { color: #9b9286; }
+      .lh-body {
+        flex: 1;
+        padding: 18mm 0 12mm;
+      }
+      .lh-date {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6e665c;
+        margin-bottom: 18px;
+      }
+      body.dark-edition .lh-date { color: #e6a83a; }
+      .lh-subject {
+        font-family: 'Bricolage Grotesque', sans-serif;
+        font-weight: 800;
+        font-size: 24px;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        margin: 0 0 18px;
+      }
+      .lh-content {
+        font-size: 14px;
+        line-height: 1.72;
+        max-width: 62ch;
+      }
+      .lh-content p { margin: 0 0 14px; }
+      .lh-quote {
+        margin: 22px 0;
+        padding: 12px 16px;
+        border-left: 3px solid #e6a83a;
+        font-family: 'Newsreader', Georgia, serif;
+        font-style: italic;
+        font-size: 17px;
+        line-height: 1.4;
+      }
+      .lh-sign {
+        margin-top: 28px;
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      .lh-sign strong {
+        display: block;
+        font-family: 'Bricolage Grotesque', sans-serif;
+        font-size: 16px;
+        margin-top: 8px;
+      }
+      .lh-foot {
+        padding-top: 12px;
+        border-top: 1px solid rgba(12, 11, 10, 0.14);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 10px;
+        letter-spacing: 0.06em;
+        color: #6e665c;
+      }
+      body.dark-edition .lh-foot {
+        border-top-color: rgba(244, 239, 228, 0.16);
+        color: #9b9286;
+      }
+      [contenteditable='true']:focus {
+        outline: 1.5px dashed #e6a83a;
+        outline-offset: 4px;
+      }
+      @media print {
+        body { background: transparent; padding: 0; }
+        .toolbar { display: none !important; }
+        .sheet { box-shadow: none; width: 100%; min-height: 100vh; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <span><strong>Whisoo Studio Letterhead</strong> · Click any text to edit before printing or saving as PDF</span>
+      <div class="toolbar-actions">
+        <button class="tb-btn" type="button" id="toggle-theme">Switch to Dark Studio Edition</button>
+        <button class="tb-btn primary" type="button" onclick="window.print()">Print / Save PDF</button>
+      </div>
+    </div>
+
+    <article class="sheet">
+      <header class="lh-head">
+        <div class="lh-brand">
+          <svg id="lh-mark" width="44" height="28" viewBox="0 0 64 40" fill="none" aria-hidden="true">
+            <circle cx="21.5" cy="20" r="12.8" stroke="#0C0B0A" stroke-width="5.4" />
+            <path d="M34.17 6.93A15.5 15.5 0 1 1 34.17 33.07A18.2 18.2 0 0 0 34.17 6.93Z" fill="#E6A83A" />
+          </svg>
+          <div>
+            <div class="lh-word">WHISOO</div>
+            <div class="lh-tagline">One table. Every mind in the room.</div>
+          </div>
+        </div>
+        <div class="lh-meta" contenteditable="true">
+          whisoo.com<br />
+          hello@whisoo.com<br />
+          play.whisoo.com
+        </div>
+      </header>
+
+      <main class="lh-body">
+        <div class="lh-date" contenteditable="true" id="lh-date">DECEMBER 28, 2026 · STUDIO CORRESPONDENCE</div>
+        <h1 class="lh-subject" contenteditable="true">Partnership &amp; Event Hosting Overview</h1>
+        <div class="lh-content" contenteditable="true">
+          <p>Hello,</p>
+          <p>
+            Whisoo turns any living-room TV or shared conference screen into a live broadcast mind-game show while every
+            participant plays secretly from their phone — zero app downloads, zero guest accounts, and up to 40 players
+            in built-in Tournament Batches.
+          </p>
+          <div class="lh-quote">
+            “Turn any TV into a live game show — built for unforgettable nights today and a shared Human × AI social
+            arena tomorrow.”
+          </div>
+          <p>
+            Edit this letterhead directly in your browser, then click <strong>Print / Save PDF</strong> to export a
+            press-ready document in either Print Stock or Dark Studio edition.
+          </p>
+          <div class="lh-sign">
+            Warm regards,
+            <strong>Whisoo Studio</strong>
+            hello@whisoo.com · https://whisoo.com
+          </div>
+        </div>
+      </main>
+
+      <footer class="lh-foot">
+        <span>WHISOO · LIVE TV + PHONE MIND-GAMES</span>
+        <span>STUDIO ECLIPSE · DUAL-OO STAGE</span>
+        <span>WHISOO.COM</span>
+      </footer>
+    </article>
+
+    <script>
+      const btn = document.getElementById('toggle-theme');
+      const ring = document.querySelector('#lh-mark circle');
+      const dateEl = document.getElementById('lh-date');
+      try {
+        const d = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase();
+        if (dateEl) dateEl.textContent = `${d} · STUDIO CORRESPONDENCE`;
+      } catch {}
+      btn.addEventListener('click', () => {
+        const dark = document.body.classList.toggle('dark-edition');
+        ring.setAttribute('stroke', dark ? '#F4EFE4' : '#0C0B0A');
+        btn.textContent = dark ? 'Switch to Print Stock (Light)' : 'Switch to Dark Studio Edition';
+      });
+    </script>
+  </body>
+</html>

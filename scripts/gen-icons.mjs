@@ -13,7 +13,10 @@ import { chromium } from 'playwright-core';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const ICONS_DIR = path.join(ROOT, 'public', 'icons');
+const BRAND_DIR = path.join(ROOT, 'public', 'brand');
 const PUBLIC_DIR = path.join(ROOT, 'public');
+
+const STUDIO_FONTS_LINK = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap">`;
 
 const CHROME_CANDIDATES = [
   process.env.CHROME_PATH,
@@ -81,13 +84,13 @@ function ogCardHtml(markSvg, gameSvgs) {
       (g) => `<div class="g-chip">${g.svg}</div>`,
     )
     .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  return `<!doctype html><html><head><meta charset="utf-8">${STUDIO_FONTS_LINK}<style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 1200px; height: 630px;
       background: #0C0B0A;
       color: #F4EFE4;
-      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-family: 'Onest', -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
       overflow: hidden;
     }
     .card {
@@ -109,25 +112,31 @@ function ogCardHtml(markSvg, gameSvgs) {
     }
     .brand svg { width: 68px; height: auto; }
     .word {
-      font-size: 40px; font-weight: 800; letter-spacing: 0.04em; color: #F4EFE4;
+      font-family: 'Bricolage Grotesque', -apple-system, sans-serif;
+      font-size: 40px; font-weight: 800; letter-spacing: 0.03em; color: #F4EFE4;
     }
     .pill {
       display: inline-flex; align-items: center; gap: 10px;
       padding: 10px 18px; border-radius: 4px;
       border: 1px solid rgba(244, 239, 228, 0.18);
       background: #161412;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 16px; font-weight: 700; letter-spacing: 0.12em; color: #F4EFE4;
     }
     .dot { width: 10px; height: 10px; border-radius: 999px; background: #E03C31; }
     .mid { max-width: 980px; }
     h1 {
-      font-size: 74px; line-height: 0.98; font-weight: 800; letter-spacing: -0.025em;
-      color: #F4EFE4; margin-bottom: 22px;
+      font-family: 'Bricolage Grotesque', -apple-system, sans-serif;
+      font-size: 74px; line-height: 0.98; font-weight: 800; letter-spacing: -0.028em;
+      color: #F4EFE4; margin-bottom: 18px;
     }
     h1 span { color: #E6A83A; }
+    .quote {
+      font-family: 'Newsreader', Georgia, serif;
+      font-style: italic; font-size: 30px; line-height: 1.3; color: #F4EFE4; margin-bottom: 10px;
+    }
     p {
-      font-size: 27px; line-height: 1.38; color: #9B9286; max-width: 840px;
+      font-size: 24px; line-height: 1.38; color: #9B9286; max-width: 840px;
     }
     .bottom {
       display: flex; align-items: center; justify-content: space-between;
@@ -141,7 +150,7 @@ function ogCardHtml(markSvg, gameSvgs) {
     }
     .g-chip svg { width: 38px; height: 38px; }
     .url {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 22px; font-weight: 700; color: #E6A83A; letter-spacing: 0.04em;
     }
   </style></head><body>
@@ -152,12 +161,132 @@ function ogCardHtml(markSvg, gameSvgs) {
       </div>
       <div class="mid">
         <h1>Turn any TV into a <span>live game show.</span></h1>
-        <p>One table. Every mind in the room. Friends scan a QR code and play free from their phones.</p>
+        <div class="quote">One table. Every mind in the room.</div>
+        <p>Friends scan a QR code and scheme secretly from their phones — zero app installs.</p>
       </div>
       <div class="bottom">
         <div class="games">${iconsRow}</div>
         <div class="url">whisoo.com</div>
       </div>
+    </div>
+  </body></html>`;
+}
+
+function socialSquareHtml(markSvg, gameSvgs) {
+  const iconsRow = gameSvgs.map((g) => `<div class="g-chip">${g.svg}</div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8">${STUDIO_FONTS_LINK}<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1080px; height: 1080px; background: #0C0B0A; color: #F4EFE4; font-family: 'Onest', sans-serif; overflow: hidden; }
+    .wrap {
+      width: 1080px; height: 1080px; padding: 78px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      background: radial-gradient(680px 540px at 85% 15%, rgba(230,168,58,0.16), transparent 72%), #0C0B0A;
+      border: 1px solid rgba(244,239,228,0.14);
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 18px; }
+    .brand svg { width: 72px; height: auto; }
+    .brand span { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 40px; letter-spacing: 0.03em; }
+    .tag { font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 700; color: #E6A83A; letter-spacing: 0.12em; }
+    h1 { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 98px; line-height: 0.96; letter-spacing: -0.03em; margin-bottom: 28px; }
+    h1 span { color: #E6A83A; }
+    .quote { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 42px; line-height: 1.25; color: #F4EFE4; margin-bottom: 18px; }
+    .sub { font-size: 28px; line-height: 1.45; color: #9B9286; max-width: 780px; }
+    .bottom { display: flex; justify-content: space-between; align-items: center; padding-top: 34px; border-top: 1px solid rgba(244,239,228,0.16); }
+    .games { display: flex; gap: 14px; }
+    .g-chip { width: 68px; height: 68px; border-radius: 10px; background: #161412; border: 1px solid rgba(244,239,228,0.14); display: flex; align-items: center; justify-content: center; }
+    .g-chip svg { width: 44px; height: 44px; }
+    .url { font-family: 'IBM Plex Mono', monospace; font-size: 24px; font-weight: 700; color: #E6A83A; }
+  </style></head><body>
+    <div class="wrap">
+      <div class="top">
+        <div class="brand">${markSvg}<span>WHISOO</span></div>
+        <div class="tag">● ON AIR</div>
+      </div>
+      <div>
+        <h1>Turn any TV into a <span>live game show.</span></h1>
+        <div class="quote">One table. Every mind in the room.</div>
+        <div class="sub">Strategic mind-games on the big screen. Secret hands on every phone. Zero app downloads.</div>
+      </div>
+      <div class="bottom">
+        <div class="games">${iconsRow}</div>
+        <div class="url">whisoo.com</div>
+      </div>
+    </div>
+  </body></html>`;
+}
+
+function socialStoryHtml(markSvg, gameSvgs) {
+  const iconsGrid = gameSvgs
+    .map((g) => `<div class="g-chip">${g.svg}<span>${g.label}</span></div>`)
+    .join('');
+  return `<!doctype html><html><head><meta charset="utf-8">${STUDIO_FONTS_LINK}<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1080px; height: 1920px; background: #0C0B0A; color: #F4EFE4; font-family: 'Onest', sans-serif; overflow: hidden; }
+    .wrap {
+      width: 1080px; height: 1920px; padding: 120px 84px 110px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      background: radial-gradient(840px 640px at 50% 18%, rgba(230,168,58,0.16), transparent 70%), #0C0B0A;
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 20px; }
+    .brand svg { width: 84px; height: auto; }
+    .brand span { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 46px; letter-spacing: 0.03em; }
+    .pill { font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 700; padding: 12px 20px; border-radius: 6px; background: #161412; border: 1px solid rgba(244,239,228,0.18); color: #E6A83A; letter-spacing: 0.12em; }
+    h1 { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 112px; line-height: 0.95; letter-spacing: -0.03em; margin-bottom: 34px; }
+    h1 span { color: #E6A83A; }
+    .quote { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 48px; line-height: 1.25; color: #F4EFE4; margin-bottom: 24px; }
+    .sub { font-size: 32px; line-height: 1.45; color: #9B9286; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+    .g-chip { background: #161412; border: 1px solid rgba(244,239,228,0.14); border-radius: 14px; padding: 26px 12px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .g-chip svg { width: 68px; height: 68px; }
+    .g-chip span { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #9B9286; letter-spacing: 0.06em; text-align: center; }
+    .cta { background: #E6A83A; color: #0C0B0A; border-radius: 12px; padding: 30px; text-align: center; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 38px; letter-spacing: -0.01em; }
+  </style></head><body>
+    <div class="wrap">
+      <div class="top">
+        <div class="brand">${markSvg}<span>WHISOO</span></div>
+        <div class="pill">● LIVE STUDIO</div>
+      </div>
+      <div>
+        <h1>Turn any TV into a <span>live game show.</span></h1>
+        <div class="quote">One table. Every mind in the room.</div>
+        <div class="sub">Scan the QR on the TV. Keep your secrets on your phone. Try your first game night free.</div>
+      </div>
+      <div class="grid">${iconsGrid}</div>
+      <div class="cta">Try 1 Night Free → whisoo.com</div>
+    </div>
+  </body></html>`;
+}
+
+function socialBannerHtml(markSvg, gameSvgs) {
+  const iconsRow = gameSvgs.map((g) => `<div class="g-chip">${g.svg}</div>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8">${STUDIO_FONTS_LINK}<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 1500px; height: 500px; background: #0C0B0A; color: #F4EFE4; font-family: 'Onest', sans-serif; overflow: hidden; }
+    .wrap {
+      width: 1500px; height: 500px; padding: 64px 86px;
+      display: flex; align-items: center; justify-content: space-between; gap: 48px;
+      background: radial-gradient(720px 420px at 85% 50%, rgba(230,168,58,0.16), transparent 72%), #0C0B0A;
+      border: 1px solid rgba(244,239,228,0.12);
+    }
+    .left { max-width: 780px; }
+    .brand { display: flex; align-items: center; gap: 20px; margin-bottom: 24px; }
+    .brand svg { width: 78px; height: auto; }
+    .brand span { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 46px; letter-spacing: 0.03em; }
+    .quote { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 42px; line-height: 1.2; color: #F4EFE4; margin-bottom: 14px; }
+    .sub { font-family: 'IBM Plex Mono', monospace; font-size: 18px; letter-spacing: 0.1em; color: #E6A83A; text-transform: uppercase; }
+    .right { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .g-chip { width: 84px; height: 84px; border-radius: 12px; background: #161412; border: 1px solid rgba(244,239,228,0.14); display: flex; align-items: center; justify-content: center; }
+    .g-chip svg { width: 52px; height: 52px; }
+  </style></head><body>
+    <div class="wrap">
+      <div class="left">
+        <div class="brand">${markSvg}<span>WHISOO</span></div>
+        <div class="quote">One table. Every mind in the room.</div>
+        <div class="sub">LIVE TV + PHONE MIND-GAMES · WHISOO.COM</div>
+      </div>
+      <div class="right">${iconsRow}</div>
     </div>
   </body></html>`;
 }
@@ -270,7 +399,8 @@ async function main() {
 
     async function snap(html, width, height, outPath, omitBg = false) {
       await page.setViewportSize({ width, height });
-      await page.setContent(html, { waitUntil: 'load' });
+      await page.setContent(html, { waitUntil: 'networkidle' });
+      await page.evaluate(() => document.fonts?.ready).catch(() => {});
       const buf = await page.screenshot({ type: 'png', omitBackground: omitBg });
       if (outPath) {
         fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -332,12 +462,30 @@ async function main() {
       path.join(ICONS_DIR, 'maskable-512.png'),
     );
 
-    // 2. Open Graph social share card (1200x630 for WhatsApp, iMessage, Slack, X)
+    // 2. Open Graph & Social Media Templates (100% free local renders)
     await snap(
       ogCardHtml(markSvg, gameSvgs.slice(0, 7)),
       1200,
       630,
       path.join(ICONS_DIR, 'og-image.png'),
+    );
+    await snap(
+      socialSquareHtml(markSvg, gameSvgs.slice(0, 7)),
+      1080,
+      1080,
+      path.join(BRAND_DIR, 'social-square.png'),
+    );
+    await snap(
+      socialStoryHtml(markSvg, gameSvgs),
+      1080,
+      1920,
+      path.join(BRAND_DIR, 'social-story.png'),
+    );
+    await snap(
+      socialBannerHtml(markSvg, gameSvgs),
+      1500,
+      500,
+      path.join(BRAND_DIR, 'social-banner.png'),
     );
 
     // 3. Optional visual proof sheet

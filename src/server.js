@@ -3435,17 +3435,25 @@ export function createAppServer(options = {}) {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Unsubscribed — Whisoo</title>
+  <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet" />
 </head>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0C0B0A;color:#F4EFE4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0C0B0A;color:#F4EFE4;font-family:'Onest',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
   <main style="max-width:440px;width:100%;padding:28px;background:#161412;border:1px solid rgba(244,239,228,0.16);border-radius:10px">
-    <p style="margin:0 0 8px;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#E6A83A;font-weight:700">WHISOO</p>
-    <h1 style="margin:0 0 10px;font-size:24px;line-height:1.15">${lead ? 'You’re unsubscribed' : 'Unsubscribe link not found'}</h1>
+    <div style="display:flex;align-items:center;gap:10px;margin:0 0 14px">
+      <img src="/icons/whisoo-mark.svg" alt="" width="30" height="19" style="display:block" />
+      <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#E6A83A;font-weight:700">WHISOO</span>
+    </div>
+    <h1 style="margin:0 0 10px;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:26px;line-height:1.12;letter-spacing:-0.02em">${lead ? 'You’re unsubscribed' : 'Unsubscribe link not found'}</h1>
     <p style="margin:0 0 18px;font-size:15px;line-height:1.55;color:#9B9286">${
       lead
         ? 'You won’t receive any follow-up or marketing emails from Whisoo. Any pass you already have still works normally.'
         : 'This unsubscribe link has already been processed or is invalid.'
     }</p>
-    <a href="${siteUrl}" style="display:inline-block;padding:11px 18px;background:#E6A83A;color:#0C0B0A;font-weight:800;text-decoration:none;border-radius:6px;font-size:14px">Back to Whisoo</a>
+    <a href="${siteUrl}" style="display:inline-block;padding:11px 18px;background:#E6A83A;color:#0C0B0A;font-weight:700;text-decoration:none;border-radius:6px;font-size:14px">Back to Whisoo</a>
+    <p style="margin:18px 0 0;font-family:'Newsreader',Georgia,serif;font-style:italic;font-size:13.5px;color:#756D63">One table. Every mind in the room.</p>
   </main>
 </body>
 </html>`);

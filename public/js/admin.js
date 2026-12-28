@@ -36,6 +36,7 @@ const ADMIN_TABS = [
   { id: 'sessions', label: 'Sessions' },
   { id: 'leads', label: 'Leads & Funnel' },
   { id: 'campaigns', label: 'Emails & Campaigns' },
+  { id: 'brand', label: 'Brand Kit' },
   { id: 'test-bench', label: 'Test bench' },
   { id: 'keys', label: 'Keys' },
   { id: 'users', label: 'Users & points' },
@@ -783,13 +784,17 @@ function renderOverview() {
         </section>`,
       )}
 
+      ${panel('brand', renderBrandKitTab())}
+
       ${panel(
         'games',
         `<section class="card admin-card">
           <div class="card-head"><h2>Games</h2><span class="muted small">${d.games.length} installed</span></div>
           <div class="games-list">
             ${d.games
-              .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}${g.maxPlayers != null ? '–' + g.maxPlayers : '+'} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`)
+              .map(
+                (g) => `<div class="game-row"><div style="display:flex;align-items:center;gap:12px"><img src="/icons/games/${esc(g.id)}.svg" alt="" width="30" height="30" onerror="this.src='/icons/whisoo-mark.svg'" style="border-radius:6px;background:#0C0B0A;padding:3px;border:1px solid rgba(244,239,228,0.14);flex-shrink:0"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div></div><div><span>${esc(g.playersLabel || `${g.minPlayers}${g.maxPlayers != null ? '–' + g.maxPlayers : '+'} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`,
+              )
               .join('')}
           </div>
         </section>`,
@@ -1058,6 +1063,7 @@ function bindOverview() {
   });
 
   bindCampaigns();
+  bindBrandKit();
 }
 
 function getTemplateMeta(d, id) {
@@ -1340,4 +1346,296 @@ function bindCampaigns() {
     toast(`Sent ${res.json.sent}/${res.json.total} email(s) via Resend!`, 'ok');
     await refreshNow();
   });
+}
+
+// ---------------------------------------------------------------------------
+// Brand & Marketing Resources Hub (Dual-OO Stage × Studio Eclipse)
+// ---------------------------------------------------------------------------
+
+const BRAND_COLORS = [
+  { name: 'Matte Obsidian', hex: '#0C0B0A', css: '--obsidian', role: 'Primary stage canvas (80% area)', lightText: true },
+  { name: 'Studio Deck', hex: '#161412', css: '--deck', role: 'Elevated cards & control decks', lightText: true },
+  { name: 'Studio Chalk', hex: '#F4EFE4', css: '--chalk', role: 'Primary ink, outlines, light stock', lightText: false },
+  { name: 'Tungsten', hex: '#9B9286', css: '--tungsten', role: 'Secondary copy & metadata', lightText: false },
+  { name: 'Studio Brass', hex: '#E6A83A', css: '--brass', role: 'Primary CTAs, secret/AI fills, #1 podium', lightText: false },
+  { name: 'Tally Crimson', hex: '#E03C31', css: '--crimson', role: 'ON AIR tally, eliminations, live bullets', lightText: true },
+  { name: 'Signal Emerald', hex: '#2FB37E', css: '--live-green', role: 'Live/safe/bid-open status only', lightText: false },
+];
+
+const BRAND_LOGOS = [
+  { title: 'Containerless Mark', sub: 'Nav headers, TV bug, dark decks', src: '/icons/whisoo-mark.svg', dark: true, copySvg: true },
+  { title: 'Primary Favicon / App Tile', sub: '64×64 SVG · Dark & light tabs', src: '/icons/whisoo.svg', dark: true, copySvg: true },
+  { title: 'Horizontal Wordmark', sub: 'Decks, press kits, headers', src: '/icons/whisoo-wordmark.svg', dark: true, copySvg: true, wide: true },
+  { title: '1-Color Monochrome (Black)', sub: 'Print stamps, light stock', src: '/icons/whisoo-mono.svg', dark: false, copySvg: true },
+  { title: 'App Icon (512px PNG)', sub: 'Store / PWA listing', src: '/icons/icon-512.png', dark: true, copySvg: false },
+  { title: 'Maskable Icon (512px PNG)', sub: 'Full-bleed iOS/Android safe zone', src: '/icons/maskable-512.png', dark: true, copySvg: false },
+];
+
+const BRAND_GAME_ICONS = [
+  { id: 'virus', label: 'The Virus Game' },
+  { id: 'remove-one', label: 'Remove One' },
+  { id: 'hidden-word', label: 'Hidden Word' },
+  { id: 'rules-race', label: 'Rules Race' },
+  { id: 'gem-black-market', label: 'Gem Black Market' },
+  { id: 'time-auction', label: 'Time Auction' },
+  { id: 'russian-roulette', label: 'Russian Roulette' },
+  { id: 'tournament', label: 'Tournament Batches' },
+];
+
+const BRAND_SEAT_ICONS = [
+  { id: 'human', label: 'Human Seat (○)' },
+  { id: 'ai-agent', label: 'AI Agent (●)' },
+  { id: 'voice-humanoid', label: 'Voice / Humanoid (◉)' },
+  { id: 'turing-masked', label: 'Turing Masked (◐)' },
+];
+
+const BRAND_SOCIAL_TEMPLATES = [
+  { title: 'OG / Link Preview Card', dim: '1200 × 630 · WhatsApp, Slack, X', src: '/icons/og-image.png', file: 'whisoo-og-1200x630.png' },
+  { title: 'Square Social Post', dim: '1080 × 1080 · Instagram & LinkedIn', src: '/brand/social-square.png', file: 'whisoo-square-1080x1080.png' },
+  { title: 'Profile Header Banner', dim: '1500 × 500 · X & LinkedIn Cover', src: '/brand/social-banner.png', file: 'whisoo-banner-1500x500.png' },
+  { title: 'Vertical Story / Reel Cover', dim: '1080 × 1920 · IG Story & TikTok', src: '/brand/social-story.png', file: 'whisoo-story-1080x1920.png' },
+];
+
+const GOOGLE_FONTS_EMBED = `<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap" />`;
+
+const CSS_TOKENS_SNIPPET = `:root {
+  --obsidian: #0C0B0A;
+  --deck: #161412;
+  --chalk: #F4EFE4;
+  --tungsten: #9B9286;
+  --brass: #E6A83A;
+  --crimson: #E03C31;
+  --live-green: #2FB37E;
+  --font-display: 'Bricolage Grotesque', sans-serif;
+  --font-editorial: 'Newsreader', Georgia, serif;
+  --font-ui: 'Onest', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+}`;
+
+const EMAIL_SIGNATURE_HTML = `<table role="presentation" cellpadding="0" cellspacing="0" style="font-family:'Onest',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#161412;line-height:1.45">
+  <tr>
+    <td style="padding-right:14px;vertical-align:top">
+      <img src="https://whisoo.com/icons/icon-192.png" alt="Whisoo" width="44" height="44" style="display:block;border-radius:10px;border:0" />
+    </td>
+    <td style="border-left:2px solid #E6A83A;padding-left:14px;vertical-align:top">
+      <div style="font-family:'Bricolage Grotesque',-apple-system,sans-serif;font-weight:800;font-size:16px;letter-spacing:0.02em;color:#0C0B0A">Whisoo Studio</div>
+      <div style="font-family:'Newsreader',Georgia,serif;font-style:italic;font-size:13px;color:#6E665C;margin:2px 0 6px">One table. Every mind in the room.</div>
+      <div style="font-size:12.5px;color:#3D3730">
+        <a href="mailto:hello@whisoo.com" style="color:#0C0B0A;text-decoration:none;font-weight:600">hello@whisoo.com</a>
+        &nbsp;·&nbsp;
+        <a href="https://whisoo.com" style="color:#C4871D;text-decoration:none;font-weight:700">whisoo.com</a>
+      </div>
+    </td>
+  </tr>
+</table>`;
+
+function renderBrandKitTab() {
+  return `
+    <section class="card admin-card sessions-card">
+      <div class="card-head">
+        <div>
+          <h2>Portable AI Agent &amp; Social Media Brand Export</h2>
+          <span class="muted small">Drop into Claude, ChatGPT, Midjourney, Canva, or any social-media agent so every post matches Whisoo’s exact identity.</span>
+        </div>
+        <span class="pill gold">Dual-OO Stage · v1.0</span>
+      </div>
+      <div class="bk-export-row">
+        <button type="button" class="btn primary small" data-bk-copy-url="/brand/WHISOO-AGENT-BRIEF.md">Copy Agent Brief Prompt</button>
+        <a class="btn small ghost" href="/brand/WHISOO-AGENT-BRIEF.md" download="WHISOO-AGENT-BRIEF.md">Download Agent Brief (.md)</a>
+        <a class="btn small ghost" href="/brand/whisoo-brand.json" download="whisoo-brand-tokens.json">Download Brand Tokens (.json)</a>
+        <button type="button" class="btn small ghost" data-bk-copy-url="/brand/whisoo-brand.json">Copy JSON Tokens</button>
+        <button type="button" class="btn small ghost" data-bk-copy-css>Copy CSS Variables</button>
+      </div>
+      <div class="bk-summary-strip">
+        <div><span>Tagline</span><b style="font-family:var(--font-editorial);font-style:italic;font-weight:500">“One table. Every mind in the room.”</b></div>
+        <div><span>North Star</span><b>Living-room mind-games today → Human × AI Social Arena tomorrow</b></div>
+        <div><span>Banned AI Clichés</span><b>No robot heads, circuits, glowing brains, neon purple, or “it’s not X, it’s Y”</b></div>
+      </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Logos &amp; App Icons</h2>
+          <span class="muted small">Eclipse Dual-OO (○●) — Public TV Stage + Private Hand · Human Mind + Synthetic Mind</span>
+        </div>
+        <a class="btn small ghost" href="/favicon.ico" download="whisoo-favicon.ico">Download favicon.ico</a>
+      </div>
+      <div class="bk-logo-grid">
+        ${BRAND_LOGOS.map(
+          (l) => `<div class="bk-asset-card">
+            <div class="bk-preview ${l.dark ? 'is-dark' : 'is-light'} ${l.wide ? 'is-wide' : ''}">
+              <img src="${esc(l.src)}" alt="${esc(l.title)}" />
+            </div>
+            <div class="bk-asset-meta">
+              <b>${esc(l.title)}</b>
+              <span>${esc(l.sub)}</span>
+            </div>
+            <div class="bk-asset-actions">
+              <a class="btn small ghost" href="${esc(l.src)}" download>Download</a>
+              ${l.copySvg ? `<button type="button" class="btn small ghost" data-bk-copy-url="${esc(l.src)}">Copy SVG</button>` : ''}
+            </div>
+          </div>`,
+        ).join('')}
+      </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Color System (ON-AIR STUDIO)</h2>
+          <span class="muted small">Click any swatch to copy its HEX code</span>
+        </div>
+      </div>
+      <div class="bk-color-grid">
+        ${BRAND_COLORS.map(
+          (c) => `<button type="button" class="bk-swatch" data-bk-copy-text="${esc(c.hex)}" title="Copy ${esc(c.hex)}">
+            <div class="bk-swatch-chip" style="background:${esc(c.hex)};color:${c.lightText ? '#F4EFE4' : '#0C0B0A'}">
+              <span>${esc(c.hex)}</span>
+            </div>
+            <div class="bk-swatch-info">
+              <b>${esc(c.name)}</b>
+              <code>var(${esc(c.css)})</code>
+              <small>${esc(c.role)}</small>
+            </div>
+          </button>`,
+        ).join('')}
+      </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Typography System (Studio Eclipse · 100% Free SIL OFL)</h2>
+          <span class="muted small">Synced across landing page, Host/TV/Phone screens, and Resend emails</span>
+        </div>
+        <button type="button" class="btn small ghost" data-bk-copy-fonts>Copy Google Fonts &lt;link&gt;</button>
+      </div>
+      <div class="bk-type-list">
+        <div class="bk-type-row">
+          <div class="bk-type-meta">
+            <span class="pill gold">01 · Display &amp; Headlines</span>
+            <b>Bricolage Grotesque</b>
+            <small>Weights 700–800 · wdth 96 (Hero) / wdth 80 (TV Slam)</small>
+          </div>
+          <div class="bk-type-sample" style="font-family:var(--font-display);font-weight:800;font-size:32px;line-height:1;letter-spacing:-0.025em">Turn any TV into a live game show.</div>
+        </div>
+        <div class="bk-type-row">
+          <div class="bk-type-meta">
+            <span class="pill">02 · Editorial &amp; Winning Phrases</span>
+            <b>Newsreader Italic</b>
+            <small>Weights 400–500 Italic · Quotes, taglines, podium reveals</small>
+          </div>
+          <div class="bk-type-sample" style="font-family:var(--font-editorial);font-style:italic;font-size:26px;line-height:1.25;color:var(--brass)">“One table. Every mind in the room.”</div>
+        </div>
+        <div class="bk-type-row">
+          <div class="bk-type-meta">
+            <span class="pill">03 · UI &amp; Body Copy</span>
+            <b>Onest</b>
+            <small>Weights 400–700 · Phone controllers, marketing body, emails</small>
+          </div>
+          <div class="bk-type-sample" style="font-family:var(--font-ui);font-size:15.5px;line-height:1.55;color:#DDD5C7">Friends scan a QR code on the TV and scheme privately from their phones — zero app installs, zero guest accounts, one live scoreboard.</div>
+        </div>
+        <div class="bk-type-row">
+          <div class="bk-type-meta">
+            <span class="pill">04 · Telemetry &amp; Clocks</span>
+            <b>IBM Plex Mono</b>
+            <small>Weights 500–700 · Tabular numerals, clocks, room codes, AGENT badges</small>
+          </div>
+          <div class="bk-type-sample" style="font-family:var(--font-mono);font-size:16px;font-weight:700;letter-spacing:0.06em;color:var(--brass)">04:32.80 · ROOM GVWZ · CH 01 · AGENT · TURING</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>50/50 Split-State Game Icons &amp; Human × AI Seat Glyphs</h2>
+          <span class="muted small">Chalk 2.5px outline (Public TV) + Solid Brass/Crimson fill (Private Hand / Synthetic Mind)</span>
+        </div>
+      </div>
+      <div class="bk-icon-grid">
+        ${BRAND_GAME_ICONS.map(
+          (g) => `<div class="bk-ico-card">
+            <img src="/icons/games/${esc(g.id)}.svg" alt="${esc(g.label)}" width="48" height="48" />
+            <b>${esc(g.label)}</b>
+            <div class="bk-ico-btns">
+              <a href="/icons/games/${esc(g.id)}.svg" download="whisoo-${esc(g.id)}.svg">SVG</a>
+              <button type="button" data-bk-copy-url="/icons/games/${esc(g.id)}.svg">Copy</button>
+            </div>
+          </div>`,
+        ).join('')}
+        ${BRAND_SEAT_ICONS.map(
+          (s) => `<div class="bk-ico-card is-seat">
+            <img src="/icons/seats/${esc(s.id)}.svg" alt="${esc(s.label)}" width="40" height="40" />
+            <b>${esc(s.label)}</b>
+            <div class="bk-ico-btns">
+              <a href="/icons/seats/${esc(s.id)}.svg" download="whisoo-seat-${esc(s.id)}.svg">SVG</a>
+              <button type="button" data-bk-copy-url="/icons/seats/${esc(s.id)}.svg">Copy</button>
+            </div>
+          </div>`,
+        ).join('')}
+      </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Stationery, Printable Collateral &amp; Email Signature</h2>
+          <span class="muted small">Editable in browser → Print / Save as PDF in Light Stock or Dark Studio edition</span>
+        </div>
+      </div>
+      <div class="bk-export-row" style="margin-bottom:14px">
+        <a class="btn primary small" href="/brand/letterhead.html" target="_blank" rel="noopener">Open Studio Letterhead (PDF-Ready) ↗</a>
+        <a class="btn small ghost" href="/brand/table-card.html" target="_blank" rel="noopener">Open Host QR Table Card (Printable) ↗</a>
+        <button type="button" class="btn small ghost" data-bk-copy-sig>Copy HTML Email Signature</button>
+      </div>
+      <div class="bk-sig-preview">
+        <div class="bk-sig-label">EMAIL SIGNATURE PREVIEW (HELLO@WHISOO.COM)</div>
+        <div class="bk-sig-paper">${EMAIL_SIGNATURE_HTML}</div>
+      </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Social Media &amp; Link Preview Templates</h2>
+          <span class="muted small">Auto-generated locally via <code>npm run icons</code> ($0, zero design subscriptions)</span>
+        </div>
+      </div>
+      <div class="bk-social-grid">
+        ${BRAND_SOCIAL_TEMPLATES.map(
+          (t) => `<div class="bk-social-card">
+            <div class="bk-social-img"><img src="${esc(t.src)}" alt="${esc(t.title)}" /></div>
+            <div class="bk-social-foot">
+              <div><b>${esc(t.title)}</b><span>${esc(t.dim)}</span></div>
+              <a class="btn small ghost" href="${esc(t.src)}" download="${esc(t.file)}">Download PNG</a>
+            </div>
+          </div>`,
+        ).join('')}
+      </div>
+    </section>`;
+}
+
+function bindBrandKit() {
+  document.querySelectorAll('[data-bk-copy-text]').forEach((btn) => {
+    btn.addEventListener('click', () => copy(btn.dataset.bkCopyText || ''));
+  });
+  document.querySelectorAll('[data-bk-copy-url]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await fetch(btn.dataset.bkCopyUrl);
+        if (!res.ok) throw new Error('fetch failed');
+        const txt = await res.text();
+        await copy(txt);
+      } catch {
+        toast('Could not load asset to copy.', 'error');
+      }
+    });
+  });
+  document.querySelector('[data-bk-copy-fonts]')?.addEventListener('click', () => copy(GOOGLE_FONTS_EMBED));
+  document.querySelector('[data-bk-copy-css]')?.addEventListener('click', () => copy(CSS_TOKENS_SNIPPET));
+  document.querySelector('[data-bk-copy-sig]')?.addEventListener('click', () => copy(EMAIL_SIGNATURE_HTML));
 }

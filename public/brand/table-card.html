@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Whisoo — Printable Host Table Card</title>
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap"
+    />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: #1a1816;
+        color: #f4efe4;
+        font-family: 'Onest', sans-serif;
+        padding: 28px 16px 48px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+      }
+      .controls {
+        width: 100%;
+        max-width: 560px;
+        background: #0c0b0a;
+        border: 1px solid rgba(244, 239, 228, 0.16);
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      .controls input {
+        background: #161412;
+        border: 1px solid rgba(244, 239, 228, 0.22);
+        color: #f4efe4;
+        border-radius: 5px;
+        padding: 7px 10px;
+        font-family: 'IBM Plex Mono', monospace;
+        font-weight: 700;
+        text-transform: uppercase;
+        width: 110px;
+      }
+      .controls button {
+        margin-left: auto;
+        background: #e6a83a;
+        color: #0c0b0a;
+        border: 0;
+        border-radius: 5px;
+        padding: 8px 14px;
+        font: 700 13px/1 'Onest', sans-serif;
+        cursor: pointer;
+      }
+      .card {
+        width: 148mm;
+        min-height: 196mm;
+        background: #0c0b0a;
+        color: #f4efe4;
+        border: 1.5px solid rgba(244, 239, 228, 0.2);
+        border-radius: 14px;
+        padding: 18mm 16mm;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        text-align: center;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+      }
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand-row span {
+        font-family: 'Bricolage Grotesque', sans-serif;
+        font-weight: 800;
+        font-size: 28px;
+        letter-spacing: 0.03em;
+      }
+      .kicker {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        color: #e6a83a;
+        text-transform: uppercase;
+        margin-top: 10px;
+      }
+      h1 {
+        font-family: 'Bricolage Grotesque', sans-serif;
+        font-weight: 800;
+        font-size: 38px;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        margin: 12px 0 8px;
+      }
+      .quote {
+        font-family: 'Newsreader', Georgia, serif;
+        font-style: italic;
+        font-size: 17px;
+        color: #9b9286;
+        margin: 0 0 18px;
+      }
+      .qr-box {
+        background: #f4efe4;
+        padding: 12px;
+        border-radius: 10px;
+        display: inline-block;
+      }
+      .qr-box img { display: block; width: 210px; height: 210px; }
+      .code {
+        margin-top: 14px;
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 38px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        color: #e6a83a;
+      }
+      .steps {
+        width: 100%;
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid rgba(244, 239, 228, 0.14);
+        font-size: 13px;
+        color: #ddd5c7;
+        line-height: 1.6;
+      }
+      .foot {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        color: #9b9286;
+        letter-spacing: 0.08em;
+      }
+      @media print {
+        body { background: #fff; padding: 0; }
+        .controls { display: none !important; }
+        .card { box-shadow: none; margin: 12mm auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="controls">
+      <label>Room code: <input id="code-in" value="WHSO" maxlength="6" /></label>
+      <button type="button" onclick="window.print()">Print / Save PDF</button>
+    </div>
+    <section class="card">
+      <div>
+        <div class="brand-row">
+          <img src="/icons/whisoo-mark.svg" alt="" width="44" height="28" />
+          <span>WHISOO</span>
+        </div>
+        <div class="kicker">● TONIGHT’S LIVE GAME SHOW</div>
+        <h1 contenteditable="true">Scan to take your seat.</h1>
+        <p class="quote" contenteditable="true">One table. Every mind in the room.</p>
+      </div>
+      <div>
+        <div class="qr-box">
+          <img id="qr-img" src="/api/qr?data=https%3A%2F%2Fplay.whisoo.com%2Fplay%3Fcode%3DWHSO&size=240" alt="Join QR code" />
+        </div>
+        <div class="code" id="code-out">WHSO</div>
+      </div>
+      <div class="steps">
+        1. Point your phone camera at the QR code (no app install)<br />
+        2. Enter your name &amp; secret Winning Phrase<br />
+        3. Watch the TV — keep your phone screen private
+      </div>
+      <div class="foot">PLAY.WHISOO.COM · ZERO APPS · FREE FOR GUESTS</div>
+    </section>
+    <script>
+      const input = document.getElementById('code-in');
+      const out = document.getElementById('code-out');
+      const img = document.getElementById('qr-img');
+      function update() {
+        const c = (input.value || 'WHSO').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'WHSO';
+        out.textContent = c;
+        const url = `https://play.whisoo.com/play?code=${encodeURIComponent(c)}`;
+        img.src = `/api/qr?data=${encodeURIComponent(url)}&size=240`;
+      }
+      input.addEventListener('input', update);
+    </script>
+  </body>
+</html>

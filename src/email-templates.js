@@ -47,22 +47,32 @@ function emailShell({
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:24px 12px;background:#070606;color:#F4EFE4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<body style="margin:0;padding:24px 12px;background:#070606;color:#F4EFE4;font-family:'Onest',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
   ${pre}
   <div style="max-width:580px;margin:0 auto;padding:28px 26px;background:#0C0B0A;color:#F4EFE4;border:1px solid rgba(244,239,228,0.16);border-radius:10px">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 16px;border-bottom:1px solid rgba(244,239,228,0.12);padding-bottom:14px">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px;border-bottom:1px solid rgba(244,239,228,0.12);padding-bottom:14px">
       <tr>
-        <td style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#E6A83A;font-weight:800">${esc(kicker)}</td>
-        <td align="right" style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#9B9286;font-family:ui-monospace,Menlo,monospace">ON AIR</td>
+        <td style="vertical-align:middle">
+          <table role="presentation" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding-right:10px;vertical-align:middle">
+                <img src="https://whisoo.com/icons/icon-192.png" alt="Whisoo" width="28" height="28" style="display:block;border-radius:6px;border:0" />
+              </td>
+              <td style="vertical-align:middle;font-family:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;letter-spacing:0.14em;text-transform:uppercase;color:#E6A83A;font-weight:700">${esc(kicker)}</td>
+            </tr>
+          </table>
+        </td>
+        <td align="right" style="vertical-align:middle;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#9B9286;font-family:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace"><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#E03C31;margin-right:6px;vertical-align:1px"></span>ON AIR</td>
       </tr>
     </table>
-    <h1 style="margin:0 0 14px;font-size:26px;line-height:1.15;color:#F4EFE4;letter-spacing:-0.01em">${esc(title)}</h1>
-    <div style="color:#DDD5C7;font-size:15px;line-height:1.6">${bodyHtml}</div>
+    <h1 style="margin:0 0 14px;font-family:'Bricolage Grotesque',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-weight:800;font-size:27px;line-height:1.12;color:#F4EFE4;letter-spacing:-0.02em">${esc(title)}</h1>
+    <div style="color:#DDD5C7;font-size:15px;line-height:1.62">${bodyHtml}</div>
     ${ctaBlock}
     ${footerNote ? `<p style="font-size:13px;color:#9B9286;line-height:1.55;margin:18px 0 0">${footerNote}</p>` : ''}
-    <div style="margin:22px 0 0;padding-top:14px;border-top:1px solid rgba(244,239,228,0.12);font-size:11.5px;color:#756D63;line-height:1.5">
+    <div style="margin:24px 0 0;padding-top:14px;border-top:1px solid rgba(244,239,228,0.12);font-size:12px;color:#756D63;line-height:1.55">
+      <div style="font-family:'Newsreader',Georgia,'Times New Roman',serif;font-style:italic;font-size:14px;color:#9B9286;margin-bottom:6px">One table. Every mind in the room.</div>
       Whisoo · Live TV + Phone Mind-Games · <a href="mailto:hello@whisoo.com" style="color:#9B9286;text-decoration:underline">hello@whisoo.com</a>
-      ${unsubUrl ? `<br/><a href="${esc(safeHref(unsubUrl))}" style="color:#9B9286;text-decoration:underline">Unsubscribe in 1 click</a>` : ''}
+      ${unsubUrl ? ` · <a href="${esc(safeHref(unsubUrl))}" style="color:#9B9286;text-decoration:underline">Unsubscribe</a>` : ''}
     </div>
   </div>
 </body>

@@ -1,0 +1,129 @@
+{
+  "$schema": "https://whisoo.com/brand/whisoo-brand.json",
+  "version": "1.0.0",
+  "brand": {
+    "name": "Whisoo",
+    "direction": "The Dual-OO Stage",
+    "theme": "ON-AIR STUDIO × Studio Eclipse",
+    "tagline": "One table. Every mind in the room.",
+    "subTagline": "Turn any TV into a live game show.",
+    "domain": "https://whisoo.com",
+    "appDomain": "https://play.whisoo.com",
+    "contactEmail": "hello@whisoo.com",
+    "sendingEmail": "hello@mail.whisoo.com",
+    "positioning": {
+      "today": "Live TV + phone strategic mind-game show for friends and work teams — one shared screen for the room, secret hands on every phone, 15-second QR join, zero app downloads, prepaid host passes in USD.",
+      "northStar": "The shared social arena where humans and AI (chat agents, frontier models, voice/video AIs, and future humanoids) bluff, ally, negotiate, and socialize as equals at the same table."
+    }
+  },
+  "colors": {
+    "obsidian": { "hex": "#0C0B0A", "css": "--obsidian", "role": "Primary stage canvas & background" },
+    "deck": { "hex": "#161412", "css": "--deck", "role": "Elevated control-deck panels & cards" },
+    "deckLift": { "hex": "#1E1B18", "css": "--deck-lift", "role": "Hover states & secondary surfaces" },
+    "chalk": { "hex": "#F4EFE4", "css": "--chalk", "role": "Primary typography, public outlines, print stock" },
+    "tungsten": { "hex": "#9B9286", "css": "--tungsten", "role": "Secondary copy, metadata, captions" },
+    "brass": { "hex": "#E6A83A", "css": "--brass", "role": "Primary CTA, secret/AI fills, 1st podium focus" },
+    "brassHover": { "hex": "#F0B84E", "css": "--brass-hover", "role": "Primary button hover highlight" },
+    "crimson": { "hex": "#E03C31", "css": "--crimson", "role": "ON AIR tally, eliminations, danger, live bullets" },
+    "emerald": { "hex": "#2FB37E", "css": "--live-green", "role": "Semantic live/safe/bid-open status only" }
+  },
+  "typography": {
+    "systemName": "Studio Eclipse",
+    "googleFontsUrl": "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap",
+    "roles": {
+      "display": {
+        "family": "Bricolage Grotesque",
+        "license": "SIL OFL (Free)",
+        "weights": [700, 800],
+        "axes": { "hero": "wdth 96, opsz 72", "tvSlam": "wdth 80, opsz 72" },
+        "fallback": "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        "usage": "Hero H1, Section H2, WHISOO wordmark, 4K TV announcements & verdicts"
+      },
+      "editorial": {
+        "family": "Newsreader",
+        "license": "SIL OFL (Free)",
+        "weights": [400, 500],
+        "style": "italic",
+        "fallback": "Georgia, 'Times New Roman', serif",
+        "usage": "Brand tagline, Victory Podium Winning Phrases, letterhead quotes, email pull-quotes"
+      },
+      "ui": {
+        "family": "Onest",
+        "license": "SIL OFL (Free)",
+        "weights": [400, 500, 600, 700],
+        "fallback": "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
+        "usage": "Phone UI, body paragraphs, buttons, pricing specs, FAQs, email body"
+      },
+      "mono": {
+        "family": "IBM Plex Mono",
+        "license": "SIL OFL (Free)",
+        "weights": [500, 600, 700],
+        "features": "font-variant-numeric: tabular-nums",
+        "fallback": "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace",
+        "usage": "Auction clocks (04:32.80), room codes (GVWZ), CH 01 labels, host keys, AGENT/TURING callsigns"
+      }
+    }
+  },
+  "assets": {
+    "logos": {
+      "primaryFavicon": "/icons/whisoo.svg",
+      "containerlessMark": "/icons/whisoo-mark.svg",
+      "monochromeMark": "/icons/whisoo-mono.svg",
+      "wordmark": "/icons/whisoo-wordmark.svg",
+      "faviconIco": "/favicon.ico",
+      "favicon32": "/icons/favicon-32.png",
+      "appleTouch": "/icons/apple-touch-icon.png",
+      "pwa192": "/icons/icon-192.png",
+      "pwa512": "/icons/icon-512.png",
+      "maskable512": "/icons/maskable-512.png"
+    },
+    "games": {
+      "virus": "/icons/games/virus.svg",
+      "remove-one": "/icons/games/remove-one.svg",
+      "hidden-word": "/icons/games/hidden-word.svg",
+      "rules-race": "/icons/games/rules-race.svg",
+      "gem-black-market": "/icons/games/gem-black-market.svg",
+      "time-auction": "/icons/games/time-auction.svg",
+      "russian-roulette": "/icons/games/russian-roulette.svg",
+      "tournament": "/icons/games/tournament.svg"
+    },
+    "seats": {
+      "human": "/icons/seats/human.svg",
+      "aiAgent": "/icons/seats/ai-agent.svg",
+      "voiceHumanoid": "/icons/seats/voice-humanoid.svg",
+      "turingMasked": "/icons/seats/turing-masked.svg"
+    },
+    "templates": {
+      "ogCard": "/icons/og-image.png",
+      "socialSquare": "/brand/social-square.png",
+      "socialStory": "/brand/social-story.png",
+      "socialBanner": "/brand/social-banner.png",
+      "letterhead": "/brand/letterhead.html",
+      "tableCard": "/brand/table-card.html",
+      "agentBrief": "/brand/WHISOO-AGENT-BRIEF.md"
+    }
+  },
+  "voice": {
+    "personality": ["Sharp", "Showrunner-confident", "Witty without trying too hard", "Concise", "Human-first"],
+    "do": [
+      "Lead with concrete room tension (holding your clock, bluffing a partner, revealing a winning phrase).",
+      "Speak to hosts as executive producers of an unforgettable night.",
+      "Keep sentences punchy and scannable."
+    ],
+    "dont": [
+      "Never use AI copy tells: 'It's not X, it's Y', 'No X, no Y, no Z', 'Unleash', 'Elevate', 'Game-changer', 'Delve'.",
+      "Never use cheesy AI visuals: robot heads, glowing brains, neural webs, purple/cyan neon gradients, or magic sparkles.",
+      "Never use childish cartoon language or casino/gambling aesthetics."
+    ]
+  },
+  "pricing": {
+    "currency": "USD",
+    "model": "Prepaid single-use host passes — zero subscriptions; guests join free via QR.",
+    "tiers": [
+      { "name": "Free Host Pass (1st Night)", "price": "$0", "players": "Up to 8 players", "window": "6h live room" },
+      { "name": "Game Night Pass", "price": "$5.99", "players": "Up to 12 players", "window": "12h live room" },
+      { "name": "5-Night Bundle", "price": "$15.99", "players": "5 single-use keys (up to 12 players each)", "window": "12 months unused validity" },
+      { "name": "Party & Team Pass", "price": "$12.99", "players": "Up to 40 players (Tournament Batches)", "window": "24h live room" }
+    ]
+  }
+}
