@@ -310,6 +310,25 @@ function pairsGridHTML(played, extraClass = '') {
   return `<div class="ro-pairs-grid ${extraClass} ${sizeClass}" data-cols="${layout.cols}" data-rows="${layout.rows}" style="--ro-pair-cols:${layout.cols};--ro-pair-rows:${layout.rows}">${pairs}</div>`;
 }
 
+function keptGridHTML(kept, voidNumbers, winnerId, winningNumber) {
+  const list = kept || [];
+  const layout = pairsLayout(list.length);
+  const voidSet = new Set(voidNumbers || []);
+  const sizeClass = `rows-${Math.min(6, Math.max(1, layout.rows))}`;
+  const chips = list
+    .map((k) => {
+      const isVoid = voidSet.has(k.number);
+      const isWin = !!winnerId && k.playerId === winnerId;
+      return `<div class="ro-kept-chip ${isVoid ? 'void' : ''} ${isWin ? 'win' : ''}">
+        <b>${k.number}</b>
+        <span>${esc(k.name)}</span>
+        <em>${isVoid ? 'VOID' : isWin ? `+${winningNumber} PTS` : 'KEPT'}</em>
+      </div>`;
+    })
+    .join('');
+  return `<div class="ro-kept-grid ${sizeClass}" data-cols="${layout.cols}" data-rows="${layout.rows}" style="--ro-pair-cols:${layout.cols};--ro-pair-rows:${layout.rows}">${chips}</div>`;
+}
+
 function centerPanel(v) {
   const step = v.step;
   const n = v.totalPlayers;
@@ -329,8 +348,7 @@ function centerPanel(v) {
     const rs = v.roundState || {};
     const played = rs.played || [];
     return `<div class="ro-stage-panel step-keep">
-      <div class="ro-panel-kicker">STEP 2 OF 2</div>
-      <h2 class="ro-panel-title">KEEP ONE CARD</h2>
+      <div class="ro-panel-kicker">STEP 2 OF 2 · KEEP ONE CARD</div>
       ${pairsGridHTML(played, 'keep-pairs')}
       ${progressBar(v.submittedCount || 0, n)}
       <div class="ro-keep-count">${v.submittedCount || 0} / ${n} HAVE KEPT A CARD</div>
@@ -338,24 +356,12 @@ function centerPanel(v) {
   }
   const r = v.lastRound;
   if (!r) return `<div class="ro-stage-panel"><div class="ro-panel-kicker">ROUND ${v.round}</div><h2 class="ro-panel-title">RESOLVING…</h2></div>`;
-  const voidSet = new Set(r.voidNumbers || []);
-  const chips = r.kept
-    .map((k) => {
-      const isVoid = voidSet.has(k.number);
-      const isWin = !!r.winnerId && k.playerId === r.winnerId;
-      return `<div class="ro-kept-chip ${isVoid ? 'void' : ''} ${isWin ? 'win' : ''}">
-        <b>${k.number}</b>
-        <span>${esc(k.name)}</span>
-        <em>${isVoid ? 'VOID' : isWin ? `+${r.winningNumber} PTS` : 'KEPT'}</em>
-      </div>`;
-    })
-    .join('');
   const awaitingHost = !!v.awaitingNextRound;
   return `<div class="ro-stage-panel step-result">
     <div class="ro-panel-kicker">ROUND ${r.round} RESULT</div>
     <h2 class="ro-panel-title">${r.winnerId ? `${esc(r.winnerName)} WINS WITH ${r.winningNumber}` : 'ALL VOID — NOBODY SCORES'}</h2>
     <p class="ro-panel-sub">${r.winnerId ? `+${r.winningNumber} point${r.winningNumber === 1 ? '' : 's'} · +1 victory mark` : 'Every kept number was duplicated.'}</p>
-    <div class="ro-kept-grid">${chips}</div>
+    ${keptGridHTML(r.kept, r.voidNumbers, r.winnerId, r.winningNumber)}
     ${r.checkpoint ? `<div class="ro-cp-strip">CHECKPOINT · <b>${esc(r.checkpoint.championName)}</b> IS SAFE · +${r.checkpoint.bonus} toward the final score</div>` : ''}
     ${r.deckReset && r.round < v.totalRounds ? '<div class="ro-reset-strip">DECK RESET — all 8 cards return next round</div>' : ''}
     ${awaitingHost ? `<div class="ro-wait-strip">WAITING FOR THE HOST TO START ROUND ${v.nextRound ?? r.round + 1}</div>` : ''}
@@ -404,6 +410,10 @@ function dashboardHTML() {
             <div class="ro-tv-sub">ROOM ${esc(payload.room.code)} · ${payload.room.playerCount} PLAYERS</div>
           </div>
         </div>
+        <div class="ro-tv-now ${waiting ? 'waiting' : t.paused ? 'paused' : ''}">
+          <span class="dn-kicker">ON AIR</span>
+          <b>${esc(nowLine)}</b>
+        </div>
         <div class="ro-tv-round">
           <span class="lbl">ROUND</span>
           <span class="num">${v.round}<small>/${v.totalRounds}</small></span>
@@ -414,10 +424,6 @@ function dashboardHTML() {
           <div class="lbl">${waiting ? 'WAITING' : t.paused ? 'PAUSED' : 'TIME LEFT'}</div>
         </div>
       </header>
-      <div class="ro-tv-now ${waiting ? 'waiting' : t.paused ? 'paused' : ''}">
-        <span class="dn-kicker">NOW ON STAGE</span>
-        <b>${esc(nowLine)}</b>
-      </div>
       <div class="ro-tv-grid">
         <section class="ro-tv-center">${centerPanel(v)}</section>
         <aside class="ro-tv-rail">
@@ -524,14 +530,13 @@ async function handleEvent(ev) {
     showReveal(
       bigReveal({
         tone: 'sky',
-        kicker: `ROUND ${ev.round} · CARDS REVEALED`,
-        title: 'KEEP ONE CARD',
-        extra: pairsGridHTML(ev.played || [], 'reveal-pairs'),
-        sub: 'Look at every pair. Keep one — return the other. Duplicates are void.',
+        kicker: `ROUND ${ev.round} · ALL PAIRS IN`,
+        title: 'CARDS REVEALED',
+        sub: 'Eyes up on the TV — keep one card, return the other. Duplicates are void.',
       }),
       { tone: 'sky' },
     );
-    await wait(2400);
+    await wait(1250);
     return;
   }
   if (ev.type === 'round_resolved') {
@@ -542,18 +547,6 @@ async function handleEvent(ev) {
 }
 
 async function revealRoundResolved(ev) {
-  const voidSet = new Set(ev.voidNumbers || []);
-  const chips = (ev.kept || [])
-    .map((k) => {
-      const isVoid = voidSet.has(k.number);
-      const isWin = !!ev.winnerId && k.playerId === ev.winnerId;
-      return `<div class="ro-kept-chip ${isVoid ? 'void' : ''} ${isWin ? 'win' : ''}">
-        <b>${k.number}</b>
-        <span>${esc(k.name)}</span>
-        <em>${isVoid ? 'VOID' : isWin ? `+${ev.winningNumber} PTS` : 'KEPT'}</em>
-      </div>`;
-    })
-    .join('');
   const hasWinner = !!ev.winnerId;
   if (hasWinner) sound?.playStinger?.(true);
   else sound?.playStinger?.(false);
@@ -562,7 +555,7 @@ async function revealRoundResolved(ev) {
       tone: hasWinner ? 'spot' : 'plain',
       kicker: `ROUND ${ev.round} · KEPT CARDS REVEALED`,
       title: hasWinner ? `${ev.winnerName} WINS WITH ${ev.winningNumber}` : 'ALL VOID',
-      extra: `<div class="ro-kept-grid">${chips}</div>`,
+      extra: keptGridHTML(ev.kept, ev.voidNumbers, ev.winnerId, ev.winningNumber),
       sub: hasWinner
         ? `+${ev.winningNumber} point${ev.winningNumber === 1 ? '' : 's'} · +1 victory mark${ev.voidNumbers?.length ? ` · void: ${ev.voidNumbers.join(', ')}` : ''}`
         : `Every kept number was duplicated (${(ev.voidNumbers || []).join(', ')}) — nobody scores.`,

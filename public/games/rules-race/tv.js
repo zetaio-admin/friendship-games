@@ -52,6 +52,7 @@ let resizeHandler = null;
 let prevPositions = new Map();
 let rollPulse = null;
 let rollPulseTimer = null;
+let finishingPlayerId = null;
 let lastSoundRoll = '';
 let resultShownFor = '';
 
@@ -145,6 +146,7 @@ function resetAll() {
   rollPulse = null;
   if (rollPulseTimer) clearTimeout(rollPulseTimer);
   rollPulseTimer = null;
+  finishingPlayerId = null;
   lastSoundRoll = '';
   resultShownFor = '';
 }
@@ -654,6 +656,15 @@ async function presentEvent(v, ev) {
     return;
   }
   if (ev.type === 'player_finished') {
+    // Action First, Drama Second: keep the arriving token visible on the Finish
+    // tile with a ~420ms Signal Green pulse before firing the Finish Line card.
+    finishingPlayerId = ev.playerId || null;
+    renderGame(v);
+    scheduleLayout();
+    await hold(420);
+    finishingPlayerId = null;
+    renderGame(v);
+    scheduleLayout();
     const ms = Math.max(520, Math.round(1300 * Math.max(scale, 0.3)));
     showReveal(finishRevealHTML(v, ev), 'mint', false);
     await waitReveal(ms);
@@ -745,6 +756,7 @@ function clearPresentation() {
   presentQueue = [];
   pendingEndView = null;
   callout = null;
+  finishingPlayerId = null;
   cancelReveal();
   hideReveal();
 }
@@ -822,13 +834,12 @@ function ensureSkeleton(view) {
           </div>
           <div class="rr-token-layer" id="rr-token-layer" aria-hidden="true"></div>
         </div>
-        <div class="rr-dice-panel" id="rr-dice-panel"></div>
       </section>
       <aside class="rr-tv-rail">
         <section class="rr-group-card is-empty" id="rr-group-card" aria-live="polite"></section>
         <section class="rr-finish-card" id="rr-finish-card"></section>
         <section class="rr-ticker-card">
-          <div class="rr-rail-kicker">LIVE FEED</div>
+          <div class="rr-rail-kicker">PUBLIC INFO LOG</div>
           <div class="rr-ticker" id="rr-ticker"></div>
         </section>
       </aside>
@@ -955,8 +966,9 @@ function positionTokens() {
   if (!layerRect.width || !layerRect.height) return;
   const groups = new Map();
   for (const p of view.players || []) {
-    if (p.finished) continue;
-    const key = tokenTargetKey(p);
+    const isArriving = finishingPlayerId && p.id === finishingPlayerId;
+    if (p.finished && !isArriving) continue;
+    const key = isArriving ? `tile:${view.trackLength}` : tokenTargetKey(p);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);
   }
@@ -990,6 +1002,7 @@ function positionTokens() {
       el.classList.toggle('is-current', !!p.isCurrent && currentShown);
       el.classList.toggle('in-prison', key === 'prison');
       el.classList.toggle('is-skip', (Number(p.skipTurns) || 0) > 0);
+      el.classList.toggle('is-arriving', !!(finishingPlayerId && p.id === finishingPlayerId));
       const c = i % cols;
       const r = Math.floor(i / cols);
       const x = centerX + (c - (cols - 1) / 2) * stepX;
@@ -998,11 +1011,13 @@ function positionTokens() {
       el.style.setProperty('--ty', `${y.toFixed(1)}px`);
     });
   }
-  // Hide finished tokens (they live in the finish rail).
+  // Hide finished tokens (except the arriving token during its Finish pulse).
   for (const [id, el] of tokenEls.entries()) {
     const p = (view.players || []).find((x) => x.id === id);
-    const gone = !p || p.finished;
+    const isArriving = finishingPlayerId && id === finishingPlayerId;
+    const gone = !p || (p.finished && !isArriving);
     el.classList.toggle('is-finished', !!gone);
+    if (!isArriving) el.classList.remove('is-arriving');
   }
   firstLayout = false;
 }
@@ -1197,47 +1212,7 @@ function renderGame(view) {
     centerEl.innerHTML = centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCount, activeCount, rollAt });
   }
 
-  // Bottom player bar (current / next up + last roll text; the big die lives at the board centre)
-  const diceEl = stageEl.querySelector('#rr-dice-panel');
-  if (diceEl) {
-    const lr = view.lastRoll;
-    let whoName = 'Drafting rules';
-    let meta = 'Pick your secret rule on your phone';
-    let kicker = 'NOW ROLLING';
-    if (isPrep) {
-      kicker = `ROUND ${completedRound} · PREP`;
-      whoName = 'Personal-rule draft';
-      meta = 'Pick a card or build your own on the phone';
-    } else if (isChange) {
-      kicker = 'RULE CHANGE WINDOW';
-      whoName = 'Swap or keep your rule';
-      meta = `After Round ${completedRound} · ${decidedCount}/${activeCount} players decided`;
-    } else if (isWait) {
-      kicker = 'WAITING FOR HOST';
-      whoName = `Round ${completedRound} complete`;
-      meta = `Every racer took their turn · host starts Round ${nextRound}`;
-    } else if (isOffice && pending) {
-      kicker = `ROUND ${completedRound} · TURN ${roundMeta.turnNumber}/${roundMeta.turnTotal} · OFFICE CHOICE`;
-      whoName = `${pending.playerName} · OFFICE`;
-      meta = `Choosing a benefit on tile ${pending.tile}`;
-    } else if (cur) {
-      kicker = `ROUND ${completedRound} · TURN ${roundMeta.turnNumber}/${roundMeta.turnTotal} · NOW ROLLING`;
-      whoName = cur.name;
-      meta = `Tile ${cur.pos} / ${view.trackLength}${cur.inPrison ? ' · IN PRISON' : ''} · ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'}`;
-    }
-    const lastLine = lr
-      ? `${esc(lr.playerName)} rolled ${esc(faceLabel(lr.face))}${lr.extra ? ' · bonus roll' : ''}`
-      : 'Waiting for the first roll';
-    diceEl.innerHTML = `
-      <div class="rr-dice-who">
-        <span class="rr-rail-kicker">${esc(kicker)}</span>
-        <b class="rr-dice-name">${esc(whoName)}</b>
-        <span class="rr-dice-meta">${esc(meta)}</span>
-      </div>
-      <div class="rr-dice-last"><span class="rr-dice-last-k">LAST ROLL</span><span>${lastLine}</span></div>`;
-  }
-
-  // Group rule card — always visible, prominent
+  // Group rule card — always visible, prominent at top of right rail
   const groupCard = stageEl.querySelector('#rr-group-card');
   if (groupCard) {
     const g = view.groupRule;
@@ -1274,24 +1249,44 @@ function renderGame(view) {
       }`;
   }
 
-  // Ticker (newest first)
+  // Public Info Log grouped by raceRound (latest round first, latest event first within each round)
   const ticker = stageEl.querySelector('#rr-ticker');
   if (ticker) {
     const events = view.events || [];
-    const lines = [];
-    for (let i = events.length - 1; i >= 0 && lines.length < 5; i--) {
-      const line = eventTicker(events[i]);
-      if (line) lines.push(line);
+    const byRound = new Map();
+    let curRd = 1;
+    for (const ev of events) {
+      if (Number.isFinite(ev.raceRound) && ev.raceRound > 0) curRd = ev.raceRound;
+      else if (ev.type === 'round_completed' && Number.isFinite(ev.round)) curRd = ev.round;
+      else if (ev.type === 'rule_change_opened' && Number.isFinite(ev.afterRound)) curRd = ev.afterRound;
+      const line = eventTicker(ev);
+      if (!line) continue;
+      if (!byRound.has(curRd)) byRound.set(curRd, []);
+      byRound.get(curRd).push(line);
     }
-    ticker.innerHTML = lines.length
-      ? lines
-          .map(
-            (l) => `<div class="rr-feed-line tone-${esc(l.tone)}${l.personal ? ' is-personal' : ''}">
-              <span class="rr-feed-tag">${esc(l.tag)}</span><span class="rr-feed-text">${esc(l.text)}</span>
-            </div>`,
-          )
-          .join('')
-      : '<div class="rr-rail-empty">The race feed appears here.</div>';
+    const roundsDesc = [...byRound.keys()].sort((a, b) => b - a);
+    if (roundsDesc.length) {
+      let remaining = 18;
+      const blocks = [];
+      for (const rd of roundsDesc) {
+        if (remaining <= 0) break;
+        const items = byRound.get(rd).slice().reverse().slice(0, remaining);
+        remaining -= items.length;
+        blocks.push(`<div class="rr-feed-group">
+          <div class="rr-feed-round">ROUND ${rd}</div>
+          ${items
+            .map(
+              (l) => `<div class="rr-feed-line tone-${esc(l.tone)}${l.personal ? ' is-personal' : ''}">
+                <span class="rr-feed-tag">${esc(l.tag)}</span><span class="rr-feed-text">${esc(l.text)}</span>
+              </div>`,
+            )
+            .join('')}
+        </div>`);
+      }
+      ticker.innerHTML = blocks.join('');
+    } else {
+      ticker.innerHTML = '<div class="rr-rail-empty">The race feed appears here.</div>';
+    }
   }
 
   // Prison sub-label
@@ -1303,11 +1298,12 @@ function renderGame(view) {
     if (prisonEl) prisonEl.classList.toggle('has-prisoners', jailed.length > 0);
   }
 
-  // Tile hints: mark tiles holding the current player / occupied
+  // Tile hints: mark tiles holding the current player / occupied / arriving finish pulse
   const occupied = new Set((view.players || []).filter((p) => !p.finished && !p.inPrison).map((p) => p.pos));
   for (const [idx, el] of tileEls.entries()) {
     el.classList.toggle('is-occupied', occupied.has(idx));
     el.classList.toggle('is-current-tile', !!(cur && !cur.finished && !cur.inPrison && cur.pos === idx));
+    el.classList.toggle('is-finish-arriving', !!(finishingPlayerId && idx === view.trackLength));
   }
 
   if (freshSkeleton) firstLayout = true;

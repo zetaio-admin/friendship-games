@@ -1674,38 +1674,44 @@ function hostSummary(state) {
   let hint;
   if (ended) {
     stepLabel = 'GAME OVER';
-    hint = 'Final totals are in — each player’s own total was multiplied by their secret manitto’s own total.';
+    hint = 'Final Manitto totals are up on the TV. Return everyone to the lobby when ready.';
   } else if (step === 'idle') {
     stepLabel = 'GET READY';
     hint = 'Waiting for the host to begin Round 1.';
   } else if (step === 'bid') {
     stepLabel = `OPENING BID · ${submitted}/${n}`;
-    hint = `Every player secretly bids 0–${MAX_BID} points to lead first. Highest bid wins (ties: lower draw) and pays their bid in Round 1; losing bids cost nothing. Missing bids count as 0 when the timer ends or you force the step.`;
+    hint = `Secret bids (0–${MAX_BID} pts) for Round 1 lead — highest bid pays; missing bids count as 0.`;
   } else if (step === 'swap') {
     const passText = state.pass === 'cw' ? 'CLOCKWISE' : 'REVERSE PASS';
     stepLabel = `SWAP · ${passText} · ${turnNo}/${turnOrderLen} · ${cur ? cur.name : ''}`;
     hint =
       state.pass === 'cw'
-        ? `Pass 1 of 2 (clockwise): ${cur ? cur.name : 'the current player'} must swap once. Bombs can only go to another player — whoever gives one away gains +3. Timer expiry or Force auto-swaps with the next player in order.`
-        : `Pass 2 of 2 (reverse order — the first player goes last): ${cur ? cur.name : 'the current player'} must swap once. Bombs can only go to another player. Timer expiry or Force auto-swaps with the next player in the pass order.`;
+        ? `Pass 1/2 (clockwise): ${cur ? cur.name : 'current player'} on the clock — bombs swap to players only (+3 on pass).`
+        : `Pass 2/2 (reverse): ${cur ? cur.name : 'current player'} on the clock — first player swaps last.`;
   } else if (step === 'reveal') {
     stepLabel = `ROUND ${state.round} REVEAL`;
-    hint = `Round ${state.round} is revealed. ${state.roundReveal?.nextFirstPlayerName || 'The next leader'} leads Round ${state.awaitingRound ?? state.round + 1}. Start the next round when everyone is ready.`;
+    hint = `Round ${state.round} revealed — ${state.roundReveal?.nextFirstPlayerName || 'next leader'} leads Round ${state.awaitingRound ?? state.round + 1}. Start next round when ready.`;
   } else {
     stepLabel = 'GET READY';
     hint = '';
   }
 
   const stats = [{ label: 'Round', value: `${state.round} / ${state.roundsTotal}` }];
-  if (step === 'swap') stats.push({ label: 'Turn', value: `${turnNo} / ${turnOrderLen}` });
-  else if (step === 'bid') stats.push({ label: 'Bids in', value: `${submitted} / ${n}` });
-  else stats.push({ label: 'Step', value: ended ? 'Game over' : step === 'reveal' ? 'Reveal' : 'Waiting' });
-  stats.push({ label: 'Buyers', value: revealVisible ? '3 revealed' : '3 hidden' });
-  stats.push({ label: 'Trash', value: revealVisible ? state.trash?.label || '—' : 'Hidden' });
+  if (step === 'swap') {
+    stats.push({ label: 'Pass', value: state.pass === 'cw' ? '1 / 2 · CW' : '2 / 2 · REV' });
+    stats.push({ label: 'On Clock', value: cur ? cur.name : '—' });
+    stats.push({ label: 'Turn', value: `${turnNo} / ${turnOrderLen}` });
+  } else if (step === 'bid') {
+    stats.push({ label: 'Bids in', value: `${submitted} / ${n}` });
+  } else {
+    stats.push({ label: 'Step', value: ended ? 'Game over' : step === 'reveal' ? 'Reveal' : 'Waiting' });
+  }
   stats.push({
-    label: 'Peek',
+    label: 'Peek Cost',
     value: `${state.options.peekCost} pt${state.options.peekCost === 1 ? '' : 's'}`,
   });
+  stats.push({ label: 'Buyers', value: revealVisible ? '3 revealed' : '3 hidden' });
+  stats.push({ label: 'Trash', value: revealVisible ? state.trash?.label || '—' : 'Hidden' });
 
   let roster;
   if (revealVisible && state.roundReveal) {

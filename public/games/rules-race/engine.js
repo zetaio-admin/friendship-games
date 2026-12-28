@@ -69,7 +69,7 @@ export const meta = {
   maxPlayers: null,
   playersLabel: '2+ players',
   durationLabel: '20–35 min',
-  accent: '#9a8cff',
+  accent: '#E6A83A',
   optionDefs: [
     {
       key: 'trackLength',
@@ -1847,9 +1847,9 @@ function hostSummary(state) {
     state.step === 'prep'
       ? 'CHOOSE PERSONAL RULES'
       : state.step === 'change'
-        ? `ROUND ${rti.roundNumber} · RULE CHANGE WINDOW · ${changeDecided}/${activeCount} DECIDED`
+        ? `RULE CHANGE WINDOW · ${changeDecided}/${activeCount} DECIDED`
         : state.step === 'wait'
-          ? `ROUND ${rti.roundNumber} COMPLETE · START ROUND ${rti.nextRound} · WAITING FOR HOST`
+          ? `ROUND ${rti.roundNumber} COMPLETE · START ROUND ${rti.nextRound}`
           : state.step === 'office'
           ? `${turnTag ? `${turnTag} · ` : ''}OFFICE CHOICE · ${state.players[state.pending?.playerId]?.name || ''}`
           : state.step === 'turn'
@@ -1860,10 +1860,14 @@ function hostSummary(state) {
   const ranked = rankPlayers(state).map((p, i) => {
     const status = p.finished ? `Finished ${ordinal(p.finishOrder)}` : `Tile ${p.pos}/${state.trackLength}`;
     const skip = p.skipTurns || 0;
+    const flags = [];
+    if (!p.finished && p.inPrison) flags.push('[PRISON]');
+    if (!p.finished && skip > 0) flags.push(skip > 1 ? `[SKIP×${skip}]` : '[SKIP]');
+    const rightBase = p.finished ? 'FINISHED' : `TILE ${p.pos}`;
     return {
       rank: i + 1,
       name: p.name,
-      right: p.finished ? 'FINISHED' : `TILE ${p.pos}`,
+      right: flags.length ? `${rightBase} ${flags.join(' ')}` : rightBase,
       skipTurns: skip,
       sub: `${status}${p.inPrison ? ' · in prison' : ''} · ${p.tickets} ticket${p.tickets === 1 ? '' : 's'} · ${p.ruleFiredCount || 0} rule fire${p.ruleFiredCount === 1 ? '' : 's'}${skip ? ` · skipping ${skip} turn${skip === 1 ? '' : 's'}` : ''}`,
     };
@@ -1872,16 +1876,16 @@ function hostSummary(state) {
     stepLabel,
     hint:
       state.step === 'prep'
-        ? 'Players are choosing their secret personal rule on their phones. When the timer ends (or you force the step) the race starts in rule-letter order.'
+        ? 'Players are drafting secret personal rules — timer expiry or Force auto-picks and starts the race.'
         : state.step === 'change'
-          ? `Round ${rti.roundNumber} is complete — every 3 complete rounds players may swap their secret personal rule for one of 4 fresh cards, build a new one, or keep it. The timer or Force keeps the current rule for anyone undecided; turn order does not change. The host starts Round ${rti.nextRound} once the window closes.`
+          ? `Rule-change window (${changeDecided}/${activeCount} decided) — timer expiry or Force keeps current rules before Round ${rti.nextRound}.`
           : state.step === 'office'
-            ? `Turn ${rti.turnNumber} of ${rti.turnTotal} in Round ${rti.roundNumber}: the player on the office chooses a benefit — escape ticket, bonus roll, or a new group rule. The timer or Force defaults to an escape ticket.`
+            ? `Round ${rti.roundNumber}, Turn ${rti.turnNumber}/${rti.turnTotal}: office benefit choice — timer expiry or Force grants an escape ticket.`
             : state.step === 'wait'
-              ? `Round ${rti.roundNumber} is complete — every racer has taken their turn. The TV and phones wait for you; start Round ${rti.nextRound} when everyone is ready.`
+              ? `Round ${rti.roundNumber} complete — every racer has taken their turn; start Round ${rti.nextRound} when ready.`
               : state.step === 'turn'
-                ? `Turn ${rti.turnNumber} of ${rti.turnTotal} in Round ${rti.roundNumber}: ${cur?.name || 'the current racer'} rolls. When the turn timer hits zero (or you force the step) the current player auto-rolls. Every racer takes one turn per round, in order; the host starts the next round once the round is complete.`
-                : 'When the turn timer hits zero (or you force the step) the current player auto-rolls. Pause or resume the clock any time; the race ends when everyone reaches the finish tile.',
+                ? `Round ${rti.roundNumber}, Turn ${rti.turnNumber}/${rti.turnTotal}: ${cur?.name || 'current racer'} rolls — timer expiry or Force auto-rolls.`
+                : 'Timer expiry or Force auto-rolls; the race ends when everyone reaches Finish.',
     stats: [
       { label: 'Track', value: `${state.trackLength} tiles` },
       ...(rti.turnTotal > 0 ? [{ label: 'Turn', value: `${rti.turnNumber}/${rti.turnTotal}` }] : []),

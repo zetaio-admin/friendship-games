@@ -1,11 +1,11 @@
 // Gem Black Market — shared copy, card helpers, rules sheet and TV briefing slides.
 
 export const CARD_META = {
-  diamond: { label: 'Diamond', short: 'Diamond', tone: 'sky', color: '#7dd3fc', words: 'Diamonds' },
-  gold: { label: 'Gold', short: 'Gold', tone: 'gold', color: '#fbbf24', words: 'Golds' },
-  silver: { label: 'Silver', short: 'Silver', tone: 'silver', color: '#cbd5e1', words: 'Silvers' },
-  copper: { label: 'Copper', short: 'Copper', tone: 'copper', color: '#f0a35c', words: 'Coppers' },
-  bomb: { label: 'Bomb', short: 'Bomb', tone: 'flame', color: '#f0645f', words: 'Bombs' },
+  diamond: { label: 'Diamond', short: 'Diamond', tone: 'sky', color: '#DCEAF7', words: 'Diamonds' },
+  gold: { label: 'Gold', short: 'Gold', tone: 'gold', color: '#E6A83A', words: 'Golds' },
+  silver: { label: 'Silver', short: 'Silver', tone: 'silver', color: '#B9C0C9', words: 'Silvers' },
+  copper: { label: 'Copper', short: 'Copper', tone: 'copper', color: '#C87D55', words: 'Coppers' },
+  bomb: { label: 'Bomb', short: 'Bomb', tone: 'flame', color: '#E03C31', words: 'Bombs' },
 };
 
 export const STEP_LABELS = {
@@ -17,9 +17,9 @@ export const STEP_LABELS = {
 };
 
 export function cardMeta(card) {
-  if (!card || card.hidden) return { label: 'Hidden', short: 'Hidden', tone: 'hidden', color: '#8b93a7', words: 'Hidden' };
+  if (!card || card.hidden) return { label: 'Hidden', short: 'Hidden', tone: 'hidden', color: '#9B9286', words: 'Hidden' };
   if (card.kind === 'bomb' || card.type === 'bomb') return CARD_META.bomb;
-  return CARD_META[card.type] || { label: 'Gem', short: 'Gem', tone: 'spot', color: '#9a8cff', words: 'Gems' };
+  return CARD_META[card.type] || { label: 'Gem', short: 'Gem', tone: 'spot', color: '#E6A83A', words: 'Gems' };
 }
 
 function minus(n) {

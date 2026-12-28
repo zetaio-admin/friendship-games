@@ -736,68 +736,23 @@ function feedListHTML(events) {
 }
 
 // ---------------------------------------------------------------------------
-// Rail — Secret Manitto teaser, round tracker, live feed
+// Rail — 2-card rail: Secret Manitto seal + latest-first Live Floor Log
 // ---------------------------------------------------------------------------
 
 function railHTML(v, scene) {
-  const rev = v.pass === 'ccw';
-  const ti = intOrNull(v.turnIndex);
-  const players = Array.isArray(v.players) ? v.players : [];
-  const tt = Math.max(1, Number(v.turnTotal) || players.length || 1);
-  const done = !!v.awaitingNextRound || !!v.awaitingRound;
   const roundsTotal = v.roundsTotal ?? 3;
 
-  let p1 = { cls: 'is-next', st: 'NEXT' };
-  let p2 = { cls: 'is-next', st: 'NEXT' };
-  if (scene === 'swap') {
-    if (rev) {
-      if (done) {
-        p1 = { cls: 'is-done', st: 'DONE' };
-        p2 = { cls: 'is-done', st: 'DONE' };
-      } else {
-        p1 = { cls: 'is-done', st: 'DONE' };
-        p2 = { cls: 'is-active', st: 'ON NOW' };
-      }
-    } else if (done) {
-      p1 = { cls: 'is-done', st: 'DONE' };
-    } else {
-      p1 = { cls: 'is-active', st: 'ON NOW' };
-    }
-  }
-  const turnPct = done ? 100 : ti != null && tt > 0 ? Math.min(100, Math.round(((ti + 1) / tt) * 100)) : 0;
-  const turnNow = ti != null ? Math.min(tt, ti + 1) : 0;
-
-  return `<aside class="gbm-rail" aria-label="Round information">
+  return `<aside class="gbm-rail" aria-label="Floor information">
     <section class="gbm-rail-card gbm-manitto">
-      <div class="gbm-rail-head"><h3>SECRET MANITTO</h3><span class="gbm-locked">LOCKED</span></div>
+      <div class="gbm-rail-head"><h3>SECRET MANITTO</h3><span class="gbm-locked">SEALED</span></div>
       <div class="gbm-manitto-stage" aria-hidden="true">
         <span class="gbm-manitto-chip">?</span><span class="gbm-manitto-op">×</span><span class="gbm-manitto-chip">?</span><span class="gbm-manitto-op">=</span><span class="gbm-manitto-chip is-total">?</span>
       </div>
-      <p class="gbm-manitto-copy">Your final score is <b>your total × your Manitto’s total</b>. Partners stay secret until after Round ${esc(roundsTotal)}.</p>
-    </section>
-    <section class="gbm-rail-card gbm-tracker">
-      <div class="gbm-rail-head"><h3>ROUND TRACKER</h3><span class="gbm-rail-meta">ROUND ${esc(v.round ?? 1)} / ${esc(roundsTotal)}</span></div>
-      <div class="gbm-passrows">
-        <div class="gbm-passrow pass-cw ${p1.cls}">
-          <span class="gbm-pass-num" aria-hidden="true">1</span>
-          <div class="gbm-pass-info"><b>CLOCKWISE</b><small>in order from first player</small></div>
-          <span class="gbm-pass-state">${p1.st}</span>
-        </div>
-        <div class="gbm-passrow pass-ccw ${p2.cls}">
-          <span class="gbm-pass-num" aria-hidden="true">2</span>
-          <div class="gbm-pass-info"><b>REVERSE PASS</b><small>last player swaps first</small></div>
-          <span class="gbm-pass-state">${p2.st}</span>
-        </div>
-      </div>
-      <div class="gbm-turns">
-        <div class="gbm-turns-top"><span>TURN</span><b>${ti != null ? `${esc(ti + 1)} / ${esc(tt)}` : '— / —'}</b></div>
-        <div class="gbm-progress" role="progressbar" aria-label="Turn progress" aria-valuemin="0" aria-valuemax="${esc(tt)}" aria-valuenow="${esc(turnNow)}"><div style="width:${turnPct}%"></div></div>
-      </div>
-      ${scene === 'bid' ? '<p class="gbm-track-note">The opening bid decides who leads Round 1 and swaps first.</p>' : ''}
+      <p class="gbm-manitto-copy">Final score = <b>your total × your Manitto’s total</b>. Unmasked after Round ${esc(roundsTotal)}.</p>
     </section>
     <section class="gbm-rail-card gbm-feedcard">
-      <div class="gbm-rail-head"><h3>LIVE FEED</h3><span class="gbm-live"><i aria-hidden="true"></i>LIVE</span></div>
-      <div class="gbm-feed" role="log" aria-live="off" aria-label="Live feed">${feedListHTML(v.events)}</div>
+      <div class="gbm-rail-head"><h3>LIVE FLOOR LOG</h3><span class="gbm-live"><i aria-hidden="true"></i>ON AIR</span></div>
+      <div class="gbm-feed" role="log" aria-live="off" aria-label="Live floor log">${feedListHTML(v.events)}</div>
     </section>
   </aside>`;
 }
@@ -929,28 +884,31 @@ function swapMainHTML(v) {
 
   const heroHTML = showTurn
     ? `<div class="gbm-hero pass-${passCls}">
-        <div class="gbm-hero-kicker">
-          <span class="gbm-hero-pill pass-${passCls}"><i aria-hidden="true">${passGlyph}</i> ${esc(passLbl)}</span>
-          <span class="gbm-hero-turns">TURN ${esc((ti ?? 0) + 1)} OF ${esc(tt)}</span>
-          <span class="gbm-hero-turns">ROUND ${esc(v.round ?? 1)}</span>
+        <div class="gbm-hero-row">
+          <div class="gbm-hero-kicker">
+            <span class="gbm-hero-pill pass-${passCls}"><i aria-hidden="true">${passGlyph}</i> ${esc(passLbl)}</span>
+            <span class="gbm-hero-turns">TURN ${esc((ti ?? 0) + 1)} / ${esc(tt)}</span>
+          </div>
+          <h2 class="gbm-hero-title"><span class="gbm-hero-name">${esc(cur)}</span> <em>MUST SWAP</em></h2>
         </div>
-        <h2 class="gbm-hero-title"><span class="gbm-hero-name">${esc(cur)}</span> <em>MUST SWAP</em></h2>
-        <p class="gbm-hero-sub">${esc(passDir)} Swap with a player, a Buyers’ slot card, or the trash — bombs only swap with players.</p>
+        <p class="gbm-hero-sub">${esc(passDir)} Bombs swap with players only (+3 on pass).</p>
       </div>`
     : `<div class="gbm-hero pass-${passCls} is-waiting">
-        <div class="gbm-hero-kicker">
-          <span class="gbm-hero-pill pass-${passCls}"><i aria-hidden="true">${passGlyph}</i> ${esc(passLbl)}</span>
-          <span class="gbm-hero-turns">ROUND ${esc(v.round ?? 1)}</span>
+        <div class="gbm-hero-row">
+          <div class="gbm-hero-kicker">
+            <span class="gbm-hero-pill pass-${passCls}"><i aria-hidden="true">${passGlyph}</i> ${esc(passLbl)}</span>
+            <span class="gbm-hero-turns">ROUND ${esc(v.round ?? 1)}</span>
+          </div>
+          <h2 class="gbm-hero-title"><span class="gbm-hero-name">${done ? 'PASS COMPLETE' : 'GET READY'}</span></h2>
         </div>
-        <h2 class="gbm-hero-title"><span class="gbm-hero-name">${done ? 'PASS COMPLETE' : 'GET READY'}</span></h2>
         <p class="gbm-hero-sub">${done ? `Waiting for the host to start Round ${esc(nextNo)}.` : 'The next player steps up to swap in a moment.'}</p>
       </div>`;
 
   return `<div class="gbm-swap-main">
     ${heroHTML}
-    <div class="gbm-table pass-${passCls}" role="group" aria-label="Swap table — face-down cards">
+    <div class="gbm-table pass-${passCls}" role="group" aria-label="The Vault Table — face-down cards">
       <div class="gbm-table-head">
-        <span class="gbm-table-label">THE TABLE <i>· all cards face down</i></span>
+        <span class="gbm-table-label">THE VAULT TABLE <i>· all cards face down</i></span>
         <span class="gbm-table-tags">
           <span class="gbm-table-dir pass-${passCls}"><i aria-hidden="true">${passGlyph}</i> ${esc(passLbl)}</span>
           ${peek != null ? `<span class="gbm-peek-chip" title="Points to peek at a hidden card"><i class="gbm-peek-ico" aria-hidden="true">${EYE_ICON}</i> ${esc(peekTxt)}</span>` : ''}
@@ -963,14 +921,14 @@ function swapMainHTML(v) {
             ${[0, 1, 2]
               .map(
                 (i) =>
-                  `<div class="gbm-slot" role="group" aria-label="Buyers' slot ${i + 1} — face-down card"><span class="gbm-slot-num" aria-hidden="true">${i + 1}</span>${cardBackHTML('md')}</div>`,
+                  `<div class="gbm-slot" role="group" aria-label="Buyers' slot ${i + 1} — face-down card"><span class="gbm-slot-num" aria-hidden="true">${i + 1}</span>${cardBackHTML('lg')}</div>`,
               )
               .join('')}
           </div>
         </div>
         <div class="gbm-trash">
-          <div class="gbm-buyers-title">TRASH <span>1 hidden card</span></div>
-          <div class="gbm-slot" role="group" aria-label="Trash — face-down card">${cardBackHTML('md')}</div>
+          <div class="gbm-buyers-title">TRASH <span>1 hidden</span></div>
+          <div class="gbm-slot" role="group" aria-label="Trash — face-down card">${cardBackHTML('lg')}</div>
         </div>
       </div>
     </div>
@@ -1105,12 +1063,14 @@ function revealBoardHTML(v, rr) {
     .map((s, idx) => {
       const card = s.card && !s.card.hidden ? s.card : null;
       const meta = cardMeta(card || { hidden: true });
+      const isBombCard = !!card && (card.kind === 'bomb' || card.type === 'bomb');
       const parts = scoreBreakdown(s)
         .map((p) => `<span class="gbm-brk ${p.cls}">${esc(p.text)}</span>`)
         .join('');
       const rs = Number(s.roundScore) || 0;
       const own = Number(s.ownTotal) || 0;
-      return `<div class="gbm-rvw-row tone-${esc(meta.tone)}" style="--i:${idx}">
+      const noMatch = !isBombCard && (Number(s.matchedCount) || 0) === 0 && (Number(s.gemPoints) || 0) === 0 && rs === 0;
+      return `<div class="gbm-rvw-row tone-${esc(meta.tone)}${noMatch ? ' is-nomatch' : ''}" style="--i:${idx}">
         ${cardHTML(card || { hidden: true }, { size: 'sm' })}
         <div class="gbm-rvw-main">
           <div class="gbm-rvw-top">
@@ -1274,11 +1234,15 @@ function stageHTML(v) {
           <div class="lbl">${esc(timerLabel)}</div>
         </div>
       </header>
-      <div class="gbm-now ${ribbon.cls}">
-        <span class="gbm-now-kicker">NOW ON STAGE</span>
+      ${
+        sceneName === 'swap'
+          ? ''
+          : `<div class="gbm-now ${ribbon.cls}">
+        <span class="gbm-now-kicker">ON AIR</span>
         <b class="gbm-now-text">${esc(ribbon.text)}</b>
         ${ribbon.note ? `<span class="gbm-now-note">${esc(ribbon.note)}</span>` : ''}
-      </div>
+      </div>`
+      }
       <div class="gbm-body">${body}</div>
       <footer class="gbm-foot">
         <span>Swap twice · match the buyers · your total × your Manitto’s total.</span>

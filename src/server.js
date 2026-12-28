@@ -212,6 +212,10 @@ export function createAppServer(options = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', true);
   const env = options.env || process.env;
+  const rawAdminPath = String(env.ADMIN_PATH || '/admin').trim();
+  const cleanedAdmin = rawAdminPath.replace(/^\/+|\/+$/g, '');
+  const adminPath = cleanedAdmin ? `/${cleanedAdmin}` : '/admin';
+  const isMarketingApex = (req) => /^(www\.)?whisoo\.com$/i.test(String(req.hostname || '').trim());
   app.use(
     express.json({
       limit: '64kb',
@@ -2651,6 +2655,15 @@ export function createAppServer(options = {}) {
   );
 
   // ---- Admin API ---------------------------------------------------------------
+  // Hide all admin API routes on the public marketing apex domain (whisoo.com).
+  api.use('/admin', (req, res, next) => {
+    if (isMarketingApex(req)) {
+      res.status(404).json({ ok: false, error: 'Not found.' });
+      return;
+    }
+    next();
+  });
+
   api.post(
     '/admin/login',
     wrap(async (req, res) => {
@@ -3039,9 +3052,25 @@ export function createAppServer(options = {}) {
   // -------------------------------------------------------------------------
 
   if (serveStatic) {
-    for (const page of ['play', 'tv', 'host', 'admin', 'privacy', 'terms']) {
+    for (const page of ['play', 'tv', 'host', 'privacy', 'terms']) {
       app.get(`/${page}`, (req, res) => res.sendFile(path.join(PUBLIC_DIR, `${page}.html`)));
     }
+    // Never expose /admin.html via express.static; only serve admin console at
+    // ADMIN_PATH (default /admin locally) and never on the marketing apex domain.
+    app.get('/admin.html', (_req, res) => {
+      res.status(404).setHeader('Cache-Control', 'no-store');
+      res.sendFile(path.join(PUBLIC_DIR, '404.html'));
+    });
+    app.get(adminPath, (req, res) => {
+      if (isMarketingApex(req)) {
+        res.status(404).setHeader('Cache-Control', 'no-store');
+        res.sendFile(path.join(PUBLIC_DIR, '404.html'));
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.sendFile(path.join(PUBLIC_DIR, 'admin.html'));
+    });
     app.get('/join', (req, res) => {
       const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
       res.redirect(302, `/play${qs}`);

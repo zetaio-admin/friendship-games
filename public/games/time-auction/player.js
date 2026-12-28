@@ -27,6 +27,7 @@ let pendingLock = false;
 let drawing = false;
 let busy = false;
 let showSheet = false;
+let bidPeek = false;
 let lastStepKey = '';
 
 // Hold-to-bid local state machine:
@@ -62,6 +63,7 @@ function resetState() {
   drawing = false;
   busy = false;
   showSheet = false;
+  bidPeek = false;
   pendingLock = false;
   lastStepKey = '';
   holdState = 'idle';
@@ -188,17 +190,16 @@ function holdCopy(mode) {
     return { main: 'HOLD TO BID', sub: 'Press and hold — release to lock it in', active: true };
   }
   if (mode === 'starting' || mode === 'held') {
-    return { main: 'HOLDING…', sub: 'Release to lock your bid', active: true };
+    return { main: 'ON AIR · HOLDING', sub: 'Release to lock your bid — time stays hidden', active: true };
   }
   if (mode === 'releasing') {
     return { main: 'LOCKING…', sub: 'Saving your bid', active: true };
   }
   if (mode === 'locking') {
-    return { main: 'BID LOCKED', sub: 'Saving your bid…', active: false };
+    return { main: 'BID SEALED', sub: 'Saving your bid…', active: false };
   }
   if (mode === 'locked') {
-    const ms = Number.isFinite(you.myBidThisLotMs) ? you.myBidThisLotMs : 0;
-    return { main: 'BID LOCKED', sub: `You held for ${formatBid(ms)} — waiting for the window to close`, active: false };
+    return { main: 'BID SEALED', sub: 'Locked for this lot — waiting for the window to close', active: false };
   }
   if (mode === 'paused') {
     return { main: 'PAUSED', sub: 'The host stopped the clock', active: false };
@@ -395,6 +396,7 @@ function update(p, skewMs) {
     keyHolding = false;
     deferredRender = false;
     showSheet = false;
+    bidPeek = false;
     pendingLock = false;
     busy = false;
     drawing = false;
@@ -559,7 +561,7 @@ function renderBudgetStrip() {
       </div>
       <div class="ta-strip-right">
         <div class="ta-tokens"><span class="lbl">VALUE</span><b>${you.tokenValue ?? 0}</b><small>${you.tokens ?? 0} gem${(you.tokens ?? 0) === 1 ? '' : 's'}</small></div>
-        <button type="button" class="ta-chip-btn" id="ta-history-btn">TOKENS</button>
+        <button type="button" class="ta-chip-btn" id="ta-history-btn">VAULT</button>
       </div>
     </div>
     <div class="ta-budget-bar" aria-hidden="true"><i id="ta-budget-fill" style="width:${pct.toFixed(1)}%" class="${pct <= 15 ? 'low' : ''}"></i></div>`;
@@ -581,10 +583,9 @@ function renderLotCard() {
   };
   const type = lot.type || 'diamond';
   return `<div class="ta-lot-card ta-lot-gem" style="${gemVars(type)}">
-      <div class="ta-lot-meta"><span>LOT ${view.round} OF ${view.totalLots}</span><span>GEMSTONE TOKEN</span></div>
+      <div class="ta-lot-meta"><span>LOT ${view.round} OF ${view.totalLots}</span><span>GEMSTONE ON BLOCK</span></div>
       <div class="ta-lot-gem-row">
-        <div class="ta-token-coin ta-token-gem" aria-hidden="true">
-          <span class="ta-coin-rim"></span>
+        <div class="ta-token-gem-frame" aria-hidden="true">
           ${gemIcon(type, 'ta-gem-lot')}
         </div>
         <div class="ta-lot-gem-copy">
@@ -608,25 +609,58 @@ function renderWindowState() {
     </div>`;
 }
 
-function renderTokenPreview() {
+function tokenChipHTML(t, { auctioned = false, onBlock = false } = {}) {
+  const type = t.type || 'diamond';
+  const c = GEM_COLORS[type] || GEM_COLORS.diamond;
+  return `<div class="ta-token-chip${auctioned ? ' is-auctioned' : ''}${onBlock ? ' is-on-block' : ''}" style="--gem:${c.main};--gem-hi:${c.light};--gem-dark:${c.dark};">
+      <span class="ta-token-chip-ico" aria-hidden="true">${gemIcon(type, 'ta-gem-chip')}</span>
+      <span class="ta-token-chip-txt">
+        <span class="ta-token-chip-top">
+          <b>${esc(t.label)}${onBlock ? ' <em>LIVE</em>' : auctioned ? ' <em>SOLD</em>' : ''}</b>
+          <span class="ta-token-chip-val">${esc(tokenValueText(t.value))}</span>
+        </span>
+        <small>${esc(tokenFormula(t))}</small>
+      </span>
+    </div>`;
+}
+
+function renderTokenPreview({ splitVault = false } = {}) {
   const tokens = Array.isArray(view?.tokenPreview) ? view.tokenPreview : [];
   if (!tokens.length) return '';
-  const rows = tokens
-    .map((t) => {
-      const type = t.type || 'diamond';
-      const c = GEM_COLORS[type] || GEM_COLORS.diamond;
-      return `<div class="ta-token-chip" style="--gem:${c.main};--gem-hi:${c.light};--gem-dark:${c.dark};">
-          <span class="ta-token-chip-ico" aria-hidden="true">${gemIcon(type, 'ta-gem-chip')}</span>
-          <span class="ta-token-chip-txt">
-            <span class="ta-token-chip-top"><b>${esc(t.label)}</b><span class="ta-token-chip-val">${esc(tokenValueText(t.value))}</span></span>
-            <small>${esc(tokenFormula(t))}</small>
-          </span>
-        </div>`;
-    })
-    .join('');
+  if (splitVault) {
+    const revealedIds = new Set(
+      (view.events || [])
+        .filter((e) => e.type === 'lot_revealed' && e.token?.id)
+        .map((e) => e.token.id),
+    );
+    const currentId = view.step === 'bidding' ? view.lot?.id : null;
+    // Strictly preserve catalogue order so upcoming auction order is NEVER leaked.
+    const stillInVault = tokens.filter((t) => !revealedIds.has(t.id));
+    const alreadyAuctioned = tokens.filter((t) => revealedIds.has(t.id));
+    const remainingPts = stillInVault.reduce((s, t) => s + (Number(t.value) || 0), 0);
+    return `<section class="ta-token-preview" aria-label="Vault gemstone catalogue">
+        <div class="ta-token-preview-head">
+          <div><div class="eyebrow">CATALOGUE ORDER · AUCTION ORDER HIDDEN</div><h3>Still in Vault (${stillInVault.length})</h3></div>
+          <span class="ta-token-count">${remainingPts} PTS LEFT</span>
+        </div>
+        <p class="ta-token-preview-sub">Catalogue order only — upcoming lot order stays hidden.</p>
+        ${
+          stillInVault.length
+            ? `<div class="ta-token-grid">${stillInVault.map((t) => tokenChipHTML(t, { onBlock: currentId === t.id })).join('')}</div>`
+            : `<p class="ta-sheet-empty">All vault gemstones have been auctioned.</p>`
+        }
+        ${
+          alreadyAuctioned.length
+            ? `<div class="ta-vault-split-head"><span>Already Auctioned</span><b>${alreadyAuctioned.length}</b></div>
+               <div class="ta-token-grid">${alreadyAuctioned.map((t) => tokenChipHTML(t, { auctioned: true })).join('')}</div>`
+            : ''
+        }
+      </section>`;
+  }
+  const rows = tokens.map((t) => tokenChipHTML(t)).join('');
   return `<section class="ta-token-preview" aria-label="All gemstone tokens on auction">
       <div class="ta-token-preview-head">
-        <div><div class="eyebrow">PRIVATE · ONLY YOU SEE THIS</div><h3>Tokens on auction</h3></div>
+        <div><div class="eyebrow">PRIVATE · ONLY YOU SEE THIS</div><h3>Vault catalogue</h3></div>
         <span class="ta-token-count">${tokens.length} GEMS</span>
       </div>
       <p class="ta-token-preview-sub">Every gemstone coming up this game — <b>the auction order is hidden</b>. Value = type × karat.</p>
@@ -640,11 +674,19 @@ function renderBidding() {
   const locked = mode === 'locked';
   const myBid = Number.isFinite(you.myBidThisLotMs) ? you.myBidThisLotMs : null;
   const lockedCard = locked
-    ? `<div class="ta-locked-card">
-        <div class="eyebrow">BID LOCKED</div>
-        <div class="ta-locked-line"><b>${formatBid(myBid ?? 0)}</b><span>held</span></div>
-        <p>All-pay: those seconds are already gone, win or lose. Your bid is final for this lot.</p>
-      </div>`
+    ? `<button type="button" class="ta-locked-card${bidPeek ? ' is-peeking' : ''}" data-toggle-bid-peek="1" aria-pressed="${bidPeek ? 'true' : 'false'}">
+        <div class="ta-locked-top">
+          <span class="eyebrow">${bidPeek ? 'YOUR LOCKED BID' : 'BID SEALED'}</span>
+          <span class="ta-shutter-pill">${bidPeek ? 'TAP TO HIDE' : 'TAP TO PEEK'}</span>
+        </div>
+        ${
+          bidPeek
+            ? `<div class="ta-locked-line"><b>${formatBid(myBid ?? 0)}</b><span>held</span></div>
+               <p>All-pay: those seconds are already spent, win or lose.</p>`
+            : `<div class="ta-locked-mask">BID SEALED · Tap to peek</div>
+               <p>Hidden to prevent shoulder-surfing while the bidding window is open.</p>`
+        }
+      </button>`
     : '';
   const helper =
     mode === 'ready'
@@ -711,7 +753,7 @@ function renderReveal() {
     view.round >= view.totalRounds ? 'Final result coming up…' : `Next lot (${view.round + 1} of ${view.totalRounds}) starts automatically…`;
   return `<section class="ta-reveal-panel ${youWon ? 'you-won' : ''}">
       <div class="ta-reveal-hero ta-reveal-gem" style="${gemVars(type)}">
-        <div class="ta-reveal-coin ta-reveal-gem-coin" aria-hidden="true"><span class="ta-coin-rim"></span>${gemIcon(type, 'ta-gem-lot')}</div>
+        <div class="ta-token-gem-frame small" aria-hidden="true">${gemIcon(type, 'ta-gem-lot')}</div>
         <div class="ta-reveal-copy">
           <div class="eyebrow">LOT ${r.round} OF ${r.totalLots} · ${esc(r.label)} · ${esc(tokenValueText(token.value))} · ${won ? 'TOKEN AWARDED' : 'PASSED IN'}</div>
           ${headline}
@@ -753,14 +795,14 @@ function renderSheet() {
     )
     .join('');
   return `<div class="ta-sheet-backdrop" data-close-sheet="1">
-    <div class="ta-sheet" role="dialog" aria-modal="true" aria-label="Tokens on auction, my bids and leaders">
+    <div class="ta-sheet" role="dialog" aria-modal="true" aria-label="Vault catalogue, my bids and leaders">
       <div class="ta-sheet-head">
-        <div><div class="eyebrow">${esc(you.name)}</div><h3>Tokens &amp; my bids</h3></div>
+        <div><div class="eyebrow">${esc(you.name)}</div><h3>Vault &amp; my bids</h3></div>
         <button type="button" class="ta-icon-btn" data-close-sheet="1" aria-label="Close">✕</button>
       </div>
       <div class="ta-sheet-scroll">
         <div class="ta-sheet-section ta-sheet-tokens">
-          ${renderTokenPreview()}
+          ${renderTokenPreview({ splitVault: true })}
         </div>
         <div class="ta-sheet-section">
           <h4>Your bids · ${bids.length}</h4>
@@ -953,6 +995,16 @@ function bindSheet() {
 }
 
 function bindPlaying() {
+  const peekBtn = root.querySelector('[data-toggle-bid-peek]');
+  if (peekBtn) {
+    peekBtn.addEventListener('click', () => {
+      bidPeek = !bidPeek;
+      sfx('playTap');
+      vibe(8);
+      render();
+    });
+  }
+
   const hbtn = root.querySelector('#ta-history-btn');
   if (hbtn) {
     hbtn.addEventListener('click', () => {

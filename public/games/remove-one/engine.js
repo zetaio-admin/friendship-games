@@ -665,6 +665,19 @@ function hostFeed(state) {
   return lines;
 }
 
+function hostHint(state, step, waitingNames) {
+  if (state.ended) return 'Final scores are on the TV. Return everyone to the lobby when ready.';
+  if (state.awaitingNextRound) {
+    return `Round ${state.awaitingRound ?? state.round + 1} is ready — press Start next round when everyone is set.`;
+  }
+  const stragglers = waitingNames.length
+    ? `Waiting on ${waitingNames.slice(0, 4).join(', ')}${waitingNames.length > 4 ? ` +${waitingNames.length - 4}` : ''}.`
+    : 'Everyone is locked in.';
+  if (step === 'play') return `Step 1 (Play Two) — ${stragglers}`;
+  if (step === 'keep') return `Step 2 (Keep One) — ${stragglers}`;
+  return `Round ${state.round} resolved — start the next round when the room is ready.`;
+}
+
 function stepLabel(step) {
   if (step === 'play') return 'PLAY TWO CARDS';
   if (step === 'keep') return 'KEEP ONE CARD';
@@ -728,6 +741,7 @@ export function publicView(state, ctx = {}) {
     events: state.events,
     host: {
       stepLabel: stepLabel(step),
+      hint: hostHint(state, step, waitingNames),
       stats: [
         { label: step === 'keep' ? 'Kept' : 'Locked in', value: `${submittedCount} / ${n}` },
         { label: 'Cycle', value: `${Math.min(state.totalCycles, Math.ceil(state.round / ROUNDS_PER_CYCLE))} / ${state.totalCycles}` },

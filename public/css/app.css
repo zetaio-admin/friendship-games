@@ -601,7 +601,7 @@ kbd {
   gap: 6px;
   border-radius: 999px;
   border: 1px solid var(--line-2);
-  background: rgba(18, 21, 29, 0.94);
+  background: rgba(22, 20, 18, 0.94);
   color: var(--paper);
   font-family: inherit;
   font-size: 12px;

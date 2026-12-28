@@ -827,7 +827,16 @@ function stepLabel(state) {
 function hostFeed(state) {
   const lines = [];
   const total = state.lots.length;
-  for (const r of state.reveals.slice(-4)) {
+  if (!state.ended && state.step === 'bidding') {
+    const lot = state.lots[state.lotIndex];
+    lines.push({
+      tone: 'round',
+      text: lot
+        ? `Lot ${state.round}/${total} open — bidding window open for ${lot.label} (${lot.value} pts).`
+        : `Lot ${state.round}/${total} open — bidding window open.`,
+    });
+  }
+  for (const r of state.reveals.slice().reverse()) {
     if (r.winnerId) {
       const tie = r.tieBreak === 'remaining'
         ? ' · tie on time'
@@ -842,15 +851,7 @@ function hostFeed(state) {
     } else {
       lines.push({ tone: 'round', text: `Lot ${r.round}/${total}: passed in — no positive bids` });
     }
-  }
-  if (!state.ended && state.step === 'bidding') {
-    const lot = state.lots[state.lotIndex];
-    lines.push({
-      tone: 'round',
-      text: lot
-        ? `Lot ${state.round}/${total} open — bidding window open for ${lot.label} (${lot.value} pts).`
-        : `Lot ${state.round}/${total} open — bidding window open.`,
-    });
+    if (lines.length >= 6) break;
   }
   if (!lines.length) {
     lines.push({
@@ -858,7 +859,7 @@ function hostFeed(state) {
       text: state.round < 1 ? 'Waiting for the host to begin Round 1.' : 'Time Auction in progress.',
     });
   }
-  return lines.slice(-6);
+  return lines.slice(0, 6);
 }
 
 function hostSummary(state) {
@@ -868,6 +869,9 @@ function hostSummary(state) {
   const leader = ranked[0] || null;
   const reveal = state.step === 'reveal' ? state.lastReveal : null;
   const curLot = state.lots[state.lotIndex] || null;
+  const vaultLots = state.lots.slice(state.reveals.length);
+  const vaultLeftLots = vaultLots.length;
+  const vaultLeftPts = vaultLots.reduce((sum, l) => sum + (Number(l?.value) || 0), 0);
   let label = stepLabel(state);
   if (!state.ended && state.step === 'bidding') label = `BIDDING · LOT ${state.round}/${total}`;
   else if (!state.ended && state.step === 'reveal') {
@@ -885,7 +889,7 @@ function hostSummary(state) {
     hint,
     stats: [
       { label: 'Lot', value: `${Math.max(1, state.round)} / ${total}` },
-      { label: 'Phase', value: state.step === 'bidding' ? 'Bidding' : state.step === 'reveal' ? 'Reveal' : '—' },
+      { label: 'Vault left', value: `${vaultLeftLots} lot${vaultLeftLots === 1 ? '' : 's'} · ${vaultLeftPts} pts` },
       { label: 'Token', value: curLot ? `${curLot.label} · ${curLot.value} pts` : '—' },
       { label: 'Value leader', value: leader ? `${leader.name} (${tokenValueOf(leader)} pts)` : '—' },
     ],

@@ -1122,13 +1122,52 @@ export function publicView(state, ctx = {}) {
   const stageClues = turn ? turn.clues.filter((c) => c.stage === turn.stage).length : 0;
   const setterPlayer = turn ? state.players[turn.setterId] : null;
   const n = state.order.length;
+  const waitingNames = waitingIds.map((id) => state.players[id].name);
+  const bestScore = turn?.clues?.length
+    ? Math.round(turn.clues.reduce((m, c) => Math.max(m, Number(c.score) || 0), 0))
+    : 0;
+
+  let hostHint = '';
+  if (state.ended) {
+    hostHint = 'Game over — return the room to the waiting room when ready for the next game.';
+  } else if (step === 'pick') {
+    hostHint = `Word ${state.round}: ${turn?.setterName || 'Setter'} is picking one of their ${turn?.envelope?.length ?? WORDS_PER_SETTER} remaining given words.`;
+  } else if (step === 'clue') {
+    hostHint = `Stage ${turn?.stage ?? 1}/${MAX_STAGES}: ${turn?.setterName || 'Setter'} must hit ${THRESHOLD}% within ${MAX_CLUES_PER_STAGE} clues or the clock (−${PENALTY} pts on fail).`;
+  } else if (step === 'guess') {
+    hostHint = waitingNames.length
+      ? `Stage ${turn?.stage ?? 1}/${MAX_STAGES}: ${submittedCount}/${guessers.length} guesses in · waiting on ${waitingNames.join(', ')}.`
+      : `Stage ${turn?.stage ?? 1}/${MAX_STAGES}: all ${guessers.length} guesses locked in — resolving.`;
+  } else if (step === 'result') {
+    hostHint = state.awaitingNextRound
+      ? `Word ${state.round} resolved (“${turn?.hiddenWord || ''}”) — start Word ${state.awaitingRound ?? state.round + 1} when the room is ready.`
+      : `Word ${state.round} resolved (“${turn?.hiddenWord || ''}”).`;
+  }
+
+  const hostStats = [
+    { label: 'Word', value: `${state.round} / ${Math.max(state.totalRounds, state.round)}` },
+    { label: 'Stage', value: `${turn?.stage ?? 1} / ${MAX_STAGES}` },
+    {
+      label: step === 'guess' ? 'Guesses in' : step === 'pick' ? 'Given words left' : 'Clues (stage)',
+      value:
+        step === 'guess'
+          ? `${submittedCount} / ${guessers.length}`
+          : step === 'pick'
+            ? `${turn?.envelope?.length ?? 0} / ${WORDS_PER_SETTER}`
+            : `${stageClues} / ${MAX_CLUES_PER_STAGE}`,
+    },
+    { label: 'Setter', value: turn ? `${turn.setterName} (${turn.setterIndex + 1}/${n})` : '—' },
+  ];
+  if (step === 'clue') {
+    hostStats.push({ label: 'Best clue', value: `${bestScore}% / ${THRESHOLD}%` });
+  }
 
   return {
     ...commonPublic(state),
     guessers: guessers.length,
     submittedCount,
     lockedNames: step === 'guess' ? lockedIds.map((id) => state.players[id].name) : [],
-    waitingNames: step === 'guess' ? waitingIds.map((id) => state.players[id].name) : [],
+    waitingNames: step === 'guess' ? waitingNames : [],
     setterScore: setterPlayer ? setterPlayer.score : 0,
     turnResult: step === 'result' && turn?.turnResult ? turn.turnResult : null,
     standings: standingsFor(state),
@@ -1139,20 +1178,8 @@ export function publicView(state, ctx = {}) {
     events: state.events,
     host: {
       stepLabel: stepLabel(step),
-      stats: [
-        { label: 'Word', value: `${state.round} / ${Math.max(state.totalRounds, state.round)}` },
-        { label: 'Stage', value: `${turn?.stage ?? 1} / ${MAX_STAGES}` },
-        {
-          label: step === 'guess' ? 'Guesses in' : step === 'pick' ? 'Given words left' : 'Clues (stage)',
-          value:
-            step === 'guess'
-              ? `${submittedCount} / ${guessers.length}`
-              : step === 'pick'
-                ? `${turn?.envelope?.length ?? 0} / ${WORDS_PER_SETTER}`
-                : `${stageClues} / ${MAX_CLUES_PER_STAGE}`,
-        },
-        { label: 'Setter', value: turn ? `${turn.setterName} (${turn.setterIndex + 1}/${n})` : '—' },
-      ],
+      hint: hostHint,
+      stats: hostStats,
       feed: hostFeed(state),
       roster: sortedPlayers(state).map((p, i) => ({
         rank: i + 1,

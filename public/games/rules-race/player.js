@@ -17,6 +17,7 @@ let skew = 0;
 
 let busy = false;
 let selectedRuleId = null;
+let ruleVeiled = false;
 let buildState = defaultBuildState();
 let officeBuild = defaultGroupBuildState();
 let lastStepKey = '';
@@ -54,6 +55,7 @@ function resetState() {
   view = null;
   busy = false;
   selectedRuleId = null;
+  ruleVeiled = false;
   buildState = defaultBuildState();
   officeBuild = defaultGroupBuildState();
   lastStepKey = '';
@@ -380,28 +382,13 @@ function showNextAlert() {
     alertEl.setAttribute('aria-label', next.kicker || 'Game alert');
     alertEl.tabIndex = -1;
   } else {
-    // Other players' news: non-blocking flash that sits just under the pinned
-    // secret-rule card (over the group-rule strip area) so the rule text stays
-    // readable and the turn controls never move.
+    // Other players' news: non-blocking flash anchored below the Tile HUD so
+    // the secret rule & primary roll hero stay unobstructed.
     alertEl.setAttribute('role', 'status');
     alertEl.setAttribute('aria-live', 'polite');
-    const ruleEl = root?.querySelector('.rr-my-rule');
-    let top = 230;
-    if (ruleEl) {
-      const rb = ruleEl.getBoundingClientRect();
-      if (rb.height > 0) top = Math.round(rb.bottom + 6);
-    } else {
-      const head = root?.querySelector('.rr-head');
-      top = head ? Math.round(head.getBoundingClientRect().bottom + 5) : 96;
-    }
+    const hudEl = root?.querySelector('.rr-tile-hud') || root?.querySelector('.rr-head');
+    const top = hudEl ? Math.round(hudEl.getBoundingClientRect().bottom + 6) : 112;
     alertEl.style.setProperty('--rr-alert-top', `${top}px`);
-    // Cover the whole group-rule strip while the calm flash is up so a line of
-    // the strip never peeks out under the rounded card (especially at 320px).
-    const stripEl = root?.querySelector('.rr-group-strip');
-    if (stripEl) {
-      const sb = stripEl.getBoundingClientRect();
-      if (sb.height > 0) alertEl.style.setProperty('--rr-alert-min', `${Math.max(0, Math.round(sb.height - 6))}px`);
-    }
   }
   alertEl.innerHTML = `<div class="rr-alert-card tone-${esc(next.tone || 'spot')}">
     ${dramatic ? `<span class="rr-alert-burst" aria-hidden="true">${RACER_ICON}</span>` : ''}
@@ -616,10 +603,24 @@ function personalRuleCardHTML(you) {
   }
   const cm = categoryMeta(rule.category);
   const fired = Number(you.ruleFiredCount) || 0;
+  if (ruleVeiled) {
+    return `<section class="rr-my-rule is-veiled${fired ? ' has-fired' : ''}" aria-label="Your secret personal rule (veiled)">
+      <button type="button" class="rr-my-veil-btn" data-toggle-rule-veil="1" aria-pressed="true">
+        <span class="rr-my-rule-top">
+          <span class="rr-my-kicker">YOUR SECRET RULE · VEILED</span>
+          <span class="rr-shutter-pill">${ICONS.lock} TAP TO PEEK</span>
+        </span>
+        <span class="rr-my-veiled-copy">Tap to reveal your personal rule</span>
+        <span class="rr-my-foot">
+          ${fired ? `<span class="rr-fired-badge">FIRED ×${fired}</span>` : '<span class="rr-armed-badge">ARMED</span>'}
+        </span>
+      </button>
+    </section>`;
+  }
   return `<section class="rr-my-rule ${fired ? 'has-fired' : ''}" aria-label="Your secret personal rule">
     <div class="rr-my-rule-top">
       <span class="rr-my-kicker">YOUR SECRET RULE</span>
-      <span class="rr-secret-pill">${ICONS.lock} ONLY YOU SEE THIS</span>
+      <button type="button" class="rr-shutter-pill" data-toggle-rule-veil="1" aria-pressed="false" aria-label="Hide secret personal rule">${ICONS.lock} HIDE</button>
     </div>
     <p class="rr-my-text">${esc(rule.text)}</p>
     <div class="rr-my-foot">
@@ -843,11 +844,11 @@ function renderPlaying() {
   let body = '';
   if (prep) body = renderPrep();
   else if (change) {
-    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderChangeHero(you)}`;
+    body = `${personalRuleCardHTML(you)}${renderChangeHero(you)}${groupStripHTML(view.groupRule)}`;
   } else if (wait) {
-    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderWaitHero(you)}`;
+    body = `${personalRuleCardHTML(you)}${renderWaitHero(you)}${groupStripHTML(view.groupRule)}`;
   } else {
-    body = `${personalRuleCardHTML(you)}${groupStripHTML(view.groupRule)}${renderRaceHero(you)}`;
+    body = `${personalRuleCardHTML(you)}${renderRaceHero(you)}${groupStripHTML(view.groupRule)}`;
   }
   return `<div class="rr-playing rr-step-${esc(view.step)}">
     ${renderHead(chip, stepChip)}
@@ -1182,6 +1183,14 @@ function bindCommon() {
 
 function bindPlaying() {
   bindCommon();
+  root.querySelectorAll('[data-toggle-rule-veil]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ruleVeiled = !ruleVeiled;
+      sfx('playTap');
+      vibe(8);
+      render();
+    });
+  });
   if (view.step === 'prep' || view.step === 'change') {
     const isChange = view.step === 'change';
     root.querySelectorAll('[data-rule-mode]').forEach((btn) => {

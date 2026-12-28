@@ -445,7 +445,7 @@ function showLanding(message = '') {
         <form id="tv-code-form" class="tv-code-card" autocomplete="off">
           <label class="tl-label" for="tv-code-input">Enter tonight’s session code</label>
           <input id="tv-code-input" name="code" maxlength="6" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(prefill)}" required>
-          <button class="btn primary big" type="submit">CONNECT THIS TV →</button>
+          <button class="btn primary big" type="submit">CONNECT THIS TV</button>
           <p class="form-error" id="tv-code-error" ${message ? '' : 'hidden'}>${esc(message)}</p>
         </form>
         <footer class="tl-foot">

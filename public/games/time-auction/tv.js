@@ -345,8 +345,6 @@ function gemStyle(type) {
 
 function stageBidding(v) {
   const players = v.players || [];
-  const cols = playerGridCols(players.length);
-  const size = gridSizeClass(players.length);
   const type = (v.lot && v.lot.type) || 'diamond';
   const lot = v.lot || {
     number: v.round,
@@ -358,48 +356,54 @@ function stageBidding(v) {
   };
   const paused = !!v.timer?.paused;
   const open = v.biddingOpen !== false && !paused;
-  const tiles = players
+
+  const lamp = `<div class="ta-window-light ${open ? 'is-open' : paused ? 'is-paused' : ''}" role="status" aria-live="polite">
+      <span class="ta-window-lamp" aria-hidden="true"><i></i></span>
+      <div class="ta-window-copy">
+        <b>${open ? '● BIDDING WINDOW OPEN · ALL HOLDS &amp; TIMES SEALED' : paused ? 'BIDDING PAUSED · ACTIVE HOLDS LOCKED' : 'BIDDING WINDOW CLOSED'}</b>
+        <span>${open ? 'Press &amp; hold on your phone to bid — release locks your time. Every second held is all-pay.' : paused ? 'The host paused the clock. Wait to resume.' : 'Wait for the next lot.'}</span>
+      </div>
+      <span class="ta-window-meta">${open ? 'BLIND ALL-PAY' : paused ? 'PAUSED' : 'SEALED'}</span>
+    </div>`;
+
+  const seats = players
     .map(
-      (p) => `<div class="ta-hold-tile participant">
+      (p) => `<div class="ta-roster-pill">
           <span class="nm">${esc(p.name)}</span>
-          <span class="st">${Number(p.tokenValue) || 0} pts · ${p.tokens || 0} gem${(p.tokens || 0) === 1 ? '' : 's'}</span>
+          <span class="pts">${Number(p.tokenValue) || 0}<small>PTS</small></span>
+          <span class="cnt">${p.tokens || 0}g</span>
         </div>`,
     )
     .join('');
 
-  const light = `<div class="ta-window-light ${open ? 'is-open' : paused ? 'is-paused' : ''}" role="status" aria-live="polite">
-      <span class="ta-window-lamp" aria-hidden="true"><i></i></span>
-      <div class="ta-window-copy">
-        <b>${open ? 'BIDDING WINDOW OPEN' : paused ? 'BIDDING PAUSED' : 'BIDDING CLOSED'}</b>
-        <span>${open ? 'Hold the button on your phone — release to lock your bid. Amounts stay hidden.' : paused ? 'The host paused the clock. Active holds were locked in at the pause moment.' : 'Wait for the next lot.'}</span>
-      </div>
-      <span class="ta-window-meta">${open ? 'HOLDS &amp; BIDS HIDDEN' : paused ? 'CLOCK PAUSED' : 'NO BIDS ACCEPTED'}</span>
-    </div>`;
-
   return `<div class="ta-tv-stage-panel step-bidding ${open ? 'is-open' : ''}">
-      ${light}
-      <div class="ta-tv-lot-card" style="${gemStyle(type)}">
-        <div class="ta-tv-lot-meta"><span>LOT ${v.round} OF ${v.totalLots}</span><span>GEMSTONE AUCTION · BLIND ALL-PAY</span></div>
-        <div class="ta-tv-lot-row">
-          <div class="ta-tv-coin ta-tv-gem-coin" aria-hidden="true">
-            <span class="ta-tv-coin-rim"></span>
-            ${gemIcon(type, 'ta-gem-hero')}
+      ${lamp}
+      <div class="ta-vault-pedestal" style="${gemStyle(type)}">
+        <div class="ta-vault-top">
+          <span>LOT ${v.round} OF ${v.totalLots}</span>
+          <span>MUSEUM VAULT · GEMSTONE ON THE BLOCK</span>
+        </div>
+        <div class="ta-vault-core">
+          <div class="ta-vault-plinth" aria-hidden="true">
+            ${gemIcon(type, 'ta-gem-pedestal')}
           </div>
-          <div class="ta-tv-lot-copy">
+          <div class="ta-vault-info">
             <div class="ta-stage-kicker">ON THE BLOCK</div>
-            <h2 class="ta-tv-stage-title">${esc(lot.label)} <em>· ${esc(tokenValueText(lot.value))}</em></h2>
-            <p class="ta-tv-stage-sub">Gem value: <b>${esc(tokenFormula(lot))}</b> · longest positive hold wins this gemstone.</p>
-            <div class="ta-tv-live-pills">
-              <span class="ta-tv-live-pill"><b>${esc(String(type).toUpperCase())}</b> ×${esc(lot.multiplier)}</span>
-              <span class="ta-tv-live-pill"><b>${esc(lot.karat)}K</b> karat</span>
-              <span class="ta-tv-live-pill ${open ? 'hot' : ''}"><b>${esc(lot.value)}</b> pts</span>
+            <h2 class="ta-vault-title">${esc(lot.label)}</h2>
+            <div class="ta-eq-bar" aria-label="Gem value equation: ${esc(tokenFormula(lot))}">
+              <span class="ta-eq-term"><b>${esc(String(type).toUpperCase())}</b><small>×${esc(lot.multiplier)}</small></span>
+              <span class="ta-eq-op" aria-hidden="true">×</span>
+              <span class="ta-eq-term"><b>${esc(lot.karat)}K</b><small>KARAT</small></span>
+              <span class="ta-eq-op" aria-hidden="true">=</span>
+              <span class="ta-eq-total"><b>${esc(lot.value)}</b><small>PTS</small></span>
             </div>
+            <p class="ta-vault-sub">Longest positive hold takes this gemstone · ties go to more time left, then lower secret draw.</p>
           </div>
         </div>
       </div>
-      <div class="ta-tv-table-wrap">
-        <div class="ta-tv-grid-label"><span>THE TABLE</span><span>PARTICIPANTS · LIVE HOLD STATUS HIDDEN</span></div>
-        <div class="ta-tv-hold-grid size-${size}" style="--cols:${cols}">${tiles}</div>
+      <div class="ta-roster-ribbon-wrap">
+        <div class="ta-roster-ribbon-label"><span>SEATED TABLE · ${players.length}</span><span>NO LIVE HOLD INDICATORS</span></div>
+        <div class="ta-roster-ribbon">${seats}</div>
       </div>
     </div>`;
 }
@@ -453,8 +457,7 @@ function stageReveal(v) {
       : 'Next lot starts automatically — stay on your phones';
   return `<div class="ta-tv-stage-panel step-reveal ${r.winnerId ? '' : 'passed'}">
       <div class="ta-tv-reveal-hero" style="${gemStyle(type)}">
-        <div class="ta-tv-coin small ta-tv-gem-coin" aria-hidden="true">
-          <span class="ta-tv-coin-rim"></span>
+        <div class="ta-tv-gem-badge" aria-hidden="true">
           ${gemIcon(type, 'ta-gem-hero')}
         </div>
         <div class="ta-tv-reveal-copy">
@@ -467,6 +470,26 @@ function stageReveal(v) {
       </div>
       <div class="ta-tv-next"><span class="pulse-dot" aria-hidden="true"></span>${nextTxt}</div>
     </div>`;
+}
+
+function auctionLogHTML(events) {
+  const revealed = (events || []).filter((e) => e.type === 'lot_revealed').slice().reverse();
+  if (!revealed.length) {
+    return `<div class="ta-tv-log-empty">Completed lots appear here.</div>`;
+  }
+  return `<div class="ta-tv-log-list">${revealed
+    .map((ev) => {
+      const won = !!ev.winnerId;
+      const val = ev.token?.value ?? ev.winningValue ?? 0;
+      return `<div class="ta-tv-log-row ${won ? 'won' : 'passed'}">
+        <span class="lot">L${ev.round}</span>
+        <div class="main">
+          <b>${esc(ev.label || ev.token?.label || 'Gem')} <small>${val} PTS</small></b>
+          <span>${won ? `${esc(ev.winnerName)} · ${formatBid(ev.winningDurationMs)}` : 'Passed in · no bids'}</span>
+        </div>
+      </div>`;
+    })
+    .join('')}</div>`;
 }
 
 function railHTML(v, showTimes) {
@@ -483,21 +506,19 @@ function railHTML(v, showTimes) {
     )
     .join('');
   return `<aside class="ta-tv-rail">
-      <section class="ta-tv-rail-card">
+      <section class="ta-tv-rail-card ta-tv-stand-card">
         <div class="ta-tv-rail-head">
           <h3>Gem value leaders</h3>
           <span>${showTimes ? 'TIME LEFT' : 'TIME HIDDEN'}</span>
         </div>
         <div class="ta-tv-stands ${many ? 'many' : ''}">${rows}</div>
       </section>
-      <section class="ta-tv-rail-card ta-tv-rules-mini">
-        <h3>The rules in ten seconds</h3>
-        <ul>
-          <li><b>Hold</b> the button to bid; <b>release</b> to lock it in.</li>
-          <li>Every hold is <b>all-pay</b> — the seconds are gone win or lose.</li>
-          <li>Longest bid takes the gemstone. Ties → <b>more time left</b> → secret draw.</li>
-          <li>Highest <b>total gem value</b> (type × karat) wins the auction.</li>
-        </ul>
+      <section class="ta-tv-rail-card ta-tv-log-card">
+        <div class="ta-tv-rail-head">
+          <h3>Auction log</h3>
+          <span>LATEST FIRST</span>
+        </div>
+        ${auctionLogHTML(v.events)}
       </section>
     </aside>`;
 }

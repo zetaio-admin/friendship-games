@@ -275,40 +275,130 @@ function renderDealing(room, newly) {
 // Dashboard — focal: center stage panel · rail: standings
 // ---------------------------------------------------------------------------
 
-function gaugeHTML(score, threshold, tone) {
-  const has = score != null && Number.isFinite(Number(score));
-  const clamped = has ? Math.max(0, Math.min(100, Number(score))) : 0;
-  const band = has ? scoreBand(score) : null;
-  const toneKey = band ? band.key : 'paper';
-  return `<div class="hw-gauge tone-${tone || toneKey}${has ? '' : ' empty'}" style="--pct:${clamped};--th:${Math.max(0, Math.min(100, Number(threshold) || 95))}">
-    <svg class="hw-gauge-svg" viewBox="0 0 200 200" aria-hidden="true">
-      <circle class="hw-gauge-track" cx="100" cy="100" r="82" />
-      <circle class="hw-gauge-fill" cx="100" cy="100" r="82" pathLength="100" stroke-dasharray="${clamped} 100" />
-      <g class="hw-gauge-tick" transform="rotate(${Math.max(0, Math.min(100, Number(threshold) || 95)) * 3.6} 100 100)">
-        <line x1="100" y1="8" x2="100" y2="30" />
-        <circle cx="100" cy="8" r="5" />
-      </g>
-    </svg>
-    <div class="hw-gauge-center">
-      <b class="hw-gauge-val">${has ? fmtScore(score) : '—'}</b>
-      <span class="hw-gauge-band">${band ? band.label : 'NO CLUES YET'}</span>
+function cluePipsHTML(used, limit) {
+  const total = Math.max(1, Number(limit) || 20);
+  const count = Math.max(0, Math.min(total, Number(used) || 0));
+  const danger = count >= 16;
+  let pips = '';
+  for (let i = 0; i < total; i++) {
+    pips += `<i class="${i < count ? 'on' : ''}"></i>`;
+  }
+  return `<div class="hw-pip-meter${danger ? ' danger' : ''}" aria-label="Clues used ${count} of ${total}">
+    <div class="hw-pip-head">
+      <span>CLUES USED</span>
+      <b>${count}<small>/${total}</small></b>
     </div>
-    <span class="hw-gauge-threshold">OPENS AT ${threshold}%</span>
+    <div class="hw-pips" aria-hidden="true">${pips}</div>
   </div>`;
 }
 
-function clueLadderHTML(clues, { empty = 'Clues appear here as the setter scores them.' } = {}) {
+function thermometerHTML(clues, threshold) {
+  const th = Math.max(1, Math.min(100, Number(threshold) || 95));
+  const list = clues || [];
+  const last = list[list.length - 1] || null;
+  const best = list.reduce((acc, c) => (!acc || Number(c.score) > Number(acc.score) ? c : acc), null);
+  const score = best ? Math.max(0, Math.min(100, Number(best.score) || 0)) : 0;
+  const has = !!best;
+  const zone = !has
+    ? 'empty'
+    : score >= th
+      ? 'breach'
+      : score >= 90
+        ? 'siren'
+        : score >= 70
+          ? 'brass'
+          : 'cool';
+  const band = has ? scoreBand(best.score) : null;
+  const lastBand = last ? scoreBand(last.score) : null;
+  const showLastSep = last && best && (last.word !== best.word || last.score !== best.score);
+
+  return `<div class="hw-thermo zone-${zone}" style="--pct:${score};--th:${th}">
+    <div class="hw-thermo-top">
+      <div class="hw-thermo-readout">
+        <span class="hw-thermo-kicker">${has ? 'PEAK PROXIMITY' : 'SEMANTIC PROXIMITY'}</span>
+        <div class="hw-thermo-val-row">
+          <b class="hw-thermo-val">${has ? fmtScore(best.score) : '—'}</b>
+          <span class="hw-thermo-band">${band ? esc(band.label) : 'AWAITING FIRST CLUE'}</span>
+        </div>
+      </div>
+      <div class="hw-thermo-latest">
+        ${
+          last
+            ? `<span class="hw-thermo-kicker">${showLastSep ? `LATEST CLUE (#${list.length})` : `BEST & LATEST (#${list.length})`}</span>
+               <div class="hw-thermo-latest-word tone-${lastBand.key}">
+                 <b>“${esc(last.word)}”</b>
+                 <span class="hw-thermo-latest-pct">${fmtScore(last.score)}</span>
+               </div>`
+            : `<span class="hw-thermo-kicker">BREACH TARGET</span>
+               <div class="hw-thermo-latest-word empty"><b>Hit ${th}% to open guessing</b></div>`
+        }
+      </div>
+    </div>
+    <div class="hw-thermo-track-wrap">
+      <div class="hw-thermo-track">
+        <div class="hw-thermo-zone z-brass" style="left:70%;width:20%"></div>
+        <div class="hw-thermo-zone z-siren" style="left:90%;width:${Math.max(1, th - 90)}%"></div>
+        <div class="hw-thermo-zone z-breach" style="left:${th}%;width:${Math.max(1, 100 - th)}%"></div>
+        <div class="hw-thermo-fill" style="width:${score}%"></div>
+        <div class="hw-thermo-gate" style="left:${th}%">
+          <span class="hw-gate-flag">${th}% BREACH</span>
+        </div>
+      </div>
+      <div class="hw-thermo-scale" aria-hidden="true">
+        <span style="left:0%">0%</span>
+        <span class="m-brass" style="left:70%">70% WARM</span>
+        <span class="m-siren" style="left:90%">90% SIREN</span>
+        <span class="m-gate" style="left:${th}%">${th}%</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function clueLadderHTML(clues, { empty = 'Clues appear here as the setter scores them.', twoCol = false } = {}) {
   if (!clues || !clues.length) {
     return `<div class="hw-ladder-empty">${esc(empty)}</div>`;
   }
   const sorted = [...clues].sort((a, b) => b.score - a.score || b.stage - a.stage);
-  return `<div class="hw-ladder">${sorted
-    .map((c) => {
+  return `<div class="hw-ladder${twoCol ? ' two-col' : ''}">${sorted
+    .map((c, idx) => {
       const band = scoreBand(c.score);
-      return `<div class="hw-ladder-row tone-${band.key}">
+      return `<div class="hw-ladder-row tone-${band.key}${idx === 0 ? ' top' : ''}">
         <b class="hw-ladder-score">${fmtScore(c.score)}</b>
         <span class="hw-ladder-word">${esc(c.word)}${c.auto ? ' <em>AUTO</em>' : ''}</span>
         <span class="hw-ladder-meta">${esc(band.label)} · S${c.stage}</span>
+      </div>`;
+    })
+    .join('')}</div>`;
+}
+
+function wordLogHTML(events) {
+  const resolved = (events || []).filter((e) => e.type === 'turn_resolved').slice().reverse();
+  if (!resolved.length) {
+    return `<div class="hw-wordlog-empty">Resolved words appear here.</div>`;
+  }
+  return `<div class="hw-wordlog-list">${resolved
+    .map((ev) => {
+      const clueFail = ev.reason === 'clue_fail';
+      const winners = (ev.guesses || []).filter((g) => g.correct).map((g) => g.name);
+      const cracked = !clueFail && winners.length > 0;
+      const tone = clueFail ? 'fail' : cracked ? 'cracked' : 'banked';
+      const badge = clueFail
+        ? `−${ev.penalty ?? 2}`
+        : cracked
+          ? `+1 ×${winners.length}`
+          : `+${ev.setterPoints ?? 0}`;
+      const detail = clueFail
+        ? `${ev.setterName} failed`
+        : cracked
+          ? winners.join(', ')
+          : `${ev.setterName} banked`;
+      return `<div class="hw-wordlog-row tone-${tone}">
+        <span class="hw-wl-rd">W${ev.round}</span>
+        <div class="hw-wl-main">
+          <b>${esc(ev.hiddenWord)}</b>
+          <small>${esc(detail)}</small>
+        </div>
+        <span class="hw-wl-badge">${esc(badge)}</span>
       </div>`;
     })
     .join('')}</div>`;
@@ -342,19 +432,17 @@ function centerPanel(v) {
 
   if (step === 'clue') {
     return `<div class="hw-tv-panel step-clue">
-      <div class="hw-tv-clue-grid">
-        <div class="hw-tv-gauge-wrap">
-          <div class="hw-panel-kicker">STAGE ${v.stage} OF ${v.maxStages} · ${esc(setterName)} SETS · MUST REACH ${v.threshold}%</div>
-          ${gaugeHTML(last ? last.score : null, v.threshold)}
-          ${last ? `<div class="hw-last-clue tone-${scoreBand(last.score).key}">
-              <span class="word">“${esc(last.word)}”</span>
-              <span class="meta">clue ${clues.length} · stage ${last.stage}</span>
-            </div>` : `<div class="hw-last-clue empty"><span class="word">Waiting for the first clue…</span></div>`}
+      <div class="hw-clue-stage-head">
+        <div class="hw-panel-kicker">STAGE ${v.stage} OF ${v.maxStages} · ${esc(setterName)} SETS · MUST REACH ${v.threshold}%</div>
+        ${cluePipsHTML(v.stageClues, v.clueLimit)}
+      </div>
+      ${thermometerHTML(clues, v.threshold)}
+      <div class="hw-tv-ladder-full">
+        <div class="hw-ladder-head">
+          <h3>RANKED CLUE LADDER</h3>
+          <span>${clues.length} clue${clues.length === 1 ? '' : 's'} scored · ${v.threshold}% opens · ${v.clueLimit} clues or clock out = −${v.penalty ?? 2}</span>
         </div>
-        <div class="hw-tv-ladder-wrap">
-          <div class="hw-ladder-head"><h3>CLUE LADDER</h3><span>${v.stageClues} / ${v.clueLimit} this stage · ${v.threshold}% opens · 20 clues or clock out = −${v.penalty ?? 2}</span></div>
-          ${clueLadderHTML(clues, { empty: 'Clues appear here as the setter scores them.' })}
-        </div>
+        ${clueLadderHTML(clues, { empty: 'Clues appear here ranked by similarity as the setter scores them.', twoCol: true })}
       </div>
     </div>`;
   }
@@ -488,6 +576,7 @@ function dashboardHTML() {
 
   const scorerLabel = v.scorer?.label || 'AI word similarity';
   const toneClass = t.paused ? 'paused' : waiting ? 'waiting' : '';
+  const clueMins = Math.max(1, Math.round((v.durations?.clue || 600000) / 60000));
 
   return `
     <div class="hw-tv-dash ${toneClass}">
@@ -518,13 +607,19 @@ function dashboardHTML() {
       <div class="hw-tv-grid">
         <section class="hw-tv-center">${centerPanel(v)}</section>
         <aside class="hw-tv-rail">
-          <div class="dash-sec-head"><h3>STANDINGS</h3><span>guesses + setter banked</span></div>
-          <div class="hw-board">${board}</div>
+          <div class="hw-rail-sec hw-rail-standings">
+            <div class="dash-sec-head"><h3>STANDINGS</h3><span>guesses + banked</span></div>
+            <div class="hw-board">${board}</div>
+          </div>
+          <div class="hw-rail-sec hw-rail-wordlog">
+            <div class="dash-sec-head"><h3>WORD LOG</h3><span>latest first</span></div>
+            ${wordLogHTML(v.events)}
+          </div>
           <div class="hw-rail-threshold"><span>OPENS AT ${v.threshold}%</span><b>${esc(scorerLabel)}</b></div>
         </aside>
       </div>
       <footer class="hw-tv-foot">
-        <span>Setter must keep clueing until ${v.threshold}% · 20 clues or the 5-min clock runs out costs −${v.penalty ?? 2} & the next setter starts.</span>
+        <span>Setter must keep clueing until ${v.threshold}% · ${v.clueLimit} clues or the ${clueMins}-min clock runs out costs −${v.penalty ?? 2} &amp; the next setter starts.</span>
         <span class="hw-tv-keys"><kbd>R</kbd> how to play · <kbd>M</kbd> mute · <kbd>F</kbd> fullscreen</span>
       </footer>
     </div>`;

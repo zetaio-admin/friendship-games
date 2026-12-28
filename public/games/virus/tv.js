@@ -302,7 +302,7 @@ function renderDealing(room, newly) {
           .map(
             (p) => `
           <div class="dt-card ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="dt-back"><span class="dt-mark">${p.drawn ? '★' : '☠'}</span></div>
+            <div class="dt-back"><span class="dt-mark">${p.drawn ? '✓' : '◈'}</span></div>
             <div class="dt-name">${esc(p.name)}</div>
             <div class="dt-status">${p.drawn ? 'DRAWN' : 'DRAWING…'}</div>
           </div>`,
@@ -353,7 +353,7 @@ function dashboardHTML() {
       }
       const m = ROLE_META[p.role] || ROLE_META.citizen;
       return `<div class="circle-node dead${up ? ' up' : ''}" style="${pos};--rc:${m.color}" role="listitem" aria-label="Number ${p.number}, ${esc(p.name)}, eliminated, was ${esc(roleName(p.role))}">
-        <span class="cn-medal" aria-hidden="true"><span class="cn-ico">${m.icon}</span><span class="cn-out">✕</span></span>
+        <span class="cn-medal" aria-hidden="true"><span class="cn-ico">${m.icon}</span><span class="cn-out">OUT</span></span>
         <span class="cn-num" aria-hidden="true">${p.number}</span>
         <span class="cn-name" aria-hidden="true">${esc(p.name)}</span>
         <span class="cn-role" aria-hidden="true">${esc(roleName(p.role))}</span>
@@ -380,11 +380,15 @@ function dashboardHTML() {
       <h1 class="sr-only">The Virus Game — round ${v.round}${waiting ? ' — waiting for the host' : ''}</h1>
       <header class="dash-top">
         <div class="dash-brand">
-          <span class="db-mark" aria-hidden="true">☠</span>
-          <div>
+          <span class="db-mark" aria-hidden="true"><span class="db-mark-dot"></span></span>
+          <div class="db-copy">
             <div class="db-title">THE VIRUS GAME</div>
             <div class="db-sub">ROOM ${esc(payload.room.code)} · ${payload.room.playerCount} PLAYERS</div>
           </div>
+        </div>
+        <div class="dash-now ${waiting ? 'waiting' : t.paused ? 'paused' : ''}">
+          <span class="dn-kicker">ON AIR</span>
+          <b>${esc(nowLine)}</b>
         </div>
         <div class="dash-round"><span class="dr-label">ROUND</span><span class="dr-num">${v.round}</span></div>
         <div class="dash-timer ${t.paused ? 'paused' : ''} ${waiting ? 'waiting' : ''}">
@@ -392,10 +396,6 @@ function dashboardHTML() {
           <div class="dt-label">${waiting ? 'WAITING' : t.paused ? 'PAUSED' : 'TIME LEFT'}</div>
         </div>
       </header>
-      <div class="dash-now ${waiting ? 'waiting' : t.paused ? 'paused' : ''}">
-        <span class="dn-kicker">NOW ON STAGE</span>
-        <b>${esc(nowLine)}</b>
-      </div>
       <div class="dash-grid">
         <section class="dash-roster-wrap">
           <div class="dash-sec-head"><h3>THE CIRCLE</h3><span>numbers are public · roles revealed on death</span></div>
@@ -1022,67 +1022,12 @@ function tick() {
 }
 
 function initParticles(canvas) {
-  if (!canvas) return () => {};
-  const g = canvas.getContext('2d');
-  let w = 0;
-  let h = 0;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const resize = () => {
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-    canvas.width = Math.max(1, Math.floor(w * dpr));
-    canvas.height = Math.max(1, Math.floor(h * dpr));
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  };
-  resize();
-  window.addEventListener('resize', resize);
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const palette = ['154,140,255', '243,245,249', '96,165,250', '120,130,155'];
-  const parts = Array.from({ length: 44 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: 1 + Math.random() * 3,
-    sp: 0.004 + Math.random() * 0.01,
-    ph: Math.random() * Math.PI * 2,
-    c: palette[Math.floor(Math.random() * palette.length)],
-    star: Math.random() < 0.3,
-  }));
-  let raf = 0;
-  let alive = true;
-  const draw = (t) => {
-    if (!alive || !canvas.isConnected) {
-      alive = false;
-      return;
-    }
-    g.clearRect(0, 0, w, h);
-    for (const p of parts) {
-      if (!reduced) {
-        p.y -= p.sp / 60 * 3;
-        if (p.y < -0.05) {
-          p.y = 1.05;
-          p.x = Math.random();
-        }
-      }
-      const x = (p.x + Math.sin(t / 3800 + p.ph) * 0.02) * w;
-      const y = p.y * h;
-      const a = 0.06 + 0.12 * (0.5 + 0.5 * Math.sin(t / 1400 + p.ph));
-      g.fillStyle = `rgba(${p.c},${a})`;
-      if (p.star) {
-        g.beginPath();
-        g.arc(x, y, p.r * 0.5, 0, Math.PI * 2);
-        g.fill();
-      } else {
-        g.fillRect(x, y, p.r * 1.1, p.r * 1.1);
-      }
-    }
-    raf = requestAnimationFrame(draw);
-  };
-  raf = requestAnimationFrame(draw);
-  return () => {
-    alive = false;
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize', resize);
-  };
+  // ON-AIR STUDIO: matte obsidian soundstage — keep canvas clean with zero drifting particles.
+  if (canvas) {
+    const g = canvas.getContext('2d');
+    if (g) g.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  return () => {};
 }
 
 // Used by the platform TV waiting room (before a game starts) for the rules carousel.

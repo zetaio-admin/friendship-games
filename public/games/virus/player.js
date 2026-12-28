@@ -5,7 +5,7 @@
 // public events are sound-only on phones so they never block a player mid-action.
 import {
   ROLE_META, ROLE_ORDER, roleCardFor, GENERAL_TIPS, SECRECY_GUIDE, renderRulesHTML, roleTableForClient,
-  eventSummary, noticeSummary, roleName, publicInfoLog, winExplanation,
+  noticeSummary, roleName, publicInfoLog, winExplanation,
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, stageSteps } from '/js/shared/reveal.js';
@@ -18,6 +18,7 @@ let skew = 0;
 
 let tab = 'play';
 let logMode = 'private'; // living players: 'private' | 'public' inside the Log tab
+let roleVeiled = false; // client-local privacy veil on the Play tab hero card
 let modal = null;
 let noticeQueue = [];
 let seenNotices = new Set();
@@ -199,6 +200,7 @@ function resetState() {
   view = null;
   tab = 'play';
   logMode = 'private';
+  roleVeiled = false;
   modal = null;
   noticeQueue = [];
   seenNotices = new Set();
@@ -654,7 +656,7 @@ function renderDealing() {
           <p class="deal-p">Tap the card. Your number and secret role stay on this phone.</p>
           <button class="draw-card" id="draw-btn" aria-label="Tap to draw your card">
             <span class="dc-back">
-              <span class="dc-emblem" aria-hidden="true">☠</span>
+              <span class="dc-emblem" aria-hidden="true">◈</span>
               <span class="dc-title">TAP TO DRAW</span>
               <span class="dc-sub">Keep your screen to yourself</span>
             </span>
@@ -797,18 +799,29 @@ function renderPlayTab() {
       </div>`
     : '';
 
-  const hero = `
-    <section class="card hero-card" style="--rc:${meta.color}">
-      <div class="hero-top">
-        <div class="num-medallion"><span>#</span>${you.number}</div>
-        <div class="hero-role">
-          <div class="eyebrow">${esc(meta.teamLabel)}</div>
-          <h2>${esc(meta.name)}</h2>
+  const hero = roleVeiled
+    ? `<section class="card hero-card veiled" style="--rc:${meta.color}">
+        <div class="hero-veil-row">
+          <div class="hero-veil-copy">
+            <div class="eyebrow">SCREEN SHIELDED · #${you.number}</div>
+            <h2>ROLE HIDDEN</h2>
+            <p class="hero-veil-sub">Your actions below stay ready. Tap Peek when nobody is looking.</p>
+          </div>
+          <button type="button" class="hero-veil-btn" data-toggle-veil aria-pressed="true">Peek</button>
         </div>
-      </div>
-      <div class="hero-line">${waiting ? 'Round over — nothing to do until the next round starts.' : lastTest ? `Self-test: <b class="${lastTest.positive ? 'pos' : 'neg'}">${lastTest.positive ? 'POSITIVE' : 'NEGATIVE'}</b> · round ${lastTest.round}` : 'Tap a move to use it. Whisper in person.'}</div>
-      ${partner}
-    </section>`;
+      </section>`
+    : `<section class="card hero-card" style="--rc:${meta.color}">
+        <div class="hero-top">
+          <div class="num-medallion"><span>#</span>${you.number}</div>
+          <div class="hero-role">
+            <div class="eyebrow">${esc(meta.teamLabel)}</div>
+            <h2>${esc(meta.name)}</h2>
+          </div>
+          <button type="button" class="hero-veil-btn" data-toggle-veil aria-pressed="false" aria-label="Hide role card">Hide</button>
+        </div>
+        <div class="hero-line">${waiting ? 'Round over — nothing to do until the next round starts.' : lastTest ? `Self-test: <b class="${lastTest.positive ? 'pos' : 'neg'}">${lastTest.positive ? 'POSITIVE' : 'NEGATIVE'}</b> · round ${lastTest.round}` : 'Tap a move to use it. Whisper in person.'}</div>
+        ${partner}
+      </section>`;
 
   // Waiting for the host: one hero + one standby card (no disabled move wall).
   if (waiting) {
@@ -830,22 +843,12 @@ function renderPlayTab() {
 }
 
 // ---------------------------------------------------------------------------
-// Table tab — 3 stat chips + roster grid; announcements behind a fold
+// Table tab — 3 stat chips + roster grid (public log lives in Log → Public log)
 // ---------------------------------------------------------------------------
 
 function renderTableTab() {
   const cur = view.current;
   const inf = cur.infectedCount == null ? '—' : cur.infectedCount;
-  const events = [...(view.events || [])].reverse();
-  const feed = events
-    .map((ev) => {
-      const s = eventSummary(ev);
-      return `<div class="feed-item ${s.tone || 'info'}">
-        <div class="feed-round">${ev.round ? `R${ev.round}` : '•'}</div>
-        <div class="feed-body"><div class="feed-title">${esc(s.title)}</div>${s.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
-      </div>`;
-    })
-    .join('');
   return `
     <section class="stat-strip">
       <div class="stat"><span>ALIVE</span><b>${cur.aliveCount}</b></div>
@@ -874,12 +877,7 @@ function renderTableTab() {
           })
           .join('')}
       </div>
-    </section>
-
-    <details class="fold">
-      <summary>Announcements from the TV (${events.length})</summary>
-      <div class="fold-body"><div class="feed">${feed || '<p class="muted">Nothing yet.</p>'}</div></div>
-    </details>`;
+    </section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -961,6 +959,8 @@ function renderCardTab() {
   const you = view.you;
   const meta = ROLE_META[you.role];
   const card = roleCardFor(you.role, view.roleTable);
+  const topHide = card.secrecy?.hide?.[0] || SECRECY_GUIDE.whyHide[0];
+  const topReveal = card.secrecy?.reveal?.[0] || SECRECY_GUIDE.whenReveal[0];
   return `
     <section class="role-card-lg" style="--rc:${meta.color}">
       <div class="rcl-top">
@@ -971,16 +971,31 @@ function renderCardTab() {
           <p class="rcl-tag">${esc(card.tagline)}</p>
         </div>
       </div>
-      <p class="rcl-summary">${esc(card.summary)}</p>
       ${view.teammates?.length ? renderDealTeammates() : ''}
 
-      <div class="rcl-sec">
-        <h4>What you know</h4>
-        <ul>${card.know.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
+      <div class="rcl-sec rcl-win">
+        <h4>How you win</h4>
+        <p>${esc(card.win)}</p>
       </div>
+    </section>
 
-      <div class="rcl-sec">
-        <h4>Your abilities</h4>
+    <section class="card whisper-tips-card" aria-label="Whisper and secrecy tips">
+      <div class="wt-kicker">WHISPER &amp; SECRECY TIPS</div>
+      <p class="wt-lead">No in-app chat — step aside, whisper in person, and guard your screen.</p>
+      <ul class="wt-list">
+        <li><b>Keep it quiet:</b> ${esc(topHide)}</li>
+        <li><b>When to speak:</b> ${esc(topReveal)}</li>
+        <li><b>Price every reveal:</b> A correct sealed guess earns them +2, costs you −1, and puts your +3 Secret Keeper bonus at risk.</li>
+      </ul>
+    </section>
+
+    <details class="fold">
+      <summary>Your abilities &amp; what you know</summary>
+      <div class="fold-body">
+        <p class="rcl-summary">${esc(card.summary)}</p>
+        <h5>What you know</h5>
+        <ul>${card.know.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
+        <h5>Your abilities</h5>
         ${card.abilities
           .map(
             (a) => `<div class="ability">
@@ -991,36 +1006,24 @@ function renderCardTab() {
             </div>`,
           )
           .join('')}
-      </div>
-
-      <div class="rcl-sec">
-        <h4>How you win</h4>
-        <p>${esc(card.win)}</p>
-      </div>
-
-      <div class="rcl-sec">
-        <h4>Your points</h4>
+        <h5>Your points</h5>
         <ul class="pts-list">${card.points.map((p) => `<li><span>${esc(p.label)}</span><b>${esc(p.value)}</b></li>`).join('')}</ul>
       </div>
+    </details>
 
-      <div class="rcl-sec tips-sec">
-        <h4>Tips for success</h4>
+    <details class="fold">
+      <summary>Role strategy &amp; common mistakes</summary>
+      <div class="fold-body">
+        <h5>Tips for success</h5>
         <ul>${card.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-      </div>
-
-      <div class="rcl-sec secrecy-sec">
-        <h4>${esc(SECRECY_GUIDE.title)}</h4>
         <h5>Why keep your identity secret</h5>
         <ul>${card.secrecy.hide.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
         <h5>When revealing (or bluffing) helps</h5>
         <ul>${card.secrecy.reveal.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-      </div>
-
-      <div class="rcl-sec mistakes-sec">
-        <h4>Common mistakes to avoid</h4>
+        <h5>Common mistakes to avoid</h5>
         <ul>${card.mistakes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
       </div>
-    </section>
+    </details>
 
     <details class="fold">
       <summary>Tips for everyone</summary>
@@ -1401,6 +1404,14 @@ function bindPlaying() {
     btn.addEventListener('click', () => {
       if (busy) return;
       logMode = btn.dataset.logTab === 'public' ? 'public' : 'private';
+      sfx('playTap');
+      render();
+    });
+  });
+
+  root.querySelectorAll('[data-toggle-veil]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      roleVeiled = !roleVeiled;
       sfx('playTap');
       render();
     });

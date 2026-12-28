@@ -299,6 +299,32 @@ test('host-based root routing serves marketing.html on whisoo.com and redirects 
     const terms = await fetch(env.url + '/terms');
     assert.equal(terms.status, 200);
     assert.match(await terms.text(), /Terms of Service/);
+
+    // Admin routes must NEVER be exposed on whisoo.com apex or via /admin.html
+    const apexAdmin = await fetch(env.url + '/admin', { headers: { 'X-Forwarded-Host': 'whisoo.com' } });
+    assert.equal(apexAdmin.status, 404);
+    const apexApi = await fetch(env.url + '/api/admin/session', { headers: { 'X-Forwarded-Host': 'whisoo.com' } });
+    assert.equal(apexApi.status, 404);
+    const rawAdminHtml = await fetch(env.url + '/admin.html', { headers: { 'X-Forwarded-Host': 'play.whisoo.com' } });
+    assert.equal(rawAdminHtml.status, 404);
+  } finally {
+    await env.close();
+  }
+});
+
+test('custom ADMIN_PATH hides /admin everywhere and serves admin only on play.whisoo.com<ADMIN_PATH>', async () => {
+  const env = await startEnv({ ADMIN_PATH: '/ops-studio-99' });
+  try {
+    const oldAdmin = await fetch(env.url + '/admin', { headers: { 'X-Forwarded-Host': 'play.whisoo.com' } });
+    assert.equal(oldAdmin.status, 404);
+
+    const apexCustom = await fetch(env.url + '/ops-studio-99', { headers: { 'X-Forwarded-Host': 'whisoo.com' } });
+    assert.equal(apexCustom.status, 404);
+
+    const playCustom = await fetch(env.url + '/ops-studio-99', { headers: { 'X-Forwarded-Host': 'play.whisoo.com' } });
+    assert.equal(playCustom.status, 200);
+    assert.equal(playCustom.headers.get('x-robots-tag'), 'noindex, nofollow');
+    assert.match(await playCustom.text(), /Admin — Whisoo/);
   } finally {
     await env.close();
   }

@@ -360,8 +360,8 @@ function renderTable() {
       </div>`,
     )
     .join('');
-  return `<details class="card ro-table" open>
-    <summary class="ro-table-sum"><h3>The table</h3><span class="muted small">round ${rs.round} · tap to hide</span></summary>
+  return `<details class="card ro-table">
+    <summary class="ro-table-sum"><h3>The table</h3><span class="muted small">round ${rs.round} · eyes on TV · tap to peek</span></summary>
     <div class="ro-table-list">${rows}</div>
   </details>`;
 }

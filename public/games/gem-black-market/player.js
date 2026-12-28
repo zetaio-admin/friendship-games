@@ -29,6 +29,8 @@ let bidDraft = 0;
 let localBidLocked = false;
 let swapSel = null; // { kind:'player', playerId, name } | { kind:'slot', index } | { kind:'trash' }
 let swapTab = 'players';
+let cardVeiled = false; // client-local privacy veil on YOUR CARD
+let peeksVeiled = false; // client-local privacy veil on YOUR PEEKS
 
 let lastStepKey = '';
 let lastDrawnCount = 0;
@@ -102,6 +104,8 @@ function resetState() {
   localBidLocked = false;
   swapSel = null;
   swapTab = 'players';
+  cardVeiled = false;
+  peeksVeiled = false;
   lastStepKey = '';
   lastDrawnCount = 0;
   lastTurnCueKey = '';
@@ -264,7 +268,7 @@ function cardHTML(card, size = 'sm', extraCls = '') {
   if (!card || card.hidden) return cardBackHTML(size, extraCls);
   const m = cardMeta(card);
   const bomb = isBomb(card);
-  return `<span class="gbm-card gbm-card-${esc(size)} tone-${esc(m.tone)} ${bomb ? 'is-bomb' : 'is-gem'} ${extraCls}" style="--cc:${esc(m.color || '#9a8cff')}" role="img" aria-label="${esc(cardLabel(card))}">
+  return `<span class="gbm-card gbm-card-${esc(size)} tone-${esc(m.tone)} ${bomb ? 'is-bomb' : 'is-gem'} ${extraCls}" style="--cc:${esc(m.color || '#E6A83A')}" role="img" aria-label="${esc(cardLabel(card))}">
     <span class="gbm-card-band" aria-hidden="true"></span>
     <span class="gbm-card-ico" aria-hidden="true">${cardIcon(card)}</span>
     <b class="gbm-card-val" aria-hidden="true">${esc(cardValueText(card))}</b>
@@ -373,9 +377,13 @@ function update(p, skewMs) {
     const rosterEl = root.querySelector('.gbm-bid-roster');
     const bidPanel = root.querySelector('.gbm-bid:not(.gbm-bid-locked)');
     if (rosterEl && bidPanel && !root.querySelector('.gbm-banner.paused')) {
+      const wasOpen = rosterEl.hasAttribute('open');
       const tmp = document.createElement('div');
       tmp.innerHTML = renderBidRoster();
-      if (tmp.firstElementChild) rosterEl.replaceWith(tmp.firstElementChild);
+      if (tmp.firstElementChild) {
+        if (wasOpen) tmp.firstElementChild.setAttribute('open', '');
+        rosterEl.replaceWith(tmp.firstElementChild);
+      }
       tickCountdowns(root, skew);
       return;
     }
@@ -731,14 +739,16 @@ function renderBidRoster() {
     .join('');
   const doneCount = players.filter((p) => p.bidSubmitted || (p.id === you.id && mineDone)).length;
   const pct = players.length ? Math.round((doneCount / players.length) * 100) : 0;
-  return `<section class="gbm-panel gbm-bid-roster">
-    <div class="gbm-sec-head">
-      <div><div class="eyebrow">THE TABLE</div><h3 class="gbm-h3">Secret bids</h3></div>
+  return `<details class="gbm-panel gbm-fold gbm-bid-roster">
+    <summary class="gbm-fold-sum">
+      <div><span class="eyebrow">THE TABLE</span><h3 class="gbm-h3">Secret bids</h3></div>
       <span class="gbm-muted-tag">${doneCount} / ${players.length} LOCKED</span>
+    </summary>
+    <div class="gbm-fold-body">
+      <div class="gbm-progress"><div class="gbm-progress-bar" style="width:${pct}%"></div></div>
+      <div class="gbm-roster">${rows}</div>
     </div>
-    <div class="gbm-progress"><div class="gbm-progress-bar" style="width:${pct}%"></div></div>
-    <div class="gbm-roster">${rows}</div>
-  </section>`;
+  </details>`;
 }
 
 function renderBidLocked() {
@@ -873,14 +883,27 @@ function renderYourCard() {
       </div>
     </section>`;
   }
+  if (cardVeiled) {
+    return `<section class="gbm-hero is-veiled" aria-label="Your private card — hidden">
+      <div class="gbm-hero-card-slot">${cardBackHTML('hero')}</div>
+      <div class="gbm-hero-info">
+        <div class="gbm-hero-top">
+          <span class="gbm-hero-kicker">YOUR CARD · SHIELDED</span>
+          <button type="button" class="gbm-veil-btn is-peek" data-gbm-toggle-card-veil aria-pressed="true">Peek</button>
+        </div>
+        <h2 class="gbm-hero-title">CARD HIDDEN</h2>
+        <p class="gbm-hero-note">Screen shielded from neighbours. Your swap controls below stay ready.</p>
+      </div>
+    </section>`;
+  }
   const m = cardMeta(card);
   const bomb = isBomb(card);
-  return `<section class="gbm-hero ${bomb ? 'is-bomb' : 'is-gem'}" style="--cc:${esc(m.color || '#9a8cff')}" aria-label="Your private card">
+  return `<section class="gbm-hero ${bomb ? 'is-bomb' : 'is-gem'}" style="--cc:${esc(m.color || '#E6A83A')}" aria-label="Your private card">
     <div class="gbm-hero-card-slot">${cardHTML(card, 'hero')}</div>
     <div class="gbm-hero-info">
       <div class="gbm-hero-top">
         <span class="gbm-hero-kicker">YOUR CARD</span>
-        <span class="gbm-secret-pill">${LOCK_ICON} ONLY YOU SEE THIS</span>
+        <button type="button" class="gbm-veil-btn" data-gbm-toggle-card-veil aria-pressed="false" aria-label="Hide your card">Hide</button>
       </div>
       <h2 class="gbm-hero-title">${esc(cardLabel(card))}</h2>
       <p class="gbm-hero-note">${
@@ -963,7 +986,7 @@ function renderSwapChooser() {
   </section>`;
 }
 
-function renderPeekPanel() {
+function renderPeekPanel(collapsible = false) {
   const you = view.you || {};
   const cost = Number(you.peekCost ?? view.peekCost ?? 1);
   const canPeek = you.canPeek !== false;
@@ -983,6 +1006,18 @@ function renderPeekPanel() {
     <span class="gbm-peek-lbl">Peek trash</span>
     <span class="gbm-peek-cost">−${esc(cost)} ${pt}</span>
   </button>`);
+  if (collapsible) {
+    return `<details class="gbm-panel gbm-fold gbm-peek" aria-label="Peek at hidden cards">
+      <summary class="gbm-fold-sum">
+        <div><span class="eyebrow">PEEK</span><h3 class="gbm-h3">Look at a hidden card</h3></div>
+        <span class="gbm-cost-pill">−${esc(cost)} ${pt.toUpperCase()}</span>
+      </summary>
+      <div class="gbm-fold-body">
+        <p class="gbm-sub">Only you see the result — the table just hears that you peeked.${canPeek ? '' : ' <b>Peeking is closed right now.</b>'}</p>
+        <div class="gbm-peek-list">${buttons.join('')}</div>
+      </div>
+    </details>`;
+  }
   return `<section class="gbm-panel gbm-peek" aria-label="Peek at hidden cards">
     <div class="gbm-sec-head">
       <div><div class="eyebrow">PEEK</div><h3 class="gbm-h3">Look at a hidden card</h3></div>
@@ -1003,12 +1038,21 @@ function currentRoundPeeks() {
 function renderPeekResults() {
   const peeks = currentRoundPeeks().slice().reverse();
   if (!peeks.length) return '';
+  if (peeksVeiled) {
+    return `<section class="gbm-panel gbm-peeks is-veiled" aria-label="Your private peek results — hidden">
+      <div class="gbm-sec-head">
+        <div><div class="eyebrow">YOUR PEEKS · ${peeks.length} SAVED</div><h3 class="gbm-h3">Private results hidden</h3></div>
+        <button type="button" class="gbm-veil-btn is-peek" data-gbm-toggle-peeks-veil aria-pressed="true">Peek</button>
+      </div>
+      <p class="gbm-sub">Tap Peek to view your private card notes.</p>
+    </section>`;
+  }
   const rows = peeks
     .map((p, i) => {
       const place = p.where === 'trash' ? 'Trash' : `Buyer slot ${(Number(p.index) || 0) + 1}`;
       const m = cardMeta(p.card);
       return `<div class="gbm-peek-result ${isBomb(p.card) ? 'is-bomb' : ''}">
-        <i class="gbm-dot" style="--cc:${esc(m.color || '#9a8cff')}" aria-hidden="true"></i>
+        <i class="gbm-dot" style="--cc:${esc(m.color || '#E6A83A')}" aria-hidden="true"></i>
         <span class="gbm-peek-result-txt"><b>${esc(place)}</b> — ${esc(cardLabel(p.card))}</span>
         ${i === 0 ? '<span class="gbm-peek-result-new">LATEST</span>' : ''}
       </div>`;
@@ -1017,7 +1061,7 @@ function renderPeekResults() {
   return `<section class="gbm-panel gbm-peeks" aria-label="Your private peek results">
     <div class="gbm-sec-head">
       <div><div class="eyebrow">YOUR PEEKS</div><h3 class="gbm-h3">Private results</h3></div>
-      <span class="gbm-secret-tag">${LOCK_ICON} ONLY YOU SEE THIS</span>
+      <button type="button" class="gbm-veil-btn" data-gbm-toggle-peeks-veil aria-pressed="false" aria-label="Hide peek results">Hide</button>
     </div>
     <div class="gbm-peek-results">${rows}</div>
   </section>`;
@@ -1051,7 +1095,7 @@ function renderSwapStep() {
     </section>
     ${renderTicker()}
     ${canSwap ? renderSwapChooser() : ''}
-    ${renderPeekPanel()}
+    ${renderPeekPanel(canSwap)}
     ${renderPeekResults()}`;
 }
 
@@ -1187,11 +1231,16 @@ function renderRevealRows(rr) {
       </div>`;
     })
     .join('');
-  return `<section class="gbm-panel gbm-rr-table">
-    <div class="gbm-sec-head"><div><div class="eyebrow">ALL HANDS</div><h3 class="gbm-h3">Round ${esc(rr.round ?? view.round ?? 1)} scores</h3></div></div>
-    <div class="gbm-rr-cols" aria-hidden="true"><span></span><span>Player</span><span>Round</span><span>Own</span></div>
-    <div class="gbm-rr-rows">${rows}</div>
-  </section>`;
+  return `<details class="gbm-panel gbm-fold gbm-rr-table">
+    <summary class="gbm-fold-sum">
+      <div><span class="eyebrow">ALL HANDS</span><h3 class="gbm-h3">Round ${esc(rr.round ?? view.round ?? 1)} scores</h3></div>
+      <span class="gbm-muted-tag">${scores.length} PLAYERS</span>
+    </summary>
+    <div class="gbm-fold-body">
+      <div class="gbm-rr-cols" aria-hidden="true"><span></span><span>Player</span><span>Round</span><span>Own</span></div>
+      <div class="gbm-rr-rows">${rows}</div>
+    </div>
+  </details>`;
 }
 
 function renderNextLeader(rr) {
@@ -1279,7 +1328,7 @@ function renderEndedReveals(reveals) {
           const m = cardMeta(card);
           return `<div class="gbm-rev-row">
             <span class="gbm-rev-name">${esc(s.name || 'Player')}</span>
-            <span class="gbm-rev-card"><i class="gbm-dot" style="--cc:${esc(m.color || '#9a8cff')}" aria-hidden="true"></i>${esc(cardShort(card))}</span>
+            <span class="gbm-rev-card"><i class="gbm-dot" style="--cc:${esc(m.color || '#E6A83A')}" aria-hidden="true"></i>${esc(cardShort(card))}</span>
             <b class="gbm-rev-score ${Number(s.roundScore) > 0 ? 'pos' : Number(s.roundScore) < 0 ? 'neg' : ''}">${esc(prettyDelta(Number(s.roundScore) || 0))}</b>
           </div>`;
         })
@@ -1599,6 +1648,22 @@ function bindBid() {
 }
 
 function bindSwap() {
+  root.querySelectorAll('[data-gbm-toggle-card-veil]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cardVeiled = !cardVeiled;
+      sfx('playTap');
+      render();
+    });
+  });
+
+  root.querySelectorAll('[data-gbm-toggle-peeks-veil]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      peeksVeiled = !peeksVeiled;
+      sfx('playTap');
+      render();
+    });
+  });
+
   root.querySelectorAll('[data-gbm-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (busy || btn.disabled) return;

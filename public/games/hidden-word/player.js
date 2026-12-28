@@ -20,6 +20,8 @@ let clueDraft = '';
 let guess1 = '';
 let guess2 = '';
 let showScores = false;
+let secretVeiled = false;
+let guessPeek = false;
 let lastStepKey = '';
 let lastClueCount = 0;
 let tickTimer = null;
@@ -64,6 +66,8 @@ function resetState() {
   guess1 = '';
   guess2 = '';
   showScores = false;
+  secretVeiled = false;
+  guessPeek = false;
   lastStepKey = '';
   lastClueCount = 0;
   lastDrawnCount = 0;
@@ -143,6 +147,8 @@ function update(p, skewMs) {
     guess1 = '';
     guess2 = '';
     showScores = false;
+    secretVeiled = view.step === 'guess';
+    guessPeek = false;
     lastClueCount = (view.clues || []).length;
     onStepChange(prev, stepKey);
   }
@@ -345,6 +351,22 @@ function renderPickStep() {
   </section>`;
 }
 
+function renderSecretCard({ word, meta = '', small = false }) {
+  const veiled = !!secretVeiled;
+  return `<button type="button" class="hw-secret${small ? ' small' : ''}${veiled ? ' veiled' : ''}" data-toggle-secret="1" aria-pressed="${veiled ? 'true' : 'false'}" aria-label="${veiled ? 'Hidden word veiled, tap to peek' : 'Tap to hide hidden word'}">
+    <span class="hw-secret-top">
+      <span class="lbl">${veiled ? 'SECRET WORD · VEILED' : 'HIDDEN WORD — KEEP SECRET'}</span>
+      <span class="hw-shutter-pill">${veiled ? 'TAP TO PEEK' : 'TAP TO HIDE'}</span>
+    </span>
+    ${
+      veiled
+        ? `<b class="hw-secret-masked">● ● ● ● ●</b>`
+        : `<b class="hw-secret-word">${esc(word || '')}</b>`
+    }
+    ${meta ? `<span class="meta">${esc(meta)}</span>` : ''}
+  </button>`;
+}
+
 // --- CLUE ---------------------------------------------------------------
 
 function renderClueStep() {
@@ -359,14 +381,13 @@ function renderClueStep() {
     const potential = you.potentialPoints ?? view.setterPoints ?? 0;
     return `<section class="hw-panel hw-setter-clue">
       <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · YOU SET</div>
-      <div class="hw-secret">
-        <span class="lbl">HIDDEN WORD — KEEP IT SECRET</span>
-        <b class="hw-secret-word">${esc(you.hiddenWord || '')}</b>
-        <span class="meta">${view.stageClues} / ${view.clueLimit} clues this stage · must reach ${view.threshold}%</span>
-      </div>
+      ${renderSecretCard({
+        word: you.hiddenWord,
+        meta: `${view.stageClues} / ${view.clueLimit} clues this stage · must reach ${view.threshold}%`,
+      })}
       <div class="hw-points-note">
         <span>If nobody guesses: <b>${potential} pt${potential === 1 ? '' : 's'}</b></span>
-        <span>20 clues or clock out: <b>−${view.penalty} pts</b></span>
+        <span>${view.clueLimit} clues or clock out: <b>−${view.penalty} pts</b></span>
       </div>
       ${
         stageLast
@@ -376,17 +397,19 @@ function renderClueStep() {
             </div>`
           : ''
       }
-      <form id="hw-clue-form" class="hw-clue-form" autocomplete="off">
-        <label class="field"><span>Your clue (1–3 words)</span>
-          <input id="hw-clue-input" name="clue" type="text" inputmode="text" maxlength="30" placeholder="e.g. sand" value="${esc(clueDraft)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
-        </label>
-        <button type="submit" class="btn primary big" id="hw-clue-send" ${busy ? 'disabled' : ''}>${busy ? 'SCORING…' : 'SCORE THIS CLUE'}</button>
-      </form>
-      <div class="hw-quick-row">
-        <span class="hw-clue-remain">${remaining} clue${remaining === 1 ? '' : 's'} left this stage</span>
-        <span class="hw-clue-remain">given word ${you.wordIndex} / ${you.wordsPerSetter}</span>
+      <div class="hw-clue-pad">
+        <form id="hw-clue-form" class="hw-clue-form" autocomplete="off">
+          <label class="field"><span>Your clue (1–3 words)</span>
+            <input id="hw-clue-input" name="clue" type="text" inputmode="text" maxlength="30" placeholder="e.g. sand" value="${esc(clueDraft)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
+          </label>
+          <button type="submit" class="btn primary big" id="hw-clue-send" ${busy ? 'disabled' : ''}>${busy ? 'SCORING…' : 'SCORE THIS CLUE'}</button>
+        </form>
+        <div class="hw-quick-row">
+          <span class="hw-clue-remain${remaining <= 4 ? ' danger' : ''}">${remaining} clue${remaining === 1 ? '' : 's'} left this stage</span>
+          <span class="hw-clue-remain">given word ${you.wordIndex} / ${you.wordsPerSetter}</span>
+        </div>
       </div>
-      ${stageClues.length ? renderClueList(stageClues) : `<p class="hw-hintline">Keep giving clues until one scores ${view.threshold}% or more.</p>`}
+      ${stageClues.length ? renderClueList(stageClues.slice().reverse()) : `<p class="hw-hintline">Keep giving clues until one scores ${view.threshold}% or more.</p>`}
       ${
         clues.length > stageClues.length
           ? `<details class="hw-fold"><summary>Earlier clues (${clues.length - stageClues.length})</summary>${renderClueList(clues.filter((c) => c.stage !== view.stage))}</details>`
@@ -395,12 +418,12 @@ function renderClueStep() {
     </section>`;
   }
   const cluesHTML = clues.length
-    ? renderClueList(clues)
+    ? renderClueList([...clues].sort((a, b) => b.score - a.score || b.stage - a.stage))
     : `<div class="hw-clue-empty"><span class="pulse-dot"></span>Waiting for the first clue…</div>`;
   return `<section class="hw-panel">
     <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · ${esc(view.setter?.name || 'SETTER')} SETS</div>
     <h2 class="hw-h2">${clues.length ? 'Clues are coming in' : `${esc(view.setter?.name || 'The setter')} is thinking of a clue`}</h2>
-    <p class="hw-sub">The setter must keep giving clues until one reaches ${view.threshold}%. ${view.clueLimit} tries and a ${Math.round((view.durations?.clue || 300000) / 60000)}-minute clock per stage.</p>
+    <p class="hw-sub">The setter must keep giving clues until one reaches ${view.threshold}%. ${view.clueLimit} tries and a ${Math.round((view.durations?.clue || 600000) / 60000)}-minute clock per stage.</p>
     ${cluesHTML}
     <p class="hw-progress-text">${view.stageClues} of ${view.clueLimit} clues this stage · given word ${view.setter?.wordIndex ?? 1} of ${view.setter?.wordsPerSetter ?? 5}</p>
   </section>`;
@@ -411,22 +434,21 @@ function renderClueStep() {
 function renderGuessStep() {
   const you = view.you;
   const clues = view.clues || [];
+  const rankedClues = [...clues].sort((a, b) => b.score - a.score || b.stage - a.stage);
+  const top3 = rankedClues.slice(0, 3);
   const guessers = view.guessers || Math.max(1, view.totalPlayers - 1);
   const pct = Math.round((view.submittedCount / guessers) * 100);
   const locked = view.lockedNames || [];
   const waiting = view.waitingNames || [];
-  const cluesBlock = clues.length
-    ? `<details class="hw-fold" open><summary>Clues (${clues.length})</summary>${renderClueList(clues)}</details>`
-    : '';
 
   if (you.isSetter) {
+    const cluesBlock = rankedClues.length
+      ? `<details class="hw-fold"><summary>All clues (${rankedClues.length})</summary>${renderClueList(rankedClues)}</details>`
+      : '';
     return `<section class="hw-panel hw-wait-panel">
       <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · GUESSING OPEN</div>
       <h2 class="hw-h2">Everyone is guessing your word</h2>
-      <div class="hw-secret small">
-        <span class="lbl">HIDDEN WORD</span>
-        <b class="hw-secret-word">${esc(you.hiddenWord || '')}</b>
-      </div>
+      ${renderSecretCard({ word: you.hiddenWord, small: true })}
       <p class="hw-points-note"><span>If nobody guesses: <b>${you.potentialPoints ?? view.setterPoints} pt${(you.potentialPoints ?? view.setterPoints) === 1 ? '' : 's'}</b></span>${view.stage < view.maxStages ? `<span>then stage ${view.stage + 1} keeps the same word</span>` : '<span>word ends after stage 3</span>'}</p>
       <div class="hw-progress"><div class="hw-progress-bar" style="width:${pct}%"></div></div>
       <p class="hw-progress-text">${view.submittedCount} of ${guessers} locked in${waiting.length ? ` · choosing: ${esc(waiting.join(', '))}` : ''}</p>
@@ -438,9 +460,19 @@ function renderGuessStep() {
     const words = you.guessWords || [];
     return `<section class="hw-panel locked">
       <div class="eyebrow">STAGE ${view.stage} · LOCKED IN</div>
-      <div class="hw-locked-guesses">
-        ${words.length ? words.map((w) => `<span class="hw-guess-chip">${esc(w)}</span>`).join('') : '<span class="hw-guess-chip empty">blank guess</span>'}
-      </div>
+      <button type="button" class="hw-sealed-box${guessPeek ? ' peeking' : ''}" data-toggle-guess-peek="1" aria-pressed="${guessPeek ? 'true' : 'false'}">
+        <span class="hw-sealed-top">
+          <span class="hw-sealed-kicker">${guessPeek ? 'YOUR LOCKED GUESS' : 'SEALED GUESS'}</span>
+          <span class="hw-shutter-pill">${guessPeek ? 'TAP TO HIDE' : 'TAP TO PEEK'}</span>
+        </span>
+        ${
+          guessPeek
+            ? `<div class="hw-locked-guesses">
+                ${words.length ? words.map((w) => `<span class="hw-guess-chip">${esc(w)}</span>`).join('') : '<span class="hw-guess-chip empty">blank guess</span>'}
+              </div>`
+            : `<span class="hw-sealed-mask">SEALED GUESS · Tap to peek</span>`
+        }
+      </button>
       <h2 class="hw-h2">Waiting for the table…</h2>
       <p class="hw-sub">Your answer stays sealed until everyone locks in.</p>
       <div class="hw-progress"><div class="hw-progress-bar" style="width:${pct}%"></div></div>
@@ -449,11 +481,21 @@ function renderGuessStep() {
   }
 
   const twoSlots = you.slots >= 2;
+  const topCluesHTML = top3.length
+    ? `<div class="hw-top-clues">
+        <div class="hw-top-clues-head"><span>TOP CLUES</span><b>${rankedClues.length} ON BOARD</b></div>
+        ${renderClueList(top3)}
+      </div>`
+    : '';
+  const allCluesFold =
+    rankedClues.length > 3
+      ? `<details class="hw-fold"><summary>All clues (${rankedClues.length})</summary>${renderClueList(rankedClues)}</details>`
+      : '';
   return `<section class="hw-panel">
     <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · GUESS THE WORD</div>
     <h2 class="hw-h2">What is the hidden word?</h2>
     <p class="hw-sub">Guesses reveal together. Exact words or simple plurals count.</p>
-    ${cluesBlock}
+    ${topCluesHTML}
     <form id="hw-guess-form" class="hw-guess-form" autocomplete="off">
       <label class="field"><span>${twoSlots ? 'First guess' : 'Your guess'}</span>
         <input id="hw-guess-1" name="guess1" type="text" inputmode="text" maxlength="30" placeholder="type the word" value="${esc(guess1)}" ${busy ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" />
@@ -474,6 +516,7 @@ function renderGuessStep() {
           ? `<p class="hw-cost-note">Extra slot bought — −1 point at payout.</p>`
           : ''
     }
+    ${allCluesFold}
     <p class="hw-progress-text">${view.submittedCount} of ${guessers} locked in${locked.length ? ` · in: ${esc(locked.join(', '))}` : ''} · a right guess is +1</p>
   </section>`;
 }
@@ -735,6 +778,25 @@ function bindCommon() {
 
 function bindPlaying() {
   bindCommon();
+
+  const secBtn = root.querySelector('[data-toggle-secret]');
+  if (secBtn) {
+    secBtn.addEventListener('click', () => {
+      secretVeiled = !secretVeiled;
+      sfx('playTap');
+      vibe(8);
+      render();
+    });
+  }
+  const peekBtn = root.querySelector('[data-toggle-guess-peek]');
+  if (peekBtn) {
+    peekBtn.addEventListener('click', () => {
+      guessPeek = !guessPeek;
+      sfx('playTap');
+      vibe(8);
+      render();
+    });
+  }
 
   const sbtn = root.querySelector('#hw-standings-btn');
   if (sbtn) {

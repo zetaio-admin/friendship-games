@@ -25,9 +25,9 @@
 ---
 
 ## 3. Product, Brand & Compliance Polish
-- [ ] **Complete `ON-AIR STUDIO` Full-App & In-Game Overhaul (`0.0.1.*`)** — Move completely away from the old lilac/midnight UI across **all** surfaces (guided by `ui-ux-critic` + `docs/DESIGN-PRINCIPLES.md`):
-  - [ ] Shared design kit (`kit.css`), **Host Dashboard**, **Admin Console**, **Phone Shell**, **TV Shell**, and legal/error pages (`/privacy`, `/terms`, `/404`, `/500`).
-  - [ ] In-game TV, Phone & Host experiences across all 6 games: *The Virus Game*, *Remove One*, *Hidden Word*, *Rules Race*, *Gem Black Market*, *Time Auction*.
+- [x] **Complete `ON-AIR STUDIO` Full-App & In-Game Overhaul (`0.0.1.*`)** — Moved completely away from the old lilac/midnight UI across **all** surfaces (guided by `ui-ux-critic` + `docs/DESIGN-PRINCIPLES.md`):
+  - [x] Shared design kit (`kit.css`), **Host Dashboard**, **Admin Console**, **Phone Shell**, **TV Shell**, and legal/error pages (`/privacy`, `/terms`, `/404`, `/500`).
+  - [x] In-game TV, Phone & Host experiences across all 6 games: *The Virus Game*, *Remove One*, *Hidden Word*, *Rules Race*, *Gem Black Market*, *Time Auction*.
 - [ ] **Clean Naming Mode for *The Virus Game*** — Add an optional `"Infiltrators / The Outbreak"` naming preset (defaulting to clean on Party & Team passes) so corporate, family, youth, and church hosts can play comfortably.
 - [ ] **Real Social Proof (post-validation)** — Add real host testimonials (with permission), one authentic living-room photo/clip, and an honest hosted-nights counter once real nights run.
 - [ ] **Company & registration details** — Add legal entity / KvK details to `/privacy` and `/terms` once recurring sales ramp up.
