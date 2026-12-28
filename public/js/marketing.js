@@ -1110,6 +1110,7 @@ trialEmailForm?.addEventListener('submit', async (e) => {
       utmCampaign: attribution.utmCampaign,
       utmContent: attribution.utmContent,
       referrer: attribution.referrer,
+      sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
     });
     if (!res.ok) {
       if (trialError) {

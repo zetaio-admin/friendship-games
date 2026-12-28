@@ -62,6 +62,7 @@ import {
   selectCampaignRecipients,
   sendCampaign,
 } from './campaigns.js';
+import { createAnalyticsEngine, getPublicAnalyticsConfig } from './analytics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -235,7 +236,9 @@ export function createAppServer(options = {}) {
   const basePath = String(options.basePath || '').replace(/\/+$/, '');
   const ownsStore = !options.store;
   const store = options.store || createStoreFromEnv();
+  const env = options.env || process.env;
   const data = new Data(store);
+  const analytics = createAnalyticsEngine(store, { secret: env.ADMIN_KEY || 'whisoo-analytics-v1' });
   const serveStatic = options.serveStatic !== false;
   const quiet = !!options.quiet;
   const advertisedPort = options.port || process.env.PORT || 3000;
@@ -248,7 +251,6 @@ export function createAppServer(options = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
-  const env = options.env || process.env;
   const fetchImpl = options.fetchImpl || fetch;
   const rawAdminPath = String(env.ADMIN_PATH || '/admin').trim();
   const cleanedAdmin = rawAdminPath.replace(/^\/+|\/+$/g, '');
@@ -1097,6 +1099,13 @@ export function createAppServer(options = {}) {
       } else if ((session.history || []).length === 1) {
         await data.recordFunnelEvent('game_finished', 'paid');
       }
+      analytics.record({
+        event: 'game_finished',
+        path: '/tv',
+        target: session.game?.gameId || '',
+        sessionId: `room_${session.code}`,
+        ignoreBot: false,
+      });
     }
   }
 
@@ -2843,6 +2852,15 @@ export function createAppServer(options = {}) {
         await data.recordFunnelEvent('key_redeemed', 'paid');
         await data.recordFunnelEvent('session_created', 'paid');
       }
+      analytics.record({
+        event: 'session_created',
+        path: '/host',
+        target: session.code,
+        sessionId: req.headers['x-whisoo-sid'] || `room_${session.code}`,
+        ip: clientIpFromReq(req),
+        ua: req.headers['user-agent'] || '',
+        ignoreBot: false,
+      });
       log(`[session] "${session.name}" created by ${session.hostName} · code ${session.code} · starting points ${session.startingPoints}`);
       res.json({
         ok: true,
@@ -2996,10 +3014,97 @@ export function createAppServer(options = {}) {
           }
         }
         await data.recordFunnelEvent('paid_pass_bought', funnelSource);
+        analytics.record({
+          event: 'paid_pass_bought',
+          path: '/api/billing/webhook',
+          target: plan.id,
+          utmSource: funnelSource,
+          sessionId: `order_${parsed.orderId}`,
+          ignoreBot: false,
+        });
         log(`[billing] ${provider} order ${parsed.orderId} → minted ${keys.length} ${plan.id} key(s)`);
         return { order, duplicate: false };
       });
       res.json({ ok: true, orderId: result.order.orderId, keyCount: result.order.keyIds.length, duplicate: result.duplicate });
+    }),
+  );
+
+  // ---- First-Party Website Analytics & Journey Tracking -----------------------
+  api.get('/analytics/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json(getPublicAnalyticsConfig(env));
+  });
+
+  api.post(
+    '/analytics/event',
+    express.text({ type: ['text/plain', 'application/octet-stream'], limit: '8kb' }),
+    wrap(async (req, res) => {
+      const ip = clientIpFromReq(req);
+      const lim = await data.hitRateLimit(`ae:${ip}`, { max: 180, windowMs: 60 * 1000 });
+      if (!lim.allowed) {
+        res.status(204).end();
+        return;
+      }
+      let body = req.body;
+      if (typeof body === 'string') {
+        try {
+          body = JSON.parse(body);
+        } catch {
+          body = {};
+        }
+      }
+      if (!body || typeof body !== 'object') body = {};
+      analytics.record({
+        event: body.event || 'page_view',
+        path: body.path || '/',
+        target: body.target || '',
+        referrer: body.referrer || req.headers.referer || '',
+        utmSource: body.utmSource || '',
+        utmMedium: body.utmMedium || '',
+        utmCampaign: body.utmCampaign || '',
+        sessionId: body.sessionId || '',
+        theme: body.theme || 'dark',
+        device: body.device || '',
+        meta: body.meta || '',
+        ip,
+        ua: req.headers['user-agent'] || '',
+      });
+      res.status(204).end();
+    }),
+  );
+
+  api.get(
+    '/admin/analytics',
+    wrap(async (req, res) => {
+      const admin = await authAdmin(req);
+      if (!admin) {
+        res.status(401).json({ ok: false, error: 'Admin login required.' });
+        return;
+      }
+      const range = String(req.query?.range || '7d').toLowerCase();
+      const summary = analytics.summarize({ range });
+      const cfg = getPublicAnalyticsConfig(env);
+      res.json({
+        ok: true,
+        ...summary,
+        providers: Object.keys(cfg.providers || {}),
+        externalDisabledOnStaging: !!cfg.externalDisabledOnStaging,
+      });
+    }),
+  );
+
+  api.get(
+    '/admin/analytics.csv',
+    wrap(async (req, res) => {
+      const admin = await authAdmin(req);
+      if (!admin) {
+        res.status(401).send('Admin login required.');
+        return;
+      }
+      const range = String(req.query?.range || '30d').toLowerCase();
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="whisoo-analytics-${range}.csv"`);
+      res.send(analytics.exportCsv({ range }));
     }),
   );
 
@@ -3354,6 +3459,18 @@ export function createAppServer(options = {}) {
         ]);
 
         await data.recordFunnelEvent('trial_claimed', source);
+        analytics.record({
+          event: 'trial_claimed',
+          path: '/',
+          target: 'free-host-pass',
+          utmSource: req.body?.utmSource || source,
+          utmMedium: req.body?.utmMedium || '',
+          utmCampaign: req.body?.utmCampaign || '',
+          sessionId: req.body?.sessionId || req.headers['x-whisoo-sid'] || '',
+          ip,
+          ua: req.headers['user-agent'] || '',
+          ignoreBot: false,
+        });
         log(`[trial] Free Host Pass emailed to ${lead.email} (source: ${source}, delivered: ${!!mail.sent})`);
         return {
           status: 200,
@@ -3424,6 +3541,16 @@ export function createAppServer(options = {}) {
       await data.saveLead(lead);
       if (isNew) {
         await data.recordFunnelEvent('phone_captured', lead.source || 'direct');
+        analytics.record({
+          event: 'phone_captured',
+          path: '/',
+          target: 'trial-step-2',
+          utmSource: lead.source || 'direct',
+          sessionId: req.body?.sessionId || req.headers['x-whisoo-sid'] || '',
+          ip: clientIpFromReq(req),
+          ua: req.headers['user-agent'] || '',
+          ignoreBot: false,
+        });
       }
       res.json({ ok: true, phone: lead.phone });
     }),

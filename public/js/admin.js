@@ -31,10 +31,12 @@ let campaignForm = {
   sending: false,
   syncing: false,
 };
+let analyticsState = { range: '7d', loading: false, data: null, error: '' };
 // Open admin action-log viewer: null | { sessionId, loading, error, data, gameCode }.
 let logState = null;
 // Admin sections (tabs). Default is numbers + sessions; the hash deep-links a tab.
 const ADMIN_TABS = [
+  { id: 'analytics', label: 'Analytics' },
   { id: 'sessions', label: 'Sessions' },
   { id: 'leads', label: 'Leads & Funnel' },
   { id: 'campaigns', label: 'Emails & Campaigns' },
@@ -520,6 +522,8 @@ function renderOverview() {
           }</button>`,
         ).join('')}
       </div>
+
+      ${panel('analytics', renderAnalyticsTab())}
 
       ${panel(
         'sessions',
@@ -1067,6 +1071,7 @@ function bindOverview() {
 
   bindCampaigns();
   bindBrandKit();
+  bindAnalytics();
   refreshThemeUi();
 }
 
@@ -1642,4 +1647,280 @@ function bindBrandKit() {
   document.querySelector('[data-bk-copy-fonts]')?.addEventListener('click', () => copy(GOOGLE_FONTS_EMBED));
   document.querySelector('[data-bk-copy-css]')?.addEventListener('click', () => copy(CSS_TOKENS_SNIPPET));
   document.querySelector('[data-bk-copy-sig]')?.addEventListener('click', () => copy(EMAIL_SIGNATURE_HTML));
+}
+
+// ---------------------------------------------------------------------------
+// First-Party Website Analytics & Visitor Journeys (/admin#analytics)
+// ---------------------------------------------------------------------------
+
+async function loadAnalytics(range = analyticsState.range) {
+  analyticsState.range = range;
+  analyticsState.loading = true;
+  analyticsState.error = '';
+  renderKeepScroll();
+  const res = await apiGet(base, `/admin/analytics?range=${encodeURIComponent(range)}`);
+  analyticsState.loading = false;
+  if (!res.ok) {
+    analyticsState.error = res.error || 'Could not load analytics.';
+  } else {
+    analyticsState.data = res.json;
+  }
+  renderKeepScroll();
+}
+
+function fmtDur(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${rem}s`;
+}
+
+function stepLabel(st) {
+  const ev = st.event;
+  if (ev === 'page_view') return st.path || '/';
+  if (ev === 'scroll_50') return 'Scrolled 50%';
+  if (ev === 'game_select') return `Game: ${st.target || '?'}`;
+  if (ev === 'sim_interact') return `Simulator: ${st.target || 'played'}`;
+  if (ev === 'demo_open') return 'Opened Demo';
+  if (ev === 'trial_open') return 'Opened Free Trial';
+  if (ev === 'trial_claimed') return 'Claimed Free Trial';
+  if (ev === 'phone_captured') return 'Added Phone';
+  if (ev === 'buy_click') return `Clicked Buy (${st.target || 'pass'})`;
+  if (ev === 'cta_host') return 'Clicked Host';
+  if (ev === 'cta_join') return 'Clicked Join';
+  if (ev === 'session_created') return `Hosted Room ${st.target || ''}`.trim();
+  if (ev === 'game_finished') return `Finished ${st.target || 'Game'}`;
+  if (ev === 'paid_pass_bought') return `Paid (${st.target || 'pass'})`;
+  if (ev === 'theme_toggle') return `Theme → ${st.target || ''}`;
+  return st.target ? `${ev}: ${st.target}` : ev;
+}
+
+function outcomeBadge(outcome) {
+  if (outcome === 'paid') return '<span class="pill live">Paid Pass</span>';
+  if (outcome === 'played') return '<span class="pill gold">Played Game</span>';
+  if (outcome === 'hosted') return '<span class="pill blue">Hosted Room</span>';
+  if (outcome === 'trial') return '<span class="pill gold">Claimed Trial</span>';
+  return '<span class="pill">Browsing</span>';
+}
+
+function renderAnalyticsTab() {
+  const a = analyticsState.data;
+  const r = analyticsState.range;
+  const ranges = [
+    ['24h', '24h'],
+    ['7d', '7 days'],
+    ['30d', '30 days'],
+    ['all', 'All time'],
+  ];
+
+  const headerBar = `
+    <section class="card admin-card sessions-card">
+      <div class="card-head">
+        <div>
+          <h2>Website visits &amp; visitor journeys</h2>
+          <span class="muted small">100% first-party SQLite tracking · Zero cookies · Zero ad-blocker loss · Bots filtered</span>
+        </div>
+        <div class="an-controls">
+          <div class="an-range-group" role="group" aria-label="Time range">
+            ${ranges
+              .map(
+                ([val, lbl]) =>
+                  `<button type="button" class="btn small ${r === val ? 'primary' : 'ghost'}" data-an-range="${val}">${lbl}</button>`,
+              )
+              .join('')}
+          </div>
+          <button type="button" class="btn small ghost" id="an-refresh-btn">↻ Reload</button>
+          <a class="btn small ghost" href="${esc(base)}/api/admin/analytics.csv?range=${encodeURIComponent(r)}" download="whisoo-analytics-${esc(r)}.csv">Export CSV</a>
+        </div>
+      </div>`;
+
+  if (analyticsState.loading && !a) {
+    return `${headerBar}<p class="empty-note">Loading website analytics…</p></section>`;
+  }
+  if (analyticsState.error && !a) {
+    return `${headerBar}<p class="empty-note">${esc(analyticsState.error)}</p></section>`;
+  }
+  if (!a) {
+    return `${headerBar}<p class="empty-note">Click Reload to load visitor analytics.</p></section>`;
+  }
+
+  const k = a.kpis || {};
+  const daily = a.daily || [];
+  const maxViews = Math.max(1, ...daily.map((d) => d.pageViews));
+  const funnel = a.funnel || [];
+  const funnelBase = Math.max(1, funnel[0]?.count || 0);
+  const providers = a.providers || [];
+
+  return `
+    ${headerBar}
+      <div class="an-kpi-grid">
+        <div class="an-kpi"><span>Page views</span><b>${k.pageViews || 0}</b><small>${esc(r)} window</small></div>
+        <div class="an-kpi"><span>Unique visitors</span><b>${k.uniqueVisitors || 0}</b><small>${k.sessions || 0} sessions</small></div>
+        <div class="an-kpi"><span>Engaged rate</span><b>${k.engagementRate || 0}%</b><small>${k.engagedSessions || 0} engaged</small></div>
+        <div class="an-kpi"><span>Avg journey depth</span><b>${k.avgSteps || 0}</b><small>events / visit</small></div>
+        <div class="an-kpi is-gold"><span>Trial claims</span><b>${k.trialClaims || 0}</b><small>${k.roomsCreated || 0} rooms hosted</small></div>
+        <div class="an-kpi is-green"><span>Paid passes</span><b>${k.paidPasses || 0}</b><small>${k.gamesPlayed || 0} games played</small></div>
+      </div>
+
+      <div class="an-chart-card">
+        <div class="an-subhead">
+          <span>DAILY PAGE VIEWS &amp; UNIQUE VISITORS</span>
+          <span class="muted small">
+            First-party SQLite: <b>Active</b>
+            ${
+              providers.length
+                ? ` · External synced: <b>${esc(providers.join(', '))}</b>`
+                : a.externalDisabledOnStaging
+                  ? ' · External beacons paused on staging'
+                  : ' · Optional external (CF/GA4/PostHog): not configured'
+            }
+          </span>
+        </div>
+        <div class="an-bars">
+          ${daily
+            .map((d) => {
+              const pctH = Math.max(4, Math.round((d.pageViews / maxViews) * 100));
+              const shortDay = d.date.slice(5);
+              return `<div class="an-bar-col" title="${esc(d.date)}: ${d.pageViews} views · ${d.visitors} unique visitors">
+                <span class="an-bar-val">${d.pageViews || ''}</span>
+                <div class="an-bar-track"><div class="an-bar-fill" style="height:${d.pageViews ? pctH : 0}%"></div></div>
+                <span class="an-bar-lbl">${esc(shortDay)}</span>
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>End-to-end visitor journey funnel</h2>
+          <span class="muted small">Distinct visitor sessions progressing from landing → engagement → trial/host → game → paid</span>
+        </div>
+      </div>
+      <div class="an-funnel-list">
+        ${funnel
+          .map((st) => {
+            const p = funnel[0]?.count ? Math.round((st.count / funnelBase) * 100) : 0;
+            return `<div class="an-f-row">
+              <span class="an-f-lbl">${esc(st.label)}</span>
+              <div class="an-f-track"><div class="an-f-fill" style="width:${st.count ? Math.max(3, p) : 0}%"></div></div>
+              <span class="an-f-num"><b>${st.count}</b> <small>${p}%</small></span>
+            </div>`;
+          })
+          .join('')}
+      </div>
+    </section>
+
+    <div class="an-break-grid" style="margin-top:14px">
+      <section class="card admin-card">
+        <div class="card-head"><h2>Top pages</h2></div>
+        ${
+          (a.topPages || []).length
+            ? `<div class="an-table">${a.topPages
+                .map((p) => `<div class="an-trow"><code>${esc(p.path)}</code><span><b>${p.views}</b> views · ${p.visitors} uniq</span></div>`)
+                .join('')}</div>`
+            : '<p class="empty-note">No page views yet in this range.</p>'
+        }
+      </section>
+
+      <section class="card admin-card">
+        <div class="card-head"><h2>Traffic sources &amp; UTMs</h2></div>
+        ${
+          (a.topSources || []).length
+            ? `<div class="an-table">${a.topSources
+                .map(
+                  (s) =>
+                    `<div class="an-trow"><b>${esc(s.source)}</b><span><b>${s.visitors}</b> uniq · ${s.sessions} visits${s.conversions ? ` · <em style="color:var(--brass)">${s.conversions} conv</em>` : ''}</span></div>`,
+                )
+                .join('')}</div>`
+            : '<p class="empty-note">No traffic sources yet.</p>'
+        }
+      </section>
+
+      <section class="card admin-card">
+        <div class="card-head"><h2>Most inspected games</h2></div>
+        ${
+          (a.topGames || []).length
+            ? `<div class="an-table">${a.topGames
+                .map((g) => `<div class="an-trow"><b>${esc(g.gameId)}</b><span><b>${g.clicks}</b> clicks</span></div>`)
+                .join('')}</div>`
+            : '<p class="empty-note">Visitors haven’t clicked game cards yet.</p>'
+        }
+      </section>
+
+      <section class="card admin-card">
+        <div class="card-head"><h2>Devices &amp; theme split</h2></div>
+        <div class="an-table">
+          ${(a.devices || [])
+            .map((d) => `<div class="an-trow"><span>Device: <b>${esc(d.device)}</b></span><span><b>${d.visitors}</b> visitors</span></div>`)
+            .join('')}
+          ${(a.themes || [])
+            .map((t) => `<div class="an-trow"><span>Theme: <b>${esc(t.theme)}</b></span><span><b>${t.visitors}</b> visitors</span></div>`)
+            .join('')}
+          ${!(a.devices || []).length && !(a.themes || []).length ? '<p class="empty-note">No device data yet.</p>' : ''}
+        </div>
+      </section>
+    </div>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Recent visitor journeys</h2>
+          <span class="muted small">Last 30 anonymous sessions — step-by-step path from first landing to conversion</span>
+        </div>
+      </div>
+      ${
+        (a.journeys || []).length
+          ? `<div class="an-journeys">
+              ${a.journeys
+                .map(
+                  (j) => `<div class="an-j-card">
+                    <div class="an-j-head">
+                      ${outcomeBadge(j.outcome)}
+                      <span class="pill">${esc(j.source)}${j.utmCampaign ? ` · ${esc(j.utmCampaign)}` : ''}</span>
+                      <span class="an-j-meta">${esc(j.device)} · ${esc(j.theme)} · ${esc(fmtDur(j.durationSec))} · ${esc(fmtWhen(j.startedAt))}</span>
+                    </div>
+                    <div class="an-j-steps">
+                      ${(j.steps || [])
+                        .map(
+                          (st, idx) =>
+                            `${idx > 0 ? '<span class="an-j-arrow">→</span>' : ''}<span class="an-j-step is-${esc(st.event)}">${esc(stepLabel(st))}</span>`,
+                        )
+                        .join('')}
+                    </div>
+                  </div>`,
+                )
+                .join('')}
+            </div>`
+          : '<p class="empty-note">No visitor journeys recorded yet. Open whisoo.com in a tab to see live paths appear immediately.</p>'
+      }
+    </section>
+
+    <section class="card admin-card sessions-card" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>Optional external analytics (0 code changes)</h2>
+          <span class="muted small">First-party analytics above is always active. Add any key below via <code>sudo whisoo env</code> + <code>sudo whisoo restart</code> if you also want external dashboards:</span>
+        </div>
+      </div>
+      <div class="an-ext-grid">
+        <div><b>Cloudflare Web Analytics (Free)</b><code>CF_BEACON_TOKEN=...</code></div>
+        <div><b>PostHog (1M free events + replays)</b><code>POSTHOG_KEY=phc_...</code></div>
+        <div><b>Google Analytics 4</b><code>GA4_MEASUREMENT_ID=G-...</code></div>
+        <div><b>Plausible / Umami</b><code>PLAUSIBLE_DOMAIN=whisoo.com</code></div>
+      </div>
+    </section>`;
+}
+
+function bindAnalytics() {
+  if (adminTab === 'analytics' && !analyticsState.data && !analyticsState.loading) {
+    loadAnalytics(analyticsState.range);
+  }
+  document.querySelectorAll('[data-an-range]').forEach((btn) => {
+    btn.addEventListener('click', () => loadAnalytics(btn.dataset.anRange));
+  });
+  document.getElementById('an-refresh-btn')?.addEventListener('click', () => loadAnalytics(analyticsState.range));
 }
