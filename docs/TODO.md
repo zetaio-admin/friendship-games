@@ -10,17 +10,17 @@
 
 ## 1. Active / Immediate (Validation & Conversion)
 - [x] **Pick & ship SOTA landing page redesign** — Shipped `ON-AIR STUDIO` (late-night broadcast soundstage + live dual-screen TV/Phone simulator + Warm-Chalk physical admission tickets).
-- [ ] **Deploy latest release to Hetzner VPS** — Run `sudo bash /opt/friendship-games/deploy/hetzner/deploy.sh <latest-tag>` so the full Whisoo rebrand (`/host`, `/play`, `/tv`), unified `€` pricing, and `whisoo-v41` service worker go live.
+- [ ] **Deploy latest release to Hetzner VPS** — Run `sudo bash /opt/friendship-games/deploy/hetzner/deploy.sh <latest-tag>` so the full Whisoo rebrand, `ON-AIR STUDIO` overhaul, ADHD declutter, and Free Host Pass funnel go live.
 - [ ] **Gumroad portal trust & currency polish** *(manual in Gumroad)*:
-  - [ ] Switch `whisoo-night` from `$5.99` → `€5.99` so all 3 passes are unified in `€` (`€5.99`, `€15.99`, `€12.99`).
+  - [ ] Ensure all 3 passes (`whisoo-night`, `whisoo-5pack`, `whisoo-party`) are unified in USD (`$5.99`, `$15.99`, `$12.99`).
   - [ ] Change seller/profile name from `zetauser5` → `Whisoo`, turn off the optional tip prompt, and verify receipt email shows `Whisoo`.
-- [ ] **Decide on Free 30-Minute Trial Host Pass** — Build a real rate-limited 30-minute free trial session generator (for host recruitment/validation) if we want a "Try free for 30 minutes" hero CTA beside Buy.
+- [x] **Ship Free Host Pass (1st Night Free) + Email/Phone Funnel** — Full 1st night free (all 6 games, up to 8 players, 12-hour room, 7-day key validity), strict email-only delivery via Resend, progressive 2-step optional phone/WhatsApp capture, Day-6 expiry reminder + next-day feedback/upgrade follow-up, 1-click unsubscribe, post-session Warm-Chalk upgrade card, and Admin `Leads & Funnel` tab with CSV export.
 
 ---
 
 ## 2. Analytics & Funnel Tracking
 - [ ] **Add cookieless web analytics** — Wire Cloudflare Web Analytics or Umami/Plausible (GDPR-compliant, zero cookie banner required) on `whisoo.com` and `play.whisoo.com`.
-- [ ] **Add first-party SQLite funnel tracking in `/admin`** — Track high-signal events without third-party trackers: hero simulator interactions, live demo opens, Buy Pass clicks per tier (`night`, `bundle`, `party`), host sessions created, and games completed.
+- [x] **Add first-party SQLite funnel tracking in `/admin`** — Tracks Visits → Trial Claimed → Phone Captured → Key Redeemed → Session Created → Game Finished → Paid Pass Bought by UTM/referrer source inside the Admin `Leads & Funnel` tab.
 
 ---
 

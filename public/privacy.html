@@ -95,14 +95,16 @@
           <ul>
             <li><code>dp_user</code> (HttpOnly cookie): keeps your phone connected to your active seat and points across games without creating an account. To reset your player identity on your phone, clear site data/cookies for Whisoo in your browser.</li>
             <li><code>dp_host</code> (HttpOnly cookie): authenticates the host’s browser for the active session.</li>
+            <li><code>dp_trial</code> (HttpOnly cookie, 30 days): prevents repeated Free Host Pass abuse from the same browser.</li>
             <li><code>dp_tv_code</code> / <code>dp_tv_token</code> (localStorage on TV browser): keeps an approved TV paired across refreshes.</li>
           </ul>
         </li>
         <li><strong>IP rate-limiting (memory only):</strong> We temporarily track invalid 4-letter room-code attempts in memory for 10 minutes to block automated code-guessing bots.</li>
       </ul>
 
-      <h2>2. Purchases &amp; email</h2>
+      <h2>2. Purchases, Free Host Pass &amp; email</h2>
       <p>When a host buys a prepaid pass through our payment partner (such as Gumroad), the payment provider acts as Merchant of Record and handles card details, billing address, and tax compliance under their own privacy policy. We receive only the order ID, product purchased, and buyer email address so we can mint and email your single-use host key(s).</p>
+      <p>When you request a <strong>Free Host Pass</strong>, we store your email address, optional phone/WhatsApp number (if you choose to share it), referral source (such as UTM parameters), and whether you opted in to marketing updates. We send your transactional Free Host Pass link plus up to two follow-up emails (a 24-hour expiry reminder if unused, and a next-day feedback check-in). Every email includes a <strong>1-click unsubscribe</strong> link, and marketing messages are sent only if you explicitly opt in.</p>
 
       <h2>3. Hidden Word AI clue scoring</h2>
       <p>During <em>Hidden Word</em>, single clue words submitted by players may be sent to an embeddings API (such as OpenAI) solely to calculate semantic similarity percentages. No player names or personal information are sent.</p>

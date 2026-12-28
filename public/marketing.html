@@ -71,7 +71,8 @@
             <a href="#faq" data-drawer-close>FAQ</a>
           </nav>
           <div class="mobile-nav-actions">
-            <a class="btn btn-brass" href="#pricing" data-drawer-close>Get a Pass — from $5.99</a>
+            <button class="btn btn-brass" type="button" data-open-trial data-drawer-close>Try 1 Night Free</button>
+            <a class="btn btn-outline" href="#pricing" data-drawer-close>Get a Pass — from $5.99</a>
             <div class="mobile-nav-pair">
               <a class="btn btn-outline" href="/host" data-app-href="/host">Host a game</a>
               <a class="btn btn-outline" href="/play" data-app-href="/play">Join room</a>
@@ -94,8 +95,8 @@
                 One living-room TV runs the countdowns, reveals, and soundtrack while every player schemes privately from their phone across six high-stakes mind-games. Only the host buys a one-time pass — friends scan a QR code and play free.
               </p>
               <div class="hero-cta-row">
-                <a class="btn btn-brass" href="#pricing">Get a Pass — from $5.99</a>
-                <button class="btn btn-outline" type="button" data-open-demo="0">Watch 4-Step Demo</button>
+                <button class="btn btn-brass" type="button" data-open-trial>Try 1 Night Free</button>
+                <a class="btn btn-outline" href="#pricing">Get a Pass — $5.99</a>
               </div>
               <p class="hero-inline-links">
                 <span>Have a pass? <a href="/host" data-app-href="/host">Host a game</a></span>
@@ -147,9 +148,12 @@
                 <span class="ch-title">Victory Podium</span>
                 <span class="ch-hint">Secret Phrase</span>
               </button>
-              <div class="sim-sync-badge" aria-live="polite">
-                <span class="tally-dot" aria-hidden="true"></span>
-                <span class="mono-label">TV + PHONE SYNCED</span>
+              <div class="sim-bar-right">
+                <button class="sim-demo-btn" type="button" data-open-demo="0">Watch 4-Step Demo</button>
+                <div class="sim-sync-badge" aria-live="polite">
+                  <span class="tally-dot" aria-hidden="true"></span>
+                  <span class="mono-label">TV + PHONE SYNCED</span>
+                </div>
               </div>
             </div>
 
@@ -597,6 +601,16 @@
             </p>
           </div>
 
+          <div class="trial-strip" aria-label="Free Host Pass offer">
+            <div class="trial-strip-copy">
+              <span class="trial-strip-tag">FIRST NIGHT FREE</span>
+              <p>
+                Not sure yet? <strong>Try your first game night free</strong> — all 6 games, up to 8 players, valid 7 days, no card required.
+              </p>
+            </div>
+            <button class="btn btn-brass btn-sm" type="button" data-open-trial>Get a Free Host Pass</button>
+          </div>
+
           <div class="tickets-layout">
             <!-- FEATURED WIDE LEAD TICKET: 5-NIGHT BUNDLE -->
             <article class="ticket ticket-featured" aria-label="5-Night Bundle">
@@ -787,8 +801,8 @@
               <p>Unlock all six games in one locked room for tonight’s crew or your next team social — starting at $5.99, zero subscriptions.</p>
             </div>
             <div class="closing-actions">
-              <a class="btn btn-brass" href="#pricing">Get a Pass — from $5.99</a>
-              <a class="btn btn-outline" href="/host" data-app-href="/host">Host a Game</a>
+              <button class="btn btn-brass" type="button" data-open-trial>Try 1 Night Free</button>
+              <a class="btn btn-outline" href="#pricing">See Passes — $5.99</a>
               <button class="btn btn-outline" type="button" data-open-demo="0">Watch 4-Step Demo</button>
             </div>
           </div>
@@ -851,6 +865,95 @@
         <div class="modal-actions">
           <a class="btn btn-brass" href="#pricing" id="demo-buy-link">Get a Pass — from $5.99</a>
           <a class="btn btn-outline" href="/host" data-app-href="/host">Host a Game</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================ PROGRESSIVE 2-STEP FREE TRIAL MODAL ============================ -->
+    <div class="modal-backdrop" id="trial-modal" hidden role="dialog" aria-modal="true" aria-labelledby="trial-modal-title">
+      <div class="modal-surface modal-compact" tabindex="-1">
+        <!-- STEP 1: EMAIL CAPTURE -->
+        <div id="trial-step-1">
+          <div class="modal-top">
+            <div class="modal-top-left">
+              <span class="tally-dot is-brass" aria-hidden="true"></span>
+              <span class="mono-tag">FREE HOST PASS · NO CARD</span>
+            </div>
+            <button type="button" class="modal-close" data-trial-close aria-label="Close free trial dialog">✕</button>
+          </div>
+          <h3 class="modal-title" id="trial-modal-title">Try your first game night free.</h3>
+          <div class="trial-spec-row">
+            <span>All 6 games</span>
+            <span>Up to 8 players</span>
+            <span>Valid 7 days</span>
+          </div>
+          <form class="trial-form" id="trial-email-form" novalidate>
+            <label class="trial-field">
+              <span class="trial-label">Your email address</span>
+              <input
+                class="trial-input"
+                id="trial-email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                inputmode="email"
+                placeholder="you@example.com"
+                required
+              />
+            </label>
+            <div class="trial-hp" aria-hidden="true">
+              <label for="trial-website">Website</label>
+              <input id="trial-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+            <label class="trial-check">
+              <input id="trial-marketing-optin" type="checkbox" />
+              <span>Send me new game releases &amp; party tips (optional)</span>
+            </label>
+            <p class="trial-error" id="trial-error" role="alert" hidden></p>
+            <button class="btn btn-brass trial-submit" id="trial-submit" type="submit">Email My Free Pass</button>
+            <p class="trial-micro">We email a 1-click host link directly to your inbox. Friends always join free.</p>
+          </form>
+        </div>
+
+        <!-- STEP 2: INBOX CONFIRMATION + OPTIONAL PHONE / WHATSAPP CAPTURE -->
+        <div id="trial-step-2" hidden>
+          <div class="modal-top">
+            <div class="modal-top-left">
+              <span class="tally-dot is-emerald" aria-hidden="true"></span>
+              <span class="mono-tag">PASS SENT · CHECK YOUR INBOX</span>
+            </div>
+            <button type="button" class="modal-close" data-trial-close aria-label="Close free trial dialog">✕</button>
+          </div>
+          <h3 class="modal-title" id="trial-sent-title">Check your inbox!</h3>
+          <p class="trial-sent-copy" id="trial-sent-copy">
+            We emailed your 1-click Free Host Pass to <strong id="trial-sent-email"></strong>. Open it on your laptop or phone anytime in the next 7 days (all 6 games, up to 8 players).
+          </p>
+
+          <div class="trial-phone-box" id="trial-phone-box">
+            <p class="trial-phone-head">Want new game drops on WhatsApp or SMS? <span>(Optional)</span></p>
+            <form class="trial-phone-form" id="trial-phone-form" novalidate>
+              <div class="trial-phone-row">
+                <input
+                  class="trial-input"
+                  id="trial-phone"
+                  name="phone"
+                  type="tel"
+                  autocomplete="tel"
+                  inputmode="tel"
+                  placeholder="+1 555 019 2834"
+                  aria-label="Phone or WhatsApp number (optional)"
+                />
+                <button class="btn btn-outline btn-sm" id="trial-phone-submit" type="submit">Save</button>
+              </div>
+              <p class="trial-error" id="trial-phone-error" role="alert" hidden></p>
+            </form>
+            <p class="trial-phone-ok" id="trial-phone-ok" hidden></p>
+          </div>
+
+          <div class="modal-actions">
+            <button class="btn btn-brass" type="button" data-trial-close id="trial-done-btn">Done</button>
+            <a class="btn btn-outline" href="/host" data-app-href="/host">Open Host Dashboard</a>
+          </div>
         </div>
       </div>
     </div>

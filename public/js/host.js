@@ -356,9 +356,14 @@ function buyPassUrl() {
   return /^play\.whisoo\.com$/i.test(location.hostname) ? 'https://whisoo.com/#pricing' : '/#pricing';
 }
 
+function trialPassUrl() {
+  return /^play\.whisoo\.com$/i.test(location.hostname) ? 'https://whisoo.com/?trial=1' : '/?trial=1';
+}
+
 function renderCreate() {
   document.title = 'Host — Whisoo';
   const passHref = buyPassUrl();
+  const trialHref = trialPassUrl();
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
@@ -368,14 +373,15 @@ function renderCreate() {
       </header>
       <div class="card auth-card host-pass-cta">
         <div class="hpc-copy">
-          <span class="pill">No subscriptions</span>
+          <span class="pill">First night free</span>
           <div>
-            <b>Need a session creation key?</b>
-            <span>Grab a prepaid Game Night Pass (from $5.99) — friends always join free.</span>
+            <b>Need a host key?</b>
+            <span>Try 1 night free (up to 8 players) or grab a prepaid pass from $5.99.</span>
           </div>
         </div>
         <div class="hpc-actions">
-          <a class="btn primary small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass</a>
+          <a class="btn primary small" id="try-free-cta" href="${esc(trialHref)}">Try 1 Night Free</a>
+          <a class="btn ghost small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass</a>
           <a class="btn ghost small" href="/play">Join as Player</a>
         </div>
       </div>
@@ -673,6 +679,21 @@ function renderFinalView(p) {
         <p class="muted">${esc(String(topPts))} point${Math.abs(Number(topPts)) === 1 ? '' : 's'} · ${ranking.length} player${ranking.length === 1 ? '' : 's'} · ${hist} game${hist === 1 ? '' : 's'} played</p>
         ${quoteHTML}
       </section>
+      ${
+        s.tier === 'trial'
+          ? `<section class="trial-upgrade-card" aria-label="Upgrade after free night">
+              <div class="tuc-copy">
+                <span class="tuc-tag">FREE HOST PASS COMPLETE</span>
+                <h3>That was your free night — keep the rivalry going.</h3>
+                <p>Unlock up to 12 players (or 40 for parties) with zero subscriptions. Friends still play free.</p>
+              </div>
+              <div class="tuc-actions">
+                <a class="tuc-btn-primary" href="${esc(buyPassUrl())}" target="_blank" rel="noopener">Get Next Night — $5.99</a>
+                <a class="tuc-btn-secondary" href="${esc(buyPassUrl())}" target="_blank" rel="noopener">5-Night Bundle — $15.99</a>
+              </div>
+            </section>`
+          : ''
+      }
       <section class="card">
         <div class="card-head"><h2>Final ranking</h2><span class="muted small">live on the TV and every phone</span></div>
         <div class="final-rows">
@@ -772,8 +793,13 @@ function renderMembersCard(s, meta, g) {
     <section class="card">
       <div class="card-head">
         <h2>Members</h2>
-        <span class="pill ${ready ? 'live' : ''}">${n} joined${meta ? ` · needs ${limitLabel}` : ''}</span>
+        <span class="pill ${ready ? 'live' : ''}">${n}${s.maxPlayers ? ` / ${s.maxPlayers}` : ''} joined${meta ? ` · needs ${limitLabel}` : ''}</span>
       </div>
+      ${
+        s.tier === 'trial' && s.maxPlayers && n >= s.maxPlayers
+          ? `<p class="trial-cap-note">Free night cap reached (${n}/${s.maxPlayers}). <a href="${esc(buyPassUrl())}" target="_blank" rel="noopener">Paid passes</a> support 12–40 players.</p>`
+          : ''
+      }
       <div class="members-list">
         ${
           n === 0

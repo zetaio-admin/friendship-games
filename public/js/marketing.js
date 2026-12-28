@@ -5,7 +5,7 @@
 // - Live prepaid pass Gumroad checkout hydration from /api/billing/plans (+ fallback modal when disabled)
 // - 4-Step Interactive Demo Modal with explicit Pause/Play toggle, Escape/backdrop close, focus restoration
 
-import { detectBase, apiGet } from '/js/shared/conn.js';
+import { detectBase, apiGet, apiPost } from '/js/shared/conn.js';
 
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -858,9 +858,249 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeDemo();
     closePassModal();
+    closeTrialModal();
     setMobileDrawer(false);
   }
 });
+
+// ---------------------------------------------------------------------------
+// 6. Silent UTM / Referrer Funnel Capture + Progressive 2-Step Free Trial Modal
+// ---------------------------------------------------------------------------
+const UTM_STORAGE_KEY = 'whisoo_utm_v1';
+const VISIT_SENT_KEY = 'whisoo_visit_sent_v1';
+
+function captureAttribution() {
+  let saved = {};
+  try {
+    saved = JSON.parse(sessionStorage.getItem(UTM_STORAGE_KEY) || '{}') || {};
+  } catch {}
+  const sp = new URLSearchParams(location.search);
+  const next = {
+    utmSource: sp.get('utm_source') || saved.utmSource || '',
+    utmMedium: sp.get('utm_medium') || saved.utmMedium || '',
+    utmCampaign: sp.get('utm_campaign') || saved.utmCampaign || '',
+    utmContent: sp.get('utm_content') || saved.utmContent || '',
+    referrer: saved.referrer || document.referrer || '',
+  };
+  try {
+    sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+const attribution = captureAttribution();
+
+(async function recordLandingVisit() {
+  try {
+    if (sessionStorage.getItem(VISIT_SENT_KEY)) return;
+    sessionStorage.setItem(VISIT_SENT_KEY, '1');
+    const base = await detectBase();
+    apiPost(base, '/funnel/visit', {
+      utmSource: attribution.utmSource,
+      referrer: attribution.referrer,
+    }).catch(() => {});
+  } catch {}
+})();
+
+const trialModal = document.getElementById('trial-modal');
+const trialStep1 = document.getElementById('trial-step-1');
+const trialStep2 = document.getElementById('trial-step-2');
+const trialEmailForm = document.getElementById('trial-email-form');
+const trialEmailInput = document.getElementById('trial-email');
+const trialWebsiteInput = document.getElementById('trial-website');
+const trialMarketingOptIn = document.getElementById('trial-marketing-optin');
+const trialError = document.getElementById('trial-error');
+const trialSubmitBtn = document.getElementById('trial-submit');
+const trialSentTitle = document.getElementById('trial-sent-title');
+const trialSentEmail = document.getElementById('trial-sent-email');
+const trialSentCopy = document.getElementById('trial-sent-copy');
+const trialPhoneBox = document.getElementById('trial-phone-box');
+const trialPhoneForm = document.getElementById('trial-phone-form');
+const trialPhoneInput = document.getElementById('trial-phone');
+const trialPhoneSubmitBtn = document.getElementById('trial-phone-submit');
+const trialPhoneError = document.getElementById('trial-phone-error');
+const trialPhoneOk = document.getElementById('trial-phone-ok');
+
+let lastTrialTrigger = null;
+let currentLeadToken = '';
+let trialBusy = false;
+let trialPhoneBusy = false;
+
+function resetTrialModalToStep1() {
+  if (trialStep1) trialStep1.hidden = false;
+  if (trialStep2) trialStep2.hidden = true;
+  if (trialError) {
+    trialError.textContent = '';
+    trialError.hidden = true;
+  }
+  if (trialPhoneError) {
+    trialPhoneError.textContent = '';
+    trialPhoneError.hidden = true;
+  }
+  if (trialPhoneOk) {
+    trialPhoneOk.textContent = '';
+    trialPhoneOk.hidden = true;
+  }
+  if (trialPhoneForm) trialPhoneForm.hidden = false;
+  if (trialPhoneBox) trialPhoneBox.hidden = false;
+}
+
+function openTrialModal(triggerEl = null) {
+  if (!trialModal) return;
+  lastTrialTrigger = triggerEl || document.activeElement;
+  resetTrialModalToStep1();
+  trialModal.hidden = false;
+  requestAnimationFrame(() => trialEmailInput?.focus());
+}
+
+function closeTrialModal() {
+  if (!trialModal || trialModal.hidden) return;
+  trialModal.hidden = true;
+  if (lastTrialTrigger && typeof lastTrialTrigger.focus === 'function') {
+    lastTrialTrigger.focus();
+  }
+  lastTrialTrigger = null;
+}
+
+document.querySelectorAll('[data-open-trial]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    openTrialModal(btn);
+  });
+});
+
+document.querySelectorAll('[data-trial-close]').forEach((btn) => {
+  btn.addEventListener('click', closeTrialModal);
+});
+
+trialModal?.addEventListener('click', (e) => {
+  if (e.target === trialModal) closeTrialModal();
+});
+
+trialEmailForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (trialBusy) return;
+  const email = String(trialEmailInput?.value || '').trim();
+  if (!email) {
+    if (trialError) {
+      trialError.textContent = 'Please enter your email address.';
+      trialError.hidden = false;
+    }
+    trialEmailInput?.focus();
+    return;
+  }
+  trialBusy = true;
+  if (trialError) trialError.hidden = true;
+  if (trialSubmitBtn) {
+    trialSubmitBtn.disabled = true;
+    trialSubmitBtn.textContent = 'Sending pass…';
+  }
+  try {
+    const base = await detectBase();
+    const res = await apiPost(base, '/trial/claim', {
+      email,
+      website: String(trialWebsiteInput?.value || ''),
+      marketingOptIn: !!trialMarketingOptIn?.checked,
+      utmSource: attribution.utmSource,
+      utmMedium: attribution.utmMedium,
+      utmCampaign: attribution.utmCampaign,
+      utmContent: attribution.utmContent,
+      referrer: attribution.referrer,
+    });
+    if (!res.ok) {
+      if (trialError) {
+        trialError.textContent = res.error || 'Could not send your Free Host Pass. Please try again.';
+        trialError.hidden = false;
+      }
+      return;
+    }
+    currentLeadToken = res.json?.leadToken || '';
+    if (trialSentTitle) {
+      trialSentTitle.textContent = res.json?.resent ? 'Pass re-sent — check your inbox!' : 'Check your inbox!';
+    }
+    if (trialSentEmail) trialSentEmail.textContent = res.json?.email || email;
+    if (trialSentCopy && res.json?.alreadySent) {
+      trialSentCopy.innerHTML = `We already sent your 1-click Free Host Pass to <strong>${esc(res.json.email || email)}</strong>. Check your inbox (and spam folder) — it’s valid for 7 days.`;
+    } else if (trialSentCopy) {
+      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next 7 days (all 6 games, up to 8 players).`;
+    }
+    if (trialPhoneBox) {
+      trialPhoneBox.hidden = !currentLeadToken || !!res.json?.hasPhone;
+    }
+    if (trialStep1) trialStep1.hidden = true;
+    if (trialStep2) trialStep2.hidden = false;
+    requestAnimationFrame(() => {
+      if (trialPhoneBox && !trialPhoneBox.hidden) trialPhoneInput?.focus();
+      else document.getElementById('trial-done-btn')?.focus();
+    });
+  } catch {
+    if (trialError) {
+      trialError.textContent = 'Network error. Please check your connection and try again.';
+      trialError.hidden = false;
+    }
+  } finally {
+    trialBusy = false;
+    if (trialSubmitBtn) {
+      trialSubmitBtn.disabled = false;
+      trialSubmitBtn.textContent = 'Email My Free Pass';
+    }
+  }
+});
+
+trialPhoneForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (trialPhoneBusy || !currentLeadToken) return;
+  const phone = String(trialPhoneInput?.value || '').trim();
+  if (!phone) {
+    if (trialPhoneError) {
+      trialPhoneError.textContent = 'Enter a phone or WhatsApp number, or tap Done to skip.';
+      trialPhoneError.hidden = false;
+    }
+    return;
+  }
+  trialPhoneBusy = true;
+  if (trialPhoneError) trialPhoneError.hidden = true;
+  if (trialPhoneSubmitBtn) {
+    trialPhoneSubmitBtn.disabled = true;
+    trialPhoneSubmitBtn.textContent = 'Saving…';
+  }
+  try {
+    const base = await detectBase();
+    const res = await apiPost(base, '/trial/phone', {
+      leadToken: currentLeadToken,
+      phone,
+      phoneOptIn: true,
+    });
+    if (!res.ok) {
+      if (trialPhoneError) {
+        trialPhoneError.textContent = res.error || 'Could not save your number.';
+        trialPhoneError.hidden = false;
+      }
+      return;
+    }
+    if (trialPhoneForm) trialPhoneForm.hidden = true;
+    if (trialPhoneOk) {
+      trialPhoneOk.textContent = `✓ Saved (${res.json?.phone || phone}) — we’ll only ping you for major game drops.`;
+      trialPhoneOk.hidden = false;
+    }
+  } catch {
+    if (trialPhoneError) {
+      trialPhoneError.textContent = 'Network error — try again.';
+      trialPhoneError.hidden = false;
+    }
+  } finally {
+    trialPhoneBusy = false;
+    if (trialPhoneSubmitBtn) {
+      trialPhoneSubmitBtn.disabled = false;
+      trialPhoneSubmitBtn.textContent = 'Save';
+    }
+  }
+});
+
+// Auto-open Free Trial modal when linked via /?trial=1 (e.g. from /host)
+if (new URLSearchParams(location.search).get('trial') === '1') {
+  openTrialModal();
+}
 
 // Dynamic copyright year
 const yearEl = document.getElementById('year');

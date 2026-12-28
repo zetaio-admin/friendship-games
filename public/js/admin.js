@@ -24,6 +24,7 @@ let logState = null;
 // Admin sections (tabs). Default is numbers + sessions; the hash deep-links a tab.
 const ADMIN_TABS = [
   { id: 'sessions', label: 'Sessions' },
+  { id: 'leads', label: 'Leads & Funnel' },
   { id: 'test-bench', label: 'Test bench' },
   { id: 'keys', label: 'Keys' },
   { id: 'users', label: 'Users & points' },
@@ -450,7 +451,28 @@ function renderOverview() {
   const testRooms = sessions.filter((s) => s.status === 'open' && s.sandbox);
   const gameTitle = (id) => (d.games || []).find((g) => g.id === id)?.title || id;
   const unusedKeys = d.keys.filter((k) => !k.usedAt && !k.revokedAt).length;
-  const tabCount = (id) => (id === 'sessions' ? String(sessions.length) : id === 'keys' ? String(unusedKeys || d.keys.length) : '');
+  const leadsList = Array.isArray(d.leads) ? d.leads : [];
+  const funnel = d.funnel || { totals: {}, bySource: {} };
+  const fTotals = funnel.totals || {};
+  const fSources = Object.entries(funnel.bySource || {}).sort(
+    (a, b) => (b[1].trial_claimed || b[1].landing_visit || 0) - (a[1].trial_claimed || a[1].landing_visit || 0),
+  );
+  const pct = (num, den) => (den > 0 ? `${Math.round((num / den) * 100)}%` : '—');
+  const leadStatusBadge = (st) => {
+    if (st === 'paid') return '<span class="pill live">Paid</span>';
+    if (st === 'played') return '<span class="pill gold">Played</span>';
+    if (st === 'redeemed') return '<span class="pill blue">Redeemed</span>';
+    if (st === 'expired') return '<span class="pill red">Expired</span>';
+    return '<span class="pill">Sent</span>';
+  };
+  const tabCount = (id) =>
+    id === 'sessions'
+      ? String(sessions.length)
+      : id === 'leads'
+        ? String(leadsList.length)
+        : id === 'keys'
+          ? String(unusedKeys || d.keys.length)
+          : '';
   const panel = (id, inner) =>
     `<section class="admin-panel" id="apanel-${id}" data-admin-panel="${id}" role="tabpanel" aria-labelledby="atab-${id}" ${adminTab === id ? '' : 'hidden'}>${inner}</section>`;
   app.innerHTML = `
@@ -493,6 +515,100 @@ function renderOverview() {
                 : `<p class="empty-note">No sessions yet. Generate a creation key in the <button type="button" class="linklike" data-goto-tab="keys">Keys</button> tab and give it to a host.</p>`
             }
           </div>
+        </section>`,
+      )}
+
+      ${panel(
+        'leads',
+        `<section class="card admin-card sessions-card">
+          <div class="card-head">
+            <h2>Validation funnel</h2>
+            <span class="muted small">Visits → Claimed → Phone → Redeemed → Played → Paid</span>
+          </div>
+          <div class="funnel-grid">
+            <div class="funnel-step">
+              <span>Visits</span>
+              <b>${fTotals.landing_visit || 0}</b>
+              <small>landing</small>
+            </div>
+            <div class="funnel-step">
+              <span>Claimed</span>
+              <b>${fTotals.trial_claimed || 0}</b>
+              <small>${pct(fTotals.trial_claimed || 0, fTotals.landing_visit || 0)} of visits</small>
+            </div>
+            <div class="funnel-step">
+              <span>Phone</span>
+              <b>${fTotals.phone_captured || 0}</b>
+              <small>${pct(fTotals.phone_captured || 0, fTotals.trial_claimed || 0)} of trials</small>
+            </div>
+            <div class="funnel-step">
+              <span>Redeemed</span>
+              <b>${fTotals.key_redeemed || 0}</b>
+              <small>${pct(fTotals.key_redeemed || 0, fTotals.trial_claimed || 0)} of trials</small>
+            </div>
+            <div class="funnel-step">
+              <span>Played</span>
+              <b>${fTotals.game_finished || 0}</b>
+              <small>${pct(fTotals.game_finished || 0, fTotals.key_redeemed || 0)} of hosts</small>
+            </div>
+            <div class="funnel-step is-gold">
+              <span>Paid</span>
+              <b>${fTotals.paid_pass_bought || 0}</b>
+              <small>${pct(fTotals.paid_pass_bought || 0, fTotals.game_finished || 0)} of played</small>
+            </div>
+          </div>
+          ${
+            fSources.length
+              ? `<div class="funnel-sources">
+                  <span class="fs-label">By source</span>
+                  ${fSources
+                    .slice(0, 10)
+                    .map(
+                      ([src, counts]) =>
+                        `<span class="fs-chip"><b>${esc(src)}</b> ${counts.landing_visit || 0}v · ${counts.trial_claimed || 0}t · ${counts.game_finished || 0}p · ${counts.paid_pass_bought || 0}$</span>`,
+                    )
+                    .join('')}
+                </div>`
+              : ''
+          }
+        </section>
+
+        <section class="card admin-card sessions-card" style="margin-top:14px">
+          <div class="card-head">
+            <div>
+              <h2>Trial leads</h2>
+              <span class="muted small">${leadsList.length} total · ${leadsList.filter((l) => l.phone).length} with phone · ${leadsList.filter((l) => l.marketingOptIn && !l.unsubscribedAt).length} email opt-in</span>
+            </div>
+            <a class="btn small primary" href="${esc(base)}/api/admin/leads.csv" download="whisoo-leads.csv">Export CSV</a>
+          </div>
+          ${
+            leadsList.length
+              ? `<div class="leads-ledger">
+                  ${leadsList
+                    .map(
+                      (l) => `<div class="lead-row">
+                        <div class="lr-main">
+                          <div class="lr-email-line">
+                            <span class="lr-email">${esc(l.email)}</span>
+                            ${leadStatusBadge(l.status)}
+                            ${l.unsubscribedAt ? '<span class="pill red">Unsubscribed</span>' : ''}
+                            ${l.marketingOptIn && !l.unsubscribedAt ? '<span class="pill">Email opt-in</span>' : ''}
+                            ${l.phone ? `<span class="pill blue">${esc(l.phone)}</span>` : ''}
+                          </div>
+                          <div class="lr-sub">
+                            <span>Source: <b>${esc(l.source || 'direct')}</b>${l.utmCampaign ? ` (${esc(l.utmCampaign)})` : ''}</span>
+                            <span>Claimed ${esc(fmtWhen(l.createdAt))}</span>
+                            ${l.sessionCreatedAt ? `<span>Redeemed ${esc(fmtWhen(l.sessionCreatedAt))}</span>` : ''}
+                            ${l.gameFinishedAt ? `<span>Played ${esc(fmtWhen(l.gameFinishedAt))}</span>` : ''}
+                            ${l.paidOrderId ? `<span>Order ${esc(l.paidOrderId)}</span>` : ''}
+                          </div>
+                        </div>
+                      </div>`,
+                    )
+                    .join('')}
+                </div>`
+              : '<p class="empty-note">No Free Host Pass leads yet. Share whisoo.com/?utm_source=... to start tracking conversions.</p>'
+          }
         </section>`,
       )}
 

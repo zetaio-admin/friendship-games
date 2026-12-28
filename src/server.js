@@ -25,6 +25,19 @@ import {
   parseBillingWebhook,
   sendPassEmail,
 } from './billing.js';
+import {
+  TRIAL_PLAN,
+  normalizeEmail,
+  normalizePhone,
+  cleanUtm,
+  deriveSource,
+  makeToken,
+  leadStatus,
+  leadsToCsv,
+  sendTrialPassEmail,
+  sendTrialExpiryReminderEmail,
+  sendTrialFollowupEmail,
+} from './leads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -212,10 +225,102 @@ export function createAppServer(options = {}) {
   app.disable('x-powered-by');
   app.set('trust proxy', true);
   const env = options.env || process.env;
+  const fetchImpl = options.fetchImpl || fetch;
   const rawAdminPath = String(env.ADMIN_PATH || '/admin').trim();
   const cleanedAdmin = rawAdminPath.replace(/^\/+|\/+$/g, '');
   const adminPath = cleanedAdmin ? `/${cleanedAdmin}` : '/admin';
   const isMarketingApex = (req) => /^(www\.)?whisoo\.com$/i.test(String(req.hostname || '').trim());
+
+  const TRIAL_IP_WINDOW_MS = options.trialIpWindowMs ?? 7 * 24 * 60 * 60 * 1000;
+  const TRIAL_IP_MAX = options.trialIpMax ?? 2;
+  const TRIAL_RESEND_COOLDOWN_MS = options.trialResendCooldownMs ?? 15 * 60 * 1000;
+  const TRIAL_COOKIE_MS = 30 * 24 * 60 * 60 * 1000;
+  const trialClaimsByIp = new Map(); // ip -> number[] timestamps
+
+  function pruneTrialClaims(ip, now = Date.now()) {
+    const list = trialClaimsByIp.get(ip);
+    if (!list) return [];
+    const fresh = list.filter((ts) => now - ts < TRIAL_IP_WINDOW_MS);
+    if (fresh.length) trialClaimsByIp.set(ip, fresh);
+    else trialClaimsByIp.delete(ip);
+    return fresh;
+  }
+
+  function hostBaseUrlFor(req) {
+    if (env.PUBLIC_URL) return String(env.PUBLIC_URL).replace(/\/$/, '');
+    if (req) return `${req.protocol}://${req.get('host')}`;
+    return 'https://play.whisoo.com';
+  }
+
+  function marketingBaseUrlFor(req) {
+    if (env.MARKETING_URL) return String(env.MARKETING_URL).replace(/\/$/, '');
+    if (req && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(String(req.get('host') || ''))) {
+      return `${req.protocol}://${req.get('host')}`;
+    }
+    return 'https://whisoo.com';
+  }
+
+  function unsubUrlFor(req, unsubToken) {
+    return `${hostBaseUrlFor(req)}/api/leads/unsubscribe?token=${encodeURIComponent(unsubToken)}`;
+  }
+
+  async function runLifecycleEmailSweep(now = Date.now()) {
+    let remindersSent = 0;
+    let followupsSent = 0;
+    const leads = await data.listLeads();
+    const hostBase = String(env.PUBLIC_URL || 'https://play.whisoo.com').replace(/\/$/, '');
+    const marketingBase = String(env.MARKETING_URL || 'https://whisoo.com').replace(/\/$/, '');
+    for (const lead of leads) {
+      if (!lead || lead.unsubscribedAt || lead.paidOrderId || !lead.email) continue;
+      const unsubUrl = `${hostBase}/api/leads/unsubscribe?token=${encodeURIComponent(lead.unsubscribeToken || '')}`;
+      // Day-6 unused key expiry reminder (within 24h before expiry)
+      if (!lead.sessionCreatedAt && !lead.expiryReminderSentAt && lead.keyId && lead.keyExpiresAt) {
+        const remaining = lead.keyExpiresAt - now;
+        if (remaining > 0 && remaining <= 24 * 60 * 60 * 1000) {
+          const key = await data.getKey(lead.keyId);
+          if (key && !key.usedAt && !key.revokedAt) {
+            const res = await sendTrialExpiryReminderEmail({
+              to: lead.email,
+              keyId: key.id,
+              hostBaseUrl: hostBase,
+              unsubUrl,
+              env,
+              fetchImpl,
+            });
+            if (res.sent) {
+              lead.expiryReminderSentAt = now;
+              await data.saveLead(lead);
+              remindersSent += 1;
+            }
+          }
+        }
+      }
+      // Next-day (~20h) post-session feedback + upgrade follow-up
+      const sessionAnchor = lead.gameFinishedAt || lead.sessionCreatedAt;
+      if (sessionAnchor && !lead.followupSentAt && now - sessionAnchor >= 20 * 60 * 60 * 1000) {
+        const res = await sendTrialFollowupEmail({
+          to: lead.email,
+          marketingUrl: marketingBase,
+          unsubUrl,
+          env,
+          fetchImpl,
+        });
+        if (res.sent) {
+          lead.followupSentAt = now;
+          await data.saveLead(lead);
+          followupsSent += 1;
+        }
+      }
+    }
+    return { remindersSent, followupsSent };
+  }
+
+  const lifecycleSweepTimer = options.disableLifecycleTimer
+    ? null
+    : setInterval(() => {
+        runLifecycleEmailSweep().catch((err) => logErr('[leads] lifecycle sweep:', err?.message || err));
+      }, 60 * 60 * 1000);
+  lifecycleSweepTimer?.unref?.();
   app.use(
     express.json({
       limit: '64kb',
@@ -919,6 +1024,18 @@ export function createAppServer(options = {}) {
     }
     room.settled = true;
     await saveSessionCached(session);
+    if (!session.sandbox) {
+      if (session.tier === 'trial') {
+        const lead = await data.findLeadBySessionId(session.id);
+        if (lead && !lead.gameFinishedAt) {
+          lead.gameFinishedAt = now;
+          await data.saveLead(lead);
+          await data.recordFunnelEvent('game_finished', lead.source || 'direct');
+        }
+      } else if ((session.history || []).length === 1) {
+        await data.recordFunnelEvent('game_finished', 'paid');
+      }
+    }
   }
 
   function sessionScoreFor(session, userId) {
@@ -2133,12 +2250,31 @@ export function createAppServer(options = {}) {
   }
 
   async function buildAdminOverview() {
-    const [settings, keys, sessions, users] = await Promise.all([
+    const [settings, keys, sessions, users, rawLeads, funnel] = await Promise.all([
       data.getSettings(),
       data.listKeys(),
       data.listSessions(),
       data.listUsers(),
+      data.listLeads(),
+      data.getFunnel(),
     ]);
+    const keyById = new Map(keys.map((k) => [k.id, k]));
+    const leads = rawLeads.map((l) => ({
+      email: l.email,
+      phone: l.phone || '',
+      marketingOptIn: !!l.marketingOptIn,
+      phoneOptIn: !!l.phoneOptIn,
+      unsubscribedAt: l.unsubscribedAt || null,
+      source: l.source || 'direct',
+      utmMedium: l.utmMedium || '',
+      utmCampaign: l.utmCampaign || '',
+      status: leadStatus(l, keyById.get(l.keyId)),
+      createdAt: l.createdAt || null,
+      sessionCreatedAt: l.sessionCreatedAt || null,
+      gameFinishedAt: l.gameFinishedAt || null,
+      paidOrderId: l.paidOrderId || null,
+      keyExpiresAt: l.keyExpiresAt || null,
+    }));
     const humans = users.filter((u) => !u.bot);
     const rooms = new Map();
     for (const s of sessions) {
@@ -2204,8 +2340,11 @@ export function createAppServer(options = {}) {
       sessions: sessionRows,
       users: humans.map(publicUser).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)),
       games: listGameMetas(),
+      leads,
+      funnel,
       stats: {
         users: humans.length,
+        leads: leads.length,
         // Sandbox rooms from the Game test bench are not part of platform stats.
         openSessions: sessions.filter((s) => s.status === 'open' && !s.sandbox).length,
         totalGamesPlayed: sessions.filter((s) => !s.sandbox).reduce((a, s) => a + (s.history || []).length, 0),
@@ -2478,6 +2617,19 @@ export function createAppServer(options = {}) {
       }
       const session = outcome.session;
       setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
+      const lead = await data.findLeadByKeyId(keyId);
+      if (lead) {
+        lead.sessionId = session.id;
+        lead.sessionCode = session.code;
+        lead.sessionCreatedAt = Date.now();
+        await data.saveLead(lead);
+        const src = lead.source || 'direct';
+        await data.recordFunnelEvent('key_redeemed', src);
+        await data.recordFunnelEvent('session_created', src);
+      } else {
+        await data.recordFunnelEvent('key_redeemed', 'paid');
+        await data.recordFunnelEvent('session_created', 'paid');
+      }
       log(`[session] "${session.name}" created by ${session.hostName} · code ${session.code} · starting points ${session.startingPoints}`);
       res.json({
         ok: true,
@@ -2606,12 +2758,321 @@ export function createAppServer(options = {}) {
         };
         await data.saveBillingOrder(order);
         if (parsed.buyerEmail) {
-          sendPassEmail({ to: parsed.buyerEmail, plan, keys, env }).catch(() => {});
+          sendPassEmail({ to: parsed.buyerEmail, plan, keys, env, fetchImpl }).catch(() => {});
         }
+        let funnelSource = 'direct';
+        if (parsed.buyerEmail) {
+          const norm = normalizeEmail(parsed.buyerEmail);
+          if (norm.ok) {
+            const lead = await data.getLead(norm.canonical);
+            if (lead) {
+              lead.paidOrderId = parsed.orderId;
+              lead.paidAt = Date.now();
+              await data.saveLead(lead);
+              funnelSource = lead.source || 'direct';
+            }
+          }
+        }
+        await data.recordFunnelEvent('paid_pass_bought', funnelSource);
         log(`[billing] ${provider} order ${parsed.orderId} → minted ${keys.length} ${plan.id} key(s)`);
         return { order, duplicate: false };
       });
       res.json({ ok: true, orderId: result.order.orderId, keyCount: result.order.keyIds.length, duplicate: result.duplicate });
+    }),
+  );
+
+  // ---- Free Host Pass (Trial) + Marketing Funnel + Unsubscribe -----------------
+  api.post(
+    '/funnel/visit',
+    wrap(async (req, res) => {
+      const source = deriveSource({
+        utmSource: req.body?.utmSource,
+        referrer: req.body?.referrer,
+      });
+      await data.recordFunnelEvent('landing_visit', source);
+      res.json({ ok: true, source });
+    }),
+  );
+
+  api.post(
+    '/trial/claim',
+    wrap(async (req, res) => {
+      // Silent honeypot for spam bots: pretend success without minting or emailing.
+      if (String(req.body?.website || req.body?.company || '').trim()) {
+        res.json({
+          ok: true,
+          email: String(req.body?.email || '').trim().toLowerCase(),
+          message: 'Check your inbox! We sent your 1-click Free Host Pass link.',
+        });
+        return;
+      }
+
+      const norm = normalizeEmail(req.body?.email);
+      if (!norm.ok) {
+        res.status(400).json({ ok: false, error: norm.error });
+        return;
+      }
+
+      const ip = clientIpFromReq(req);
+      const cookies = parseCookies(req.headers.cookie);
+      const marketingOptIn = !!req.body?.marketingOptIn;
+      const utmSource = cleanUtm(req.body?.utmSource, 48);
+      const utmMedium = cleanUtm(req.body?.utmMedium, 48);
+      const utmCampaign = cleanUtm(req.body?.utmCampaign, 64);
+      const utmContent = cleanUtm(req.body?.utmContent, 64);
+      const referrer = cleanUtm(req.body?.referrer, 120);
+      const source = deriveSource({ utmSource, referrer });
+      const hostBaseUrl = hostBaseUrlFor(req);
+
+      const outcome = await withKeyLock(`trial:${norm.canonical}`, async () => {
+        const now = Date.now();
+        const existing = await data.getLead(norm.canonical);
+        if (existing) {
+          const existingKey = existing.keyId ? await data.getKey(existing.keyId) : null;
+          const keyStillUsable =
+            existingKey && !existingKey.usedAt && !existingKey.revokedAt && (!existingKey.expiresAt || existingKey.expiresAt > now);
+          if (!keyStillUsable) {
+            return {
+              status: 409,
+              body: {
+                ok: false,
+                alreadyClaimed: true,
+                error: 'This email has already used its Free Host Pass. Grab a Game Night Pass ($5.99) anytime — friends still play free.',
+              },
+            };
+          }
+          const sinceLast = now - (existing.lastEmailSentAt || existing.createdAt || 0);
+          if (sinceLast < TRIAL_RESEND_COOLDOWN_MS) {
+            return {
+              status: 200,
+              body: {
+                ok: true,
+                resent: false,
+                alreadySent: true,
+                email: existing.email,
+                leadToken: existing.leadToken,
+                hasPhone: !!existing.phone,
+                maxPlayers: TRIAL_PLAN.maxPlayers,
+                keyValidDays: TRIAL_PLAN.keyValidDays,
+                message: 'We already emailed your Free Host Pass — check your inbox (and spam folder).',
+              },
+            };
+          }
+          const mail = await sendTrialPassEmail({
+            to: existing.email,
+            keyId: existingKey.id,
+            expiresAt: existingKey.expiresAt,
+            hostBaseUrl,
+            unsubUrl: unsubUrlFor(req, existing.unsubscribeToken),
+            env,
+            fetchImpl,
+          });
+          const resendConfigured = !!(String(env.RESEND_API_KEY || '').trim() && String(env.EMAIL_FROM || '').trim());
+          if (resendConfigured && !mail.sent) {
+            return {
+              status: 502,
+              body: { ok: false, error: 'Could not resend your pass right now. Please try again in a minute.' },
+            };
+          }
+          existing.lastEmailSentAt = now;
+          if (marketingOptIn) existing.marketingOptIn = true;
+          await data.saveLead(existing);
+          return {
+            status: 200,
+            body: {
+              ok: true,
+              resent: true,
+              email: existing.email,
+              leadToken: existing.leadToken,
+              hasPhone: !!existing.phone,
+              maxPlayers: TRIAL_PLAN.maxPlayers,
+              keyValidDays: TRIAL_PLAN.keyValidDays,
+              emailDelivered: !!mail.sent,
+              message: 'We re-sent your Free Host Pass to your inbox.',
+            },
+          };
+        }
+
+        // Anti-abuse on brand-new trial claims: browser cookie + per-IP weekly cap.
+        if (cookies.dp_trial && cookies.dp_trial !== norm.canonical) {
+          return {
+            status: 429,
+            body: {
+              ok: false,
+              error: 'A Free Host Pass was already claimed on this browser. Check your inbox or grab a Game Night Pass ($5.99).',
+            },
+          };
+        }
+        const ipClaims = pruneTrialClaims(ip, now);
+        if (ipClaims.length >= TRIAL_IP_MAX) {
+          return {
+            status: 429,
+            body: {
+              ok: false,
+              error: 'This network has already claimed its free trial passes for this week.',
+            },
+          };
+        }
+
+        const expiresAt = now + TRIAL_PLAN.keyValidDays * 24 * 60 * 60 * 1000;
+        const key = await data.createKey({
+          label: TRIAL_PLAN.name,
+          createdBy: 'trial',
+          tier: TRIAL_PLAN.tier,
+          maxPlayers: TRIAL_PLAN.maxPlayers,
+          sessionHours: TRIAL_PLAN.sessionHours,
+          expiresAt,
+          buyerEmail: norm.email,
+        });
+        const leadToken = makeToken(20);
+        const unsubscribeToken = makeToken(20);
+
+        const mail = await sendTrialPassEmail({
+          to: norm.email,
+          keyId: key.id,
+          expiresAt,
+          hostBaseUrl,
+          unsubUrl: unsubUrlFor(req, unsubscribeToken),
+          env,
+          fetchImpl,
+        });
+        const resendConfigured = !!(String(env.RESEND_API_KEY || '').trim() && String(env.EMAIL_FROM || '').trim());
+        if (resendConfigured && !mail.sent) {
+          key.revokedAt = Date.now();
+          await data.saveKey(key);
+          return {
+            status: 502,
+            body: {
+              ok: false,
+              error: 'We could not deliver to that email address right now. Check for typos and try again.',
+            },
+          };
+        }
+
+        const lead = {
+          canonicalEmail: norm.canonical,
+          email: norm.email,
+          phone: '',
+          marketingOptIn,
+          phoneOptIn: false,
+          source,
+          utmSource,
+          utmMedium,
+          utmCampaign,
+          utmContent,
+          referrer,
+          keyId: key.id,
+          keyExpiresAt: expiresAt,
+          leadToken,
+          unsubscribeToken,
+          createdAt: now,
+          lastEmailSentAt: now,
+          sessionId: null,
+          sessionCode: null,
+          sessionCreatedAt: null,
+          gameFinishedAt: null,
+          paidOrderId: null,
+          paidAt: null,
+          expiryReminderSentAt: null,
+          followupSentAt: null,
+          unsubscribedAt: null,
+        };
+        await data.saveLead(lead);
+        ipClaims.push(now);
+        trialClaimsByIp.set(ip, ipClaims);
+        await data.recordFunnelEvent('trial_claimed', source);
+        log(`[trial] Free Host Pass emailed to ${lead.email} (source: ${source}, delivered: ${!!mail.sent})`);
+        return {
+          status: 200,
+          setCookieCanonical: norm.canonical,
+          body: {
+            ok: true,
+            email: lead.email,
+            leadToken: lead.leadToken,
+            hasPhone: false,
+            maxPlayers: TRIAL_PLAN.maxPlayers,
+            keyValidDays: TRIAL_PLAN.keyValidDays,
+            emailDelivered: !!mail.sent,
+            message: 'Check your inbox! We sent your 1-click Free Host Pass link.',
+          },
+        };
+      });
+
+      if (outcome.setCookieCanonical) {
+        setAuthCookie(req, res, 'dp_trial', outcome.setCookieCanonical, TRIAL_COOKIE_MS);
+      }
+      res.status(outcome.status).json(outcome.body);
+    }),
+  );
+
+  api.post(
+    '/trial/phone',
+    wrap(async (req, res) => {
+      const leadToken = String(req.body?.leadToken || '').trim();
+      if (!leadToken) {
+        res.status(400).json({ ok: false, error: 'Missing trial session token.' });
+        return;
+      }
+      const lead = await data.getLeadByToken(leadToken);
+      if (!lead) {
+        res.status(404).json({ ok: false, error: 'Trial record not found.' });
+        return;
+      }
+      const norm = normalizePhone(req.body?.phone);
+      if (!norm.ok || !norm.phone) {
+        res.status(400).json({
+          ok: false,
+          error: norm.error || 'Please enter a valid phone or WhatsApp number.',
+        });
+        return;
+      }
+      const isNew = !lead.phone;
+      lead.phone = norm.phone;
+      lead.phoneOptIn = req.body?.phoneOptIn !== false;
+      lead.phoneCapturedAt = Date.now();
+      await data.saveLead(lead);
+      if (isNew) {
+        await data.recordFunnelEvent('phone_captured', lead.source || 'direct');
+      }
+      res.json({ ok: true, phone: lead.phone });
+    }),
+  );
+
+  api.get(
+    '/leads/unsubscribe',
+    wrap(async (req, res) => {
+      const token = String(req.query.token || '').trim();
+      const lead = token ? await data.getLeadByUnsubToken(token) : null;
+      if (lead) {
+        lead.unsubscribedAt = lead.unsubscribedAt || Date.now();
+        lead.marketingOptIn = false;
+        lead.phoneOptIn = false;
+        await data.saveLead(lead);
+      }
+      const siteUrl = marketingBaseUrlFor(req);
+      res
+        .status(200)
+        .type('html')
+        .send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Unsubscribed — Whisoo</title>
+</head>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0C0B0A;color:#F4EFE4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <main style="max-width:440px;width:100%;padding:28px;background:#161412;border:1px solid rgba(244,239,228,0.16);border-radius:10px">
+    <p style="margin:0 0 8px;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#E6A83A;font-weight:700">WHISOO</p>
+    <h1 style="margin:0 0 10px;font-size:24px;line-height:1.15">${lead ? 'You’re unsubscribed' : 'Unsubscribe link not found'}</h1>
+    <p style="margin:0 0 18px;font-size:15px;line-height:1.55;color:#9B9286">${
+      lead
+        ? 'You won’t receive any follow-up or marketing emails from Whisoo. Any pass you already have still works normally.'
+        : 'This unsubscribe link has already been processed or is invalid.'
+    }</p>
+    <a href="${siteUrl}" style="display:inline-block;padding:11px 18px;background:#E6A83A;color:#0C0B0A;font-weight:800;text-decoration:none;border-radius:6px;font-size:14px">Back to Whisoo</a>
+  </main>
+</body>
+</html>`);
     }),
   );
 
@@ -2732,6 +3193,25 @@ export function createAppServer(options = {}) {
         return;
       }
       res.json({ ok: true, ...(await buildAdminOverview()) });
+    }),
+  );
+
+  api.get(
+    '/admin/leads.csv',
+    wrap(async (req, res) => {
+      const admin = await authAdmin(req);
+      if (!admin) {
+        res.status(401).json({ ok: false, error: 'Admin login required.' });
+        return;
+      }
+      const [keys, rawLeads] = await Promise.all([data.listKeys(), data.listLeads()]);
+      const keyById = new Map(keys.map((k) => [k.id, k]));
+      const rows = rawLeads.map((l) => ({ ...l, status: leadStatus(l, keyById.get(l.keyId)) }));
+      const csv = leadsToCsv(rows);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="whisoo-leads.csv"');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(csv);
     }),
   );
 
@@ -3555,6 +4035,7 @@ export function createAppServer(options = {}) {
 
   async function close() {
     clearInterval(cachePruneTimer);
+    if (lifecycleSweepTimer) clearInterval(lifecycleSweepTimer);
     for (const id of [...pendingTvPairs.keys()]) removePendingTvPair(id);
     for (const room of liveRooms.values()) {
       clearRoomTimer(room);
@@ -3574,7 +4055,7 @@ export function createAppServer(options = {}) {
     if (ownsStore && typeof store.close === 'function') store.close();
   }
 
-  return { app, httpServer, io, store, data, close, liveRooms, rehydrateOpenRooms };
+  return { app, httpServer, io, store, data, close, liveRooms, rehydrateOpenRooms, runLifecycleEmailSweep };
 }
 
 export { parseCookies };

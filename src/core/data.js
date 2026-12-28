@@ -12,6 +12,10 @@ export const K = {
   hostToken: (token) => `dp:hosttoken:${token}`,
   createKey: (id) => `dp:createkey:${id}`,
   billingOrder: (id) => `dp:order:${id}`,
+  lead: (canon) => `dp:lead:${canon}`,
+  leadToken: (tok) => `dp:leadtok:${tok}`,
+  leadUnsub: (tok) => `dp:leadunsub:${tok}`,
+  funnel: 'dp:funnel',
   adminSess: (token) => `dp:adminsession:${token}`,
   room: (code) => `dp:room:${code}`,
 };
@@ -302,6 +306,95 @@ export class Data {
   async listKeys() {
     const entries = await this.store.list('dp:createkey:');
     return entries.map((e) => e.value).sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  // --- free-trial leads & validation funnel ------------------------------------
+  async getLead(canonicalEmail) {
+    const clean = String(canonicalEmail || '').trim().toLowerCase();
+    if (!clean) return null;
+    return this.store.get(K.lead(clean));
+  }
+
+  async saveLead(lead) {
+    if (!lead?.canonicalEmail) return null;
+    lead.updatedAt = Date.now();
+    await this.store.set(K.lead(lead.canonicalEmail), lead);
+    if (lead.leadToken) await this.store.set(K.leadToken(lead.leadToken), lead.canonicalEmail);
+    if (lead.unsubscribeToken) await this.store.set(K.leadUnsub(lead.unsubscribeToken), lead.canonicalEmail);
+    return lead;
+  }
+
+  async getLeadByToken(token) {
+    const clean = String(token || '').trim();
+    if (!clean) return null;
+    const canon = await this.store.get(K.leadToken(clean));
+    return canon ? this.getLead(canon) : null;
+  }
+
+  async getLeadByUnsubToken(token) {
+    const clean = String(token || '').trim();
+    if (!clean) return null;
+    const canon = await this.store.get(K.leadUnsub(clean));
+    return canon ? this.getLead(canon) : null;
+  }
+
+  async findLeadByKeyId(keyId) {
+    const clean = String(keyId || '').trim().toLowerCase();
+    if (!clean) return null;
+    const all = await this.listLeads();
+    return all.find((l) => String(l.keyId || '').toLowerCase() === clean) || null;
+  }
+
+  async findLeadBySessionId(sessionId) {
+    const clean = String(sessionId || '').trim();
+    if (!clean) return null;
+    const all = await this.listLeads();
+    return all.find((l) => l.sessionId === clean) || null;
+  }
+
+  async listLeads() {
+    const entries = await this.store.list('dp:lead:');
+    return entries.map((e) => e.value).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  async getFunnel() {
+    const saved = await this.store.get(K.funnel);
+    return (
+      saved || {
+        totals: {
+          landing_visit: 0,
+          trial_claimed: 0,
+          phone_captured: 0,
+          key_redeemed: 0,
+          session_created: 0,
+          game_finished: 0,
+          paid_pass_bought: 0,
+        },
+        bySource: {},
+      }
+    );
+  }
+
+  async recordFunnelEvent(stage, source = 'direct') {
+    const valid = new Set([
+      'landing_visit',
+      'trial_claimed',
+      'phone_captured',
+      'key_redeemed',
+      'session_created',
+      'game_finished',
+      'paid_pass_bought',
+    ]);
+    if (!valid.has(stage)) return null;
+    const src = String(source || 'direct').trim().toLowerCase().slice(0, 48) || 'direct';
+    const f = await this.getFunnel();
+    if (!f.totals) f.totals = {};
+    if (!f.bySource) f.bySource = {};
+    f.totals[stage] = (f.totals[stage] || 0) + 1;
+    if (!f.bySource[src]) f.bySource[src] = {};
+    f.bySource[src][stage] = (f.bySource[src][stage] || 0) + 1;
+    await this.store.set(K.funnel, f);
+    return f;
   }
 
   // --- admin sessions -----------------------------------------------------------

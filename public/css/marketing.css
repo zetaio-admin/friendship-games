@@ -39,6 +39,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
   background-color: var(--obsidian);
@@ -471,8 +475,36 @@ section[id] {
   border-left: 1px solid var(--hairline);
 }
 
-.sim-sync-badge {
+.sim-bar-right {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.sim-demo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  height: 100%;
+  border-left: 1px solid var(--hairline);
+  border-right: 1px solid var(--hairline);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--brass);
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sim-demo-btn:hover {
+  background: rgba(230, 168, 58, 0.1);
+  color: var(--brass-hover);
+}
+
+.sim-sync-badge {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -486,6 +518,14 @@ section[id] {
   border-radius: 50%;
   background: var(--crimson);
   flex-shrink: 0;
+}
+
+.tally-dot.is-brass {
+  background: var(--brass);
+}
+
+.tally-dot.is-emerald {
+  background: #2FB37E;
 }
 
 .mono-label {
@@ -2284,6 +2324,228 @@ section[id] {
   padding-top: 4px;
 }
 
+/* ============================ FREE TRIAL STRIP & 2-STEP MODAL ============================ */
+
+.trial-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 22px;
+  padding: 14px 18px;
+  background: var(--deck);
+  border: 1px solid var(--hairline-strong);
+  border-left: 3px solid var(--brass);
+  border-radius: var(--radius-sm);
+}
+
+.trial-strip-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.trial-strip-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--obsidian);
+  background: var(--brass);
+  padding: 3px 8px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.trial-strip-copy p {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--tungsten);
+}
+
+.trial-strip-copy strong {
+  color: var(--chalk);
+}
+
+.trial-spec-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+
+.trial-spec-row span {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--chalk);
+  padding: 4px 9px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline);
+  border-radius: 3px;
+}
+
+.trial-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.trial-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trial-label {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tungsten);
+}
+
+.trial-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 13px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  color: var(--chalk);
+  font-family: var(--font-body);
+  font-size: 0.98rem;
+}
+
+.trial-input::placeholder {
+  color: var(--tungsten);
+  opacity: 0.75;
+}
+
+.trial-input:focus {
+  outline: none;
+  border-color: var(--brass);
+  box-shadow: 0 0 0 2px rgba(230, 168, 58, 0.22);
+}
+
+.trial-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.trial-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--tungsten);
+  cursor: pointer;
+}
+
+.trial-check input[type="checkbox"] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brass);
+  flex-shrink: 0;
+}
+
+.trial-submit {
+  width: 100%;
+  min-height: 46px;
+  font-size: 0.98rem;
+}
+
+.trial-error {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(224, 60, 49, 0.55);
+  background: rgba(224, 60, 49, 0.12);
+  color: #FFC6C2;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.trial-micro {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--tungsten);
+}
+
+.trial-sent-copy {
+  margin: 2px 0 4px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--tungsten);
+}
+
+.trial-sent-copy strong {
+  color: var(--chalk);
+  word-break: break-word;
+}
+
+.trial-phone-box {
+  margin: 6px 0 4px;
+  padding: 14px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trial-phone-head {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--chalk);
+}
+
+.trial-phone-head span {
+  font-weight: 400;
+  color: var(--tungsten);
+}
+
+.trial-phone-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trial-phone-row {
+  display: flex;
+  gap: 8px;
+}
+
+.trial-phone-row .trial-input {
+  min-height: 40px;
+  font-size: 0.92rem;
+}
+
+.trial-phone-row .btn {
+  min-height: 40px;
+  flex-shrink: 0;
+}
+
+.trial-phone-ok {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #6CE4B0;
+}
+
 /* ============================ RESPONSIVE BREAKPOINTS ============================ */
 
 @media (max-width: 1080px) {
@@ -2466,8 +2728,18 @@ section[id] {
   }
 
   .ch-hint,
-  .sim-sync-badge {
+  .sim-bar-right {
     display: none;
+  }
+
+  .trial-strip {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px;
+  }
+
+  .trial-strip .btn {
+    width: 100%;
   }
 
   .sim-stage-grid {
