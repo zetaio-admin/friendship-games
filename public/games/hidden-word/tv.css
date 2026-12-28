@@ -365,7 +365,7 @@
   display: block;
   height: 0.82rem;
   border-radius: 1px;
-  background: rgba(244, 239, 228, 0.1);
+  background: var(--hairline);
 }
 .hw-pips i.on { background: var(--brass); }
 .hw-pip-meter.danger { border-color: var(--line-flame); background: rgba(224, 60, 49, 0.12); }
@@ -981,7 +981,7 @@
   gap: 0.45rem;
   padding: 0.24rem 0.5rem;
   border-radius: 0.35rem;
-  background: rgba(244, 239, 228, 0.05);
+  background: color-mix(in srgb, var(--chalk) 5%, transparent);
   border: 1px solid var(--hairline);
   font-size: 0.76rem;
 }

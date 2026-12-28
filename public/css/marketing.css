@@ -34,6 +34,109 @@
   --max-w: 1260px;
 }
 
+/* ============================ STUDIO DAYLIGHT (LIGHT MODE) ============================ */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --obsidian: #F5F0E6;
+  --deck: #FFFFFF;
+  --deck-lift: #ECE5D8;
+  --chalk: #12100E;
+  --tungsten: #5B5349;
+  --brass: #B5730A;
+  --brass-hover: #9C6106;
+  --crimson: #C62820;
+  --crimson-hover: #AD2019;
+  --hairline: rgba(18, 16, 14, 0.12);
+  --hairline-strong: rgba(18, 16, 14, 0.22);
+  --ink-dark: #12100E;
+  --ink-dark-muted: #5B5349;
+}
+
+:root[data-theme='light'] .site-header {
+  background: rgba(245, 240, 230, 0.92);
+}
+
+:root[data-theme='light'] .site-header.is-scrolled {
+  background: rgba(245, 240, 230, 0.97);
+}
+
+:root[data-theme='light'] .btn-brass {
+  background: #E6A83A;
+  border-color: #D4962A;
+  color: #0C0B0A;
+}
+
+:root[data-theme='light'] .btn-brass:hover {
+  background: #F0B84E;
+  border-color: #D4962A;
+}
+
+:root[data-theme='light'] .btn-crimson {
+  color: #FFFFFF;
+}
+
+:root[data-theme='light'] .btn-outline:hover {
+  background: var(--deck);
+  border-color: rgba(18, 16, 14, 0.42);
+}
+
+:root[data-theme='light'] code {
+  background: rgba(18, 16, 14, 0.07);
+}
+
+:root[data-theme='light'] .ledger-ico,
+:root[data-theme='light'] .dossier-icon {
+  background: #0C0B0A;
+  border-color: rgba(18, 16, 14, 0.16);
+}
+
+:root[data-theme='light'] .ledger-row:hover {
+  background: rgba(18, 16, 14, 0.035);
+}
+
+:root[data-theme='light'] .modal-backdrop {
+  background: rgba(18, 16, 14, 0.56);
+}
+
+:root[data-theme='light'] .tv-stage,
+:root[data-theme='light'] .phone-stage,
+:root[data-theme='light'] .sim-frame {
+  box-shadow: 0 14px 36px rgba(18, 16, 14, 0.09);
+}
+
+:root[data-theme='light'] .sim-stage-grid {
+  background: #EAE3D5;
+}
+
+:root[data-theme='light'] .sch-btn-mock {
+  background: #E6A83A;
+  color: #0C0B0A;
+}
+
+:root[data-theme='light'] .sch-btn-mock.is-alert {
+  background: var(--crimson);
+  color: #FFFFFF;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline-strong);
+  background: var(--deck);
+  color: var(--chalk);
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--brass);
+  color: var(--brass);
+}
+
 *,
 *::before,
 *::after {

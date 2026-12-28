@@ -1234,3 +1234,76 @@ button:focus-visible,
 @media (prefers-reduced-motion: reduce) {
   .btn, .toast { transition: none; }
 }
+
+/* --- STUDIO DAYLIGHT (Light Mode polish for Host & Admin) ----------------- */
+:root[data-theme='light'] .btn:hover:not(:disabled) {
+  background: #E2D9C9;
+  border-color: var(--line-strong);
+}
+:root[data-theme='light'] .btn.primary {
+  background: #E6A83A;
+  color: #0C0B0A;
+}
+:root[data-theme='light'] .btn.primary:hover:not(:disabled) {
+  background: #F0B84E;
+}
+:root[data-theme='light'] .btn.danger {
+  color: #FFFFFF;
+}
+:root[data-theme='light'] .btn.ghost:hover:not(:disabled) {
+  background: rgba(18, 16, 14, 0.05);
+}
+:root[data-theme='light'] .admin-tab:hover,
+:root[data-theme='light'] .leader-row.in-session {
+  background: rgba(18, 16, 14, 0.04);
+}
+:root[data-theme='light'] .test-bot-log {
+  background: #EBE4D7;
+}
+:root[data-theme='light'] .al-role.r-citizen {
+  color: var(--chalk);
+}
+:root[data-theme='light'] .bk-ico-card img {
+  background: #0C0B0A;
+  padding: 6px;
+  border-radius: 8px;
+}
+:root[data-theme='light'] .bk-type-sample[style*='#DDD5C7'] {
+  color: var(--tungsten) !important;
+}
+:root[data-theme='light'] .tuc-card {
+  background: #0C0B0A;
+  color: #F4EFE4;
+  border-color: rgba(18, 16, 14, 0.18);
+}
+:root[data-theme='light'] .tuc-card h3 {
+  color: #F4EFE4;
+}
+:root[data-theme='light'] .tuc-copy p {
+  color: #C7BEB1;
+}
+:root[data-theme='light'] .tuc-tag {
+  background: #E6A83A;
+  color: #0C0B0A;
+}
+:root[data-theme='light'] .tuc-btn-primary {
+  background: #E6A83A;
+  color: #0C0B0A;
+}
+:root[data-theme='light'] .tuc-btn-secondary {
+  color: #F4EFE4;
+  border-color: rgba(244, 239, 228, 0.35);
+}
+:root[data-theme='light'] .host-pass-cta {
+  background: #0C0B0A;
+  border-color: rgba(18, 16, 14, 0.22);
+}
+:root[data-theme='light'] .host-pass-cta .hpc-copy b { color: #F4EFE4; }
+:root[data-theme='light'] .host-pass-cta .hpc-copy span { color: #C7BEB1; }
+:root[data-theme='light'] .host-pass-cta .pill { background: #E6A83A; color: #0C0B0A; border-color: transparent; }
+:root[data-theme='light'] .host-pass-cta .btn.ghost { color: #F4EFE4; border-color: rgba(244, 239, 228, 0.28); }
+:root[data-theme='light'] .host-pass-cta .btn.ghost:hover { background: rgba(244, 239, 228, 0.1); }
+.theme-btn-dash {
+  width: 34px;
+  padding: 0;
+}

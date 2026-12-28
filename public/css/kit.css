@@ -104,6 +104,86 @@
   --safe-t: env(safe-area-inset-top, 0px);
 }
 
+/* --- STUDIO DAYLIGHT (Light Mode — Warm Print Stock × Burnished Brass) ---- */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --obsidian: #F5F0E6;
+  --deck: #FFFFFF;
+  --deck-lift: #ECE5D8;
+  --chalk: #12100E;
+  --tungsten: #5B5349;
+  --brass: #B5730A;
+  --brass-hover: #9C6106;
+  --crimson: #C62820;
+  --crimson-hover: #AD2019;
+  --live-green: #148056;
+  --hairline: rgba(18, 16, 14, 0.12);
+  --hairline-strong: rgba(18, 16, 14, 0.22);
+
+  --ink: var(--obsidian);
+  --ink-2: var(--deck);
+  --ink-3: var(--deck-lift);
+  --black: #E2D9C9;
+
+  --paper: #12100E;
+  --paper-2: #2D2822;
+  --paper-3: #5B5349;
+  --on-paper: #FAF7F0;
+
+  --spot: var(--brass);
+  --flame: var(--crimson);
+  --mint: var(--live-green);
+  --sky: #2563A6;
+  --lime: #9A5B1F;
+  --on-gold: #FFFFFF;
+  --danger-text: #B32018;
+  --ok-text: #0F6B47;
+  --warn-text: #8A5304;
+
+  --txt: var(--chalk);
+  --muted: var(--tungsten);
+  --dim: #756C61;
+  --line: var(--hairline);
+  --line-2: var(--hairline-strong);
+  --line-strong: rgba(18, 16, 14, 0.36);
+  --line-spot: rgba(181, 115, 10, 0.44);
+  --line-flame: rgba(198, 40, 32, 0.44);
+  --line-mint: rgba(20, 128, 86, 0.44);
+
+  --hard: 0 8px 24px rgba(18, 16, 14, 0.08);
+  --hard-lg: 0 18px 42px rgba(18, 16, 14, 0.13);
+  --hard-paper: 0 10px 26px rgba(18, 16, 14, 0.1);
+
+  --bg: var(--obsidian);
+  --bg2: var(--deck);
+  --card: var(--deck);
+  --card2: var(--deck-lift);
+  --line-gold: var(--line-spot);
+  --gold: var(--brass);
+  --gold2: var(--brass-hover);
+  --gold-hi: #8E5604;
+  --red: var(--crimson);
+  --red2: var(--danger-text);
+  --green: var(--live-green);
+  --blue: var(--sky);
+  --violet: var(--lime);
+}
+
+:root[data-theme='light'] .big-reveal {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--line-2);
+  box-shadow: var(--hard-lg);
+}
+:root[data-theme='light'] .big-reveal[data-tone='plain'] .br-title,
+:root[data-theme='light'] .big-reveal[data-tone='paper'] .br-title {
+  color: var(--chalk);
+}
+:root[data-theme='light'] .btn.danger,
+:root[data-theme='light'] .btn-crimson {
+  color: #FFFFFF;
+}
+
 *,
 *::before,
 *::after {

@@ -3,8 +3,10 @@
 import { detectBase, apiGet, apiPost } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
 import { initTooltips, tipBtn } from '/js/shared/tooltip.js';
+import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
 
 initTooltips();
+initTheme();
 
 const app = document.getElementById('dash-app');
 const toastRoot = document.getElementById('toast-root');
@@ -498,6 +500,7 @@ function renderOverview() {
         </div>
         <div class="d-top-actions">
           <span class="pill">${esc(d.stats.openSessions)} open session${d.stats.openSessions === 1 ? '' : 's'}</span>
+          <button class="btn ghost small theme-btn-dash" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode">${themeIconFor()}</button>
           <button class="btn ghost small" id="refresh-btn">↻ Refresh</button>
           <button class="btn ghost small" id="logout-btn">Log out</button>
         </div>
@@ -1064,6 +1067,7 @@ function bindOverview() {
 
   bindCampaigns();
   bindBrandKit();
+  refreshThemeUi();
 }
 
 function getTemplateMeta(d, id) {
@@ -1467,7 +1471,7 @@ function renderBrandKitTab() {
         ${BRAND_LOGOS.map(
           (l) => `<div class="bk-asset-card">
             <div class="bk-preview ${l.dark ? 'is-dark' : 'is-light'} ${l.wide ? 'is-wide' : ''}">
-              <img src="${esc(l.src)}" alt="${esc(l.title)}" />
+              <img src="${esc(l.src)}" alt="${esc(l.title)}" data-theme-static />
             </div>
             <div class="bk-asset-meta">
               <b>${esc(l.title)}</b>

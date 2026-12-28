@@ -5,6 +5,9 @@ import { detectBase, makeSocket, forceReconnect, emitAck } from '/js/shared/conn
 import { esc } from '/js/shared/util.js';
 import { confetti } from '/js/shared/reveal.js';
 import { TvSound } from '/js/tv-sound.js';
+import { initTheme, refreshThemeUi, themeIconFor, toggleTheme } from '/js/shared/theme.js';
+
+initTheme();
 
 const root = document.getElementById('tv');
 const sound = new TvSound();
@@ -138,6 +141,7 @@ function buildSkeleton() {
     <div class="tv-layer tv-game-layer" id="tv-game-layer" hidden></div>
     <div class="tv-tourn-chyron" id="tv-tourn-chyron" hidden aria-live="polite"></div>
     <div class="tv-corner">
+      <button type="button" data-theme-toggle title="Toggle light / dark mode (T)" aria-label="Toggle light or dark mode">${themeIconFor()}</button>
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">${TV_ICONS.soundOn}</button>
       <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">${TV_ICONS.fullscreen}</button>
       <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">${TV_ICONS.reconnect}</span></button>
@@ -179,6 +183,7 @@ function wireChrome() {
     const k = e.key;
     if (k === 'm' || k === 'M') toggleMute();
     else if (k === 'f' || k === 'F') toggleFullscreen();
+    else if (k === 't' || k === 'T') toggleTheme();
     else if (currentScreen === 'briefing') {
       if (k === 'ArrowRight' || k === ' ' || k === 'Enter' || k === 'PageDown') {
         e.preventDefault();
@@ -732,6 +737,7 @@ function showWaiting() {
         }</div>
       </footer>
     </div>`;
+  refreshThemeUi();
 
   prepareSlides(p);
 }

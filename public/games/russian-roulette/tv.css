@@ -301,7 +301,7 @@
   font-weight: 700;
   font-size: 0.94rem;
   font-variant-numeric: tabular-nums;
-  background: conic-gradient(currentColor calc(var(--progress) * 360deg), rgba(244, 239, 228, 0.09) 0);
+  background: conic-gradient(currentColor calc(var(--progress) * 360deg), var(--hairline) 0);
   border: 1px solid var(--hairline);
 }
 .rr-tv-ring::before {
@@ -467,6 +467,9 @@
   position: relative;
   overflow: hidden;
 }
+:root[data-theme='light'] .rr-cyl-stage {
+  background: radial-gradient(circle at 50% 48%, #FAF7F0 0%, #EFE9DD 62%, #E5DDD0 100%);
+}
 
 .rr-cyl-wrap {
   flex: 1;
@@ -556,7 +559,7 @@
   border-radius: 50%;
   display: inline-block;
 }
-.rr-cyl-legend .dot.rem { background: #1E1B18; border: 1.5px solid var(--brass); }
+.rr-cyl-legend .dot.rem { background: var(--deck-lift); border: 1.5px solid var(--brass); }
 .rr-cyl-legend .dot.blk { background: rgba(47, 179, 126, 0.25); border: 1.5px solid var(--mint); }
 .rr-cyl-legend .dot.liv { background: rgba(224, 60, 49, 0.35); border: 1.5px solid var(--crimson); }
 

@@ -322,7 +322,7 @@
   font-size: 0.96rem;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  background: conic-gradient(currentColor calc(var(--progress) * 360deg), rgba(244, 239, 228, 0.09) 0);
+  background: conic-gradient(currentColor calc(var(--progress) * 360deg), var(--hairline) 0);
   border: 1px solid var(--hairline);
 }
 .ta-tv-ring::before {
@@ -1076,7 +1076,7 @@
   display: none;
   align-items: center;
   justify-content: center;
-  background: rgba(12, 11, 10, 0.96);
+  background: color-mix(in srgb, var(--obsidian) 96%, transparent);
   overflow: hidden;
 }
 .ta-tv-reveal.show { display: flex; }
@@ -1201,7 +1201,7 @@
   display: none;
   flex-direction: column;
   padding: 1.3rem 2.2rem;
-  background: rgba(12, 11, 10, 0.96);
+  background: color-mix(in srgb, var(--obsidian) 96%, transparent);
 }
 .ta-tv-rules.show { display: flex; }
 .ta-rvt {

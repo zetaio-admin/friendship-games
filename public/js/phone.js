@@ -6,8 +6,10 @@ import { detectBase, makeSocket, forceReconnect, apiPost, emitAck } from '/js/sh
 import { esc } from '/js/shared/util.js';
 import { initTooltips } from '/js/shared/tooltip.js';
 import { PhoneSound } from '/js/phone-sound.js';
+import { initTheme, themeIconFor } from '/js/shared/theme.js';
 
 initTooltips();
+initTheme();
 
 const app = document.getElementById('app');
 const toastRoot = document.getElementById('toast-root');
@@ -125,6 +127,7 @@ boot();
 
 async function boot() {
   ensureReconnectButton();
+  ensureThemeButton();
   base = await detectBase();
   socket = makeSocket(base, 'player');
   wireSocket();
@@ -141,6 +144,17 @@ function ensureReconnectButton() {
   btn.innerHTML = '<span class="conn-ico" aria-hidden="true">↻</span><span class="conn-label">Reconnect</span>';
   document.body.appendChild(btn);
   updateConnUI();
+}
+
+function ensureThemeButton() {
+  if (document.getElementById('phone-theme-toggle')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'phone-theme-toggle';
+  btn.className = 'phone-theme-btn';
+  btn.dataset.themeToggle = '';
+  btn.innerHTML = themeIconFor();
+  document.body.appendChild(btn);
 }
 
 function updateConnUI() {

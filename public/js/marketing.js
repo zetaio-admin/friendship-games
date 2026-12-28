@@ -6,6 +6,9 @@
 // - 4-Step Interactive Demo Modal with explicit Pause/Play toggle, Escape/backdrop close, focus restoration
 
 import { detectBase, apiGet, apiPost } from '/js/shared/conn.js';
+import { initTheme } from '/js/shared/theme.js';
+
+initTheme();
 
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

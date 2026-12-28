@@ -1,6 +1,6 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'whisoo-v50';
+const CACHE = 'whisoo-v51';
 const CORE = [
   '/',
   '/play',
@@ -9,6 +9,7 @@ const CORE = [
   '/favicon.ico',
   '/icons/whisoo.svg',
   '/icons/whisoo-mark.svg',
+  '/icons/whisoo-mark-light.svg',
   '/icons/whisoo-mono.svg',
   '/icons/whisoo-wordmark.svg',
   '/icons/games/virus.svg',
@@ -36,6 +37,8 @@ const CORE = [
   '/js/shared/util.js',
   '/js/shared/conn.js',
   '/js/shared/tooltip.js',
+  '/js/shared/theme-boot.js',
+  '/js/shared/theme.js',
   '/vendor/socket.io.min.js',
   '/games/virus/content.js',
   '/games/virus/bot.js',

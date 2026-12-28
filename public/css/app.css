@@ -133,6 +133,44 @@ kbd {
 .snd-btn:active { transform: translateY(1px); }
 .snd-btn[aria-pressed='true'] { color: var(--muted); border-color: var(--line); }
 
+/* Persistent Phone Theme Toggle (docked cleanly beside reconnect) */
+.phone-theme-btn {
+  position: fixed;
+  left: 12px;
+  bottom: calc(12px + var(--safe-b));
+  z-index: 80;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--ink-2);
+  color: var(--txt);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  box-shadow: var(--hard);
+  touch-action: manipulation;
+}
+.phone-theme-btn:hover { border-color: var(--spot); color: var(--spot); }
+
+/* --- STUDIO DAYLIGHT (Light Mode polish for Phone) ------------------------ */
+:root[data-theme='light'] code { background: rgba(18, 16, 14, 0.08); }
+:root[data-theme='light'] .btn:hover:not(:disabled),
+:root[data-theme='light'] .icon-btn:hover { background: #E2D9C9; border-color: var(--line-strong); }
+:root[data-theme='light'] .btn.primary { background: #E6A83A; color: #0C0B0A; }
+:root[data-theme='light'] .btn.primary:hover:not(:disabled) { background: #F0B84E; }
+:root[data-theme='light'] .btn.danger { color: #FFFFFF; }
+:root[data-theme='light'] .btn.gold:hover:not(:disabled) { background: #E2D9C9; }
+:root[data-theme='light'] .btn.ghost:hover:not(:disabled),
+:root[data-theme='light'] .btn.subtle:hover:not(:disabled),
+:root[data-theme='light'] .wp-edit-btn:hover { background: rgba(18, 16, 14, 0.06); }
+:root[data-theme='light'] .char-ability { background: rgba(18, 16, 14, 0.04); }
+:root[data-theme='light'] .rule-body strong,
+:root[data-theme='light'] .ro-rule-sec b,
+:root[data-theme='light'] .briefing-doc b,
+:root[data-theme='light'] .briefing-doc strong { color: var(--chalk); }
+
 /* --- Forms ---------------------------------------------------------------- */
 
 .field {

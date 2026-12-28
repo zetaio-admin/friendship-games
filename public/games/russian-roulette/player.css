@@ -795,3 +795,6 @@
   line-height: 1.48;
   color: var(--tungsten);
 }
+:root[data-theme='light'] .rr-pull-btn {
+  background: linear-gradient(180deg, #FFF5F4 0%, #FBEAE8 100%);
+}

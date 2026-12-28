@@ -27,6 +27,19 @@
     "crimson": { "hex": "#E03C31", "css": "--crimson", "role": "ON AIR tally, eliminations, danger, live bullets" },
     "emerald": { "hex": "#2FB37E", "css": "--live-green", "role": "Semantic live/safe/bid-open status only" }
   },
+  "lightMode": {
+    "name": "Studio Daylight",
+    "canvas": "#F5F0E6",
+    "card": "#FFFFFF",
+    "lift": "#ECE5D8",
+    "ink": "#12100E",
+    "muted": "#5B5349",
+    "brassText": "#B5730A",
+    "brassFill": "#E6A83A",
+    "crimson": "#C62820",
+    "emerald": "#148056",
+    "markAsset": "/icons/whisoo-mark-light.svg"
+  },
   "typography": {
     "systemName": "Studio Eclipse",
     "googleFontsUrl": "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap",

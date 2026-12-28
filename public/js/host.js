@@ -4,8 +4,10 @@
 import { detectBase, makeSocket, forceReconnect, apiGet, apiPost, emitAck } from '/js/shared/conn.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { initTooltips, tipBtn } from '/js/shared/tooltip.js';
+import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
 
 initTooltips();
+initTheme();
 
 const app = document.getElementById('dash-app');
 const toastRoot = document.getElementById('toast-root');
@@ -368,7 +370,7 @@ function renderCreate() {
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
-        <div class="eyebrow"><img src="/icons/whisoo.svg" alt="" width="24" height="24" style="vertical-align:-6px;border-radius:5px;margin-right:8px">WHISOO · HOST DECK</div>
+        <div class="eyebrow" style="display:inline-flex;align-items:center;gap:8px"><img src="/icons/whisoo.svg" alt="" width="24" height="24" style="border-radius:5px"><span>WHISOO · HOST DECK</span><button class="btn ghost small theme-btn-dash" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode" style="margin-left:6px">${themeIconFor()}</button></div>
         <h1>Host a game night</h1>
         <p>One room, one scoreboard — every Whisoo game included.</p>
       </header>
@@ -614,6 +616,7 @@ function renderDashboard() {
                 }</button>`
               : ''
           }
+          <button class="btn ghost small theme-btn-dash" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode">${themeIconFor()}</button>
           <button class="btn ghost small conn-btn" data-fg-reconnect type="button" title="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span> <span class="conn-label">Reconnect</span></button>
           <button class="btn ghost small" id="end-session-btn" ${g && !g.ended ? 'disabled title="Finish the active game first"' : ''}>End session</button>
         </div>
@@ -634,6 +637,7 @@ function renderDashboard() {
     ${hostLogOpen && s.hostLog ? renderHostLogModal(g) : ''}`;
 
   bindDashboard(p, joinUrl, tvUrl);
+  refreshThemeUi();
   const nextLog = app.querySelector('.host-log-modal .action-log');
   if (nextLog && prevLogTop) nextLog.scrollTop = prevLogTop;
 }
@@ -670,6 +674,7 @@ function renderFinalView(p) {
         </div>
         <div class="d-top-actions">
           <span class="pill gold">Final standings</span>
+          <button class="btn ghost small theme-btn-dash" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode">${themeIconFor()}</button>
           <button class="btn ghost small conn-btn" data-fg-reconnect type="button" title="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span> <span class="conn-label">Reconnect</span></button>
           <button class="btn ghost small" id="reopen-session-btn">↩ Return to lobby</button>
           <button class="btn danger small" id="close-session-btn">Close session</button>
