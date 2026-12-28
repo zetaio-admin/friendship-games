@@ -595,3 +595,74 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   Accessible inline ? Tooltip (desktop hover/focus + mobile tap)
+   ========================================================================== */
+
+.label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tip-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin-left: 5px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline-strong);
+  background: transparent;
+  color: var(--tungsten);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+  flex: none;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+/* Invisible 40x40 touch target so mobile thumbs never miss */
+.tip-btn::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+}
+.tip-btn:hover,
+.tip-btn:focus-visible,
+.tip-btn[aria-expanded='true'] {
+  border-color: var(--brass);
+  color: var(--brass);
+  background: rgba(230, 168, 58, 0.12);
+}
+
+.tip-pop {
+  position: fixed;
+  z-index: 950;
+  max-width: min(270px, calc(100vw - 24px));
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--deck-lift);
+  border: 1px solid var(--line-spot);
+  color: var(--chalk);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.42;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58);
+  pointer-events: auto;
+}
+.tip-pop[hidden] {
+  display: none;
+}

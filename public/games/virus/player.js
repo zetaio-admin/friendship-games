@@ -118,16 +118,16 @@ const ACTIONS = {
     confirmLabel: 'Release the virus',
     danger: true,
     allowSelf: true,
-    subtitle: 'Choose patient zero. The virus spreads one number in each direction from the next round.',
-    body: (t) => `Infect <b>#${t.number} ${esc(t.name)}</b> with the virus? One-time ability shared by the Terrorist team.`,
+    subtitle: 'Choose patient zero — spreads to adjacent numbers next round.',
+    body: (t) => `Infect <b>#${t.number} ${esc(t.name)}</b> using your team’s one virus?`,
   },
   use_bullet: {
     title: 'Use Bullet',
     confirmLabel: 'Fire bullet',
     danger: true,
     allowSelf: false,
-    subtitle: 'Choose a living player to kill immediately. Their role is announced on the TV.',
-    body: (t) => `Shoot <b>#${t.number} ${esc(t.name)}</b>? They die now. This is your only bullet.`,
+    subtitle: 'Kill one living player immediately and reveal their role.',
+    body: (t) => `Kill <b>#${t.number} ${esc(t.name)}</b> immediately with your only bullet?`,
     warnPartner: true,
   },
   use_antidote: {
@@ -135,46 +135,46 @@ const ACTIONS = {
     confirmLabel: 'Administer antidote',
     danger: false,
     allowSelf: true,
-    subtitle: 'Choose a living player to treat. Stops the spread only in the round they were infected.',
-    body: (t) => `Give your antidote to <b>#${t.number} ${esc(t.name)}</b>? You will not be told if they were infected.`,
+    subtitle: 'Treat one living player — stops spread only if infected this round.',
+    body: (t) => `Use your only antidote on <b>#${t.number} ${esc(t.name)}</b> (no infection result shown)?`,
   },
   research: {
     title: 'Develop Cure',
     confirmLabel: 'Submit mission',
     danger: false,
     allowSelf: true,
-    subtitle: 'Choose a living player for this round’s cure mission. It succeeds only on the antibody holder — result at the next round.',
-    body: (t) => `Run a cure mission on <b>#${t.number} ${esc(t.name)}</b>? One mission per round and no immediate answer.`,
+    subtitle: 'Run this round’s cure mission — succeeds only on the antibody holder.',
+    body: (t) => `Submit <b>#${t.number} ${esc(t.name)}</b> for this round’s cure mission (result next round)?`,
   },
   investigate: {
     title: 'Investigate',
     confirmLabel: 'Investigate',
     danger: false,
     allowSelf: false,
-    subtitle: 'Choose a living player to learn their character. Antibody status is never revealed.',
-    body: (t) => `Investigate <b>#${t.number} ${esc(t.name)}</b>? Only you will see their character.`,
+    subtitle: 'Privately learn one living player’s character (not antibody status).',
+    body: (t) => `Privately reveal <b>#${t.number} ${esc(t.name)}</b>’s character?`,
   },
   shoot: {
     title: 'Shoot',
     confirmLabel: 'Shoot',
     danger: true,
     allowSelf: false,
-    subtitle: 'Choose a living player to kill immediately. One shot per round. Their role is announced on the TV.',
-    body: (t) => `Shoot <b>#${t.number} ${esc(t.name)}</b>? They die now and their role goes public.`,
+    subtitle: 'Kill one living player immediately and reveal their role.',
+    body: (t) => `Kill <b>#${t.number} ${esc(t.name)}</b> immediately and reveal their role?`,
   },
   test: {
     title: 'Test Yourself',
     confirmLabel: 'Run self-test',
     danger: false,
-    subtitle: 'Check privately whether you are infected right now. One test per game.',
-    body: () => 'Run your one self-test now? The result appears only on this phone.',
+    subtitle: 'Privately check if you are infected right now.',
+    body: () => 'Use your one self-test now (result shows only on this phone)?',
   },
   guess: {
     title: 'Seal a Role Guess',
     confirmLabel: 'Seal this guess',
     danger: false,
     allowSelf: false,
-    subtitle: 'Privately guess one living player’s character. Sealed until game end: correct → you +2 and they −1; wrong → you −1.',
+    subtitle: 'Seal one character guess for the game (+2 / −1 if right, −1 if wrong).',
     body: () => '',
   },
 };
@@ -1079,7 +1079,7 @@ function renderRolePickSheet(targetId) {
           <div><div class="eyebrow">SEALED GUESS · #${target.number} ${esc(target.name)}</div><h2>Which character are they?</h2></div>
           <button class="icon-btn" data-close-modal="1" aria-label="Close">✕</button>
         </div>
-        <p class="sheet-sub">Guess the character, not antibodies. One guess for the whole game — it cannot be changed.</p>
+        <p class="sheet-sub">Pick their character (not antibodies) — one sealed guess per game.</p>
         <div class="target-list">
           ${roles
             .map((r) => {
@@ -1145,7 +1145,7 @@ function renderConfirmSheet(actionKey, targetId, role) {
         <div class="eyebrow">Confirm · can’t be undone</div>
         <h2>${esc(cfg.title)}</h2>
         <p class="confirm-body">${bodyHtml}</p>
-        ${warnPartner ? '<p class="warn-line">⚠ That is your teammate! Shooting them removes a teammate.</p>' : ''}
+        ${warnPartner ? '<p class="warn-line">⚠ That is your teammate!</p>' : ''}
         <div class="confirm-actions">
           <button class="btn ghost" data-close-modal="1">Cancel</button>
           <button class="btn ${cfg.danger ? 'danger' : 'primary'}" id="confirm-btn" data-confirm="1">${esc(cfg.confirmLabel)}</button>

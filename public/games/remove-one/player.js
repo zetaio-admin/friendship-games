@@ -6,6 +6,7 @@
 import { STEP_LABELS, renderRulesHTML } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps } from '/js/shared/reveal.js';
+import { tipBtn, initTooltips } from '/js/shared/tooltip.js';
 
 let root = null;
 let ctx = null;
@@ -38,6 +39,7 @@ function mount(el, c) {
   root = el;
   ctx = c;
   root.classList.add('ro-player');
+  initTooltips();
   resetState();
   tickTimer = setInterval(tick, 200);
 }
@@ -285,7 +287,7 @@ function renderPlayStep() {
         <div class="ro-mini is-back"><span class="ro-back-ico">${LOCK_ICON}</span></div>
       </div>
       <h2 class="ro-h2">Waiting for the table…</h2>
-      <p class="ro-sub">Your 2 cards are locked in face down — hidden on your phone so nobody peeking can see them.</p>
+      <p class="ro-sub">Hidden from neighbors.</p>
       <div class="ro-progress"><div class="ro-progress-bar" style="width:${pct}%"></div></div>
       <p class="ro-progress-text">${view.submittedCount} of ${n} locked in${choosing.length ? ` · choosing: ${esc(choosing.join(', '))}` : ''}</p>
     </section>`;
@@ -304,7 +306,6 @@ function renderPlayStep() {
   return `<section class="ro-panel">
     <div class="eyebrow">STEP 1 OF 2 · PLAY TWO</div>
     <h2 class="ro-h2">Choose two cards to play face down</h2>
-    <p class="ro-sub">Nobody sees them until everyone locks in.</p>
     <div class="ro-hand">${cards}</div>
     <button class="btn primary big" id="ro-play-confirm" ${count === 2 && !busy ? '' : 'disabled'}>
       ${count === 2 ? `LOCK IN ${Math.min(...selected)} &amp; ${Math.max(...selected)}` : `SELECT ${2 - count} MORE CARD${2 - count === 1 ? '' : 'S'}`}
@@ -324,7 +325,7 @@ function renderKeepStep() {
         <div class="ro-mini is-back"><span class="ro-back-ico">${LOCK_ICON}</span></div>
       </div>
       <h2 class="ro-h2">Waiting for the table…</h2>
-      <p class="ro-sub">Your kept card is locked in and hidden on your phone. Choices stay sealed until everyone picks.</p>
+      <p class="ro-sub">Sealed until everyone picks.</p>
       <div class="ro-progress"><div class="ro-progress-bar" style="width:${pct}%"></div></div>
       <p class="ro-progress-text">${view.submittedCount} of ${n} have kept${choosing.length ? ` · choosing: ${esc(choosing.join(', '))}` : ''}</p>
     </section>`;
@@ -449,10 +450,9 @@ function renderSheet() {
   return `<div class="ro-sheet-backdrop" data-close-sheet="1">
     <div class="ro-sheet" role="dialog" aria-modal="true" aria-label="Standings">
       <div class="ro-sheet-head">
-        <div><div class="eyebrow">ROUND ${view.round} / ${view.totalRounds}</div><h3>Standings</h3></div>
+        <div><div class="eyebrow">ROUND ${view.round} / ${view.totalRounds}</div><h3>Standings ${tipBtn('Score = card points + marks + 2 per checkpoint title.', 'How score is calculated')}</h3></div>
         <button class="ro-icon-btn" data-close-sheet="1" aria-label="Close standings">✕</button>
       </div>
-      <p class="hint">Score = card points + marks + 2 per checkpoint title.</p>
       <div class="ro-stand-list">${rows}</div>
       <div class="ro-schedule">
         <span>Cycle ${view.cycle}/${view.totalCycles}</span>
@@ -490,7 +490,7 @@ function renderDealing() {
       <main class="ro-deal-body">
         <div class="eyebrow">REMOVE ONE</div>
         <h1 class="ro-deal-h1">THE <em>DRAW</em></h1>
-        <p class="ro-deal-p">A private tie-break number. It only matters if players finish level on points.</p>
+        <p class="ro-deal-p">Private tie-break number. ${tipBtn('Only matters if players finish tied on points.', 'About tie-break number')}</p>
         <button class="ro-draw-card" id="ro-draw-btn" aria-label="Tap to draw your tie-break number">
           <span class="ro-draw-q" aria-hidden="true">?</span>
           <span class="ro-draw-t">TAP TO DRAW</span>

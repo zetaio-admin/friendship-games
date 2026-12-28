@@ -604,7 +604,7 @@ function renderWindowState() {
       <span class="ta-window-lamp" aria-hidden="true"><i></i></span>
       <div class="ta-window-copy">
         <b>${open ? 'BIDDING WINDOW OPEN' : paused ? 'BIDDING PAUSED' : 'BIDDING CLOSED'}</b>
-        <span>${open ? 'Hold the button — release to lock your bid' : paused ? 'The host paused the clock' : 'Wait for the next lot'}</span>
+        ${open ? '' : `<span>${paused ? 'The host paused the clock' : 'Wait for the next lot'}</span>`}
       </div>
     </div>`;
 }
@@ -643,7 +643,6 @@ function renderTokenPreview({ splitVault = false } = {}) {
           <div><div class="eyebrow">CATALOGUE ORDER · AUCTION ORDER HIDDEN</div><h3>Still in Vault (${stillInVault.length})</h3></div>
           <span class="ta-token-count">${remainingPts} PTS LEFT</span>
         </div>
-        <p class="ta-token-preview-sub">Catalogue order only — upcoming lot order stays hidden.</p>
         ${
           stillInVault.length
             ? `<div class="ta-token-grid">${stillInVault.map((t) => tokenChipHTML(t, { onBlock: currentId === t.id })).join('')}</div>`
@@ -690,7 +689,7 @@ function renderBidding() {
     : '';
   const helper =
     mode === 'ready'
-      ? `<p class="ta-hold-hint"><b>One hold per lot.</b> Release locks your bid in — every second you hold is spent.</p>`
+      ? `<p class="ta-hold-hint">One all-pay hold per lot — every second held is spent.</p>`
       : mode === 'empty'
         ? `<p class="ta-pass-hint">You can still win nothing more, but you keep every token you already won.</p>`
         : mode === 'paused'

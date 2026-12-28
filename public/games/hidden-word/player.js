@@ -7,6 +7,7 @@
 import { renderRulesHTML, scoreBand, fmtScore } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps } from '/js/shared/reveal.js';
+import { tipBtn, initTooltips } from '/js/shared/tooltip.js';
 
 let root = null;
 let ctx = null;
@@ -40,6 +41,7 @@ function mount(el, c) {
   root = el;
   ctx = c;
   root.classList.add('hw-player');
+  initTooltips();
   resetState();
   tickTimer = setInterval(tick, 200);
   keyHandler = onKey;
@@ -334,7 +336,7 @@ function renderPickStep() {
     return `<section class="hw-panel hw-pick">
       <div class="eyebrow">WORD ${view.round} OF ${view.totalRounds} · YOU SET</div>
       <h2 class="hw-h2">Pick your hidden word</h2>
-      <p class="hw-sub">Setter ${view.setter?.position ?? 1} of ${view.setter?.count ?? n} · given word ${you.wordIndex} of ${you.wordsPerSetter}. Choose which remaining word to hide.</p>
+      <p class="hw-sub">Word ${you.wordIndex} of ${you.wordsPerSetter} — pick one to hide.</p>
       ${given}
       <div class="hw-envelope">${cards}</div>
       <button type="button" class="btn primary big" id="hw-pick-confirm" ${pickedWord && !busy ? '' : 'disabled'}>
@@ -423,7 +425,7 @@ function renderClueStep() {
   return `<section class="hw-panel">
     <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · ${esc(view.setter?.name || 'SETTER')} SETS</div>
     <h2 class="hw-h2">${clues.length ? 'Clues are coming in' : `${esc(view.setter?.name || 'The setter')} is thinking of a clue`}</h2>
-    <p class="hw-sub">The setter must keep giving clues until one reaches ${view.threshold}%. ${view.clueLimit} tries and a ${Math.round((view.durations?.clue || 600000) / 60000)}-minute clock per stage.</p>
+    <p class="hw-sub">Guessing opens once a clue hits ${view.threshold}%. ${tipBtn(`Up to ${view.clueLimit} clues and ${Math.round((view.durations?.clue || 600000) / 60000)} min per stage.`, 'About clue stage')}</p>
     ${cluesHTML}
     <p class="hw-progress-text">${view.stageClues} of ${view.clueLimit} clues this stage · given word ${view.setter?.wordIndex ?? 1} of ${view.setter?.wordsPerSetter ?? 5}</p>
   </section>`;
@@ -492,9 +494,8 @@ function renderGuessStep() {
       ? `<details class="hw-fold"><summary>All clues (${rankedClues.length})</summary>${renderClueList(rankedClues)}</details>`
       : '';
   return `<section class="hw-panel">
-    <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · GUESS THE WORD</div>
+    <div class="eyebrow">STAGE ${view.stage} OF ${view.maxStages} · GUESS THE WORD ${tipBtn('Guesses reveal together; exact words and simple plurals count (+1 pt).', 'About guessing')}</div>
     <h2 class="hw-h2">What is the hidden word?</h2>
-    <p class="hw-sub">Guesses reveal together. Exact words or simple plurals count.</p>
     ${topCluesHTML}
     <form id="hw-guess-form" class="hw-guess-form" autocomplete="off">
       <label class="field"><span>${twoSlots ? 'First guess' : 'Your guess'}</span>
@@ -618,10 +619,9 @@ function renderSheet() {
   return `<div class="hw-sheet-backdrop" data-close-sheet="1">
     <div class="hw-sheet" role="dialog" aria-modal="true" aria-label="Standings">
       <div class="hw-sheet-head">
-        <div><div class="eyebrow">WORD ${view.round} / ${view.totalRounds}</div><h3>Standings</h3></div>
+        <div><div class="eyebrow">WORD ${view.round} / ${view.totalRounds}</div><h3>Standings ${tipBtn('Score = correct guesses + stage points banked as setter. Extras cost 1 point at payout.', 'How score is calculated')}</h3></div>
         <button class="icon-btn" data-close-sheet="1" aria-label="Close standings">✕</button>
       </div>
-      <p class="hint">Score = correct guesses + stage points banked as setter. Extras cost 1 point at payout.</p>
       <div class="hw-stand-list">${rows}</div>
       <div class="hw-schedule">
         <span>${view.threshold}% opens guessing</span>

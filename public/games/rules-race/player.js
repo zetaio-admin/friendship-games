@@ -8,6 +8,7 @@ import {
 import { buildPersonalRule, buildGroupRule } from './rules.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps } from '/js/shared/reveal.js';
+import { tipBtn, initTooltips } from '/js/shared/tooltip.js';
 
 let root = null;
 let ctx = null;
@@ -46,6 +47,7 @@ function mount(el, c) {
   root = el;
   ctx = c;
   root.classList.add('rr-player');
+  initTooltips();
   resetState();
   tickTimer = setInterval(tick, 200);
 }
@@ -557,7 +559,7 @@ function renderDealing() {
     : `<div class="rr-draw-reveal">
         <div class="rr-draw-kicker">YOUR RACER</div>
         <div class="rr-draw-number">#${view.you?.seat ?? '?'}</div>
-        <p>Keep this number in mind — if two personal rules have the same letter count, the lower racer number goes first.</p>
+        <p>Tie-breaker if two rules have equal letters.</p>
       </div>`;
   return `<div class="rr-deal ${view.drawn ? 'drawn' : ''}">
     ${renderHead('DRAW', 'THE DRAW', true)}
@@ -865,7 +867,6 @@ function renderWaitHero() {
     <div class="rr-hero-kicker">ROUND ${completed} COMPLETE</div>
     <h2 class="rr-hero-title">Waiting for the host…</h2>
     <p class="rr-hero-sub">Every racer has taken their turn in Round ${completed}. The host starts <b>Round ${nextRound}</b> when everyone is ready.</p>
-    <p class="rr-prep-note">Rounds are started by the host. Inside a round, racers take their turns one at a time in the fixed turn order.</p>
   </section>`;
 }
 
@@ -957,14 +958,14 @@ function renderPrep() {
           <span class="rr-rule-letters"><b>${c.letters}</b> letters</span>
         </span>
         <span class="rr-rule-card-text">${esc(c.text)}</span>
-        <span class="rr-rule-card-pick">${sel ? '✓ Selected' : 'Tap to select'}</span>
+        ${sel ? '<span class="rr-rule-card-pick">✓ Selected</span>' : ''}
       </button>`;
     })
     .join('');
   return `<section class="rr-hero rr-prep">
       <div class="rr-hero-kicker">PREP · ${picked}/${total} PICKED</div>
       <h2 class="rr-hero-title">Choose your secret personal rule</h2>
-      <p class="rr-hero-sub">Pick 1 of 4 cards or <b>build your own</b> from blocks. <b>Shorter rule (fewer letters) = earlier turn.</b> Only you will see the rule you choose — the table only hears when it fires.</p>
+      <p class="rr-hero-sub">Shorter rule = earlier turn. Stays secret until it fires. ${tipBtn('Pick 1 of 4 cards or build your own. Fewer letters = earlier turn order; ties go to lower racer number.', 'About personal rules')}</p>
       ${ruleModeTabsHTML()}
       ${building
         ? builderPanelHTML('personal', buildState, 'b')

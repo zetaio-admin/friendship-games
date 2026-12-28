@@ -2,6 +2,9 @@
 // sessions across games, global users & points, and the game registry.
 import { detectBase, apiGet, apiPost } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
+import { initTooltips, tipBtn } from '/js/shared/tooltip.js';
+
+initTooltips();
 
 const app = document.getElementById('dash-app');
 const toastRoot = document.getElementById('toast-root');
@@ -334,9 +337,8 @@ function renderLogin() {
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
-        <div class="eyebrow">WHISOO · ADMIN</div>
-        <h1>Admin <em>console</em></h1>
-        <p>Generate session creation keys, manage sessions, and adjust global player points.</p>
+        <div class="eyebrow">WHISOO · OPERATIONS</div>
+        <h1>Admin console</h1>
       </header>
       <form id="admin-login" class="card auth-card" autocomplete="off">
         <label class="field">Admin key
@@ -344,7 +346,6 @@ function renderLogin() {
         </label>
         <p id="login-error" class="form-error" ${loginError ? '' : 'hidden'}>${esc(loginError)}</p>
         <button class="btn primary big block" type="submit">Log in</button>
-        <p class="hint">Set <code>ADMIN_KEY</code> in the environment. Locally, the default development key is <code>dev-admin</code>.</p>
       </form>
     </div>`;
   const form = document.getElementById('admin-login');
@@ -429,11 +430,10 @@ function renderSessionDetail(s) {
           </dl>
           <div class="sd-actions">
             <button type="button" class="btn small primary" data-open-log="${esc(s.id)}">Activity log</button>
-            ${s.status === 'open' ? `<button type="button" class="btn small ${hostLogOn ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${hostLogOn ? 'true' : 'false'}" title="Show the action log on the host dashboard">${hostLogOn ? '✓ Host sees log' : 'Share log with host'}</button>` : ''}
+            ${s.status === 'open' ? `<span class="label-row"><button type="button" class="btn small ${hostLogOn ? 'hostlog-on' : 'ghost'}" data-toggle-hostlog="${esc(s.id)}" aria-pressed="${hostLogOn ? 'true' : 'false'}">${hostLogOn ? '✓ Host sees log' : 'Share log with host'}</button>${tipBtn('Admin always sees the action log. Sharing lets the host open it from their dashboard.', 'About log sharing')}</span>` : ''}
             ${s.status === 'open' ? `<button type="button" class="btn small ghost" data-close-session="${esc(s.id)}">Close session</button>` : ''}
             <button type="button" class="btn small ghost sd-delete" data-delete-session="${esc(s.id)}">Delete</button>
           </div>
-          <p class="hint sd-note">${hostLogOn ? 'The host can open this session’s action log from their dashboard.' : 'Admin always sees the action log. Share it to let the host open it too.'}${s.sandbox ? ' Test room: bot profiles are removed when the session closes.' : ''}</p>
         </div>
       </aside>
     </div>`;
@@ -499,8 +499,7 @@ function renderOverview() {
       ${panel(
         'test-bench',
         `<section class="card test-bench">
-          <div class="card-head"><h2>Game test bench</h2><span class="pill gold">No extra phones</span></div>
-          <p class="hint" style="margin-top:0;margin-bottom:10px">Bot-filled sandbox room. Press <b>Start game</b> on a room: bots draw and take their turns one at a time, and every round waits for you to press <b>Start round</b>. Open <b>Phone join</b> on one device to play alongside them — pick fewer bots when creating the room if you want a phone seat too.</p>
+          <div class="card-head"><h2 class="label-row">Game test bench ${tipBtn('Spawns a throwaway bot sandbox room; rounds wait for your Start round click. Bots vanish on close.', 'About test bench')}</h2><span class="pill gold">No extra phones</span></div>
           ${
             firstBench
               ? `<form id="test-form" class="inline-form" autocomplete="off">
@@ -564,14 +563,13 @@ function renderOverview() {
                 : '<p class="empty-note">No open test rooms. Create one above — bots draw automatically, make one move at a time, and every round waits for you to press “Start round”.</p>'
             }
           </div>
-          <p class="hint">Bots are throwaway profiles: they never appear in the users list, stats or leaderboards, and are removed when the room closes. A phone that joins a seat is a normal player profile.</p>
         </section>`,
       )}
 
       ${panel(
         'keys',
         `<section class="card admin-card">
-          <div class="card-head"><h2>Session creation keys</h2><span class="muted small">UUIDs that authorise creating a session</span></div>
+          <div class="card-head"><h2 class="label-row">Session creation keys ${tipBtn('Single-use UUIDs hosts redeem at /host. Can be revoked anytime before use.', 'About creation keys')}</h2></div>
           <form id="keys-form" class="inline-form" style="margin-bottom:10px">
             <label class="field">Label (optional)<input id="key-label" maxlength="60" placeholder="e.g. Friday night"></label>
             <label class="field" style="max-width:190px">Pass tier
@@ -584,7 +582,6 @@ function renderOverview() {
             <label class="field" style="max-width:90px">How many<input id="key-count" type="number" min="1" max="20" value="1"></label>
             <button class="btn primary small" type="submit">Generate</button>
           </form>
-          <p class="hint" style="margin:0 0 10px">Send a key to a host — they create a session at <code>/host?key=UUID</code>. Each key works once and can be revoked before use.</p>
           <div class="key-list">
             ${
               d.keys.length
@@ -644,25 +641,23 @@ function renderOverview() {
         `<section class="card admin-card">
           <div class="card-head"><h2>Platform settings</h2></div>
           <form id="settings-form" class="inline-form">
-            <label class="field">Default starting points (new players when a session doesn't override)
+            <label class="field"><span class="label-row">Default starting points ${tipBtn('Applies to new players when a session does not override. Existing players keep their balance.', 'About default starting points')}</span>
               <input id="default-points" type="number" min="0" step="1" value="${d.settings.defaultStartingPoints}">
             </label>
             <button class="btn primary small" type="submit">Save</button>
           </form>
-          <p class="hint">Hosts can override starting points per session when creating it. Existing players keep their balance.</p>
         </section>`,
       )}
 
       ${panel(
         'games',
         `<section class="card admin-card">
-          <div class="card-head"><h2>Games</h2><span class="muted small">available on this server</span></div>
+          <div class="card-head"><h2>Games</h2><span class="muted small">${d.games.length} installed</span></div>
           <div class="games-list">
             ${d.games
               .map((g) => `<div class="game-row"><div><b>${esc(g.title)}</b><br><span>${esc(g.tagline || '')}</span></div><div><span>${esc(g.playersLabel || `${g.minPlayers}${g.maxPlayers != null ? '–' + g.maxPlayers : '+'} players`)} · ${esc(g.durationLabel || '')}${g.bots ? ' · bots ✓' : ''}</span></div></div>`)
               .join('')}
           </div>
-          <p class="hint">Every game shares this server, the session system, and the global player points.</p>
         </section>`,
       )}
     </div>

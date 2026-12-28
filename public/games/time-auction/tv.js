@@ -361,7 +361,7 @@ function stageBidding(v) {
       <span class="ta-window-lamp" aria-hidden="true"><i></i></span>
       <div class="ta-window-copy">
         <b>${open ? '● BIDDING WINDOW OPEN · ALL HOLDS &amp; TIMES SEALED' : paused ? 'BIDDING PAUSED · ACTIVE HOLDS LOCKED' : 'BIDDING WINDOW CLOSED'}</b>
-        <span>${open ? 'Press &amp; hold on your phone to bid — release locks your time. Every second held is all-pay.' : paused ? 'The host paused the clock. Wait to resume.' : 'Wait for the next lot.'}</span>
+        <span>${open ? 'Every second held is spent, win or lose.' : paused ? 'The host paused the clock. Wait to resume.' : 'Wait for the next lot.'}</span>
       </div>
       <span class="ta-window-meta">${open ? 'BLIND ALL-PAY' : paused ? 'PAUSED' : 'SEALED'}</span>
     </div>`;
@@ -397,7 +397,7 @@ function stageBidding(v) {
               <span class="ta-eq-op" aria-hidden="true">=</span>
               <span class="ta-eq-total"><b>${esc(lot.value)}</b><small>PTS</small></span>
             </div>
-            <p class="ta-vault-sub">Longest positive hold takes this gemstone · ties go to more time left, then lower secret draw.</p>
+            <p class="ta-vault-sub">Longest positive hold wins this gemstone.</p>
           </div>
         </div>
       </div>

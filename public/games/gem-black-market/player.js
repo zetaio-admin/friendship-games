@@ -15,6 +15,7 @@ import {
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps, confetti } from '/js/shared/reveal.js';
+import { tipBtn, initTooltips } from '/js/shared/tooltip.js';
 
 let root = null;
 let ctx = null;
@@ -89,6 +90,7 @@ function mount(el, c) {
   root = el;
   ctx = c;
   root.classList.add('gbm-player');
+  initTooltips();
   resetState();
   tickTimer = setInterval(tick, 200);
 }
@@ -666,7 +668,7 @@ function renderDealing() {
     <main class="gbm-deal-body">
       <div class="eyebrow">WELCOME TO THE MARKET</div>
       <h1 class="gbm-deal-h1">THE <em>DRAW</em></h1>
-      <p class="gbm-deal-p">Draw your private number. It sets the swap order — and the lowest number wins any tie on the opening bid.</p>
+      ${drawn ? '' : '<p class="gbm-deal-p">Draw your private number. It sets the swap order — and the lowest number wins any tie on the opening bid.</p>'}
       ${body}
       <div class="gbm-deal-progress"><span class="pulse-dot" aria-hidden="true"></span>${drawnCount} of ${total} players have drawn</div>
       <div class="gbm-deal-foot">${foot}</div>
@@ -790,10 +792,10 @@ function renderBidStep() {
     return `<button type="button" class="gbm-bid-chip ${sel ? 'is-selected' : ''}" data-gbm-bid-amount="${i}" aria-pressed="${sel}" aria-label="Bid ${i} point${i === 1 ? '' : 's'}" ${!active ? 'disabled' : ''}>${i}</button>`;
   }).join('');
   return `<section class="gbm-panel gbm-bid">
-    <div class="eyebrow">OPENING BID · ROUND 1 LEAD</div>
+    <div class="eyebrow">OPENING BID · ROUND 1 LEAD ${tipBtn('Bids stay hidden once locked. No bid before time runs out counts as 0.', 'About opening bids')}</div>
     <div class="gbm-draw-row">
       <div class="gbm-draw-badge"><span>YOUR DRAW</span><b>${esc(draw)}</b></div>
-      <p class="gbm-bid-rules">Highest bid leads Round 1 · winner pays their bid in points · losers pay 0.</p>
+      <p class="gbm-bid-rules">Highest bid leads · only the winner pays.</p>
     </div>
     <h2 class="gbm-h2">How much to lead?</h2>
     <div class="gbm-bid-picker" role="group" aria-label="Bid amount from 0 to 10">
@@ -803,7 +805,6 @@ function renderBidStep() {
     </div>
     <div class="gbm-bid-chips" role="group" aria-label="Quick bid amounts">${chips}</div>
     <button type="button" class="gbm-btn gbm-btn-primary gbm-btn-big" id="gbm-bid-confirm" ${!active ? 'disabled' : ''}>${busy ? 'LOCKING IN…' : `LOCK IN BID · ${amount}`}</button>
-    <p class="gbm-fine">Once locked, your bid is hidden on this phone. Missing bids count as 0 when the timer runs out.</p>
   </section>${renderBidRoster()}`;
 }
 
@@ -909,7 +910,7 @@ function renderYourCard() {
       <p class="gbm-hero-note">${
         bomb
           ? 'Careful — a bomb at reveal costs you points. Bombs can only be swapped with another player.'
-          : `Match a buyer’s <b>${esc(m.label)}</b> to score its value. Swap it away if the buyers don’t want it.`
+          : 'Match a buyer to score.'
       }</p>
       ${bomb ? '<span class="gbm-bomb-flag">BOMB · BAD AT REVEAL</span>' : ''}
     </div>

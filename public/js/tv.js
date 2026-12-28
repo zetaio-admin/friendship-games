@@ -440,7 +440,7 @@ function showLanding(message = '') {
         <header class="tl-head">
           <div class="tl-bug">WHISOO · THE BIG SCREEN</div>
           <h1 class="tl-title"><span>GAME NIGHT</span><em>IS LIVE</em></h1>
-          <p class="tl-sub">This TV runs the room — the join code, the rules, the clock and every reveal. Connect it to tonight’s session.</p>
+          <p class="tl-sub">Connect this TV to tonight’s session.</p>
         </header>
         <form id="tv-code-form" class="tv-code-card" autocomplete="off">
           <label class="tl-label" for="tv-code-input">Enter tonight’s session code</label>
@@ -451,7 +451,6 @@ function showLanding(message = '') {
         <footer class="tl-foot">
           <div class="tl-tip"><b>1</b><span>Host opens <code>/host</code> and creates a session</span></div>
           <div class="tl-tip"><b>2</b><span>Players join at <code>/play</code> with the code</span></div>
-          <div class="tl-tip"><b>3</b><span>Click anywhere once to turn the sound on</span></div>
         </footer>
       </div>
     </div>`;
@@ -670,11 +669,7 @@ function showWaiting() {
           <div class="ltv-code" aria-label="Session code ${esc(s.code)}">${esc(s.code)}</div>
           <div class="ltv-qr"><img src="${esc(base)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=320" width="320" height="320" alt="QR code to join the session"></div>
           <div class="ltv-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</div>
-          <ol class="ltv-steps">
-            <li><b>1</b><span>Open the link on your phone — or scan the QR</span></li>
-            <li><b>2</b><span>Enter your name &amp; winning phrase for the night</span></li>
-            <li><b>3</b><span>Keep your phone up — the host starts the game</span></li>
-          </ol>
+          <p class="ltv-scan-cue" style="margin:0.2rem 0 0.5rem;font-size:0.78rem;font-weight:700;color:#5C544B;text-align:center">Scan QR or enter code on your phone</p>
           <div class="ltv-players">
             ${
               members.length

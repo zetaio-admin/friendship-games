@@ -3,6 +3,9 @@
 // points settle into players' global accounts after each game.
 import { detectBase, makeSocket, forceReconnect, apiGet, apiPost, emitAck } from '/js/shared/conn.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
+import { initTooltips, tipBtn } from '/js/shared/tooltip.js';
+
+initTooltips();
 
 const app = document.getElementById('dash-app');
 const toastRoot = document.getElementById('toast-root');
@@ -361,7 +364,7 @@ function renderCreate() {
       <header class="auth-head">
         <div class="eyebrow"><img src="/icons/whisoo.svg" alt="" width="24" height="24" style="vertical-align:-6px;border-radius:5px;margin-right:8px">WHISOO · HOST DECK</div>
         <h1>Host a game night</h1>
-        <p>One session runs your whole night: players join on their phones, everyone shares one scoreboard, and you pick from 6 games on the fly.</p>
+        <p>One room, one scoreboard, all 6 games.</p>
       </header>
       <div class="card auth-card host-pass-cta">
         <div class="hpc-copy">
@@ -377,10 +380,9 @@ function renderCreate() {
         </div>
       </div>
       <form id="create-form" class="card auth-card" autocomplete="off">
-        <label class="field">Session creation key (UUID)
+        <label class="field"><span class="label-row">Session creation key ${tipBtn('Single-use host key from your Whisoo Pass email receipt.', 'About session creation key')}</span>
           <input id="f-key" class="mono" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value="${esc(form.creationKey)}" required>
         </label>
-        <p class="hint" style="margin-top:-6px;margin-bottom:12px">Paste the single-use host key from your Whisoo Pass email (or open the 1-click host link from your receipt). Each key works once. Open this page as <code>/host?key=YOUR-UUID</code> to prefill it.</p>
         <div class="setup-row">
           <label class="field">Your name (host)
             <input id="f-host" maxlength="24" placeholder="e.g. Alex" value="${esc(form.hostName)}" required>
@@ -390,14 +392,13 @@ function renderCreate() {
           </label>
         </div>
         <div class="setup-row">
-          <label class="field">Starting points for every player
-            <input id="f-points" type="number" min="0" step="1" placeholder="Leave blank for default" value="${esc(form.startingPoints)}">
+          <label class="field"><span class="label-row">Starting points ${tipBtn('Optional starting balance for players joining tonight. Leave blank for default.', 'About starting points')}</span>
+            <input id="f-points" type="number" min="0" step="1" placeholder="Default" value="${esc(form.startingPoints)}">
           </label>
-          <label class="field">Recovery PIN (optional, 4–8 digits)
-            <input id="f-pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="e.g. 2468" value="${esc(form.hostPin)}">
+          <label class="field"><span class="label-row">Recovery PIN (optional) ${tipBtn('4–8 digit backup PIN so you can resume hosting on another device if your phone dies.', 'About recovery PIN')}</span>
+            <input id="f-pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="4–8 digits" value="${esc(form.hostPin)}">
           </label>
         </div>
-        <p class="hint" style="margin-top:-6px;margin-bottom:12px">Optional: set a short recovery PIN so you can resume hosting from another phone or laptop if your browser closes.</p>
         ${
           claimedKeys.length > 1
             ? `<div class="claimed-bundle"><span class="eyebrow">Your bundle keys (${claimedKeys.length})</span><p class="hint" style="margin:4px 0 6px">Key #1 is prefilled above. Save your remaining keys for future game nights:</p>${claimedKeys
@@ -407,7 +408,6 @@ function renderCreate() {
         }
         <p id="create-error" class="form-error" ${createError ? '' : 'hidden'}>${esc(createError)}</p>
         <button class="btn primary big block" id="create-btn" type="submit" ${createBusy ? 'disabled' : ''}>${createBusy ? 'Creating…' : 'Create session'}</button>
-        <p class="hint">Once created, you'll get a session code, a QR code for players, and a private locked link for the TV screen.</p>
       </form>
       <div class="card auth-card" style="margin-top:14px">
         <div class="card-head" style="margin-bottom:${recoverOpen ? '10px' : '0'}">
@@ -428,10 +428,10 @@ function renderCreate() {
                 <p id="recover-error" class="form-error" ${recoverError ? '' : 'hidden'}>${esc(recoverError)}</p>
                 <button class="btn primary block" id="recover-btn" type="submit" ${recoverBusy ? 'disabled' : ''}>${recoverBusy ? 'Resuming…' : 'Resume hosting'}</button>
               </form>`
-            : '<p class="hint" style="margin:6px 0 0">Switched devices mid-game? Resume your host dashboard using your session code and recovery PIN.</p>'
+            : ''
         }
       </div>
-      <p class="hint" style="text-align:center;margin-top:14px">Questions or need help with a pass? Email <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.</p>
+      <p class="hint" style="text-align:center;margin-top:14px">Need help? <a href="mailto:hello@whisoo.com">hello@whisoo.com</a></p>
     </div>`;
 
   const fKey = document.getElementById('f-key');
@@ -692,7 +692,6 @@ function renderFinalView(p) {
           }
         </div>
       </section>
-      <p class="hint">“Return to lobby” undoes the ending and keeps everyone’s scores; “Close session” disconnects everyone and frees the session key.</p>
     </div>`;
 
   document.getElementById('close-session-btn')?.addEventListener('click', async () => {
@@ -741,7 +740,7 @@ function renderJoinCard(s, joinUrl, tvUrl) {
     <section class="card join-card">
       <div class="card-head">
         <h2>Invite players</h2>
-        <span class="pill ${tvCount > 0 ? 'live' : ''}" title="Only TVs opened with your private TV link or approved by you can attach">🔒 ${tvCount > 0 ? `${tvCount} TV paired` : 'TV locked'}</span>
+        <span class="label-row"><span class="pill ${tvCount > 0 ? 'live' : ''}">🔒 ${tvCount > 0 ? `${tvCount} TV paired` : 'TV locked'}</span>${tipBtn(`Open your private TV link to connect instantly, or enter code ${s.code} on /tv and tap Approve TV here.`, 'About TV pairing lock')}</span>
       </div>
       ${renderTvPairingBanner(s)}
       <div class="join-code-row">
@@ -759,7 +758,6 @@ function renderJoinCard(s, joinUrl, tvUrl) {
           </div>
         </div>
       </div>
-      <p class="hint">The TV screen is locked: open the private <b>TV screen</b> link above to connect instantly, or enter code <b>${esc(s.code)}</b> on <code>/tv</code> and tap <b>Approve TV</b> here.</p>
     </section>`;
 }
 
@@ -779,7 +777,7 @@ function renderMembersCard(s, meta, g) {
       <div class="members-list">
         ${
           n === 0
-            ? '<p class="empty-note">No one has joined yet. Players appear here as soon as they scan the QR / enter the code.</p>'
+            ? '<p class="empty-note">Waiting for players to scan the QR code…</p>'
             : members
                 .map(
                   (m) => `
@@ -796,12 +794,11 @@ function renderMembersCard(s, meta, g) {
         }
       </div>
       <div class="inline-form" style="margin-top:12px">
-        <label class="field">Starting points for players who join
+        <label class="field"><span class="label-row">Starting points ${tipBtn('Applies to players who join from now on; current players keep tonight’s scores.', 'About starting points')}</span>
           <input id="starting-points-input" type="number" min="0" step="1" value="${s.startingPoints}" ${gameActive ? 'disabled' : ''}>
         </label>
         <button class="btn small ${gameActive ? '' : 'primary'}" id="save-points-btn" ${gameActive ? 'disabled' : ''}>Save</button>
       </div>
-      <p class="hint">Everyone starts their game night with this many points when they join. Changing it applies to players who join from now on; current players keep tonight’s scores. <b>Remove</b> takes a player out of the session immediately${inPlay ? ' — and out of the running game' : ''}.</p>
     </section>`;
 }
 
@@ -851,11 +848,10 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
         </label>
         ${opts}
       </div>
-      ${meta ? `<p class="hint" style="margin-top:0;margin-bottom:8px">${esc(meta.description || '')}</p>` : ''}
+      ${meta ? `<p class="hint" style="margin-top:0;margin-bottom:8px">${esc(meta.tagline || meta.description || '')}</p>` : ''}
       <div class="start-box">
         <p class="start-reason ${canStart ? 'ok' : ''}">${esc(reason)}</p>
         <button class="btn primary big block" id="start-game-btn" ${canStart ? '' : 'disabled'}>Start ${meta ? esc(meta.title) : 'game'} with ${n} player${n === 1 ? '' : 's'}</button>
-        <p class="hint">All current session members play. Timers and options apply to this game and can be changed any time before you press Start. New players who join mid-game wait for the next game.</p>
       </div>
     </section>`;
 }
@@ -943,12 +939,11 @@ function renderGamePanel(p, g) {
           <div><div class="eyebrow">PRE-GAME BRIEFING</div><h2>${esc(g.title)}</h2></div>
           <span class="pill gold">Briefing on TV</span>
         </div>
-        <p class="hint" style="margin-bottom:10px">Pre-game briefing on TV — players read the rules on their phones and the TV guide. Start the game when ready.</p>
+        <p class="hint" style="margin-bottom:10px">Rules are live on TV &amp; phones. Start when everyone’s ready.</p>
         <div class="live-controls" style="margin-top:12px">
           <button class="btn primary big" id="start-dealing-btn">▶ Start game — open the draw</button>
           <button class="btn ghost" id="finish-game-btn">↩ Return to lobby</button>
         </div>
-        <p class="hint">The card draw and Round 1 stay locked until you start the game. Players can read the full rules on their phone during the briefing and at any point in the game.</p>
       </section>`;
   }
 
@@ -959,7 +954,7 @@ function renderGamePanel(p, g) {
           <div><div class="eyebrow">THE DRAW · DEALING CARDS</div><h2>${esc(g.title)}</h2></div>
           <span class="pill gold">${g.drawnCount} / ${g.totalPlayers} drawn</span>
         </div>
-        <p class="hint" style="margin-bottom:10px">${esc(g.host?.hint || 'Everyone taps the face-down card on their phone. Their number and secret character appear only on their own screen. Once everyone has drawn, begin Round 1.')}</p>
+        <p class="hint" style="margin-bottom:10px">Wait for everyone to draw on their phone, then begin Round 1.</p>
         <div class="draw-grid">
           ${g.players
             .map(
@@ -1003,7 +998,6 @@ function renderGamePanel(p, g) {
             <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
             <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
           </div>
-          <p class="hint" style="margin-top:0">Round ${Math.max(1, nextRound - 1)} is over — the TV and phones are paused until you start Round ${nextRound}.</p>
           <div>
             <div class="eyebrow" style="margin-bottom:6px">Public announcements</div>
             <div class="feed">${lines.length ? lines.map((l) => `<div class="feed-line ${l.tone}">${esc(l.text)}</div>`).join('') : '<div class="feed-line">No announcements yet.</div>'}</div>
@@ -1034,7 +1028,6 @@ function renderGamePanel(p, g) {
             <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
             <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
           </div>
-          <p class="hint" style="margin-top:0">Ending the round resolves cure, virus spread &amp; deaths, then pauses for your go-ahead.</p>
           <div>
             <div class="eyebrow" style="margin-bottom:6px">Public announcements</div>
             <div class="feed">${lines.length ? lines.map((l) => `<div class="feed-line ${l.tone}">${esc(l.text)}</div>`).join('') : '<div class="feed-line">No announcements yet.</div>'}</div>
@@ -1087,7 +1080,6 @@ function renderGamePanel(p, g) {
             .join('')}
         </div>
         <button class="btn primary big block" id="finish-game-btn">↩ Return to lobby</button>
-        <p class="hint">The TV and phones show the final reveal until you return to the lobby. Game-night totals are already updated.</p>
       </div>
     </section>`;
 }
@@ -1126,8 +1118,8 @@ function renderGenericLivePanel(p, g) {
     .join('');
   return `
     <section class="card">
-      <div class="live-head">
-        <div><div class="eyebrow">${roundEyebrow}</div><h2>${esc(g.title)}</h2></div>
+        <div class="live-head">
+        <div><div class="eyebrow">${roundEyebrow}</div><h2 class="label-row">${esc(g.title)} ${tipBtn(awaiting ? 'TV and phones wait for your Start Round click.' : (g.host.hint || 'Forcing resolves the current step immediately using defaults for anyone who has not submitted.'), 'About host controls')}</h2></div>
         <span class="pill ${awaiting ? 'gold' : 'live'}">${awaiting ? 'Waiting for you' : paused ? 'Paused' : 'Playing'}</span>
       </div>
       <div class="live-panel">
@@ -1147,7 +1139,6 @@ function renderGenericLivePanel(p, g) {
           <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
           <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
         </div>
-        <p class="hint" style="margin-top:0">${awaiting ? (isRulesRace ? `Round ${roundNo} is complete — every racer has taken their turn. The TV and phones wait for you; start Round ${nextRound} when everyone is ready.` : `Round ${g.round} results are in. The TV and phones wait for you — start Round ${nextRound} when everyone is ready.`) : esc(g.host.hint || 'When the clock hits zero (or you force it) the step resolves: missing plays auto-play the two lowest available cards, missing keeps keep the lower card.')}</p>
         <div>
           <div class="eyebrow" style="margin-bottom:6px">Announcements</div>
           <div class="feed">${feed || '<div class="feed-line">No announcements yet.</div>'}</div>
@@ -1187,7 +1178,6 @@ function renderGenericEndedPanel(p, g) {
             .join('')}
         </div>
         <button class="btn primary big block" id="finish-game-btn">↩ Return to lobby</button>
-        <p class="hint">The TV and phones show the final reveal until you return to the lobby. Game-night totals are already updated.</p>
       </div>
     </section>`;
 }

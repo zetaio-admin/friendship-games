@@ -4,7 +4,10 @@
 // (/css/kit.css + /css/app.css). Sound: /js/phone-sound.js (unlocked on first tap).
 import { detectBase, makeSocket, forceReconnect, apiPost, emitAck } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
+import { initTooltips } from '/js/shared/tooltip.js';
 import { PhoneSound } from '/js/phone-sound.js';
+
+initTooltips();
 
 const app = document.getElementById('app');
 const toastRoot = document.getElementById('toast-root');
@@ -308,7 +311,6 @@ function renderLanding() {
       <header class="landing-brand">
         <div class="landing-bug">WHISOO</div>
         <h1>Join the room</h1>
-        <p class="landing-sub">Enter the code on the TV, your name, and a winning phrase for the final podium.</p>
       </header>
       <form id="join-form" class="join-card" autocomplete="off">
         <label class="field">Session code
@@ -392,8 +394,8 @@ function renderWaiting() {
     const sub = app.querySelector('.waiting-sub');
     if (sub) {
       sub.textContent = gs
-        ? `Next up: ${gs.title}. The game starts on the host’s signal.`
-        : 'The host will start the next game soon.';
+        ? `Next up: ${gs.title}`
+        : 'Next game starts soon.';
     }
     return;
   }
@@ -427,7 +429,7 @@ function renderWaiting() {
         <div class="waiting-hero">
           <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>Waiting for the host</span>
           <h1>You’re in, ${esc(you.name)}</h1>
-          <p class="waiting-sub">${gs ? `Next up: ${esc(gs.title)}. The game starts on the host’s signal.` : 'The host will start the next game soon.'}</p>
+          <p class="waiting-sub">${gs ? `Next up: ${esc(gs.title)}` : 'Next game starts soon.'}</p>
         </div>
         ${phraseCardHTML}
         <div class="waiting-actions">
