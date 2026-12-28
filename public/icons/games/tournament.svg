@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Center #1 winner podium (solid Studio Brass) -->
+  <rect x="18.5" y="20.5" width="11" height="20" fill="#E6A83A"/>
+  <!-- Stepped Chalk podium frame -->
+  <path d="M8 40.5V26.5H18.5V20.5H29.5V30.5H40V40.5H8Z" stroke="#F4EFE4" stroke-width="2.6" stroke-linejoin="round"/>
+  <line x1="18.5" y1="26.5" x2="18.5" y2="40.5" stroke="#F4EFE4" stroke-width="2.4"/>
+  <line x1="29.5" y1="30.5" x2="29.5" y2="40.5" stroke="#F4EFE4" stroke-width="2.4"/>
+  <!-- Crisp geometric crown -->
+  <polygon points="18,15.5 16.2,8.5 21,11.5 24,7.5 27,11.5 31.8,8.5 30,15.5" stroke="#F4EFE4" stroke-width="2.3" stroke-linejoin="round"/>
+</svg>

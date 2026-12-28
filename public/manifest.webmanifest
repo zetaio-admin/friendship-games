@@ -1,7 +1,7 @@
 {
-  "name": "Whisoo — Live TV + phone party games",
+  "name": "Whisoo — Live TV + phone mind-games",
   "short_name": "Whisoo",
-  "description": "Whisoo: Six high-stakes strategy & social party games — one TV and everyone's phone.",
+  "description": "Whisoo: Live TV + phone strategic mind-game show — one screen for the room, one secret per hand.",
   "start_url": "/play",
   "shortcuts": [
     { "name": "Join a session", "url": "/play" },

@@ -1,0 +1,43 @@
+{
+  "skill_name": "brand-logo",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Design a logo for Quilla, a kayak school for beginners.",
+      "expected_output": "Chooses the type with reasons, draws in vector, runs the checks, looks at the proof sheet, exports the kit.",
+      "assertions": [
+        "Justifies the logo type",
+        "Delivers clean SVG with symbol and wordmark groups",
+        "Runs logo.py check and sheet, and looks at the result",
+        "Shows it at 16 px and in one ink",
+        "Exports SVG, PDF, EPS and PNG with a list of allowed grounds",
+        "Keeps a master with live text and its recipe"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Our printer asks for the logo in EPS and we only have a PNG.",
+      "expected_output": "Redraws in clean vector instead of auto-tracing blindly.",
+      "assertions": [
+        "Asks first for the original vector",
+        "Redraws with few nodes",
+        "Shows before and after",
+        "Runs logo.py check"
+      ],
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "The logo is clean and original, but my partner says it could belong to any company. What do we do?",
+      "expected_output": "Measures it against the strategy instead of polishing the drawing, and asks what fails before discarding.",
+      "assertions": [
+        "Compares the mark with the personality axes and vetoes of the strategy",
+        "Scores fit with the brand and drawing separately",
+        "Has the symbol read alone, without the name",
+        "Asks whether the idea or the drawing fails before dropping the route"
+      ],
+      "files": []
+    }
+  ]
+}

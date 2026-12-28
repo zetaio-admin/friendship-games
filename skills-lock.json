@@ -1,5 +1,75 @@
 {
   "skills": {
+    "brand-audit": {
+      "commit": "4c5e4d4b454e66cecf0602c2605d400f628776b7",
+      "computedHash": "2a9b97681a1f740cd3770c6523623bcc40d620e1237297da73362bda3b95e979",
+      "skillPath": "skills/brand-audit/SKILL.md",
+      "source": "cofoundy/brand-skills",
+      "sourceType": "github"
+    },
+    "brand-concepts": {
+      "commit": "4c5e4d4b454e66cecf0602c2605d400f628776b7",
+      "computedHash": "20a0af91329725260d5b113bfe08d505f09bc86100234e46e31ee9f7bfab9484",
+      "skillPath": "skills/brand-concepts/SKILL.md",
+      "source": "cofoundy/brand-skills",
+      "sourceType": "github"
+    },
+    "brand-identity": {
+      "commit": "4c5e4d4b454e66cecf0602c2605d400f628776b7",
+      "computedHash": "edd0d51702e411e0665a4f0cdfbc439477433fc8477fc6b51057845e0d4459e0",
+      "skillPath": "skills/brand-identity/SKILL.md",
+      "source": "cofoundy/brand-skills",
+      "sourceType": "github"
+    },
+    "brand-logo": {
+      "commit": "4c5e4d4b454e66cecf0602c2605d400f628776b7",
+      "computedHash": "206790c65cc1f91177f4fb115e7a6acd2081814043099e0923b78ced6a346f22",
+      "skillPath": "skills/brand-logo/SKILL.md",
+      "source": "cofoundy/brand-skills",
+      "sourceType": "github"
+    },
+    "brand-positioning": {
+      "commit": "4c5e4d4b454e66cecf0602c2605d400f628776b7",
+      "computedHash": "e5221378c0e8c8b7eae02ba4d8dbbea81c2efb32077839016468e0732f17db4f",
+      "skillPath": "skills/brand-positioning/SKILL.md",
+      "source": "cofoundy/brand-skills",
+      "sourceType": "github"
+    },
+    "brand-voice": {
+      "commit": "4c5e4d4b454e66cecf0602c2605d400f628776b7",
+      "computedHash": "4cd8de0a7745b5a9b93919f54e92698b14cfdea3c01db01db69ca2192f9a9865",
+      "skillPath": "skills/brand-voice/SKILL.md",
+      "source": "cofoundy/brand-skills",
+      "sourceType": "github"
+    },
+    "copywriting": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "computedHash": "2446a866518cae9503a96bb691c7233521bb99d0fc54b33a18d8bd8c4555609b",
+      "skillPath": "skills/copywriting/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "marketing-council": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "computedHash": "b360cfc689e2d2d1dddf626cbfd3a0a963af08c10ebea7161f267bf9fa9e4d22",
+      "skillPath": "skills/marketing-council/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "marketing-psychology": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "computedHash": "9542dca644cf683b8d171b962054679a51b2e740bfad0692c2edcfd85d129c9c",
+      "skillPath": "skills/marketing-psychology/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "product-marketing": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "computedHash": "c1106720e3d801e9b731110ef22e7b1b055f65a4de32136762683307a74707bc",
+      "skillPath": "skills/product-marketing/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
     "web-design-guidelines": {
       "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
       "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",

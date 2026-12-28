@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Outer acoustic containment ring -->
+  <circle cx="24" cy="24" r="17.5" stroke="#F4EFE4" stroke-width="2.6"/>
+  <!-- Inner directional sound/clue arcs -->
+  <path d="M16.2 15.2A12 12 0 0 0 16.2 32.8" stroke="#F4EFE4" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M31.8 15.2A12 12 0 0 1 31.8 32.8" stroke="#F4EFE4" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Secret hidden word core (solid Brass disc with crisp whisper slit) -->
+  <circle cx="24" cy="24" r="7.4" fill="#E6A83A"/>
+  <line x1="19.6" y1="24" x2="28.4" y2="24" stroke="#0C0B0A" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

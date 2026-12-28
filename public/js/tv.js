@@ -117,6 +117,19 @@ async function boot() {
   if (!attachedCode) showLanding();
 }
 
+const TV_ICONS = {
+  soundOn:
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>',
+  soundOff:
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+  fullscreen:
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+  reconnect:
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  close:
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+};
+
 function buildSkeleton() {
   root.innerHTML = `
     <canvas class="tv-bg" aria-hidden="true"></canvas>
@@ -125,12 +138,12 @@ function buildSkeleton() {
     <div class="tv-layer tv-game-layer" id="tv-game-layer" hidden></div>
     <div class="tv-tourn-chyron" id="tv-tourn-chyron" hidden aria-live="polite"></div>
     <div class="tv-corner">
-      <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
-      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
-      <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span></button>
-      <button type="button" data-tv-btn="leave" class="tv-close-btn" title="Change session" aria-label="Leave this session" hidden>✕</button>
+      <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">${TV_ICONS.soundOn}</button>
+      <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">${TV_ICONS.fullscreen}</button>
+      <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">${TV_ICONS.reconnect}</span></button>
+      <button type="button" data-tv-btn="leave" class="tv-close-btn" title="Change session" aria-label="Leave this session" hidden>${TV_ICONS.close}</button>
     </div>
-    <div class="tv-sound-hint" id="tv-sound-hint">🔊 Click anywhere to switch sound on</div>`;
+    <div class="tv-sound-hint" id="tv-sound-hint">${TV_ICONS.soundOn}<span>Click anywhere to switch sound on</span></div>`;
   landingEl = root.querySelector('#tv-landing');
   waitingEl = root.querySelector('#tv-waiting');
   gameLayerEl = root.querySelector('#tv-game-layer');
@@ -198,7 +211,7 @@ function toggleMute() {
   const muted = sound.toggleMute();
   const btn = cornerEl?.querySelector('[data-tv-btn="sound"]');
   if (btn) {
-    btn.textContent = muted ? '🔇' : '🔊';
+    btn.innerHTML = muted ? TV_ICONS.soundOff : TV_ICONS.soundOn;
     btn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
   }
 }
@@ -664,7 +677,7 @@ function showWaiting() {
     <div class="tw-root">
       <header class="ltv-head tw-head">
         <div class="ltv-brand">
-          <span class="ltv-emblem" aria-hidden="true"><img src="/icons/whisoo.svg" alt="" width="44" height="44" style="width:100%;height:100%;display:block;border-radius:0.55rem"></span>
+          <span class="ltv-emblem" aria-hidden="true"><img src="/icons/whisoo-mark.svg" alt="" width="48" height="30" style="width:100%;height:auto;display:block"></span>
           <div>
             <div class="eyebrow">WHISOO · LIVE FROM ${esc(s.name)}</div>
             <h1>${esc(s.name)}</h1>

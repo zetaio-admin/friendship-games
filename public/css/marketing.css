@@ -1285,12 +1285,33 @@ section[id] {
   width: 100%;
   text-align: left;
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr);
   gap: 12px;
+  align-items: start;
   padding: 12px 14px;
   border-bottom: 1px solid var(--hairline);
   border-left: 3px solid transparent;
   transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ledger-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  transition: border-color 0.14s ease;
+}
+
+.ledger-ico img {
+  width: 28px;
+  height: 28px;
+  display: block;
 }
 
 .ledger-row:hover {
@@ -1302,13 +1323,18 @@ section[id] {
   border-left-color: var(--brass);
 }
 
+.ledger-row.is-active .ledger-ico {
+  border-color: rgba(230, 168, 58, 0.45);
+}
+
 .ledger-ch {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--tungsten);
-  padding-top: 3px;
+  margin-right: 4px;
+  vertical-align: 1px;
 }
 
 .ledger-row.is-active .ledger-ch {
@@ -1384,6 +1410,37 @@ section[id] {
   gap: 16px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--hairline);
+}
+
+.dossier-head-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dossier-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 8px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dossier-icon img {
+  width: 40px;
+  height: 40px;
+  display: block;
+}
+
+.footer-brand-mark {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 4px;
 }
 
 .dossier-meta-line {

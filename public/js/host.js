@@ -963,7 +963,14 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
         ${formatField}
         ${opts}
       </div>
-      ${meta ? `<p class="hint" style="margin-top:0;margin-bottom:8px">${esc(meta.tagline || meta.description || '')}</p>` : ''}
+      ${
+        meta
+          ? `<div class="hint" style="display:flex;align-items:center;gap:10px;margin-top:2px;margin-bottom:10px">
+              <img src="/icons/games/${esc(meta.id)}.svg" alt="" width="28" height="28" onerror="this.src='/icons/whisoo-mark.svg'" style="flex-shrink:0;border-radius:5px;background:#0C0B0A;padding:3px;border:1px solid rgba(244,239,228,0.14)">
+              <span>${esc(meta.tagline || meta.description || '')}</span>
+            </div>`
+          : ''
+      }
       <div class="start-box">
         <p class="start-reason ${canStart ? 'ok' : ''}">${esc(reason)}</p>
         <button class="btn primary big block" id="start-game-btn" data-tournament-mode="${effectiveFormat === 'tournament' ? '1' : '0'}" ${canStart ? '' : 'disabled'}>${effectiveFormat === 'tournament' ? `Start ${meta ? esc(meta.title) : 'game'} Tournament (${n} players)` : `Start ${meta ? esc(meta.title) : 'game'} with ${n} player${n === 1 ? '' : 's'}`}</button>

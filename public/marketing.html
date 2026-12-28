@@ -10,15 +10,35 @@
     />
     <meta name="theme-color" content="#0C0B0A" />
     <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Whisoo" />
+    <meta property="og:title" content="Whisoo — Turn Any TV Into a Live Game Show" />
+    <meta
+      property="og:description"
+      content="One table. Every mind in the room. High-stakes strategic mind-games on your TV while players scheme secretly from their phones — zero apps, zero subscriptions."
+    />
+    <meta property="og:url" content="https://whisoo.com/" />
+    <meta property="og:image" content="https://whisoo.com/icons/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Whisoo — Turn Any TV Into a Live Game Show" />
+    <meta
+      name="twitter:description"
+      content="One table. Every mind in the room. High-stakes strategic mind-games on your TV while players scheme secretly from their phones."
+    />
+    <meta name="twitter:image" content="https://whisoo.com/icons/og-image.png" />
     <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
     <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
     />
-    <link rel="stylesheet" href="/css/marketing.css?v=48" />
+    <link rel="stylesheet" href="/css/marketing.css?v=49" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -27,11 +47,7 @@
     <header class="site-header" id="site-header">
       <div class="container nav-inner">
         <a class="brand" href="/" aria-label="Whisoo home">
-          <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect x="0.75" y="0.75" width="26.5" height="26.5" rx="3.25" fill="#161412" stroke="rgba(244,239,228,0.24)" stroke-width="1.5" />
-            <path d="M6.2 8.2L9.4 19.8H11.6L14 12.1L16.4 19.8H18.6L21.8 8.2H19.4L17.4 16.3L15.1 8.8H12.9L10.6 16.3L8.6 8.2H6.2Z" fill="#F4EFE4" />
-            <circle cx="22.4" cy="5.6" r="2.2" fill="#E03C31" />
-          </svg>
+          <img class="brand-mark" src="/icons/whisoo-mark.svg" alt="" width="34" height="22" aria-hidden="true" />
           <span class="brand-wordmark">Whisoo</span>
         </a>
 
@@ -417,13 +433,16 @@
             <!-- RIGHT 7 COLS: STICKY ON-AIR DOSSIER -->
             <div class="dossier-panel" id="game-dossier" aria-live="polite">
               <div class="dossier-top">
-                <div>
-                  <div class="dossier-meta-line">
-                    <span class="mono-tag" id="dossier-code">CH 01</span>
-                    <span class="mono-tag" id="dossier-players">Live table</span>
-                    <span class="mono-tag" id="dossier-duration">—</span>
+                <div class="dossier-head-left">
+                  <span class="dossier-icon" id="dossier-icon" aria-hidden="true"></span>
+                  <div>
+                    <div class="dossier-meta-line">
+                      <span class="mono-tag" id="dossier-code">CH 01</span>
+                      <span class="mono-tag" id="dossier-players">Live table</span>
+                      <span class="mono-tag" id="dossier-duration">—</span>
+                    </div>
+                    <h3 class="dossier-title" id="dossier-title">Loading program…</h3>
                   </div>
-                  <h3 class="dossier-title" id="dossier-title">Loading program…</h3>
                 </div>
                 <span class="dossier-ready">Playable now</span>
               </div>
@@ -687,7 +706,7 @@
               <details>
                 <summary>How do points stay saved if there are no accounts?</summary>
                 <p>
-                  When a player joins from their phone browser, Whisoo stores a private anonymous cookie (<code>dp_user</code>) on that device so their identity and points carry across games without a login. Want to reset or hand the phone to someone else? Simply clear site data for Whisoo in that browser.
+                  When a player joins from their phone browser, Whisoo stores a private anonymous session cookie on that device so their identity and points carry across games without a login. Want to reset or hand the phone to someone else? Simply clear site data for Whisoo in that browser.
                 </p>
               </details>
 
@@ -742,6 +761,7 @@
     <footer class="site-footer">
       <div class="container footer-inner">
         <div class="footer-brand">
+          <img class="footer-brand-mark" src="/icons/whisoo-mark.svg" alt="" width="24" height="15" aria-hidden="true" />
           <span>© <span id="year">2026</span> Whisoo</span>
           <span class="footer-dot" aria-hidden="true">/</span>
           <span>Live TV + Phone Mind-Games</span>
@@ -902,6 +922,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/marketing.js?v=48"></script>
+    <script type="module" src="/js/marketing.js?v=49"></script>
   </body>
 </html>

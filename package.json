@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "TV + phone party games platform (sessions, game-night points, host dashboard, admin). Games: The Virus Game, Rules Race, Remove One, Hidden Word, Gem Black Market and Time Auction (PWA + TV screen).",
+  "description": "Whisoo — Live TV + phone strategic mind-game show platform (sessions, tournament batches, host deck, admin, and growing multi-game library).",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",

@@ -1,12 +1,23 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'whisoo-v48';
+const CACHE = 'whisoo-v49';
 const CORE = [
   '/',
   '/play',
   '/tv',
   '/host',
+  '/favicon.ico',
   '/icons/whisoo.svg',
+  '/icons/whisoo-mark.svg',
+  '/icons/whisoo-mono.svg',
+  '/icons/games/virus.svg',
+  '/icons/games/remove-one.svg',
+  '/icons/games/hidden-word.svg',
+  '/icons/games/rules-race.svg',
+  '/icons/games/gem-black-market.svg',
+  '/icons/games/time-auction.svg',
+  '/icons/games/russian-roulette.svg',
+  '/icons/games/tournament.svg',
   '/css/kit.css',
   '/css/app.css',
   '/css/landing.css',

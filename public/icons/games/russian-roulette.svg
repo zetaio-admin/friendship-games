@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Outer revolver cylinder -->
+  <circle cx="24" cy="24" r="17.5" stroke="#F4EFE4" stroke-width="2.6"/>
+  <!-- Center axle pin -->
+  <circle cx="24" cy="24" r="2.2" fill="#F4EFE4"/>
+  <!-- 4 empty chambers (hollow Chalk) -->
+  <circle cx="24" cy="13.8" r="3.4" stroke="#F4EFE4" stroke-width="2.3"/>
+  <circle cx="32.83" cy="29.1" r="3.4" stroke="#F4EFE4" stroke-width="2.3"/>
+  <circle cx="24" cy="34.2" r="3.4" stroke="#F4EFE4" stroke-width="2.3"/>
+  <circle cx="15.17" cy="18.9" r="3.4" stroke="#F4EFE4" stroke-width="2.3"/>
+  <!-- 2 live chambers (33% — solid Tally Crimson) -->
+  <circle cx="32.83" cy="18.9" r="4" fill="#E03C31"/>
+  <circle cx="15.17" cy="29.1" r="4" fill="#E03C31"/>
+</svg>

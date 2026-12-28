@@ -530,6 +530,7 @@ let catalogGames = Object.entries(GAME_SCHEMATICS).map(([id, s]) => ({
 }));
 
 const ledgerEl = document.getElementById('program-ledger');
+const dossierIcon = document.getElementById('dossier-icon');
 const dossierCode = document.getElementById('dossier-code');
 const dossierPlayers = document.getElementById('dossier-players');
 const dossierDuration = document.getElementById('dossier-duration');
@@ -540,6 +541,21 @@ const dossierTvCopy = document.getElementById('dossier-tv-copy');
 const dossierPhoneSchematic = document.getElementById('dossier-phone-schematic');
 const dossierPhoneCopy = document.getElementById('dossier-phone-copy');
 
+const KNOWN_GAME_ICONS = new Set([
+  'virus',
+  'remove-one',
+  'hidden-word',
+  'rules-race',
+  'gem-black-market',
+  'time-auction',
+  'russian-roulette',
+  'tournament',
+]);
+
+function gameIconUrl(id) {
+  return KNOWN_GAME_ICONS.has(id) ? `/icons/games/${id}.svg` : '/icons/whisoo-mark.svg';
+}
+
 let selectedGameId = 'virus';
 
 function renderDossier(gameId) {
@@ -547,6 +563,9 @@ function renderDossier(gameId) {
   if (!g) return;
   selectedGameId = g.id;
 
+  if (dossierIcon) {
+    dossierIcon.innerHTML = `<img src="${esc(gameIconUrl(g.id))}" alt="" width="40" height="40">`;
+  }
   if (dossierCode) dossierCode.textContent = g.code;
   if (dossierPlayers) dossierPlayers.textContent = g.playersText;
   if (dossierDuration) dossierDuration.textContent = g.durationText;
@@ -570,10 +589,10 @@ function renderLedgerRows() {
     .map(
       (g, idx) => `
       <button class="ledger-row${g.id === selectedGameId ? ' is-active' : ''}" type="button" role="option" aria-selected="${g.id === selectedGameId}" data-game-id="${esc(g.id)}">
-        <span class="ledger-ch">${String(idx + 1).padStart(2, '0')}</span>
+        <span class="ledger-ico" aria-hidden="true"><img src="${esc(gameIconUrl(g.id))}" alt="" width="30" height="30" loading="lazy"></span>
         <div class="ledger-main">
           <div class="ledger-title-line">
-            <span class="ledger-title">${esc(g.title)}</span>
+            <span class="ledger-title"><span class="ledger-ch">${String(idx + 1).padStart(2, '0')}</span> ${esc(g.title)}</span>
             <span class="ledger-dur">${esc(g.durationText)}</span>
           </div>
           <span class="ledger-hook">${esc(g.tagline)}</span>
