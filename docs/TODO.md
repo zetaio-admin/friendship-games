@@ -1,6 +1,10 @@
 # Whisoo — Master TODO & Roadmap
 
-> Living backlog for Whisoo (`whisoo.com` / `play.whisoo.com`). Add new items anytime; see [roadmap-briefs.md](./roadmap-briefs.md) for deep strategy briefs on Meeting Apps and AI Agent Play.
+> Living backlog for Whisoo (`whisoo.com` / `play.whisoo.com`). Add new items anytime; see [roadmap-briefs.md](./roadmap-briefs.md) for deep strategy briefs on Meeting Apps and AI Agent Play, and [DESIGN-PRINCIPLES.md](./DESIGN-PRINCIPLES.md) for the non-negotiable TV/Phone/Host experience laws.
+
+## Versioning & Release Policy
+- **Format:** `0.x.y.<short-hash>` pre-1.0 (`0.0.0.*` = pre-ON-AIR-STUDIO baseline; `0.0.1.*` = ON-AIR STUDIO overhaul series).
+- **Release Branches:** Whenever we jump a version line (e.g. `0.0.0` → `0.0.1`, or future `0.0.1` → `0.1.0`), cut and push a permanent `release/<last-previous-tag>` branch from the final commit of the previous line (starting with `release/0.0.0.040949c`).
 
 ---
 
@@ -21,7 +25,9 @@
 ---
 
 ## 3. Product, Brand & Compliance Polish
-- [ ] **Unify app screen design language** — Bring `/host`, `/play`, and `/tv` colors, typography, and brand mark cleanly in line with the winning `whisoo.com` visual direction (and explore a bespoke whispering / double-`o` brand mark).
+- [ ] **Complete `ON-AIR STUDIO` Full-App & In-Game Overhaul (`0.0.1.*`)** — Move completely away from the old lilac/midnight UI across **all** surfaces (guided by `ui-ux-critic` + `docs/DESIGN-PRINCIPLES.md`):
+  - [ ] Shared design kit (`kit.css`), **Host Dashboard**, **Admin Console**, **Phone Shell**, **TV Shell**, and legal/error pages (`/privacy`, `/terms`, `/404`, `/500`).
+  - [ ] In-game TV, Phone & Host experiences across all 6 games: *The Virus Game*, *Remove One*, *Hidden Word*, *Rules Race*, *Gem Black Market*, *Time Auction*.
 - [ ] **Clean Naming Mode for *The Virus Game*** — Add an optional `"Infiltrators / The Outbreak"` naming preset (defaulting to clean on Party & Team passes) so corporate, family, youth, and church hosts can play comfortably.
 - [ ] **Real Social Proof (post-validation)** — Add real host testimonials (with permission), one authentic living-room photo/clip, and an honest hosted-nights counter once real nights run.
 - [ ] **Company & registration details** — Add legal entity / KvK details to `/privacy` and `/terms` once recurring sales ramp up.
