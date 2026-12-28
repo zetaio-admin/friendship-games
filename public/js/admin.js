@@ -457,8 +457,8 @@ function renderOverview() {
     <div class="dash-wrap admin-wrap">
       <header class="d-top">
         <div class="d-brand">
-          <span class="d-mark">⚙</span>
-          <div><div class="eyebrow">PLATFORM ADMIN</div><h1>Admin console</h1></div>
+          <span class="d-mark"><img src="/icons/whisoo.svg" alt="" width="28" height="28"></span>
+          <div><div class="eyebrow">WHISOO · OPERATIONS</div><h1>Admin console</h1></div>
         </div>
         <div class="d-top-actions">
           <span class="pill">${esc(d.stats.openSessions)} open session${d.stats.openSessions === 1 ? '' : 's'}</span>

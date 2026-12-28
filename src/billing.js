@@ -9,7 +9,7 @@ export const DEFAULT_PLANS = [
     name: 'Game Night Pass',
     badge: 'Single night',
     priceCents: 599,
-    priceLabel: '€5.99',
+    priceLabel: '$5.99',
     cadence: 'one-time · 12 hours',
     description: 'Everything you need for one unforgettable game night with friends or family.',
     keyCount: 1,
@@ -30,8 +30,8 @@ export const DEFAULT_PLANS = [
     badge: 'Most popular · best value',
     featured: true,
     priceCents: 1599,
-    priceLabel: '€15.99',
-    cadence: 'one-time · ~€3.20 / night',
+    priceLabel: '$15.99',
+    cadence: 'one-time · ~$3.20 / night',
     description: 'Five single-use host keys delivered instantly — use them whenever your group meets.',
     keyCount: 5,
     maxPlayers: 12,
@@ -50,7 +50,7 @@ export const DEFAULT_PLANS = [
     name: 'Party & Team Pass',
     badge: 'Large groups & offsites',
     priceCents: 1299,
-    priceLabel: '€12.99',
+    priceLabel: '$12.99',
     cadence: 'one-time · 24 hours',
     description: 'Built for house parties, birthdays, and remote or in-person company team socials.',
     keyCount: 1,
@@ -229,16 +229,16 @@ export async function sendPassEmail({ to, plan, keys, hostBaseUrl, env = process
   const linksHtml = keys
     .map(
       (k, i) =>
-        `<li style="margin:8px 0"><a href="${base}/host?key=${encodeURIComponent(k.id)}" style="color:#7c6bff;font-weight:700">Host Key #${i + 1}: ${k.id}</a></li>`,
+        `<li style="margin:8px 0"><a href="${base}/host?key=${encodeURIComponent(k.id)}" style="color:#E6A83A;font-weight:700">Host Key #${i + 1}: ${k.id}</a></li>`,
     )
     .join('');
   const html = `
-    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#0a0c11;color:#f3f5f9;border-radius:14px">
-      <p style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#9a8cff;margin:0 0 8px">WHISOO</p>
+    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#0C0B0A;color:#F4EFE4;border:1px solid rgba(244,239,228,0.16);border-radius:10px">
+      <p style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#E6A83A;margin:0 0 8px">WHISOO · ON-AIR STUDIO</p>
       <h1 style="margin:0 0 12px;font-size:24px">Your ${plan.name} is ready</h1>
-      <p style="color:#a7b0c2;line-height:1.5">Click any single-use host link below to open your game night session. Each key works once${plan.maxPlayers ? ` for up to ${plan.maxPlayers} players` : ''}${plan.sessionHours ? ` (${plan.sessionHours} hours)` : ''}.</p>
+      <p style="color:#B7AEA0;line-height:1.5">Click any single-use host link below to open your game night session. Each key works once${plan.maxPlayers ? ` for up to ${plan.maxPlayers} players` : ''}${plan.sessionHours ? ` (${plan.sessionHours} hours)` : ''}.</p>
       <ul style="padding-left:20px;margin:16px 0">${linksHtml}</ul>
-      <p style="font-size:13px;color:#7b8599;margin-top:20px">Tip: Set a 4-digit recovery PIN when creating your session so you can resume hosting from any device.</p>
+      <p style="font-size:13px;color:#9B9286;margin-top:20px">Tip: Set a 4-digit recovery PIN when creating your session so you can resume hosting from any device.</p>
     </div>`;
   try {
     const res = await fetchImpl('https://api.resend.com/emails', {

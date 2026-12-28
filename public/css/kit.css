@@ -1,86 +1,99 @@
 /* ==========================================================================
-   WHISOO — "MIDNIGHT STUDIO" design kit
-   Shared tokens + primitives for the TV (/tv) and phone (/play) surfaces and
-   every game module. Loaded before tv.css / app.css.
+   WHISOO — "ON-AIR STUDIO" design kit
+   Shared tokens + primitives for Host (/host), Admin (/admin), TV (/tv),
+   Phone (/play), and every game module. Loaded before dash.css / tv.css / app.css.
 
-   Identity: mature late-night studio. Deep neutral slate canvas, layered
-   slate panels, crisp off-white type, ONE confident accent (electric indigo)
-   plus muted semantic red / emerald / blue. Heavy grotesk display, system UI,
-   mono data. Hairline borders, soft elevation, flat fills, no gradients/glow
-   except tone washes. Kahoot-style clarity without the showman styling.
+   Identity: Late-night Korean game-show broadcast soundstage. Warm matte
+   obsidian canvas, hairline control-deck surfaces, crisp studio chalk type,
+   Studio Brass primary focus, Tally Crimson live/elimination signals, and
+   semantic Broadcast Emerald strictly for live/safe/bid-open cues.
    ========================================================================== */
 
 :root {
   color-scheme: dark;
 
+  /* --- Canonical ON-AIR STUDIO palette ----------------------------------- */
+  --obsidian: #0C0B0A;
+  --deck: #161412;
+  --deck-lift: #1E1B18;
+  --chalk: #F4EFE4;
+  --tungsten: #9B9286;
+  --brass: #E6A83A;
+  --brass-hover: #F0B84E;
+  --crimson: #E03C31;
+  --crimson-hover: #EE4E44;
+  --live-green: #2FB37E;
+  --hairline: rgba(244, 239, 228, 0.13);
+  --hairline-strong: rgba(244, 239, 228, 0.24);
+
   /* --- Stage ------------------------------------------------------------- */
-  --ink: #0a0c11;          /* canvas — deep slate-ink */
-  --ink-2: #12151d;        /* panel */
-  --ink-3: #1a1f2b;        /* raised panel / pressed */
-  --black: #05070b;        /* vignettes, deep shadow */
+  --ink: var(--obsidian);
+  --ink-2: var(--deck);
+  --ink-3: var(--deck-lift);
+  --black: #050504;
 
-  /* --- Light stock (cards, cameo medallions, word reveals) --------------- */
-  --paper: #f3f5f9;
-  --paper-2: #d5dbe6;
-  --paper-3: #a9b3c4;
-  --on-paper: #0f1219;     /* ink text on light stock */
+  /* --- Light stock (cards, cameo medallions, QR slates, mini tickets) ---- */
+  --paper: var(--chalk);
+  --paper-2: #DDD5C7;
+  --paper-3: #B7AEA0;
+  --on-paper: #0C0B0A;
 
-  /* --- Signal colours ----------------------------------------------------- */
-  --spot: #9a8cff;         /* electric indigo — primary action, values, timer */
-  --flame: #f0645f;        /* muted red — elimination, danger, terrorist */
-  --mint: #34d399;         /* emerald — cure, success, ready, researcher */
-  --sky: #60a5fa;          /* blue — info, officer, pairs on the table */
-  --lime: #f0a35c;         /* soft amber — fanatic, warm highlight */
-  --on-gold: #0b0d16;      /* ink text on spot / flame / mint fills */
-  --danger-text: #ffa29e;  /* small danger copy on ink */
-  --ok-text: #86efc9;
-  --warn-text: #e9c99a;
+  /* --- Signal colours ---------------------------------------------------- */
+  --spot: var(--brass);       /* Studio Brass — primary action, focus, 1st podium */
+  --flame: var(--crimson);    /* Tally Crimson — ON AIR, elimination, danger, terrorist */
+  --mint: var(--live-green);  /* Broadcast Emerald — semantic live/safe/cure/bid-open */
+  --sky: #7BA7D9;             /* Desaturated steel-blue — officer / info only */
+  --lime: #C88A4B;            /* Burnished copper — 3rd podium, fanatic */
+  --on-gold: #0C0B0A;         /* dark ink on brass / crimson / mint fills */
+  --danger-text: #FFABA5;
+  --ok-text: #86EFC9;
+  --warn-text: #F2D08B;
 
-  /* --- Text -------------------------------------------------------------- */
-  --txt: var(--paper);
-  --muted: #a6afbf;
-  --dim: #8791a3;
-  --line: rgba(243, 245, 249, 0.1);
-  --line-2: rgba(243, 245, 249, 0.2);
-  --line-strong: rgba(243, 245, 249, 0.36);
-  --line-spot: rgba(154, 140, 255, 0.5);
-  --line-flame: rgba(240, 100, 95, 0.5);
-  --line-mint: rgba(52, 211, 153, 0.45);
+  /* --- Text & Hairlines -------------------------------------------------- */
+  --txt: var(--chalk);
+  --muted: var(--tungsten);
+  --dim: #756D63;
+  --line: var(--hairline);
+  --line-2: var(--hairline-strong);
+  --line-strong: rgba(244, 239, 228, 0.38);
+  --line-spot: rgba(230, 168, 58, 0.48);
+  --line-flame: rgba(224, 60, 49, 0.52);
+  --line-mint: rgba(47, 179, 126, 0.45);
 
-  /* --- Type -------------------------------------------------------------- */
-  --font-display: "SF Pro Display", -apple-system, "Avenir Next", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
-  --font-ui: -apple-system, "SF Pro Text", "Avenir Next", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  /* --- Typography -------------------------------------------------------- */
+  --font-display: 'Barlow Condensed', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ui: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* --- Shape ------------------------------------------------------------- */
-  --radius: 18px;
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-xl: 28px;
+  /* --- Broadcast Hardware Geometry --------------------------------------- */
+  --radius: 10px;
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
   --r-pill: 999px;
-  --edge: 1.5px;
-  --edge-thick: 2px;
-  --hard: 0 12px 30px rgba(0, 0, 0, 0.38);
-  --hard-lg: 0 22px 54px rgba(0, 0, 0, 0.48);
-  --hard-paper: 0 14px 36px rgba(0, 0, 0, 0.38);
+  --edge: 1px;
+  --edge-thick: 1.5px;
+  --hard: 0 10px 26px rgba(0, 0, 0, 0.42);
+  --hard-lg: 0 18px 46px rgba(0, 0, 0, 0.56);
+  --hard-paper: 0 12px 30px rgba(0, 0, 0, 0.42);
 
   /* --- Motion ------------------------------------------------------------ */
   --ease-pop: cubic-bezier(0.22, 1.2, 0.36, 1);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* --- Compatibility aliases (older game CSS / inline styles) ------------ */
-  --bg: var(--ink);
-  --bg2: var(--ink-2);
-  --card: var(--ink-2);
-  --card2: var(--ink-3);
+  /* --- Compatibility aliases (all 6 game CSS + inline styles) ------------ */
+  --bg: var(--obsidian);
+  --bg2: var(--deck);
+  --card: var(--deck);
+  --card2: var(--deck-lift);
   --line-gold: var(--line-spot);
-  --gold: var(--spot);
-  --gold2: #b7adff;
-  --gold-hi: #d9d3ff;
-  --red: var(--flame);
+  --gold: var(--brass);
+  --gold2: var(--brass-hover);
+  --gold-hi: #F6D28B;
+  --red: var(--crimson);
   --red2: var(--danger-text);
-  --green: var(--mint);
+  --green: var(--live-green);
   --blue: var(--sky);
   --violet: var(--lime);
   --display: var(--font-display);
@@ -157,9 +170,9 @@
   color: var(--txt);
   background: var(--ink-2);
   border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
-  border-radius: 1.25em;
+  border-radius: 0.65em;
   padding: 1.5em 1.35em 1.35em;
-  box-shadow: 0 1.4em 3.2em rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  box-shadow: 0 1.2em 2.8em rgba(0, 0, 0, 0.56);
   overflow: hidden;
   isolation: isolate;
   animation: fg-slam 0.38s var(--ease-pop) both;
@@ -173,22 +186,10 @@
 .big-reveal[data-tone='paper'] { --tone: var(--paper); }
 .big-reveal[data-tone='plain'] { --tone: var(--line-2); }
 
-/* Calm tone wash from the top instead of halftone dots */
-.big-reveal::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--tone) 13%, transparent), transparent 62%);
-  pointer-events: none;
-}
+/* Crisp matte studio finish — no diffuse SaaS radial wash */
+.big-reveal::before,
 .big-reveal::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 30%);
-  pointer-events: none;
+  display: none;
 }
 
 /* top signal bar — solid tone accent */
@@ -316,9 +317,9 @@
   padding: 0.62em 0.8em;
   background: var(--paper);
   color: var(--on-paper);
-  border-radius: 0.9em;
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  box-shadow: 0 0.7em 1.8em rgba(0, 0, 0, 0.3);
+  border-radius: 0.5em;
+  border: 1px solid rgba(12, 11, 10, 0.14);
+  box-shadow: 0 0.5em 1.4em rgba(0, 0, 0, 0.32);
   min-width: 0;
 }
 .br-role-ico {
@@ -328,7 +329,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 0.65em;
+  border-radius: 0.35em;
   background: var(--ink);
   color: var(--rc, var(--spot));
   border: 1px solid color-mix(in srgb, var(--rc, var(--spot)) 60%, transparent);
@@ -349,7 +350,7 @@
   font-weight: 800;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #5d6678;
+  color: #5C544B;
   margin-bottom: 0.3em;
 }
 .br-role-txt b {

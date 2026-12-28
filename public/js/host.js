@@ -359,20 +359,20 @@ function renderCreate() {
   app.innerHTML = `
     <div class="auth-wrap">
       <header class="auth-head">
-        <div class="eyebrow"><img src="/icons/whisoo.svg" alt="" width="22" height="22" style="vertical-align:-5px;border-radius:6px;margin-right:7px">WHISOO · HOST DASHBOARD</div>
-        <h1>Host a <em>game night</em></h1>
+        <div class="eyebrow"><img src="/icons/whisoo.svg" alt="" width="24" height="24" style="vertical-align:-6px;border-radius:5px;margin-right:8px">WHISOO · HOST DECK</div>
+        <h1>Host a game night</h1>
         <p>One session runs your whole night: players join on their phones, everyone shares one scoreboard, and you pick from 6 games on the fly.</p>
       </header>
       <div class="card auth-card host-pass-cta">
         <div class="hpc-copy">
-          <span class="pill gold">No subscriptions</span>
+          <span class="pill">No subscriptions</span>
           <div>
             <b>Need a session creation key?</b>
-            <span>Grab a prepaid Game Night Pass (from €5.99) — friends always join free.</span>
+            <span>Grab a prepaid Game Night Pass (from $5.99) — friends always join free.</span>
           </div>
         </div>
         <div class="hpc-actions">
-          <a class="btn primary small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass →</a>
+          <a class="btn primary small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass</a>
           <a class="btn ghost small" href="/play">Join as Player</a>
         </div>
       </div>
@@ -574,9 +574,9 @@ function renderDashboard() {
     <div class="dash-wrap">
       <header class="d-top">
         <div class="d-brand">
-          <span class="d-mark">☠</span>
+          <span class="d-mark"><img src="/icons/whisoo.svg" alt="" width="28" height="28"></span>
           <div>
-            <div class="eyebrow">HOST DASHBOARD · SESSION ${esc(s.code)}</div>
+            <div class="eyebrow">HOST DECK · SESSION ${esc(s.code)}</div>
             <h1>${esc(s.name)}</h1>
           </div>
         </div>
@@ -1020,12 +1020,12 @@ function renderGamePanel(p, g) {
         </div>
         <div class="live-panel">
           <div class="live-clock-row">
-            <div class="live-round"><span>Round</span><b>${g.round}</b></div>
+            <div class="live-round"><span>Round</span><b>${g.round}${g.players?.length === 8 ? ' <small style="font-size:16px;color:var(--muted)">/ 7</small>' : ''}</b></div>
             <div class="live-timer ${paused ? '' : ''}" ${timerAttrs(g.timer, g.roundMs, clockSkew)}>--:--</div>
           </div>
           <div class="live-stats">
             <div class="live-stat"><span>Alive</span><b>${g.aliveCount}</b></div>
-            <div class="live-stat"><span>Infected <em>(announced)</em></span><b>${g.infectedCount == null ? '—' : g.infectedCount}</b></div>
+            <div class="live-stat"><span>Infected <em>(last round)</em></span><b>${g.infectedCount == null ? '—' : g.infectedCount}</b></div>
             <div class="live-stat"><span>Cure research</span><b>${g.cureProgress}/2</b></div>
           </div>
           <div class="live-controls">
@@ -1034,7 +1034,7 @@ function renderGamePanel(p, g) {
             <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
             <button class="btn ghost" id="return-lobby-btn">↩ Return to lobby</button>
           </div>
-          <p class="hint" style="margin-top:0">When the clock hits zero (or you end the round early) the round resolves: cure result, virus spread, virus deaths, TV announcements — then the game waits for you to start the next round.</p>
+          <p class="hint" style="margin-top:0">Ending the round resolves cure, virus spread &amp; deaths, then pauses for your go-ahead.</p>
           <div>
             <div class="eyebrow" style="margin-bottom:6px">Public announcements</div>
             <div class="feed">${lines.length ? lines.map((l) => `<div class="feed-line ${l.tone}">${esc(l.text)}</div>`).join('') : '<div class="feed-line">No announcements yet.</div>'}</div>

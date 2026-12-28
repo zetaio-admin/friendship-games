@@ -65,7 +65,7 @@ export function stageSteps(labels, current) {
 
 /** CSS-only confetti layer (hidden under prefers-reduced-motion). */
 export function confetti(count = 36) {
-  const colors = ['var(--spot)', 'var(--paper)', 'var(--sky)', 'var(--spot)', 'var(--paper)', 'var(--flame)'];
+  const colors = ['var(--spot)', 'var(--paper)', 'var(--lime)', 'var(--spot)', 'var(--paper)', 'var(--flame)'];
   const pieces = Array.from({ length: count }, (_, i) => {
     const x = Math.round((i * 37 + 11) % 100);
     const w = 7 + ((i * 7) % 9);

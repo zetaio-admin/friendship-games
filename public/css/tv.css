@@ -1,7 +1,8 @@
 /* ==========================================================================
-   WHISOO — TV surface (/tv) — "MIDNIGHT STUDIO"
-   Deep slate stage, layered panels, crisp white type, one electric-indigo
-   accent. rem-only scale. Tokens + shared primitives live in /css/kit.css.
+   WHISOO — TV surface (/tv) — "ON-AIR STUDIO"
+   Matte obsidian soundstage, Studio Chalk typography, Studio Brass primary
+   highlights, Tally Crimson live signals. rem-only scale.
+   Tokens + shared primitives live in /css/kit.css.
    ========================================================================== */
 
 html {
@@ -32,9 +33,7 @@ body {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background:
-    radial-gradient(62rem 36rem at 50% -12%, rgba(154, 140, 255, 0.16), transparent 64%),
-    radial-gradient(44rem 30rem at 102% 112%, rgba(96, 165, 250, 0.07), transparent 62%);
+  background: radial-gradient(64rem 34rem at 50% -14%, rgba(230, 168, 58, 0.065), transparent 64%);
   pointer-events: none;
 }
 #tv::after { display: none; }
@@ -337,7 +336,7 @@ kbd {
   color: var(--on-gold);
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
 }
-.btn.primary:hover { background: #a99dff; }
+.btn.primary:hover { background: var(--brass-hover); }
 .btn.primary:active { transform: translateY(0.2rem); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn.ghost { background: transparent; color: var(--paper); border-color: var(--line-2); }
@@ -391,7 +390,7 @@ kbd {
   text-align: center;
   line-height: 1;
   color: var(--spot);
-  background: #0b0e15;
+  background: var(--obsidian);
   border: 1px solid var(--line-spot);
   border-radius: 1rem;
 }
@@ -972,7 +971,7 @@ kbd {
   max-width: min(86vw, 48rem);
   border-radius: 0.95rem;
   border: 1px solid var(--line-spot);
-  background: linear-gradient(180deg, rgba(154, 140, 255, 0.15), rgba(154, 140, 255, 0.05));
+  background: var(--deck);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
   animation: fg-rise 0.45s var(--ease-out) 0.18s both;
 }
@@ -1234,7 +1233,7 @@ kbd {
   padding: 0.5rem 0.9rem;
   border-radius: 0.8rem;
   border: 2px solid var(--spot);
-  background: rgba(154, 140, 255, 0.14);
+  background: rgba(230, 168, 58, 0.14);
   color: var(--warn-text);
   font-weight: 800;
   font-size: 0.86rem;
@@ -1438,7 +1437,7 @@ kbd {
 .tbr-nav:hover { border-color: var(--line-spot); color: var(--spot); }
 .tbr-nav:focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
 .tbr-next { background: var(--spot); color: var(--on-gold); border-color: transparent; }
-.tbr-next:hover { background: #a99dff; color: var(--on-gold); border-color: transparent; }
+.tbr-next:hover { background: var(--brass-hover); color: var(--on-gold); border-color: transparent; }
 .tbr-note { margin: 0; text-align: center; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 
 @media (max-width: 1100px) {

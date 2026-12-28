@@ -1,7 +1,8 @@
 /* ==========================================================================
-   WHISOO — phone surface (/play) — "MIDNIGHT STUDIO"
-   Deep slate canvas, layered panels, crisp white type, one electric-indigo
-   accent. Tokens + shared primitives live in /css/kit.css.
+   WHISOO — phone surface (/play) — "ON-AIR STUDIO"
+   Matte obsidian canvas, hairline deck cards, crisp studio chalk type,
+   Studio Brass primary actions, Tally Crimson live indicator.
+   Tokens + shared primitives live in /css/kit.css.
    ========================================================================== */
 
 html { -webkit-text-size-adjust: 100%; }
@@ -10,10 +11,7 @@ html, body { margin: 0; padding: 0; }
 body {
   font-family: var(--font-ui);
   color: var(--txt);
-  background:
-    radial-gradient(30rem 24rem at 92% -10%, rgba(154, 140, 255, 0.13), transparent 62%),
-    radial-gradient(26rem 22rem at -10% 108%, rgba(96, 165, 250, 0.07), transparent 60%),
-    var(--ink);
+  background: var(--ink);
   min-height: 100dvh;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -81,13 +79,13 @@ kbd {
   width: 100%;
   text-decoration: none;
 }
-.btn:hover:not(:disabled) { background: #232938; border-color: var(--line-strong); }
+.btn:hover:not(:disabled) { background: #292521; border-color: var(--line-strong); }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 .btn.primary { background: var(--spot); color: var(--on-gold); border-color: transparent; }
-.btn.primary:hover:not(:disabled) { background: #a99dff; border-color: transparent; }
-.btn.danger { background: var(--flame); color: var(--on-gold); border-color: transparent; }
-.btn.danger:hover:not(:disabled) { background: #f47a76; border-color: transparent; }
+.btn.primary:hover:not(:disabled) { background: var(--brass-hover); border-color: transparent; }
+.btn.danger { background: var(--flame); color: var(--paper); border-color: transparent; }
+.btn.danger:hover:not(:disabled) { background: var(--crimson-hover); border-color: transparent; }
 .btn.gold { background: var(--ink-3); color: var(--spot); border-color: var(--line-spot); }
 .btn.gold:hover:not(:disabled) { background: #201f35; border-color: var(--spot); }
 .btn.ghost { background: transparent; color: var(--paper); border-color: var(--line-2); }
@@ -112,7 +110,7 @@ kbd {
   padding: 0;
 }
 .icon-btn:active { transform: translateY(1px); }
-.icon-btn:hover { background: #232938; }
+.icon-btn:hover { background: #292521; }
 .icon-btn.danger:active { background: var(--flame); color: var(--on-gold); }
 
 /* Sound toggle (works on every phone screen) */
@@ -153,7 +151,7 @@ kbd {
   font-size: 16px;
   font-weight: 600;
   color: var(--paper);
-  background: #0b0e15;
+  background: var(--obsidian);
   border: 1px solid var(--line-2);
   border-radius: 12px;
   padding: 13px 14px;
@@ -175,7 +173,7 @@ kbd {
   line-height: 1.35;
 }
 .field input:focus,
-.field select:focus { border-color: var(--spot); box-shadow: 0 0 0 3px rgba(154, 140, 255, 0.22); }
+.field select:focus { border-color: var(--spot); box-shadow: 0 0 0 3px rgba(230, 168, 58, 0.24); }
 .field input:focus-visible,
 .field select:focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
 #code-input {
@@ -420,7 +418,7 @@ kbd {
   padding: 7px 14px;
   border-radius: var(--r-pill);
   border: 1px solid var(--line-spot);
-  background: rgba(154, 140, 255, 0.1);
+  background: rgba(230, 168, 58, 0.1);
   color: var(--spot);
   font-size: 11px;
   font-weight: 800;
@@ -453,7 +451,7 @@ kbd {
 }
 .waiting-phrase-card.needs-phrase {
   border-color: var(--line-spot);
-  background: rgba(154, 140, 255, 0.09);
+  background: rgba(230, 168, 58, 0.09);
 }
 .wp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wp-kicker,
@@ -490,14 +488,14 @@ kbd {
   font-size: 15px;
   font-weight: 600;
   color: var(--paper);
-  background: #0b0e15;
+  background: var(--obsidian);
   border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 11px 12px;
   outline: none;
   width: 100%;
 }
-.waiting-phrase-card input:focus { border-color: var(--spot); box-shadow: 0 0 0 3px rgba(154, 140, 255, 0.22); }
+.waiting-phrase-card input:focus { border-color: var(--spot); box-shadow: 0 0 0 3px rgba(230, 168, 58, 0.24); }
 .wp-actions { display: flex; gap: 8px; margin-top: 2px; }
 .wp-actions .btn.small { min-height: 40px; font-size: 12px; border-radius: 10px; }
 .waiting-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; }
@@ -549,9 +547,9 @@ kbd {
 .final-points b { color: var(--paper); }
 .final-quote-card {
   width: 100%;
-  background: linear-gradient(180deg, rgba(154, 140, 255, 0.14), rgba(154, 140, 255, 0.05));
-  border: 1px solid var(--line-spot);
-  border-radius: 16px;
+  background: var(--deck);
+  border: 1.5px solid var(--line-spot);
+  border-radius: 10px;
   padding: 14px 16px;
   text-align: center;
   display: flex;
@@ -559,7 +557,7 @@ kbd {
   gap: 6px;
 }
 .final-quote-card.is-you {
-  box-shadow: 0 12px 32px rgba(154, 140, 255, 0.18);
+  box-shadow: 0 12px 32px rgba(230, 168, 58, 0.16);
 }
 .fq-kicker {
   font-size: 10.5px;

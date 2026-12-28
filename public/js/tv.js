@@ -652,7 +652,7 @@ function showWaiting() {
     <div class="tw-root">
       <header class="ltv-head tw-head">
         <div class="ltv-brand">
-          <span class="ltv-emblem" aria-hidden="true">☠</span>
+          <span class="ltv-emblem" aria-hidden="true"><img src="/icons/whisoo.svg" alt="" width="44" height="44" style="width:100%;height:100%;display:block;border-radius:0.55rem"></span>
           <div>
             <div class="eyebrow">WHISOO · LIVE FROM ${esc(s.name)}</div>
             <h1>${esc(s.name)}</h1>
@@ -1043,7 +1043,7 @@ function initParticles(canvas) {
   resize();
   window.addEventListener('resize', resize);
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const palette = ['154,140,255', '243,245,249', '96,165,250', '120,130,155'];
+  const palette = ['230,168,58', '244,239,228', '155,146,134', '224,60,49'];
   const parts = Array.from({ length: 42 }, () => ({
     x: Math.random(),
     y: Math.random(),
