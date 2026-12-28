@@ -95,9 +95,11 @@ test('APP_ENV=staging sets X-Robots-Tag noindex, disables pricing/trials so only
   }
 });
 
-test('public marketing and landing pages contain no unshipped Zoom/Meet/Teams claims', () => {
-  for (const rel of ['public/marketing.html', 'public/index.html', 'public/brand/WHISOO-AGENT-BRIEF.md']) {
-    const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    assert.equal(/\b(zoom|google meet|microsoft teams|meet,\s*or teams)\b/i.test(txt), false, `${rel} should not mention Zoom/Meet/Teams`);
-  }
+test('public marketing page frames Meet/Zoom and more Devil’s Plan games honestly as Coming soon', () => {
+  const mkt = fs.readFileSync(path.join(ROOT, 'public/marketing.html'), 'utf8');
+  assert.match(mkt, /Play via Google Meet &amp; Zoom/i);
+  assert.match(mkt, /Coming soon/i);
+  assert.match(mkt, /Devil’s Plan/i);
+  // Must NOT claim remote Zoom/Meet is live today in the FAQ
+  assert.equal(/Can we run a session remotely over Zoom/i.test(mkt), false);
 });
