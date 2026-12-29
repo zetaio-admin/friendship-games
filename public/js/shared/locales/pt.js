@@ -97,6 +97,11 @@ export default {
       tagline: 'Um tambor. Balas reais dentro. Puxe, espie, gire ou passe.',
       description: 'Mesa de eliminação de alta tensão com ~33% de balas reais e fichas únicas de Espiar, Girar e Passar.',
     },
+    'equation-high-low': {
+      title: 'Equation High-Low',
+      tagline: 'Monte a fórmula perfeita. Aposte Alto (20), Baixo (1) ou Swing nos dois.',
+      description: 'Pôquer matemático com 1 carta oculta, 3 abertas e modificadores × / √. Mire em 20 (Alto), 1 (Baixo) ou arrisque Swing para levar todo o pote.',
+    },
   },
   phrases: {
     'Skip to content': 'Pular para o conteúdo',

@@ -8,6 +8,7 @@ import rulesRace from '../public/games/rules-race/engine.js';
 import gemBlackMarket from '../public/games/gem-black-market/engine.js';
 import timeAuction from '../public/games/time-auction/engine.js';
 import russianRoulette from '../public/games/russian-roulette/engine.js';
+import equationHighLow from '../public/games/equation-high-low/engine.js';
 import { hasBot } from './bots.js';
 
 export const games = {
@@ -18,6 +19,7 @@ export const games = {
   [gemBlackMarket.meta.id]: gemBlackMarket,
   [timeAuction.meta.id]: timeAuction,
   [russianRoulette.meta.id]: russianRoulette,
+  [equationHighLow.meta.id]: equationHighLow,
 };
 
 export function getGame(id) {

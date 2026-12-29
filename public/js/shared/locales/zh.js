@@ -97,6 +97,11 @@ export default {
       tagline: '一只转轮，实弹潜伏。扣动、偷看、旋转或跳过。',
       description: '高压淘汰牌桌，约 33% 实弹比例，善用全局一次的偷看、旋转与跳过筹码。',
     },
+    'equation-high-low': {
+      title: '算式高低',
+      tagline: '构造最精准的算式。押高（20）、押低（1），或双吃全收。',
+      description: '数学德州扑克：1 张暗牌 + 3 张明牌与稀有 × / √ 符号，押注逼近 20（高）或 1（低），或挑战 Swing 通吃底池。',
+    },
   },
   phrases: {
     'Skip to content': '跳到正文',

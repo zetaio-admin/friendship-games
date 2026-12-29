@@ -97,6 +97,11 @@ export default {
       tagline: 'Un tambor. Balas reales dentro. Dispara, espía, gira o pasa.',
       description: 'Mesa de eliminación de alta tensión con ~33 % de balas reales y fichas únicas para Espiar, Girar o Pasar.',
     },
+    'equation-high-low': {
+      title: 'Equation High-Low',
+      tagline: 'Crea la mejor fórmula. Apuesta Alto (20), Bajo (1) o Swing por ambos.',
+      description: 'Póker matemático con 1 carta oculta, 3 abiertas y modificadores × / √. Acércate a 20 (Alto), 1 (Bajo) o haz Swing para llevarte todo el bote.',
+    },
   },
   phrases: {
     'Skip to content': 'Ir al contenido',

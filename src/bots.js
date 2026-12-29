@@ -11,6 +11,7 @@ import rulesRaceBot from '../public/games/rules-race/bot.js';
 import gemBlackMarketBot from '../public/games/gem-black-market/bot.js';
 import timeAuctionBot from '../public/games/time-auction/bot.js';
 import russianRouletteBot from '../public/games/russian-roulette/bot.js';
+import equationHighLowBot from '../public/games/equation-high-low/bot.js';
 
 const bots = {
   virus: virusBot,
@@ -20,6 +21,7 @@ const bots = {
   'gem-black-market': gemBlackMarketBot,
   'time-auction': timeAuctionBot,
   'russian-roulette': russianRouletteBot,
+  'equation-high-low': equationHighLowBot,
 };
 
 export function getBot(gameId) {

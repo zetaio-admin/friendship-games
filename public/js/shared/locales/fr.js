@@ -97,6 +97,11 @@ export default {
       tagline: 'Un barillet. Des balles réelles. Tirez, espionnez, tournez ou passez.',
       description: 'Table d’élimination sous haute tension avec ~33 % de balles réelles et des jetons uniques Espionner, Tourner et Passer.',
     },
+    'equation-high-low': {
+      title: 'Equation High-Low',
+      tagline: 'Créez la formule idéale. Pariez Haut (20), Bas (1) ou Swing pour les deux.',
+      description: 'Poker mathématique avec 1 carte cachée, 3 cartes ouvertes et modificateurs × / √. Visez 20 (Haut), 1 (Bas) ou Swing pour tout rafler.',
+    },
   },
   phrases: {
     'Skip to content': 'Aller au contenu',

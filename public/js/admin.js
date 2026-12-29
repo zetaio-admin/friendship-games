@@ -1536,6 +1536,7 @@ const BRAND_GAME_ICONS = [
   { id: 'gem-black-market', label: 'Gem Black Market' },
   { id: 'time-auction', label: 'Time Auction' },
   { id: 'russian-roulette', label: 'Russian Roulette' },
+  { id: 'equation-high-low', label: 'Equation High-Low' },
   { id: 'tournament', label: 'Tournament Batches' },
 ];
 

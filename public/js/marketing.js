@@ -605,6 +605,28 @@ const GAME_SCHEMATICS = {
       <div class="sch-btn-mock">Swap Card / Spy (−1)</div>
     `,
   },
+  'equation-high-low': {
+    code: 'CH 08',
+    defaultTitle: 'Equation High-Low',
+    marketingTagline: 'Build the sharpest formula. Bet High (20), Low (1), or Swing for both.',
+    marketingDesc:
+      'Math meets poker. Every player holds 1 hidden number card, 3 open cards, and math operators (+, −, ÷, plus rare × and √ draws). Bet across two streets, then arrange your formula closest to 20 (High) or 1 (Low) — or gamble on Swing to sweep the whole pot.',
+    defaultPlayers: '2+ · Math poker',
+    defaultDuration: '15–30 min',
+    isBig: false,
+    tvCopy: 'Live poker table, chip pot, every player’s open number cards and modifiers, plus full equation showdown reveals.',
+    phoneCopy: 'Your private hidden card, poker betting controls, and an interactive Formula Builder with live evaluation.',
+    tvHtml: `
+      <div class="sch-row is-brass"><span>Hand 4/6 · Pot</span><strong>42 CHIPS</strong></div>
+      <div class="sch-row"><span>High (20) · Maya</span><strong>10 × 2 + 1 − 1 = 20</strong></div>
+      <div class="sch-row"><span>Low (1) · Kai</span><strong>6 ÷ 3 − 2 + 1 = 1</strong></div>
+    `,
+    phoneHtml: `
+      <div class="sch-row is-brass"><span>Your Formula</span><strong>10 × 2 + 1 − 1 = 20</strong></div>
+      <div class="sch-row"><span>Target</span><strong>HIGH (20) · EXACT ★</strong></div>
+      <div class="sch-btn-mock">Lock In Formula</div>
+    `,
+  },
 };
 
 const DISPLAY_ORDER = [
@@ -612,6 +634,7 @@ const DISPLAY_ORDER = [
   'russian-roulette',
   'virus',
   'time-auction',
+  'equation-high-low',
   'hidden-word',
   'rules-race',
   'gem-black-market',
@@ -651,6 +674,7 @@ const KNOWN_GAME_ICONS = new Set([
   'gem-black-market',
   'time-auction',
   'russian-roulette',
+  'equation-high-low',
   'tournament',
 ]);
 

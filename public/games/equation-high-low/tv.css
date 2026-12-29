@@ -1,0 +1,415 @@
+/* Equation High-Low — TV screen. Scoped to .ehl-* and ON-AIR STUDIO tokens. */
+
+.ehl-tv-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.9rem 1.25rem;
+  overflow: hidden;
+}
+.ehl-tv-stage.is-deal { align-items: center; justify-content: center; }
+.ehl-tv-stage.is-result { overflow-y: auto; padding: 1.2rem 1.5rem; }
+.ehl-svg { width: 1em; height: 1em; display: inline-block; vertical-align: -0.14em; flex: none; }
+
+/* Header */
+.ehl-tv-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-right: 11rem;
+}
+.ehl-tv-brand { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+.ehl-brand-mark {
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 0.45rem;
+  background: var(--brass);
+  color: var(--on-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ehl-brand-mark svg { width: 1.65rem; height: 1.65rem; }
+.ehl-brand-kicker { font-size: 0.6rem; font-weight: 800; letter-spacing: 0.18em; color: var(--tungsten); }
+.ehl-brand-title { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; line-height: 1; color: var(--chalk); }
+
+.ehl-tv-chips { display: flex; align-items: center; gap: 0.45rem; flex: none; }
+.ehl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.15rem;
+  padding: 0.22rem 0.72rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--hairline-strong);
+  background: var(--deck);
+  color: var(--chalk);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.ehl-chip.is-pot {
+  background: var(--brass);
+  border-color: transparent;
+  color: var(--on-gold);
+  font-size: 0.94rem;
+}
+.ehl-chip.is-hand { border-color: var(--line-spot); color: var(--brass); }
+.ehl-chip.is-targets { color: var(--sky); border-color: rgba(123, 167, 217, 0.45); }
+.ehl-chip.is-clock { min-width: 5.2rem; justify-content: center; }
+.ehl-chip.is-clock.urgent { color: var(--crimson); border-color: var(--line-flame); }
+.ehl-chip.is-clock.is-idle { color: var(--mint); border-color: var(--line-mint); font-size: 0.72rem; }
+
+/* Now ribbon */
+.ehl-now-ribbon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.9rem;
+  border-radius: 0.4rem;
+  background: var(--deck);
+  border: 1px solid var(--hairline);
+  border-left: 0.32rem solid var(--brass);
+}
+.ehl-now-ribbon.is-paused { border-left-color: var(--crimson); }
+.ehl-now-ribbon.is-reveal { border-left-color: var(--mint); background: color-mix(in srgb, var(--mint) 9%, var(--deck)); }
+.ehl-now-kicker { font-size: 0.64rem; font-weight: 800; letter-spacing: 0.16em; color: var(--brass); flex: none; }
+.ehl-now-ribbon.is-reveal .ehl-now-kicker { color: var(--mint); }
+.ehl-now-text { font-size: 0.94rem; font-weight: 700; color: var(--chalk); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Showdown banner */
+.ehl-showdown-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.65rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.5rem;
+  border: 1.5px solid var(--line-spot);
+  background: color-mix(in srgb, var(--brass) 11%, var(--deck));
+  align-items: center;
+}
+.ehl-showdown-bar.is-fold,
+.ehl-showdown-bar.is-swing { grid-template-columns: 1fr auto; }
+.ehl-showdown-bar.is-swing { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 18%, var(--deck)); }
+.ehl-sd-side, .ehl-sd-col { display: flex; flex-direction: column; gap: 0.14rem; min-width: 0; }
+.ehl-sd-kicker { font-family: var(--font-mono); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.12em; color: var(--brass); }
+.ehl-sd-side.is-low .ehl-sd-kicker { color: var(--sky); }
+.ehl-sd-val { font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; color: var(--chalk); line-height: 1.1; }
+.ehl-sd-val em { font-style: normal; font-family: var(--font-mono); font-size: 0.82rem; color: var(--mint); margin-left: 0.35rem; }
+.ehl-sd-val.is-empty { color: var(--tungsten); font-size: 1rem; }
+.ehl-sd-eq { font-family: var(--font-mono); font-size: 0.78rem; color: var(--paper-2); }
+.ehl-sd-sub { font-size: 0.82rem; color: var(--paper-2); font-weight: 600; }
+.ehl-sd-host {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 0.35rem;
+  background: var(--obsidian);
+  border: 1px solid var(--line-mint);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--mint);
+  white-space: nowrap;
+}
+.ehl-sd-host span { font-size: 0.62rem; color: var(--brass); }
+
+/* Main table + right rail */
+.ehl-tv-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18.5rem;
+  gap: 0.75rem;
+}
+.ehl-table-grid {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--ehl-cols, 3), minmax(0, 1fr));
+  gap: 0.55rem;
+  align-content: start;
+  overflow-y: auto;
+}
+
+/* Player seat cards */
+.ehl-seat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.55rem;
+  background: var(--deck);
+  border: 1px solid var(--hairline-strong);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.ehl-seat.is-current {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 0.14rem var(--brass), 0 0 1.2rem rgba(230, 168, 58, 0.28);
+  background: color-mix(in srgb, var(--brass) 9%, var(--deck));
+}
+.ehl-seat.is-winner {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 0.12rem var(--mint);
+  background: color-mix(in srgb, var(--mint) 10%, var(--deck));
+}
+.ehl-seat.is-folded,
+.ehl-seat.is-eliminated { opacity: 0.52; }
+
+.ehl-seat-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+.ehl-seat-who { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.ehl-seat-num {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.06rem 0.35rem;
+  border-radius: 0.22rem;
+  background: var(--deck-lift);
+  border: 1px solid var(--hairline-strong);
+  color: var(--paper-2);
+}
+.ehl-seat-who b { font-family: var(--font-display); font-size: 1.08rem; font-weight: 800; color: var(--chalk); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ehl-dealer-btn {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: var(--chalk);
+  color: var(--obsidian);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ehl-seat-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--brass);
+  flex: none;
+}
+
+.ehl-seat-cards { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; min-height: 3.3rem; }
+.ehl-no-cards { font-size: 0.78rem; color: var(--tungsten); font-weight: 700; }
+.ehl-seat-mods { display: inline-flex; gap: 0.22rem; margin-left: auto; }
+.ehl-mod {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 0.32rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 900;
+}
+.ehl-mod.is-mul { background: rgba(230, 168, 58, 0.2); border: 1px solid var(--brass); color: var(--brass); }
+.ehl-mod.is-sqrt { background: rgba(123, 167, 217, 0.2); border: 1px solid var(--sky); color: var(--sky); }
+
+/* Color-tier number cards (Gold > Silver > Bronze > Dirt) */
+.ehl-card {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.42rem;
+  border: 1.5px solid var(--hairline-strong);
+  background: var(--obsidian);
+  color: var(--chalk);
+  font-family: var(--font-display);
+  flex: none;
+}
+.ehl-card.is-sm { width: 2.75rem; height: 3.35rem; gap: 0.08rem; }
+.ehl-card-val { font-size: 1.45rem; font-weight: 800; line-height: 1; }
+.ehl-card-tier { font-family: var(--font-mono); font-size: 0.44rem; font-weight: 800; letter-spacing: 0.08em; }
+.ehl-card.is-gold { border-color: #E6A83A; background: linear-gradient(160deg, rgba(230, 168, 58, 0.26), #191611); color: #F9D98C; }
+.ehl-card.is-gold .ehl-card-tier { color: #E6A83A; }
+.ehl-card.is-silver { border-color: #B8C2CC; background: linear-gradient(160deg, rgba(184, 194, 204, 0.22), #15171A); color: #E8EEF5; }
+.ehl-card.is-silver .ehl-card-tier { color: #B8C2CC; }
+.ehl-card.is-bronze { border-color: #C87B4B; background: linear-gradient(160deg, rgba(200, 123, 75, 0.22), #1A1410); color: #F0BE99; }
+.ehl-card.is-bronze .ehl-card-tier { color: #C87B4B; }
+.ehl-card.is-dirt { border-color: #6B6258; background: linear-gradient(160deg, rgba(107, 98, 88, 0.22), #12100E); color: #C8BFB3; }
+.ehl-card.is-dirt .ehl-card-tier { color: #8C8275; }
+.ehl-card.is-back { border-style: dashed; border-color: var(--line-spot); background: var(--deck-lift); color: var(--brass); }
+.ehl-card-back-mark { font-size: 1.35rem; font-weight: 800; line-height: 1; }
+
+/* Showdown equation display inside seat card */
+.ehl-seat-eq {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.36rem 0.48rem;
+  border-radius: 0.35rem;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline);
+}
+.ehl-seat-eq.is-failed { border-color: var(--line-flame); }
+.ehl-seat-target {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--brass);
+}
+.ehl-seat-target.is-low { color: var(--sky); }
+.ehl-seat-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--paper-2);
+}
+.ehl-seat-eq-row b { margin-left: auto; color: var(--chalk); font-size: 0.82rem; }
+.ehl-eq-side {
+  padding: 0.04rem 0.28rem;
+  border-radius: 0.18rem;
+  font-size: 0.56rem;
+  font-weight: 800;
+  background: var(--brass);
+  color: var(--on-gold);
+}
+.ehl-eq-side.is-low { background: var(--sky); }
+
+.ehl-seat-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; margin-top: auto; }
+.ehl-seat-in { font-family: var(--font-mono); font-size: 0.66rem; color: var(--tungsten); }
+.ehl-seat-tag {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 0.12rem 0.42rem;
+  border-radius: 0.24rem;
+  background: var(--deck-lift);
+  color: var(--chalk);
+}
+.ehl-seat-tag.is-turn { background: var(--brass); color: var(--on-gold); }
+.ehl-seat-tag.is-locked,
+.ehl-seat-tag.is-high,
+.ehl-seat-tag.is-low,
+.ehl-seat-tag.is-swing { background: var(--mint); color: var(--on-gold); }
+.ehl-seat-tag.is-swing { background: var(--brass); }
+.ehl-seat-tag.is-fold,
+.ehl-seat-tag.is-fail,
+.ehl-seat-tag.is-busted { background: rgba(224, 60, 49, 0.2); color: var(--crimson); border: 1px solid var(--line-flame); }
+.ehl-seat-tag.is-allin { background: var(--crimson); color: var(--on-gold); }
+.ehl-seat-tag.is-bet { color: var(--brass); border: 1px solid var(--line-spot); }
+
+/* Right Rail */
+.ehl-tv-rail { min-height: 0; display: flex; flex-direction: column; gap: 0.55rem; overflow: hidden; }
+.ehl-rail-card {
+  background: var(--deck);
+  border: 1px solid var(--hairline);
+  border-radius: 0.55rem;
+  padding: 0.58rem 0.72rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 0;
+}
+.ehl-rail-kicker { font-size: 0.62rem; font-weight: 800; letter-spacing: 0.16em; color: var(--tungsten); }
+.ehl-standings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.24rem; }
+.ehl-standings li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.24rem 0.45rem;
+  border-radius: 0.32rem;
+  background: var(--deck-lift);
+  font-size: 0.8rem;
+  color: var(--chalk);
+}
+.ehl-standings li.is-out { opacity: 0.45; }
+.ehl-st-rank { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 800; color: var(--tungsten); width: 1.1rem; }
+.ehl-st-chips { margin-left: auto; font-family: var(--font-mono); font-weight: 800; color: var(--brass); }
+
+.ehl-feed-card { flex: 1; overflow: hidden; }
+.ehl-feed { display: flex; flex-direction: column; gap: 0.28rem; overflow-y: auto; min-height: 0; }
+.ehl-feed-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.24rem 0.38rem;
+  border-radius: 0.28rem;
+  background: var(--deck-lift);
+  border-left: 0.2rem solid var(--hairline-strong);
+  font-size: 0.74rem;
+  color: var(--paper-2);
+}
+.ehl-feed-line.tone-spot { border-left-color: var(--brass); }
+.ehl-feed-line.tone-mint { border-left-color: var(--mint); }
+.ehl-feed-line.tone-sky { border-left-color: var(--sky); }
+.ehl-feed-line.tone-flame { border-left-color: var(--crimson); }
+.ehl-feed-tag { font-family: var(--font-mono); font-size: 0.56rem; font-weight: 800; color: var(--brass); flex: none; }
+.ehl-rail-empty { margin: 0; font-size: 0.76rem; color: var(--tungsten); }
+
+/* Dealing TV */
+.ehl-deal-tv { width: min(100%, 70rem); display: flex; flex-direction: column; align-items: center; gap: 1.2rem; text-align: center; }
+.ehl-deal-bug { display: flex; gap: 0.5rem; justify-content: center; margin-bottom: 0.3rem; }
+.ehl-stage-chip, .ehl-step-chip { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.14em; padding: 0.2rem 0.55rem; border-radius: 0.28rem; }
+.ehl-stage-chip { background: var(--brass); color: var(--on-gold); }
+.ehl-step-chip { border: 1px solid var(--hairline-strong); color: var(--tungsten); }
+.ehl-deal-title { margin: 0; font-family: var(--font-display); font-size: clamp(2.4rem, 5vw, 3.8rem); font-weight: 800; color: var(--chalk); }
+.ehl-deal-title em { font-style: normal; color: var(--brass); }
+.ehl-deal-sub { margin: 0.3rem 0 0; font-size: 1rem; color: var(--tungsten); }
+.ehl-deal-grid { width: 100%; display: grid; grid-template-columns: repeat(var(--ehl-deal-cols, 4), minmax(0, 1fr)); gap: 0.75rem; }
+.ehl-dt-card { padding: 0.9rem 0.6rem; border-radius: 0.6rem; background: var(--deck); border: 1px solid var(--hairline-strong); display: flex; flex-direction: column; align-items: center; gap: 0.45rem; }
+.ehl-dt-card.drawn { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 10%, var(--deck)); }
+.ehl-dt-back { width: 3.1rem; height: 4rem; border-radius: 0.42rem; border: 1.5px dashed var(--line-spot); display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 1.8rem; font-weight: 800; color: var(--brass); }
+.ehl-dt-name { font-family: var(--font-display); font-size: 1.1rem; font-weight: 800; color: var(--chalk); }
+.ehl-dt-status { font-family: var(--font-mono); font-size: 0.65rem; font-weight: 800; color: var(--tungsten); }
+.ehl-dt-card.drawn .ehl-dt-status { color: var(--mint); }
+.ehl-deal-foot { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1rem; border-radius: 0.45rem; background: var(--deck); border: 1px solid var(--hairline-strong); font-family: var(--font-mono); font-size: 0.85rem; color: var(--paper-2); }
+.ehl-deal-foot.all { border-color: var(--mint); color: var(--mint); }
+
+/* Result screen */
+.ehl-tv-result-wrap { position: relative; max-width: 58rem; margin: 0 auto; width: 100%; }
+.ehl-tv-result { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 1rem; }
+.ehl-tv-res-head { text-align: center; }
+.ehl-tv-res-kicker { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.14em; color: var(--brass); }
+.ehl-tv-res-head h1 { margin: 0.25rem 0; font-family: var(--font-display); font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 800; color: var(--chalk); }
+.ehl-tv-res-sub { margin: 0; font-size: 1rem; color: var(--tungsten); }
+.ehl-res-list { display: flex; flex-direction: column; gap: 0.45rem; }
+.ehl-res-row { display: grid; grid-template-columns: 2.2rem 1fr auto 4.2rem; align-items: center; gap: 0.75rem; padding: 0.7rem 0.9rem; border-radius: 0.5rem; background: var(--deck); border: 1px solid var(--hairline-strong); }
+.ehl-res-row.is-winner { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 12%, var(--deck)); }
+.ehl-res-rank { font-family: var(--font-mono); font-size: 1rem; font-weight: 800; text-align: center; color: var(--brass); }
+.ehl-res-who { display: flex; flex-direction: column; gap: 0.12rem; }
+.ehl-res-who b { font-family: var(--font-display); font-size: 1.25rem; color: var(--chalk); }
+.ehl-res-who span { font-size: 0.8rem; color: var(--tungsten); }
+.ehl-res-chips { font-family: var(--font-mono); font-size: 0.95rem; font-weight: 800; color: var(--brass); }
+.ehl-res-pts { display: flex; flex-direction: column; align-items: flex-end; font-family: var(--font-mono); }
+.ehl-res-pts b { font-size: 1.25rem; }
+.ehl-res-pts.pos b { color: var(--mint); }
+.ehl-res-pts.neg b { color: var(--crimson); }
+.ehl-res-pts small { font-size: 0.6rem; color: var(--tungsten); }
+.ehl-tv-res-host { text-align: center; font-size: 0.86rem; color: var(--tungsten); }
+
+/* Briefing slides */
+.ehl-slide-lead { font-size: 1.05rem; line-height: 1.45; color: var(--paper-2); margin: 0 0 0.75rem; }
+.ehl-slide-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+.ehl-slide-pill { padding: 0.7rem; border-radius: 0.45rem; background: var(--deck); border: 1px solid var(--hairline-strong); display: flex; flex-direction: column; gap: 0.25rem; }
+.ehl-slide-pill.is-gold { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 11%, var(--deck)); }
+.ehl-slide-pill b { font-family: var(--font-display); font-size: 1.05rem; color: var(--brass); }
+.ehl-slide-pill span { font-size: 0.84rem; color: var(--paper-2); }
+.ehl-slide-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.95rem; color: var(--paper-2); }
+.ehl-slide-table { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.4rem; }
+.ehl-slide-table > div { display: flex; justify-content: space-between; padding: 0.45rem 0.65rem; border-radius: 0.35rem; background: var(--deck); border: 1px solid var(--hairline); }
+.ehl-slide-table b { color: var(--brass); font-family: var(--font-mono); }

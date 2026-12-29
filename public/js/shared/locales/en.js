@@ -99,6 +99,11 @@ export default {
       tagline: 'One cylinder. Live rounds inside. Pull, peek, spin, or pass.',
       description: 'High-tension elimination table with ~33% live rounds and once-per-game Peek, Spin, and Pass tokens.',
     },
+    'equation-high-low': {
+      title: 'Equation High-Low',
+      tagline: 'Build the sharpest formula. Bet High (20), Low (1), or Swing for both.',
+      description: 'Math-poker showdown with 1 hidden card, 3 open cards, and rare × / √ modifiers. Target 20 (High), 1 (Low), or Swing to sweep the pot.',
+    },
   },
   phrases: {},
   patterns: [],
