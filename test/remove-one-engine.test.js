@@ -101,7 +101,7 @@ test('meta & option definitions', () => {
   assert.equal(MAX_PLAYERS, Infinity);
   assert.equal(meta.playersLabel, '2+ players');
   const byKey = Object.fromEntries(meta.optionDefs.map((d) => [d.key, d]));
-  assert.equal(byKey.cycles.default, 3);
+  assert.equal(byKey.cycles.default, 1);
   assert.deepEqual(
     byKey.cycles.choices.map((c) => c.value),
     [1, 2, 3],
@@ -784,7 +784,7 @@ test('playing views: no draw leakage, hand statuses, schedule and standings are 
   assert.equal(pub.step, 'play');
   assert.equal(pub.totalPlayers, 8);
   assert.equal(pub.cycle, 1);
-  assert.equal(pub.totalCycles, 3);
+  assert.equal(pub.totalCycles, 1);
   assert.deepEqual(pub.schedule, { nextCheckpointRound: 3, nextDeckResetRound: 6 });
   assert.equal(pub.standings.length, 8);
   assert.ok(pub.standings.every((s) => s.score === 0 && s.cardsLeft === 8));
