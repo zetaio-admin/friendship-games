@@ -10,8 +10,13 @@
 //     the table only hears that a personal rule fired.
 //   • Race: players take turns clockwise. On your turn you roll the standard die
 //     (1, 1, 2, 3, prison, escape prison):
-//       - Rules fire in registration order: every matching personal rule, then
-//         the current group rule (public, set at an office).
+//       - Rules fire with group precedence: the current group rule (public,
+//         set at an office) fires first and overrides conflicting personal-rule
+//         effects on the same player, followed by matching personal rules in
+//         registration order. Personal rules watching "anyone" only apply to
+//         other players (never the rule's owner). Group rules may also counter
+//         personal-rule outcomes ("Whenever anyone [does X] due to a personal
+//         rule, ...").
 //       - Numbers move you; prison sends you to the prison cell; escape prison
 //         releases a prisoner (who then rolls immediately). A prisoner may
 //         instead spend an escape ticket to leave and roll immediately.
@@ -368,15 +373,29 @@ export function beginRound1(state, now = Date.now()) {
 function matchesTrigger(trigger, ctx, ownerId, isGroup) {
   if (!trigger) return false;
   const isOwnerRoller = ctx.rollerId === ownerId;
-  if (trigger.who === 'self' && !isGroup && !isOwnerRoller) return false;
-  // Group rules always act on the roller; a missing `who` means any.
+  if (!isGroup) {
+    if (trigger.who === 'self' && !isOwnerRoller) return false;
+    // Personal rules watching "anyone" only apply to OTHER players, never the owner.
+    if (trigger.who === 'any' && isOwnerRoller) return false;
+  }
   if (trigger.on !== ctx.on) return false;
   if (ctx.on === 'roll') return Array.isArray(trigger.faces) && trigger.faces.includes(ctx.face);
+  if (ctx.on === 'personal_rule') {
+    return trigger.action === 'any' || trigger.action === ctx.personalAction;
+  }
   return true;
 }
 
 function collectFirings(state, ctx) {
   const out = [];
+  // Group rule fires FIRST (higher precedence than personal rules).
+  // Meta group rules (`on: 'personal_rule'`) are evaluated right after personal rules resolve.
+  if (state.groupRuleId) {
+    const gcard = resolveGroupRule(state, state.groupRuleId);
+    if (gcard && gcard.trigger?.on !== 'personal_rule' && matchesTrigger(gcard.trigger, ctx, null, true)) {
+      out.push({ kind: 'group', card: gcard, owner: null, targetId: ctx.rollerId });
+    }
+  }
   for (const ownerId of state.ruleOrder) {
     const owner = state.players[ownerId];
     if (!owner || !owner.personalRuleId || owner.finished) continue;
@@ -384,12 +403,6 @@ function collectFirings(state, ctx) {
     if (!card) continue;
     if (!matchesTrigger(card.trigger, ctx, owner.id, false)) continue;
     out.push({ kind: 'personal', card, owner, targetId: owner.id });
-  }
-  if (state.groupRuleId) {
-    const gcard = resolveGroupRule(state, state.groupRuleId);
-    if (gcard && matchesTrigger(gcard.trigger, ctx, null, true)) {
-      out.push({ kind: 'group', card: gcard, owner: null, targetId: ctx.rollerId });
-    }
   }
   return out;
 }
@@ -405,25 +418,67 @@ function ruleTargetId(firing, ctx) {
 }
 
 /**
- * Fire every matching rule for an event (personal rules in registration order,
- * then the group rule). Emits public rule_fired events (personal rule text is
- * never public) and private notices for the owner. Returns the ordered list of
- * movement effects for the caller to apply at the right moment, plus retreats
- * that the caller applies after die resolution and positive rule moves.
+ * Fire every matching rule for an event: the group rule fires FIRST and takes
+ * precedence over conflicting personal-rule effects on the same player,
+ * followed by personal rules in registration order. Also records personal-rule
+ * actions so meta group rules (`on: 'personal_rule'`) can react cleanly.
  */
 function fireRules(state, ctx, now) {
   const firings = collectFirings(state, ctx);
   const moves = [];
   const retreats = [];
+  const personalEvents = [];
   let ignorePrison = false;
   let ignorePrisonN = 0;
+  let groupIgnorePrison = false;
+
+  // Track which targets the group rule acted on so conflicting personal-rule
+  // effects on the same target are superseded by group-rule precedence.
+  const groupMoves = new Set();
+  const groupRetreats = new Set();
+  const groupTicketGains = new Set();
+  const groupTicketLosses = new Set();
+
   // Public group-rule source fields only — personal rule ids/texts stay secret.
   const groupSource = (f) => (f.kind === 'group' ? { sourceId: f.card.id, sourceName: f.card.text } : {});
+
+  function isSupersededByGroup(f) {
+    if (f.kind !== 'personal') return false;
+    const eff = f.card.effect || {};
+    if (eff.type === 'ignore_prison' && f.targetId === ctx.rollerId && groupIgnorePrison) return true;
+    if (eff.type === 'move' && groupRetreats.has(f.targetId)) return true;
+    if (eff.type === 'retreat' && groupMoves.has(ruleTargetId(f, ctx))) return true;
+    if (eff.type === 'ticket' && groupTicketLosses.has(f.targetId)) return true;
+    if (eff.type === 'lose_tickets' && groupTicketGains.has(ruleTargetId(f, ctx))) return true;
+    if (eff.type === 'steal_ticket') {
+      const victimId = ctx.rollerId;
+      const thiefId = f.owner?.id;
+      if (groupTicketGains.has(victimId) || groupTicketLosses.has(thiefId)) return true;
+    }
+    return false;
+  }
+
   for (const f of firings) {
     const eff = f.card.effect || {};
+    if (isSupersededByGroup(f)) {
+      addNotice(
+        state,
+        f.owner.id,
+        {
+          type: 'rule_superseded',
+          round: state.round,
+          kind: 'personal',
+          text: f.card.text,
+          reason: 'Group rule took precedence.',
+        },
+        now,
+      );
+      continue;
+    }
     if (f.kind === 'personal') {
       f.owner.ruleFiredCount = (f.owner.ruleFiredCount || 0) + 1;
       emit(state, { type: 'rule_fired', kind: 'personal', ownerId: f.owner.id, ownerName: f.owner.name }, now);
+      personalEvents.push({ action: 'any', subjectId: f.owner.id, ownerId: f.owner.id });
       addNotice(
         state,
         f.owner.id,
@@ -452,12 +507,15 @@ function fireRules(state, ctx, now) {
       );
     }
     if (eff.type === 'move') {
+      if (f.kind === 'group') groupMoves.add(f.targetId);
       moves.push({ targetId: f.targetId, n: Number(eff.n) || 0, kind: f.kind });
     } else if (eff.type === 'ticket') {
       const t = state.players[f.targetId];
       if (t && !t.finished) {
         const n = Number(eff.n) || 0;
         t.tickets += n;
+        if (f.kind === 'group') groupTicketGains.add(t.id);
+        else if (n > 0) personalEvents.push({ action: 'ticket', subjectId: t.id, ownerId: f.owner?.id });
         emit(
           state,
           { type: 'ticket_gained', playerId: t.id, playerName: t.name, amount: n, reason: f.kind },
@@ -469,6 +527,7 @@ function fireRules(state, ctx, now) {
       for (const p of activePlayers(state)) {
         if (p.id === f.targetId) continue;
         p.tickets += n;
+        if (f.kind === 'group') groupTicketGains.add(p.id);
       }
       emit(
         state,
@@ -477,18 +536,33 @@ function fireRules(state, ctx, now) {
       );
     } else if (eff.type === 'ignore_prison') {
       if (f.targetId === ctx.rollerId) {
-        ignorePrison = true;
-        ignorePrisonN = Math.max(ignorePrisonN, Number(eff.n) || 1);
+        const n = Number(eff.n) || 1;
+        if (f.kind === 'group') {
+          ignorePrison = true;
+          groupIgnorePrison = true;
+          ignorePrisonN = n;
+        } else if (!groupIgnorePrison) {
+          ignorePrison = true;
+          ignorePrisonN = Math.max(ignorePrisonN, n);
+          personalEvents.push({ action: 'ignore_prison', subjectId: ctx.rollerId, ownerId: f.owner?.id });
+        }
       }
     } else if (eff.type === 'retreat') {
-      retreats.push({ targetId: ruleTargetId(f, ctx), n: Number(eff.n) || 0, kind: f.kind });
+      const tid = ruleTargetId(f, ctx);
+      if (f.kind === 'group') groupRetreats.add(tid);
+      retreats.push({ targetId: tid, n: Number(eff.n) || 0, kind: f.kind });
     } else if (eff.type === 'lose_tickets') {
-      const target = state.players[ruleTargetId(f, ctx)];
+      const tid = ruleTargetId(f, ctx);
+      if (f.kind === 'group') groupTicketLosses.add(tid);
+      const target = state.players[tid];
       if (target && !target.finished && target.tickets > 0) {
         const amount =
           eff.n === 'all' ? target.tickets : Math.min(target.tickets, Math.max(0, Number(eff.n) || 0));
         if (amount > 0) {
           target.tickets -= amount;
+          if (f.kind === 'personal') {
+            personalEvents.push({ action: 'lose_tickets', subjectId: target.id, ownerId: f.owner?.id });
+          }
           emit(
             state,
             {
@@ -508,6 +582,7 @@ function fireRules(state, ctx, now) {
       const n = Math.max(1, Number(eff.n) || 1);
       for (const p of activePlayers(state)) {
         if (p.id === ctx.rollerId) continue;
+        if (f.kind === 'group') groupTicketLosses.add(p.id);
         if (p.tickets <= 0) continue;
         const amount = Math.min(p.tickets, n);
         p.tickets -= amount;
@@ -531,6 +606,9 @@ function fireRules(state, ctx, now) {
       if (target && !target.finished) {
         const amount = Math.max(1, Number(eff.n) || 1);
         target.skipTurns = Math.min(6, (target.skipTurns || 0) + amount);
+        if (f.kind === 'personal') {
+          personalEvents.push({ action: 'skip_turn', subjectId: target.id, ownerId: f.owner?.id });
+        }
         emit(
           state,
           {
@@ -560,6 +638,8 @@ function fireRules(state, ctx, now) {
         const amount = Math.min(1, victim.tickets);
         victim.tickets -= amount;
         thief.tickets += amount;
+        personalEvents.push({ action: 'steal_ticket', subjectId: thief.id, ownerId: thief.id });
+        personalEvents.push({ action: 'lose_tickets', subjectId: victim.id, ownerId: thief.id });
         emit(
           state,
           {
@@ -576,7 +656,143 @@ function fireRules(state, ctx, now) {
       }
     }
   }
-  return { moves, retreats, ignorePrison, ignorePrisonN, firings };
+  return { moves, retreats, ignorePrison, ignorePrisonN, firings, personalEvents };
+}
+
+/**
+ * Evaluate a meta group rule (`trigger.on === 'personal_rule'`) whenever any
+ * player performed a matching action due to a personal rule. Returns the set
+ * of player ids whose board position changed so office checks remain accurate.
+ */
+function applyPersonalRuleMetaGroup(state, personalEvents, now) {
+  const posChanged = new Set();
+  if (state.ended || !state.groupRuleId || !personalEvents?.length) return posChanged;
+  const gcard = resolveGroupRule(state, state.groupRuleId);
+  if (!gcard || gcard.trigger?.on !== 'personal_rule') return posChanged;
+
+  const wantedAction = gcard.trigger.action || 'any';
+  const matchedSubjects = [];
+  const seen = new Set();
+  for (const pev of personalEvents) {
+    if (!pev || !pev.subjectId) continue;
+    if (wantedAction !== 'any' && pev.action !== wantedAction) continue;
+    if (seen.has(pev.subjectId)) continue;
+    const subj = state.players[pev.subjectId];
+    if (!subj || subj.finished) continue;
+    seen.add(pev.subjectId);
+    matchedSubjects.push(pev.subjectId);
+  }
+  if (!matchedSubjects.length) return posChanged;
+
+  const eff = gcard.effect || {};
+  const gSource = { sourceId: gcard.id, sourceName: gcard.text };
+
+  for (const subjectId of matchedSubjects) {
+    if (state.ended) break;
+    const target = state.players[subjectId];
+    if (!target || target.finished) continue;
+    emit(
+      state,
+      {
+        type: 'rule_fired',
+        kind: 'group',
+        ruleId: gcard.id,
+        ruleText: gcard.text,
+        ownerId: null,
+        targetId: target.id,
+        targetName: target.name,
+        triggeredByPersonalRule: true,
+        personalAction: wantedAction,
+      },
+      now,
+    );
+
+    if (eff.type === 'move') {
+      const m = applyMoveEffects(state, [{ targetId: target.id, n: Number(eff.n) || 0, kind: 'group' }], now);
+      for (const id of m) posChanged.add(id);
+    } else if (eff.type === 'retreat') {
+      const r = applyRetreatEffects(state, [{ targetId: target.id, n: Number(eff.n) || 0, kind: 'group' }], now);
+      for (const id of r) posChanged.add(id);
+    } else if (eff.type === 'ticket') {
+      const n = Number(eff.n) || 0;
+      if (n > 0) {
+        target.tickets += n;
+        emit(state, { type: 'ticket_gained', playerId: target.id, playerName: target.name, amount: n, reason: 'group' }, now);
+      }
+    } else if (eff.type === 'ticket_others') {
+      const n = Number(eff.n) || 0;
+      if (n > 0) {
+        for (const p of activePlayers(state)) {
+          if (p.id === target.id) continue;
+          p.tickets += n;
+        }
+        emit(
+          state,
+          { type: 'ticket_gained', playerId: null, targetId: target.id, amount: n, reason: 'others', kind: 'group' },
+          now,
+        );
+      }
+    } else if (eff.type === 'lose_tickets') {
+      if (target.tickets > 0) {
+        const amount = eff.n === 'all' ? target.tickets : Math.min(target.tickets, Math.max(0, Number(eff.n) || 0));
+        if (amount > 0) {
+          target.tickets -= amount;
+          emit(
+            state,
+            {
+              type: 'tickets_lost',
+              playerId: target.id,
+              playerName: target.name,
+              amount,
+              all: eff.n === 'all',
+              kind: 'group',
+              ...gSource,
+            },
+            now,
+          );
+        }
+      }
+    } else if (eff.type === 'lose_tickets_others') {
+      const n = Math.max(1, Number(eff.n) || 1);
+      for (const p of activePlayers(state)) {
+        if (p.id === target.id || p.tickets <= 0) continue;
+        const amount = Math.min(p.tickets, n);
+        p.tickets -= amount;
+        emit(
+          state,
+          {
+            type: 'tickets_lost',
+            playerId: p.id,
+            playerName: p.name,
+            amount,
+            all: false,
+            kind: 'group',
+            via: 'others',
+            ...gSource,
+          },
+          now,
+        );
+      }
+    } else if (eff.type === 'skip_turn') {
+      const amount = Math.max(1, Number(eff.n) || 1);
+      target.skipTurns = Math.min(6, (target.skipTurns || 0) + amount);
+      emit(
+        state,
+        {
+          type: 'turn_skip_set',
+          playerId: target.id,
+          playerName: target.name,
+          amount,
+          turns: target.skipTurns,
+          kind: 'group',
+          ...gSource,
+        },
+        now,
+      );
+    }
+  }
+
+  return posChanged;
 }
 
 function moveByDie(state, player, steps, now) {
@@ -590,7 +806,7 @@ function moveByDie(state, player, steps, now) {
   return { from, to };
 }
 
-function applyMoveEffects(state, moves, now) {
+function applyMoveEffects(state, moves, now, personalEvents = null) {
   const moved = new Set();
   for (const m of moves) {
     if (state.ended) break;
@@ -603,6 +819,9 @@ function applyMoveEffects(state, moves, now) {
     if (to === from) continue;
     p.pos = to;
     moved.add(p.id);
+    if (personalEvents && m.kind === 'personal') {
+      personalEvents.push({ action: 'move', subjectId: p.id });
+    }
     emit(state, { type: 'rule_move', playerId: p.id, playerName: p.name, from, to, amount: to - from, kind: m.kind }, now);
     if (p.pos >= state.trackLength) markFinished(state, p, now, from, to);
   }
@@ -614,7 +833,7 @@ function applyMoveEffects(state, moves, now) {
  * move back up to `n` tiles (floor 0); finished / imprisoned targets are
  * ignored, retreats never finish anyone and never open an office.
  */
-function applyRetreatEffects(state, retreats, now) {
+function applyRetreatEffects(state, retreats, now, personalEvents = null) {
   const moved = new Set();
   for (const r of retreats || []) {
     if (state.ended) break;
@@ -627,6 +846,9 @@ function applyRetreatEffects(state, retreats, now) {
     if (to === from) continue;
     p.pos = to;
     moved.add(p.id);
+    if (personalEvents && r.kind === 'personal') {
+      personalEvents.push({ action: 'retreat', subjectId: p.id });
+    }
     emit(
       state,
       { type: 'rule_retreat', playerId: p.id, playerName: p.name, from, to, amount: from - to, kind: r.kind },
@@ -725,12 +947,12 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
     now,
   );
 
-  // Evaluate matching rules first (personal registration order, then group).
+  // Evaluate matching rules (group rule first with precedence, then personal rules).
   let evCtx = null;
   if (numeric != null) evCtx = { on: 'roll', face: numeric, rollerId: actor.id };
   else if (face === 'prison') evCtx = { on: 'prison', rollerId: actor.id };
   else if (face === 'escape' && wasInPrison) evCtx = { on: 'escape', rollerId: actor.id };
-  const ruleRes = evCtx ? fireRules(state, evCtx, now) : { moves: [], retreats: [], ignorePrison: false };
+  const ruleRes = evCtx ? fireRules(state, evCtx, now) : { moves: [], retreats: [], ignorePrison: false, personalEvents: [] };
 
   let actualEscape = false;
   let dieMovedTo = null; // set only when the die face itself moved the actor
@@ -772,27 +994,33 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
     state.offices.includes(dieMovedTo) &&
     state.offices.includes(actor.pos);
 
-  // Apply rule movement after the die movement, then rule retreats. Any rule
-  // movement or retreat by the actor cancels the "landed on an office by die
-  // roll" benefit for that player.
-  const moved = applyMoveEffects(state, ruleRes.moves, now);
+  // Apply rule movement after the die movement, then rule retreats, then any
+  // meta group rule reacting to personal-rule outcomes. Any rule movement or
+  // retreat by the actor cancels the "landed on an office by die roll" benefit.
+  const rollPersonalEvents = [...(ruleRes.personalEvents || [])];
+  const moved = applyMoveEffects(state, ruleRes.moves, now, rollPersonalEvents);
   if (moved.has(actor.id)) dieLandedOffice = false;
-  const retreated = applyRetreatEffects(state, ruleRes.retreats, now);
+  const retreated = applyRetreatEffects(state, ruleRes.retreats, now, rollPersonalEvents);
   if (retreated.has(actor.id)) dieLandedOffice = false;
+  const metaMoved = applyPersonalRuleMetaGroup(state, rollPersonalEvents, now);
+  if (metaMoved.has(actor.id)) dieLandedOffice = false;
   if (actor.inPrison || actor.finished) dieLandedOffice = false;
   if (actor.pos < 0 || !state.offices.includes(actor.pos)) dieLandedOffice = false;
 
   if (dieLandedOffice && allowOffice && !state.ended) {
     // Office-trigger rules (e.g. "When anyone lands on an office, gain 1 ticket").
     const offRes = fireRules(state, { on: 'office', rollerId: actor.id, tile: actor.pos }, now);
+    const offPersonalEvents = [...(offRes.personalEvents || [])];
     if (offRes.moves.length) {
-      const offMoved = applyMoveEffects(state, offRes.moves, now);
+      const offMoved = applyMoveEffects(state, offRes.moves, now, offPersonalEvents);
       if (offMoved.has(actor.id)) dieLandedOffice = false;
     }
     if (offRes.retreats?.length) {
-      const offRetreated = applyRetreatEffects(state, offRes.retreats, now);
+      const offRetreated = applyRetreatEffects(state, offRes.retreats, now, offPersonalEvents);
       if (offRetreated.has(actor.id)) dieLandedOffice = false;
     }
+    const offMetaMoved = applyPersonalRuleMetaGroup(state, offPersonalEvents, now);
+    if (offMetaMoved.has(actor.id)) dieLandedOffice = false;
     if (!actor.finished && !actor.inPrison && state.offices.includes(actor.pos)) {
       emit(state, { type: 'office_landed', playerId: actor.id, playerName: actor.name, tile: actor.pos }, now);
       openOfficeChoice(state, actor, now);
@@ -1223,8 +1451,10 @@ function actEscapeTicket(state, actor, now) {
   // Escaping triggers any escape rules (owners move; the roller may be
   // moved or sabotaged). The prisoner is already free before moves/retreats.
   const escRes = fireRules(state, { on: 'escape', rollerId: actor.id }, now);
-  applyMoveEffects(state, escRes.moves, now);
-  applyRetreatEffects(state, escRes.retreats, now);
+  const escPersonalEvents = [...(escRes.personalEvents || [])];
+  applyMoveEffects(state, escRes.moves, now, escPersonalEvents);
+  applyRetreatEffects(state, escRes.retreats, now, escPersonalEvents);
+  applyPersonalRuleMetaGroup(state, escPersonalEvents, now);
   if (state.ended) return ok();
   if (actor.finished) {
     completeTurn(state, now);

@@ -22,6 +22,15 @@ function def(spec) {
  *   { on:'prison', who:'self'|'any' }
  *   { on:'escape', who:'self'|'any' }   (actually escaping prison — ticket or escape roll)
  *   { on:'office', who:'self'|'any' }   (die-roll landing on an office tile)
+ *   { on:'personal_rule', who:'any', action:'any'|'move'|'ticket'|'retreat'|'lose_tickets'|'skip_turn'|'steal_ticket'|'ignore_prison' }
+ *       (group only: fires whenever anyone does X due to a personal rule)
+ *
+ * Personal-rule scope:
+ *   who:'self' -> only when the owner themselves triggers the event
+ *   who:'any'  -> only when ANOTHER player (not the owner) triggers the event
+ *
+ * Precedence:
+ *   Group rules always fire before and take precedence over personal rules.
  *
  * Effects:
  *   { type:'move', n }               move the owner (personal) / roller (group) +n tiles
@@ -102,6 +111,19 @@ export const GROUP_RULES = Object.freeze(
     { id: 'g_any2_others_lose1', category: 'sabotage', text: 'When anyone rolls a 2, everyone else loses 1 escape ticket.', trigger: { on: 'roll', who: 'any', faces: [2] }, effect: { type: 'lose_tickets_others', n: 1 } },
     { id: 'g_any_prison_ignore2', category: 'prison', text: 'When anyone rolls prison, treat it as a 2 instead.', trigger: { on: 'prison', who: 'any' }, effect: { type: 'ignore_prison', n: 2 } },
     { id: 'g_any_escape_lose1', category: 'sabotage', text: 'When anyone escapes prison, they lose 1 escape ticket.', trigger: { on: 'escape', who: 'any' }, effect: { type: 'lose_tickets', n: 1 } },
+    // Personal-rule counter / meta group rules — fire whenever anyone does X due to a personal rule.
+    { id: 'g_pr_move_retreat2', category: 'sabotage', text: 'Whenever anyone moves forward due to a personal rule, they retreat 2 tiles.', trigger: { on: 'personal_rule', who: 'any', action: 'move' }, effect: { type: 'retreat', n: 2 } },
+    { id: 'g_pr_move_lose_all', category: 'sabotage', text: 'Whenever anyone moves forward due to a personal rule, they lose all their escape tickets.', trigger: { on: 'personal_rule', who: 'any', action: 'move' }, effect: { type: 'lose_tickets', n: 'all' } },
+    { id: 'g_pr_move_others_ticket', category: 'ticket', text: 'Whenever anyone moves forward due to a personal rule, everyone else gains 1 ticket.', trigger: { on: 'personal_rule', who: 'any', action: 'move' }, effect: { type: 'ticket_others', n: 1 } },
+    { id: 'g_pr_move_skip', category: 'sabotage', text: 'Whenever anyone moves forward due to a personal rule, they miss their next turn.', trigger: { on: 'personal_rule', who: 'any', action: 'move' }, effect: { type: 'skip_turn', n: 1 } },
+    { id: 'g_pr_ticket_retreat1', category: 'sabotage', text: 'Whenever anyone gains a ticket due to a personal rule, they retreat 1 tile.', trigger: { on: 'personal_rule', who: 'any', action: 'ticket' }, effect: { type: 'retreat', n: 1 } },
+    { id: 'g_pr_ticket_lose_all', category: 'sabotage', text: 'Whenever anyone gains a ticket due to a personal rule, they lose all their escape tickets.', trigger: { on: 'personal_rule', who: 'any', action: 'ticket' }, effect: { type: 'lose_tickets', n: 'all' } },
+    { id: 'g_pr_retreat_move2', category: 'move', text: 'Whenever anyone retreats due to a personal rule, they move 2 extra.', trigger: { on: 'personal_rule', who: 'any', action: 'retreat' }, effect: { type: 'move', n: 2 } },
+    { id: 'g_pr_retreat_ticket', category: 'ticket', text: 'Whenever anyone retreats due to a personal rule, they gain 1 escape ticket.', trigger: { on: 'personal_rule', who: 'any', action: 'retreat' }, effect: { type: 'ticket', n: 1 } },
+    { id: 'g_pr_steal_skip', category: 'sabotage', text: 'Whenever anyone steals a ticket due to a personal rule, they miss their next turn.', trigger: { on: 'personal_rule', who: 'any', action: 'steal_ticket' }, effect: { type: 'skip_turn', n: 1 } },
+    { id: 'g_pr_any_retreat1', category: 'sabotage', text: 'Whenever anyone triggers a personal rule, they retreat 1 tile.', trigger: { on: 'personal_rule', who: 'any', action: 'any' }, effect: { type: 'retreat', n: 1 } },
+    { id: 'g_pr_any_move1', category: 'move', text: 'Whenever anyone triggers a personal rule, they move 1 extra.', trigger: { on: 'personal_rule', who: 'any', action: 'any' }, effect: { type: 'move', n: 1 } },
+    { id: 'g_pr_ignore_prison_retreat2', category: 'sabotage', text: 'Whenever anyone avoids prison due to a personal rule, they retreat 2 tiles.', trigger: { on: 'personal_rule', who: 'any', action: 'ignore_prison' }, effect: { type: 'retreat', n: 2 } },
   ].map(def),
 );
 
@@ -132,6 +154,42 @@ export function cardCategoryLabel(category) {
 // ---------------------------------------------------------------------------
 
 const TRIGGER_ONS = ['roll', 'prison', 'escape', 'office'];
+const GROUP_TRIGGER_ONS = ['roll', 'prison', 'escape', 'office', 'personal_rule'];
+export const PERSONAL_RULE_ACTIONS = Object.freeze([
+  'any',
+  'move',
+  'ticket',
+  'retreat',
+  'lose_tickets',
+  'skip_turn',
+  'steal_ticket',
+  'ignore_prison',
+]);
+
+const PERSONAL_RULE_ACTION_PHRASE = Object.freeze({
+  any: 'triggers a personal rule',
+  move: 'moves forward due to a personal rule',
+  ticket: 'gains a ticket due to a personal rule',
+  retreat: 'retreats due to a personal rule',
+  lose_tickets: 'loses tickets due to a personal rule',
+  skip_turn: 'misses a turn due to a personal rule',
+  steal_ticket: 'steals a ticket due to a personal rule',
+  ignore_prison: 'avoids prison due to a personal rule',
+});
+
+export function personalRuleActionLabel(action) {
+  const map = {
+    any: 'Triggers any',
+    move: 'Moves forward',
+    ticket: 'Gains ticket',
+    retreat: 'Retreats',
+    lose_tickets: 'Loses tickets',
+    skip_turn: 'Misses turn',
+    steal_ticket: 'Steals ticket',
+    ignore_prison: 'Avoids prison',
+  };
+  return map[action] || 'Triggers any';
+}
 
 function isPlainObject(v) {
   return !!v && typeof v === 'object' && !Array.isArray(v);
@@ -150,8 +208,17 @@ function rollFacesLabel(faces) {
 function normalizeTrigger(raw, kind) {
   if (!isPlainObject(raw)) return { error: 'Choose a trigger for your rule.' };
   const on = raw.on;
-  if (typeof on !== 'string' || !TRIGGER_ONS.includes(on)) {
-    return { error: 'Choose a valid trigger: roll, prison, escape or office.' };
+  const allowedOns = kind === 'group' ? GROUP_TRIGGER_ONS : TRIGGER_ONS;
+  if (typeof on !== 'string' || !allowedOns.includes(on)) {
+    if (on === 'personal_rule' && kind === 'personal') {
+      return { error: 'Personal-rule triggers are only available for group rules.' };
+    }
+    return {
+      error:
+        kind === 'group'
+          ? 'Choose a valid trigger: roll, prison, escape, office or personal rule.'
+          : 'Choose a valid trigger: roll, prison, escape or office.',
+    };
   }
   let who;
   if (kind === 'group') {
@@ -164,6 +231,13 @@ function normalizeTrigger(raw, kind) {
       return { error: 'Choose who the trigger applies to: self or any.' };
     }
     who = raw.who;
+  }
+  if (on === 'personal_rule') {
+    const action = raw.action == null ? 'any' : raw.action;
+    if (typeof action !== 'string' || !PERSONAL_RULE_ACTIONS.includes(action)) {
+      return { error: 'Choose a valid personal-rule action.' };
+    }
+    return { trigger: { on, who, action } };
   }
   if (on === 'roll') {
     if (!Array.isArray(raw.faces) || raw.faces.length === 0) {
@@ -309,7 +383,9 @@ function groupRuleText(trigger, effect) {
   if (trigger.on === 'roll') prefix = `When anyone rolls ${rollFacesLabel(trigger.faces)}, `;
   else if (trigger.on === 'prison') prefix = 'When anyone rolls prison, ';
   else if (trigger.on === 'escape') prefix = 'When anyone escapes prison, ';
-  else prefix = 'When anyone lands on an office, ';
+  else if (trigger.on === 'personal_rule') {
+    prefix = `Whenever anyone ${PERSONAL_RULE_ACTION_PHRASE[trigger.action] || PERSONAL_RULE_ACTION_PHRASE.any}, `;
+  } else prefix = 'When anyone lands on an office, ';
   const plural = effect.n === 1 ? '' : 's';
   let tail;
   if (effect.type === 'move') tail = `they move ${effect.n} extra.`;
@@ -334,9 +410,14 @@ function effectCategory(effect) {
 }
 
 function builtRuleId(kind, trigger, effect) {
-  const faces = trigger.on === 'roll' ? trigger.faces.join('') : 'x';
+  const detail =
+    trigger.on === 'roll'
+      ? trigger.faces.join('')
+      : trigger.on === 'personal_rule'
+        ? trigger.action || 'any'
+        : 'x';
   const prefix = kind === 'group' ? 'built_g' : 'built_p';
-  return `${prefix}_${trigger.on}_${trigger.who}_${faces}_${effect.type}_${effect.n}`;
+  return `${prefix}_${trigger.on}_${trigger.who}_${detail}_${effect.type}_${effect.n}`;
 }
 
 function buildRule(kind, trigger, effect) {

@@ -206,10 +206,11 @@ export function rulesSections() {
         </ul>`,
     },
     {
-      heading: 'Rules fire in order',
-      html: `<p>When a die is rolled, every matching rule fires: <b>personal rules first, in the order they were picked</b>, then the <b>current group rule</b>. Several rules can fire on the same roll.</p>
+      heading: 'Rules fire in order (Group precedence)',
+      html: `<p>When a die is rolled, the <b>current group rule fires FIRST and takes precedence over personal rules</b>, followed by matching <b>personal rules in the order they were picked</b>. Several rules can fire on the same roll, but if a personal rule directly conflicts with the group rule on the same player (e.g. move vs. retreat, ticket gain vs. ticket loss, or prison override), the <b>group rule wins</b>.</p>
         <ul>
-          <li>Personal rules can trigger on your own roll or on anyone's roll — check each card's wording.</li>
+          <li><b>Personal “anyone” rules exclude you:</b> personal rules watching <b>anyone</b> only trigger when <b>another player</b> causes the event — never when the rule’s owner does.</li>
+          <li><b>Countering personal rules:</b> group rules can also react whenever anyone moves forward, gains/loses/steals tickets, retreats, avoids prison, or triggers any effect <b>due to a personal rule</b>.</li>
           <li>Rule movement is added after the die movement. Movement from a rule can finish you, but <b>landing on an office by rule movement gives no office benefit</b>.</li>
           <li>A rule that converts PRISON into a move counts as a die move of that many tiles.</li>
           <li><b>Sabotage timing:</b> retreat happens after the die (and rule) movement; losing/stealing tickets is immediate; a skipped turn is consumed the next time that player would roll (they are marked as having acted for that round).</li>
@@ -230,7 +231,7 @@ export function rulesSections() {
         <ul>
           <li><b>Escape ticket</b> — gain 1 ticket.</li>
           <li><b>Roll again</b> — take one bonus roll immediately. The bonus roll never opens another office.</li>
-          <li><b>Change the group rule</b> — replace the current group rule with one of two offered cards (the current rule is never offered back) or <b>build your own group rule</b> from blocks: when anyone rolls 1, 2 or 3, rolls prison, escapes prison or lands on an office → helpful (they move +1/+2, gain 1/2 tickets, everyone else gains 1 ticket), sabotage (they retreat 1/2, lose all/1 tickets, miss their next turn, everyone else loses 1 ticket), or on prison treat it as a 1/2 instead. The new group rule applies to everyone from the next roll.</li>
+          <li><b>Change the group rule</b> — replace the current group rule with one of two offered cards (the current rule is never offered back) or <b>build your own group rule</b> from blocks: when anyone rolls 1, 2 or 3, rolls prison, escapes prison, lands on an office, or <b>does something due to a personal rule</b> (moves forward, gains/loses/steals tickets, retreats, misses a turn, avoids prison, or triggers any personal rule) → helpful (move +1/+2, gain 1/2 tickets, everyone else gains 1 ticket), sabotage (retreat 1/2, lose all/1 tickets, miss next turn, everyone else loses 1 ticket), or on prison treat it as a 1/2 instead. Group rules always take precedence over personal rules.</li>
         </ul>
         <p>The <b>current group rule</b> is public and shown on the TV and every phone. There is no group rule until someone sets one.</p>`,
     },

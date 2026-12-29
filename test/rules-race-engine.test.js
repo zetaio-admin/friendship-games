@@ -2921,7 +2921,7 @@ test('steal_ticket: owner steals 1 ticket from the roller; caps at 1; self/zero 
     assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'personal' && e.ownerId === 'p1'));
   }
 
-  // Roller === owner: stealing from yourself is a no-op (rule_fired still fires).
+  // Roller === owner: personal who:'any' rules never apply to the owner who set them.
   {
     const s = setup(8, { trackLength: 14 });
     startRace(s, rulesMap({ p0: 'p_own3_move' }));
@@ -2932,7 +2932,7 @@ test('steal_ticket: owner steals 1 ticket from the roller; caps at 1; self/zero 
     assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
     assert.equal(p0.tickets, 2);
     assert.equal(s.events.some((e) => e.type === 'ticket_stolen'), false);
-    assert.equal(p0.ruleFiredCount, 1);
+    assert.equal(p0.ruleFiredCount, 0);
   }
 
   // Two thieves in registration order: the first steals the only ticket, the second finds 0.
@@ -3297,10 +3297,14 @@ test('skip_turn: skipping the last unacted racer (or every racer) completes the 
 });
 
 test('skip_turn: stacks additively (cap 6), group skip exposes source fields, finished/excluded racers do not break it', () => {
-  // Two skip-1 rules in registration order stack on the roller.
+  // Two skip-1 rules owned by OTHER players (p1, p2) in registration order stack on roller p0.
   {
     const s = setup(8, { trackLength: 14 });
-    startRace(s, rulesMap({ p0: 'p_any1_skip', p1: 'p_any1_skip' }, 'p_any_escape_lose1'));
+    startRace(
+      s,
+      rulesMap({ p0: 'p_own3_move', p1: 'p_any1_skip', p2: 'p_any1_skip' }, 'p_any_escape_lose1'),
+      ['p1', 'p2', 'p0', 'p3', 'p4', 'p5', 'p6', 'p7'],
+    );
     assert.equal(s.currentId, 'p0');
     s.diceQueue = ['1'];
     assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
@@ -3311,13 +3315,17 @@ test('skip_turn: stacks additively (cap 6), group skip exposes source fields, fi
     assert.deepEqual(sets.map((e) => e.amount), [1, 1]);
     assert.equal(sets.every((e) => e.playerId === 'p0' && e.kind === 'personal' && !('sourceId' in e)), true);
     const firedOwners = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'personal').map((e) => e.ownerId);
-    assert.deepEqual(firedOwners, ['p0', 'p1']);
+    assert.deepEqual(firedOwners, ['p1', 'p2']);
     assert.equal(JSON.stringify(s.events).includes(personalRule('p_any1_skip').text), false);
   }
   // Cap at 6 total skip turns.
   {
     const s = setup(8, { trackLength: 14 });
-    startRace(s, rulesMap({ p0: 'p_any1_skip', p1: 'p_any1_skip' }, 'p_any_escape_lose1'));
+    startRace(
+      s,
+      rulesMap({ p0: 'p_own3_move', p1: 'p_any1_skip', p2: 'p_any1_skip' }, 'p_any_escape_lose1'),
+      ['p1', 'p2', 'p0', 'p3', 'p4', 'p5', 'p6', 'p7'],
+    );
     s.players.p0.skipTurns = 5;
     s.diceQueue = ['1'];
     assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
@@ -3819,5 +3827,192 @@ test('player_finished carries from/to for die and rule finishes; richer group ig
     assert.equal(cur.pos, 2);
     assert.equal(s.events.some((e) => e.type === 'prison_blocked'), false);
     assert.ok(s.events.some((e) => e.type === 'rule_fired' && e.kind === 'group' && e.ruleId === 'g_any_prison_ignore2'));
+  }
+});
+
+test('group rule precedence: fires before personal rules and overrides conflicting personal effects on the same target', () => {
+  // 1. Group rule fires FIRST in rule_fired event order; non-conflicting same-direction rules still stack.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own1_move' }));
+    s.groupRuleId = 'g_any1_move';
+    s.players.p0.pos = 1;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    const fired = s.events.filter((e) => e.type === 'rule_fired');
+    assert.deepEqual(fired.map((e) => e.kind), ['group', 'personal']);
+    assert.equal(s.players.p0.pos, 4, 'base 1 + group +1 + personal +1 = 4');
+  }
+
+  // 2. Group retreat supersedes conflicting personal move on the same target.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own1_move' }));
+    s.groupRuleId = 'g_any1_retreat1';
+    s.players.p0.pos = 4;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 4, 'die +1 (4->5), group retreat -1 (5->4); conflicting personal +1 suppressed');
+    assert.equal(s.players.p0.ruleFiredCount, 0);
+    const pv = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+    assert.ok((pv.notices || []).some((n) => n.type === 'rule_superseded'));
+  }
+
+  // 3. Group move supersedes conflicting personal retreat on the same target.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any1_retreat1' }));
+    s.groupRuleId = 'g_any1_move';
+    s.players.p0.pos = 4;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 6, 'die +1 + group +1 (4->6); conflicting personal retreat suppressed');
+    assert.equal(s.players.p1.ruleFiredCount, 0);
+  }
+
+  // 4. Group lose_tickets supersedes conflicting personal ticket gain on the same target.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_ticket' }));
+    s.groupRuleId = 'g_any3_lose1';
+    s.players.p0.tickets = 1;
+    s.diceQueue = ['3'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.tickets, 0, 'group lose_tickets wins over personal ticket gain');
+    assert.equal(s.players.p0.ruleFiredCount, 0);
+  }
+
+  // 5. Group ignore_prison (n=1) takes precedence over personal ignore_prison (n=2).
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move' }));
+    installCustomPersonalRule(s, 'p0', { on: 'prison', who: 'self' }, { type: 'ignore_prison', n: 2 });
+    s.groupRuleId = 'g_any_prison_ignore'; // n=1
+    s.players.p0.pos = 1;
+    s.diceQueue = ['prison'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.inPrison, false);
+    assert.equal(s.players.p0.pos, 2, 'group ignore_prison (1) takes precedence over personal ignore_prison (2)');
+  }
+});
+
+test('personal who:"any" rules exclude the owner who set them and only fire for other players', () => {
+  // Helpful who:'any' personal rule does NOT fire when its owner rolls, DOES fire when someone else rolls.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_any1_move', p1: 'p_own3_move' }));
+    assert.equal(s.currentId, 'p1');
+    // p1 rolls 1 -> p0's p_any1_move fires for p0 (another player rolled).
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p1', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.pos, 1, 'p0 moved +1 when p1 rolled a 1');
+    assert.equal(s.players.p0.ruleFiredCount, 1);
+
+    // Advance to p0's turn and have p0 roll 1 -> p0's own who:'any' rule must NOT fire on p0.
+    while (s.currentId !== 'p0') {
+      s.diceQueue = ['2'];
+      assert.equal(act(s, s.currentId, { type: 'roll' }, 6100).ok, true);
+      if (s.step === 'office') assert.equal(act(s, s.pending.playerId, { type: 'office_choice', choice: 'ticket' }, 6150).ok, true);
+    }
+    const beforePos = s.players.p0.pos;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6200).ok, true);
+    assert.equal(s.players.p0.pos, beforePos + 1, 'base die +1 only; owner excluded from own who:any rule');
+    assert.equal(s.players.p0.ruleFiredCount, 1, 'ruleFiredCount unchanged on owner own roll');
+  }
+
+  // Sabotage who:'any' personal rule does NOT sabotage its own owner, DOES sabotage others.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_any1_retreat1', p1: 'p_own3_move' }));
+    s.players.p0.pos = 4;
+    s.players.p1.pos = 4;
+    assert.equal(s.currentId, 'p1');
+    // p1 rolls 1 -> p0's p_any1_retreat1 retreats p1 (4 -> 5 -> 4).
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p1', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p1.pos, 4, 'p1 retreated by p0 personal any-sabotage rule');
+
+    while (s.currentId !== 'p0') {
+      s.diceQueue = ['2'];
+      assert.equal(act(s, s.currentId, { type: 'roll' }, 6100).ok, true);
+      if (s.step === 'office') assert.equal(act(s, s.pending.playerId, { type: 'office_choice', choice: 'ticket' }, 6150).ok, true);
+    }
+    s.players.p0.pos = 4;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6200).ok, true);
+    assert.equal(s.players.p0.pos, 5, 'p0 is NOT retreated by their own who:any sabotage rule');
+  }
+});
+
+test('meta group rules (on:"personal_rule"): curated and built counter-rules react to personal-rule actions', () => {
+  // 1. g_pr_move_retreat2: whenever anyone moves forward due to a personal rule, they retreat 2 tiles.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own1_move' }));
+    s.groupRuleId = 'g_pr_move_retreat2';
+    s.players.p0.pos = 4;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    // die +1 (4->5), personal move +1 (5->6), meta group rule retreats 2 (6->4).
+    assert.equal(s.players.p0.pos, 4);
+    const metaEv = s.events.find((e) => e.type === 'rule_fired' && e.kind === 'group' && e.triggeredByPersonalRule);
+    assert.ok(metaEv, 'expected meta group rule_fired event');
+    assert.equal(metaEv.targetId, 'p0');
+    assert.equal(metaEv.personalAction, 'move');
+  }
+
+  // 2. g_pr_retreat_move2: anti-sabotage rescue when a player retreats due to someone else's personal rule.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any1_retreat1' }));
+    s.groupRuleId = 'g_pr_retreat_move2';
+    s.players.p0.pos = 4;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    // die +1 (4->5), p1 personal retreat -1 (5->4), meta group rescue +2 (4->6).
+    assert.equal(s.players.p0.pos, 6);
+  }
+
+  // 3. g_pr_ticket_lose_all: gaining a ticket due to a personal rule strips all their tickets.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own1_ticket' }));
+    s.groupRuleId = 'g_pr_ticket_lose_all';
+    s.players.p0.tickets = 2;
+    s.diceQueue = ['1'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p0.tickets, 0, 'gaining a ticket via personal rule triggered lose_all group rule');
+  }
+
+  // 4. g_pr_steal_skip: stealing a ticket via a personal rule makes the thief miss their next turn.
+  {
+    const s = setup(8, { trackLength: 14 });
+    startRace(s, rulesMap({ p0: 'p_own3_move', p1: 'p_any2_steal' }));
+    s.groupRuleId = 'g_pr_steal_skip';
+    s.players.p0.tickets = 1;
+    s.players.p0.pos = 1;
+    s.diceQueue = ['2'];
+    assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+    assert.equal(s.players.p1.tickets, 1, 'p1 stole 1 ticket');
+    assert.equal(s.players.p1.skipTurns, 1, 'meta group rule punished thief p1 with skip_turn');
+  }
+
+  // 5. buildGroupRule supports on:'personal_rule' and buildPersonalRule rejects it cleanly.
+  {
+    const built = buildGroupRule({ on: 'personal_rule', who: 'any', action: 'move' }, { type: 'skip_turn', n: 1 });
+    assert.equal(built.ok, true);
+    assert.equal(built.rule.text, 'Whenever anyone moves forward due to a personal rule, they miss their next turn.');
+    assert.equal(built.rule.category, 'sabotage');
+    assert.deepEqual(built.rule.trigger, { on: 'personal_rule', who: 'any', action: 'move' });
+
+    const builtAny = buildGroupRule({ on: 'personal_rule', who: 'any', action: 'any' }, { type: 'ticket_others', n: 1 });
+    assert.equal(builtAny.ok, true);
+    assert.equal(builtAny.rule.text, 'Whenever anyone triggers a personal rule, everyone else gains 1 ticket.');
+
+    const badPersonal = buildPersonalRule({ on: 'personal_rule', who: 'any', action: 'move' }, { type: 'move', n: 1 });
+    assert.equal(badPersonal.ok, false);
+    const badAction = buildGroupRule({ on: 'personal_rule', who: 'any', action: 'fly' }, { type: 'move', n: 1 });
+    assert.equal(badAction.ok, false);
   }
 });

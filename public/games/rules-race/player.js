@@ -5,7 +5,7 @@
 import {
   renderRulesHTML, categoryMeta, faceLabel, faceShort, dieFaceHTML, eventTicker, RACER_ICON, ICONS, tvSlides,
 } from './content.js';
-import { buildPersonalRule, buildGroupRule } from './rules.js';
+import { buildPersonalRule, buildGroupRule, PERSONAL_RULE_ACTIONS, personalRuleActionLabel } from './rules.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps } from '/js/shared/reveal.js';
 import { tipBtn, initTooltips } from '/js/shared/tooltip.js';
@@ -649,7 +649,7 @@ function defaultBuildState() {
 }
 
 function defaultGroupBuildState() {
-  return { open: false, on: 'roll', faces: [1], effect: { type: 'move', n: 1 } };
+  return { open: false, on: 'roll', faces: [1], action: 'move', effect: { type: 'move', n: 1 } };
 }
 
 function effectChoices(kind, on, who) {
@@ -679,21 +679,29 @@ function effectChoices(kind, on, who) {
 /** Keep the builder's blocks valid for the chosen trigger; returns allowed effects + build result. */
 function normalizeBuildState(st, kind) {
   const who = kind === 'group' ? 'any' : st.who === 'any' ? 'any' : 'self';
-  const on = ['roll', 'prison', 'escape', 'office'].includes(st.on) ? st.on : 'roll';
+  const validOns = kind === 'group' ? ['roll', 'prison', 'escape', 'office', 'personal_rule'] : ['roll', 'prison', 'escape', 'office'];
+  const on = validOns.includes(st.on) ? st.on : 'roll';
   let faces = [];
   if (on === 'roll') {
     const picked = Array.isArray(st.faces) ? st.faces.map(Number).filter((f) => [1, 2, 3].includes(f)) : [];
     faces = [...new Set(picked)].sort((a, b) => a - b);
     if (!faces.length) faces = [1];
   }
+  const action = PERSONAL_RULE_ACTIONS.includes(st.action) ? st.action : 'move';
   const choices = effectChoices(kind, on, who);
   const cur = st.effect || {};
   const eff = choices.find((c) => c.type === cur.type && String(c.n) === String(cur.n)) || choices[0];
   st.who = who;
   st.on = on;
   st.faces = faces;
+  st.action = action;
   st.effect = { type: eff.type, n: eff.n };
-  const trigger = on === 'roll' ? { on, who, faces } : { on, who };
+  const trigger =
+    on === 'roll'
+      ? { on, who, faces }
+      : on === 'personal_rule'
+        ? { on, who, action }
+        : { on, who };
   const rule = kind === 'group' ? buildGroupRule(trigger, st.effect) : buildPersonalRule(trigger, st.effect);
   return { choices, rule };
 }
@@ -701,7 +709,12 @@ function normalizeBuildState(st, kind) {
 function buildActionParts(st, kind) {
   normalizeBuildState(st, kind);
   const who = kind === 'group' ? 'any' : st.who;
-  const trigger = st.on === 'roll' ? { on: 'roll', who, faces: [...st.faces] } : { on: st.on, who };
+  const trigger =
+    st.on === 'roll'
+      ? { on: 'roll', who, faces: [...st.faces] }
+      : st.on === 'personal_rule'
+        ? { on: 'personal_rule', who, action: st.action }
+        : { on: st.on, who };
   return { trigger, effect: { type: st.effect.type, n: st.effect.n } };
 }
 
@@ -717,11 +730,13 @@ function builderPanelHTML(kind, st, prefix) {
   const norm = normalizeBuildState(st, kind);
   const isGroup = kind === 'group';
   const rule = norm.rule;
-  const evs = [['roll', 'Roll'], ['prison', 'Prison'], ['escape', 'Escape'], ['office', 'Office']];
+  const evs = isGroup
+    ? [['roll', 'Roll'], ['prison', 'Prison'], ['escape', 'Escape'], ['office', 'Office'], ['personal_rule', 'Personal rule']]
+    : [['roll', 'Roll'], ['prison', 'Prison'], ['escape', 'Escape'], ['office', 'Office']];
   const whoRow = isGroup
     ? '<span class="rr-bstatic">Anyone</span>'
     : `<button type="button" class="rr-bchip ${st.who === 'self' ? 'is-on' : ''}" data-${prefix}-who="self" aria-pressed="${st.who === 'self'}">I</button>
-       <button type="button" class="rr-bchip ${st.who === 'any' ? 'is-on' : ''}" data-${prefix}-who="any" aria-pressed="${st.who === 'any'}">Anyone</button>`;
+       <button type="button" class="rr-bchip ${st.who === 'any' ? 'is-on' : ''}" data-${prefix}-who="any" aria-pressed="${st.who === 'any'}">Anyone else</button>`;
   const effKey = `${st.effect.type}:${st.effect.n}`;
   return `<div class="rr-builder ${isGroup ? 'rr-builder-group' : ''}">
     <div class="rr-build-block">
@@ -740,6 +755,12 @@ function builderPanelHTML(kind, st, prefix) {
         <span class="rr-build-lbl">Faces</span>
         <div class="rr-chip-row" role="group" aria-label="Roll faces (pick one or more)">
           ${[1, 2, 3].map((f) => `<button type="button" class="rr-bchip rr-bchip-face ${st.faces.includes(f) ? 'is-on' : ''}" data-${prefix}-face="${f}" aria-pressed="${st.faces.includes(f)}" aria-label="Face ${f}">${f}</button>`).join('')}
+        </div>
+      </div>` : ''}
+      ${isGroup && st.on === 'personal_rule' ? `<div class="rr-build-row">
+        <span class="rr-build-lbl">Due to rule</span>
+        <div class="rr-chip-row" role="group" aria-label="Personal rule action to counter">
+          ${PERSONAL_RULE_ACTIONS.map((actKey) => `<button type="button" class="rr-bchip ${st.action === actKey ? 'is-on' : ''}" data-${prefix}-action="${actKey}" aria-pressed="${st.action === actKey}">${esc(personalRuleActionLabel(actKey))}</button>`).join('')}
         </div>
       </div>` : ''}
     </div>
@@ -764,7 +785,7 @@ function builderPanelHTML(kind, st, prefix) {
         ? `<p class="rr-build-sentence">“${esc(rule.rule.text)}”</p>
            <div class="rr-build-preview-foot">
              <span class="rr-cat tone-${categoryMeta(rule.rule.category).tone}">${esc(categoryMeta(rule.rule.category).label)}</span>
-             <span>${isGroup ? 'Applies to everyone from the next roll.' : 'Only you see this · shorter rule = earlier turn.'}</span>
+             <span>${isGroup ? 'Group rules take precedence over personal rules.' : st.who === 'any' ? 'Only triggers for other players (never you) · shorter rule = earlier turn.' : 'Only you see this · shorter rule = earlier turn.'}</span>
            </div>`
         : `<p class="rr-build-error">${esc(rule.error || 'Adjust the blocks to finish your rule.')}</p>`}
     </div>
@@ -1407,6 +1428,15 @@ function bindPlaying() {
     btn.addEventListener('click', () => {
       if (busy) return;
       officeBuild.on = btn.dataset.gbOn;
+      normalizeBuildState(officeBuild, 'group');
+      sfx('playTap');
+      render();
+    });
+  });
+  root.querySelectorAll('[data-gb-action]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (busy) return;
+      officeBuild.action = btn.dataset.gbAction;
       normalizeBuildState(officeBuild, 'group');
       sfx('playTap');
       render();
