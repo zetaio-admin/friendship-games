@@ -153,7 +153,7 @@ test('createGame assigns private seats, 4-card hands and validates player count'
   const s = setup(8, { trackLength: 99, turnSeconds: 1, prepSeconds: 2, officeSeconds: 1, changeSeconds: 1 });
   assert.equal(s.trackLength, 20);
   assert.equal(s.durations.turn, 40_000);
-  assert.equal(s.durations.office, 30_000);
+  assert.equal(s.durations.office, 90_000);
   assert.equal(s.durations.prep, 90_000);
   assert.equal(s.durations.change, 60_000);
   // Every Rules Race timer has its own host option (all pre-game configurable).
@@ -161,9 +161,9 @@ test('createGame assigns private seats, 4-card hands and validates player count'
   for (const key of ['trackLength', 'turnSeconds', 'officeSeconds', 'prepSeconds', 'changeSeconds']) {
     assert.ok(optKeys.includes(key), `optionDefs exposes ${key}`);
   }
-  const custom = setup(8, { turnSeconds: 60, officeSeconds: 40, prepSeconds: 120, changeSeconds: 90 });
+  const custom = setup(8, { turnSeconds: 60, officeSeconds: 120, prepSeconds: 120, changeSeconds: 90 });
   assert.equal(custom.durations.turn, 60_000);
-  assert.equal(custom.durations.office, 40_000);
+  assert.equal(custom.durations.office, 120_000);
   assert.equal(custom.durations.prep, 120_000);
   assert.equal(custom.durations.change, 90_000);
 });
