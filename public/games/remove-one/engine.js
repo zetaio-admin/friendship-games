@@ -47,7 +47,7 @@ export const meta = {
   title: 'Remove One',
   tagline: 'Two cards down. One card kept. Don’t get matched.',
   description:
-    'Everyone plays two cards face down, then secretly keeps one. Duplicate numbers are void — the lowest number nobody else kept wins points. Bluff your way through three deck cycles for the highest score.',
+    'Everyone plays two cards face down, then secretly keeps one. Duplicate numbers are void — the lowest number nobody else kept wins points across 6 rounds (or multi-cycle marathons).',
   minPlayers: MIN_PLAYERS,
   maxPlayers: null,
   playersLabel: '2+ players',
@@ -59,11 +59,11 @@ export const meta = {
       key: 'cycles',
       label: 'Deck cycles',
       type: 'select',
-      default: 3,
+      default: 1,
       choices: [
-        { value: 1, label: '1 cycle · 6 rounds (quick)' },
+        { value: 1, label: '1 cycle · 6 rounds (standard)' },
         { value: 2, label: '2 cycles · 12 rounds' },
-        { value: 3, label: '3 cycles · 18 rounds (full)' },
+        { value: 3, label: '3 cycles · 18 rounds (marathon)' },
       ],
     },
     {
@@ -163,7 +163,7 @@ function freshCards() {
 }
 
 function totalRoundsFor(options = {}) {
-  const cycles = [1, 2, 3].includes(Number(options.cycles)) ? Number(options.cycles) : 3;
+  const cycles = [1, 2, 3].includes(Number(options.cycles)) ? Number(options.cycles) : 1;
   return { cycles, totalRounds: cycles * ROUNDS_PER_CYCLE };
 }
 
