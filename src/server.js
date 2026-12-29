@@ -5443,6 +5443,10 @@ export function createAppServer(options = {}) {
       app.get(`/${page}`, (req, res) => sendNoCacheHtml(res, `${page}.html`));
     }
     app.get('/contact', (req, res) => sendNoCacheHtml(res, 'support.html'));
+    // Zoom Marketplace Documentation URL (Adding, Using, and Removing Whisoo for Zoom)
+    for (const zdoc of ['/docs/zoom', '/zoom-docs', '/zoom-guide']) {
+      app.get(zdoc, (req, res) => sendNoCacheHtml(res, 'zoom-docs.html'));
+    }
     // Phase 1 — Google Meet Add-on entry surfaces (Main Stage + Side Panel)
     app.get('/embed/meet/sidepanel', (req, res) => sendNoCacheHtml(res, 'embed/meet/sidepanel.html'));
     app.get('/embed/meet/mainstage', (req, res) => sendNoCacheHtml(res, 'embed/meet/mainstage.html'));

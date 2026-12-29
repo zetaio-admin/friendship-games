@@ -75,6 +75,13 @@ test('Zoom App Home URL (/embed/zoom) serves OWASP headers, CSP, and decrypted m
     assert.equal(verify.status, 200);
     assert.equal(await verify.text(), 'ZOOM_VERIFY_ABC987');
 
+    const docsRes = await fetch(`${srv.base}/docs/zoom`);
+    assert.equal(docsRes.status, 200);
+    const docsHtml = await docsRes.text();
+    assert.match(docsHtml, /Adding Whisoo to Zoom/);
+    assert.match(docsHtml, /Using Whisoo Inside a Zoom Meeting/);
+    assert.match(docsHtml, /Removing Whisoo from Zoom/);
+
     const cfg = await (await fetch(`${srv.base}/api/embed/config`)).json();
     assert.equal(cfg.zoom.configured, true);
     assert.equal(cfg.zoom.clientId, 'zoom_test_client_id');

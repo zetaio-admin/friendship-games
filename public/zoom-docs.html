@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Whisoo for Zoom — Installation, Usage &amp; Removal Guide</title>
+    <meta
+      name="description"
+      content="Official documentation for the Whisoo Zoom App: how to add Whisoo to Zoom, host and play live social strategy games inside Zoom meetings, troubleshoot, and remove the app."
+    />
+    <meta name="theme-color" content="#0C0B0A" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0C0B0A;
+        --surface: #161412;
+        --surface-2: #1E1B18;
+        --line: rgba(244, 239, 228, 0.13);
+        --line-2: rgba(244, 239, 228, 0.24);
+        --ink: #F4EFE4;
+        --muted: #B7AEA0;
+        --dim: #9B9286;
+        --accent: #E6A83A;
+        --accent-ink: #0C0B0A;
+        --ok: #2FB37E;
+        --danger: #E03C31;
+        --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-ui: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --bg: #F5F0E6;
+        --surface: #FFFFFF;
+        --surface-2: #F0E9DC;
+        --line: rgba(18, 16, 14, 0.13);
+        --line-2: rgba(18, 16, 14, 0.24);
+        --ink: #12100E;
+        --muted: #4E473E;
+        --dim: #6A6156;
+        --accent: #B5730A;
+        --accent-ink: #FFFFFF;
+        --ok: #1E825A;
+        --danger: #C62820;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: var(--font-ui);
+        color: var(--ink);
+        background: var(--bg);
+        line-height: 1.65;
+        padding: 2rem 1rem 4rem;
+        -webkit-font-smoothing: antialiased;
+      }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .wrap {
+        width: min(860px, 100%);
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1.4rem;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 1.85rem;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1.4rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        color: var(--ink);
+        text-decoration: none;
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 1.25rem;
+      }
+      .brand img { width: 32px; height: 20px; display: block; }
+      .top-right { display: inline-flex; align-items: center; gap: 10px; }
+      .back { color: var(--accent); text-decoration: none; font-weight: 700; font-size: 0.88rem; }
+      .back:hover { text-decoration: underline; }
+      .theme-btn {
+        width: 34px; height: 34px; border-radius: 5px;
+        border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink);
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      }
+      .kicker {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+        text-transform: uppercase;
+        margin-bottom: 0.4rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-family: var(--font-display);
+        font-size: clamp(1.95rem, 4vw, 2.55rem);
+        font-weight: 800;
+        line-height: 1.04;
+        letter-spacing: -0.015em;
+      }
+      .lead { margin: 0; color: var(--muted); font-size: 0.98rem; max-width: 68ch; }
+      .toc {
+        margin-top: 1.2rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .toc a {
+        padding: 6px 12px;
+        border-radius: 6px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        text-decoration: none;
+        font-size: 0.84rem;
+        font-weight: 600;
+      }
+      .toc a:hover { border-color: var(--accent); color: var(--accent); }
+      h2 {
+        margin: 0 0 0.8rem;
+        font-family: var(--font-display);
+        font-size: 1.45rem;
+        font-weight: 800;
+        line-height: 1.15;
+      }
+      h3 {
+        margin: 1.15rem 0 0.4rem;
+        font-size: 1.02rem;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      p, li { color: var(--muted); font-size: 0.94rem; }
+      strong { color: var(--ink); }
+      ol, ul { padding-left: 1.3rem; margin: 0.5rem 0 0.9rem; }
+      li { margin-bottom: 0.45rem; }
+      code {
+        font-family: var(--font-mono);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        padding: 1px 6px;
+        border-radius: 4px;
+        color: var(--ink);
+        font-size: 0.84em;
+      }
+      .callout {
+        margin-top: 1rem;
+        padding: 12px 14px;
+        border-radius: 6px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--accent);
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      .callout.is-ok { border-left-color: var(--ok); }
+      .games-list {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        margin-top: 0.8rem;
+      }
+      .game-item {
+        padding: 11px 13px;
+        border-radius: 6px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+      }
+      .game-item b { display: block; color: var(--ink); font-size: 0.92rem; margin-bottom: 2px; }
+      .game-item span { font-size: 0.83rem; color: var(--muted); }
+      a { color: var(--accent); }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px 18px;
+        font-size: 0.84rem;
+        color: var(--dim);
+        padding-inline: 4px;
+      }
+      .foot a { color: var(--muted); text-decoration: none; }
+      .foot a:hover { color: var(--accent); }
+      .foot-links { display: flex; flex-wrap: wrap; gap: 14px; }
+      @media (max-width: 700px) {
+        .card { padding: 1.35rem; }
+        .games-list { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="card">
+        <div class="top">
+          <a class="brand" href="/">
+            <img src="/icons/whisoo-mark.svg" alt="" width="32" height="20" />
+            <span>Whisoo</span>
+          </a>
+          <div class="top-right">
+            <button type="button" class="theme-btn" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode"></button>
+            <a class="back" href="/support">Support</a>
+            <a class="back" href="/">← Home</a>
+          </div>
+        </div>
+
+        <div class="kicker">Zoom App Documentation</div>
+        <h1>Whisoo for Zoom — User Guide</h1>
+        <p class="lead">
+          Everything you need to add Whisoo from the Zoom App Marketplace, host and play live social strategy games inside Zoom meetings, and remove the app cleanly at any time.
+        </p>
+
+        <nav class="toc" aria-label="Guide sections">
+          <a href="#prerequisites">Prerequisites</a>
+          <a href="#adding">1. Adding Whisoo</a>
+          <a href="#using">2. Using Whisoo in Zoom</a>
+          <a href="#games">Included Games</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+          <a href="#removing">3. Removing Whisoo</a>
+          <a href="#support">Contact &amp; Support</a>
+        </nav>
+      </section>
+
+      <section class="card" id="prerequisites">
+        <div class="kicker">Before You Start</div>
+        <h2>Prerequisites</h2>
+        <ul>
+          <li><strong>Zoom Client:</strong> Zoom Workplace Desktop Client (version 5.10.0 or newer recommended for Collaborate Mode), Zoom Mobile App, or Zoom Web Client.</li>
+          <li><strong>Zoom Account Permissions:</strong> Zoom Apps enabled in your Zoom account settings (if you are on a managed corporate or university Zoom account, your Zoom admin may need to pre-approve Whisoo).</li>
+          <li><strong>Host Pass (Host Only):</strong> Only the game host needs a Whisoo Host Key — start free with a <strong>Free Host Pass</strong> at <a href="https://whisoo.com">whisoo.com</a>. Guests always join free with zero account creation.</li>
+        </ul>
+      </section>
+
+      <section class="card" id="adding">
+        <div class="kicker">Step 1 · Installation</div>
+        <h2>Adding Whisoo to Zoom</h2>
+        <ol>
+          <li>Sign in to your Zoom account and open the <strong>Zoom App Marketplace</strong> (<a href="https://marketplace.zoom.us" target="_blank" rel="noopener noreferrer">marketplace.zoom.us</a>) or open the <strong>Apps</strong> tab directly inside your Zoom Workplace client.</li>
+          <li>Search for <strong>Whisoo</strong> and open the Whisoo app listing.</li>
+          <li>Click <strong>Add</strong> (or <strong>Add for Myself</strong>).</li>
+          <li>Review the minimal requested in-meeting permissions and click <strong>Allow</strong>.</li>
+          <li>Once authorized, you will see a confirmation banner stating that Whisoo is installed and ready to launch inside any Zoom meeting.</li>
+        </ol>
+        <div class="callout is-ok">
+          <strong>Privacy note:</strong> Whisoo never asks for access to your Zoom Cloud Recordings, Chat history, Contacts, or Calendar. Guests joining your game do not need to create a Whisoo account.
+        </div>
+      </section>
+
+      <section class="card" id="using">
+        <div class="kicker">Step 2 · In-Meeting Guide</div>
+        <h2>Using Whisoo Inside a Zoom Meeting</h2>
+
+        <h3>A. Hosting a Game</h3>
+        <ol>
+          <li>Start or join any Zoom meeting and click <strong>Apps</strong> in the Zoom meeting toolbar, then select <strong>Whisoo</strong>.</li>
+          <li>Click <strong>Host a Game</strong> in the Whisoo panel.</li>
+          <li>Paste your <strong>Host Key</strong> (claim a free one anytime at <a href="https://whisoo.com">whisoo.com</a>), enter your host name and session name, optionally set a 4–8 digit <strong>Recovery PIN</strong>, and click <strong>Create session</strong>.</li>
+          <li>Whisoo automatically binds your new room to the active Zoom meeting and displays the brass Broadcast Banner at the top of the panel.</li>
+          <li>Click <strong>Invite All</strong> to send an instant Zoom App invitation so every participant in the call can open Whisoo in one click.</li>
+          <li>Click <strong>Share TV Stage to Call</strong> to open Whisoo’s live TV broadcast stage and share it directly to everyone in the meeting via Zoom Collaborate / Share App.</li>
+        </ol>
+
+        <h3>B. Joining as a Player (Guests)</h3>
+        <ol>
+          <li>Accept the host’s Zoom App invitation — or click <strong>Apps → Whisoo</strong> inside the Zoom meeting.</li>
+          <li>Whisoo automatically detects the host’s live room for your Zoom call and pre-fills the room code and your Zoom display name.</li>
+          <li>Enter your fun <strong>Winning Phrase</strong> (shown on the TV Victory Podium if you win) and tap <strong>Join</strong>.</li>
+          <li><em>Optional phone play:</em> Prefer to play on your smartphone while watching Zoom on your laptop? Scan the QR code shown on the shared TV stage or open <code>play.whisoo.com/play</code> and enter the 6-character room code.</li>
+        </ol>
+
+        <h3>C. Switching Views &amp; Languages</h3>
+        <ul>
+          <li><strong>Host / TV / Play Tabs:</strong> Use the top-right tabs inside the Whisoo Zoom panel to switch seamlessly between Host controls, the Live TV Stage, and your private Player controller without dropping your live connection.</li>
+          <li><strong>7 Languages Built In:</strong> Use the language picker in the top bar to switch live between <strong>English, Français, 中文, Español, 한국어, 日本語, and Português</strong>.</li>
+          <li><strong>Light &amp; Dark Mode:</strong> Click the sun/moon toggle to switch between <em>ON-AIR STUDIO</em> (dark) and <em>Studio Daylight</em> (light).</li>
+        </ul>
+      </section>
+
+      <section class="card" id="games">
+        <div class="kicker">7 Live Social Strategy Games</div>
+        <h2>Games Included in Every Session</h2>
+        <p>Every game feeds into one unified session scoreboard ending on the Victory Podium. Large groups (up to 20+ players) automatically split into multi-heat tournament brackets.</p>
+        <div class="games-list">
+          <div class="game-item"><b>The Virus Game (7+ players)</b><span>Hidden saboteurs spread an infection while citizens race to build a cure and neutrals chase secret points.</span></div>
+          <div class="game-item"><b>Remove One (2+ players)</b><span>Play two cards face down, secretly keep one. Duplicates cancel out; the lowest unique card wins.</span></div>
+          <div class="game-item"><b>Hidden Word (2+ players)</b><span>Give one-word clues until semantic similarity reaches 95%, then challenge the table to guess your secret word.</span></div>
+          <div class="game-item"><b>Rules Race (2+ players)</b><span>Pick a secret personal rule, race along the live board, and rewrite the shared group rule.</span></div>
+          <div class="game-item"><b>Gem Black Market (8+ players)</b><span>Forced swaps of gems and bombs, hidden buyer demands, and a secret partner multiplier.</span></div>
+          <div class="game-item"><b>Time Auction (2+ players)</b><span>Hold-to-bid blind all-pay gemstone auctions where your private countdown clock is your currency.</span></div>
+          <div class="game-item"><b>Russian Roulette (6+ players)</b><span>High-tension elimination cylinder with once-per-game Peek, Spin, and Pass tactical tokens.</span></div>
+        </div>
+      </section>
+
+      <section class="card" id="troubleshooting">
+        <div class="kicker">Quick Fixes</div>
+        <h2>Troubleshooting</h2>
+        <ul>
+          <li><strong>Host device disconnected or switched?</strong> Open <strong>Host a Game → Use recovery PIN</strong> and enter your 6-character room code + 4–8 digit Recovery PIN to resume hosting immediately without losing scores.</li>
+          <li><strong>Zoom says “Admin pre-approval required”:</strong> Ask your organization’s Zoom account administrator to approve Whisoo in the Zoom App Marketplace, or test with a personal Zoom account.</li>
+          <li><strong>Audio doesn’t play on the TV stage:</strong> Click once anywhere inside the TV stage to unlock browser audio, or ensure Zoom’s <em>Share sound</em> option is enabled when sharing.</li>
+          <li><strong>Need help during a live event?</strong> Reach us via <a href="/support">whisoo.com/support</a> or <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.</li>
+        </ul>
+      </section>
+
+      <section class="card" id="removing">
+        <div class="kicker">Step 3 · Uninstallation &amp; Data Removal</div>
+        <h2>Removing Whisoo from Zoom</h2>
+        <p>You can remove Whisoo from your Zoom account at any time in under 30 seconds:</p>
+        <ol>
+          <li>Sign in to your Zoom account and go to the <strong>Zoom App Marketplace</strong> (<a href="https://marketplace.zoom.us" target="_blank" rel="noopener noreferrer">marketplace.zoom.us</a>).</li>
+          <li>Click <strong>Manage</strong> in the top-right navigation bar, then select <strong>Added Apps</strong> in the left sidebar.</li>
+          <li>Locate <strong>Whisoo</strong> in your list of installed apps.</li>
+          <li>Click <strong>Remove</strong> next to Whisoo, select an optional reason, and confirm removal.</li>
+        </ol>
+        <div class="callout">
+          <strong>What happens to your data when you remove Whisoo:</strong> Zoom sends a signed deauthorization notification to Whisoo’s webhook endpoint. Whisoo stores <strong>zero</strong> Zoom OAuth tokens, Zoom user IDs, Zoom emails, recordings, or chat messages — only a temporary one-way SHA-256 hash of an active meeting UUID is held during live play and automatically expires within 6 hours (or immediately when a host ends a session). To request deletion of any separate Whisoo purchase or trial email record, email <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.
+        </div>
+      </section>
+
+      <section class="card" id="support">
+        <div class="kicker">Need Assistance?</div>
+        <h2>Contact &amp; Support</h2>
+        <p>
+          Have questions about running Whisoo for a remote team offsite, classroom, or group event?
+          Visit our <a href="/support">Support &amp; Help Center</a> or email <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>. We typically reply within 24 hours (faster during active events).
+        </p>
+      </section>
+
+      <footer class="foot">
+        <span>© <span id="year">2026</span> Whisoo</span>
+        <nav class="foot-links" aria-label="Legal and links">
+          <a href="/">Home</a>
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
+          <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>
+        </nav>
+      </footer>
+    </main>
+
+    <script type="module">
+      import { initTheme } from '/js/shared/theme.js';
+      initTheme();
+      const y = document.getElementById('year');
+      if (y) y.textContent = String(new Date().getFullYear());
+    </script>
+  </body>
+</html>
