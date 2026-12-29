@@ -7,7 +7,7 @@ export default {
     'support.title': 'Comment pouvons-nous vous aider ?',
     'support.lead': 'Besoin d’aide pour lancer une partie sur votre TV ou dans Google Meet, récupérer une clé d’animateur ou organiser un séminaire d’équipe ? Écrivez-nous ci-dessous ou par e-mail.',
     'support.directEmail': 'E-mail direct :',
-    'support.sla': 'Réponse habituelle : sous 24 heures (plus rapide pendant un événement)',
+    'support.sla': 'Réponse habituelle : sous 5 jours ouvrés',
     'support.formHeading': 'Envoyer un message',
     'support.name': 'Votre nom',
     'support.email': 'Votre e-mail',

@@ -7,7 +7,7 @@ export default {
     'support.title': 'Como podemos ajudar?',
     'support.lead': 'Precisa de ajuda para rodar uma partida na TV da sala ou no Google Meet, recuperar uma chave de anfitrião ou planejar um evento de equipe? Envie uma mensagem abaixo ou fale por e-mail.',
     'support.directEmail': 'E-mail direto:',
-    'support.sla': 'Resposta típica: em até 24 horas (mais rápido durante eventos ativos)',
+    'support.sla': 'Resposta típica: em até 5 dias úteis',
     'support.formHeading': 'Enviar mensagem',
     'support.name': 'Seu nome',
     'support.email': 'Seu e-mail',

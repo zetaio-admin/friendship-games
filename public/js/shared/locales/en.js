@@ -8,7 +8,7 @@ export default {
     'support.title': 'How can we help?',
     'support.lead': 'Need help running a session on your living-room TV or inside Google Meet, recovering a host key, or planning a team offsite? Send us a note below or email us directly.',
     'support.directEmail': 'Direct email:',
-    'support.sla': 'Typical reply: within 24 hours (faster during active events)',
+    'support.sla': 'Typical reply: within 5 business days',
     'support.formHeading': 'Send a message',
     'support.name': 'Your name',
     'support.email': 'Your email',

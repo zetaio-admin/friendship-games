@@ -7,7 +7,7 @@ export default {
     'support.title': 'どのようなご用件でしょうか？',
     'support.lead': 'ご自宅のテレビ接続、Google Meet アドオンの使い方、ホストキーの復旧、チームイベントのご相談など、下のフォームまたはメールでお気軽にご連絡ください。',
     'support.directEmail': '直接メール：',
-    'support.sla': '通常の返信目安：24時間以内（イベント実施中は優先対応）',
+    'support.sla': '通常の返信目安：5営業日以内',
     'support.formHeading': 'メッセージを送る',
     'support.name': 'お名前',
     'support.email': 'メールアドレス',

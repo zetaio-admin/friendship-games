@@ -7,7 +7,7 @@ export default {
     'support.title': '¿En qué podemos ayudarte?',
     'support.lead': '¿Necesitas ayuda para jugar en tu televisor o dentro de Google Meet, recuperar una clave de anfitrión o preparar un evento de equipo? Escríbenos abajo o por correo.',
     'support.directEmail': 'Correo directo:',
-    'support.sla': 'Respuesta habitual: en menos de 24 horas (más rápido durante eventos activos)',
+    'support.sla': 'Respuesta habitual: en hasta 5 días laborables',
     'support.formHeading': 'Enviar un mensaje',
     'support.name': 'Tu nombre',
     'support.email': 'Tu correo',

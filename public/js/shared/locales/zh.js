@@ -7,7 +7,7 @@ export default {
     'support.title': '有什么可以帮您？',
     'support.lead': '无论是在客厅电视投屏、在 Google Meet 中主持游戏、找回主持人密钥，还是筹备团队团建，都可以在下方留言或直接发邮件联系我们。',
     'support.directEmail': '直连邮箱：',
-    'support.sla': '常规回复时间：24 小时内（活动进行期间更快）',
+    'support.sla': '常规回复时间：5 个工作日内',
     'support.formHeading': '发送消息',
     'support.name': '您的姓名',
     'support.email': '您的邮箱',

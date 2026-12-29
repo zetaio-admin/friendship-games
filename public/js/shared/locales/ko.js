@@ -7,7 +7,7 @@ export default {
     'support.title': '무엇을 도와드릴까요?',
     'support.lead': '거실 TV 연결, Google Meet 애드온 사용, 호스트 키 복구, 팀 워크숍 진행에 도움이 필요하신가요? 아래 양식으로 메시지를 보내거나 이메일로 문의해 주세요.',
     'support.directEmail': '직접 문의 이메일:',
-    'support.sla': '일반 응답 시간: 24시간 이내 (진행 중인 이벤트 우선 지원)',
+    'support.sla': '일반 응답 시간: 영업일 기준 5일 이내',
     'support.formHeading': '메시지 보내기',
     'support.name': '이름',
     'support.email': '이메일',
