@@ -10,6 +10,7 @@ import {
   emitAck,
   isEmbedded,
   setAuthToken,
+  getAuthToken,
   clearAuthToken,
 } from '/js/shared/conn.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
@@ -56,6 +57,19 @@ const embedded = isEmbedded();
 if (embedded) document.documentElement.dataset.embed = '1';
 
 const params = new URLSearchParams(location.search);
+const embedProvider = (params.get('embed') || '').toLowerCase();
+if (embedProvider === 'zoom' && window.parent && window.parent !== window) {
+  document.addEventListener('click', (e) => {
+    const a = e.target?.closest?.('a[target="_blank"][href]');
+    if (!a || !/^https?:\/\//i.test(a.href)) return;
+    e.preventDefault();
+    try {
+      window.parent.postMessage({ type: 'whisoo:open-external', url: a.href }, location.origin);
+    } catch {
+      window.open(a.href, '_blank', 'noopener,noreferrer');
+    }
+  });
+}
 let form = {
   creationKey: (params.get('key') || '').trim(),
   hostName: (params.get('hostName') || params.get('name') || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24),
@@ -159,6 +173,7 @@ function notifyEmbedHostSession(session) {
           code: session.code,
           tvToken: session.tvToken,
           sessionName: session.name || '',
+          hostToken: getAuthToken('host') || '',
         },
         location.origin,
       );
@@ -405,7 +420,7 @@ function renderCreate() {
   const passHref = buyPassUrl();
   const trialHref = trialPassUrl();
   const extAttrs = embedded ? ' target="_blank" rel="noopener noreferrer"' : '';
-  const playHref = embedded ? '/play?embed=meet' : '/play';
+  const playHref = embedded ? `/play?embed=${encodeURIComponent(embedProvider || '1')}` : '/play';
   const supportHref = /^play\.whisoo\.com$/i.test(location.hostname) ? 'https://whisoo.com/support' : '/support';
   const onStaging = /^(staging|play-staging)\./i.test(location.hostname);
   app.innerHTML = `

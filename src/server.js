@@ -6,6 +6,7 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,6 +77,13 @@ import {
   sendCampaign,
 } from './campaigns.js';
 import { createAnalyticsEngine, getPublicAnalyticsConfig } from './analytics.js';
+import {
+  decryptZoomAppContext,
+  zoomWebhookChallengeToken,
+  verifyZoomWebhookSignature,
+  zoomMeetingKey,
+  exchangeZoomOAuthCode,
+} from './zoom.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -2850,14 +2858,14 @@ export function createAppServer(options = {}) {
   // Google Meet Add-ons, and Microsoft Teams embeds). Admin routes remain
   // strictly unframeable (frame-ancestors 'none').
   const EMBED_FRAME_ANCESTORS =
-    "'self' https://meet.google.com https://*.meet.google.com https://*.zoom.us https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft";
+    "'self' https://meet.google.com https://*.meet.google.com https://zoom.us https://*.zoom.us https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft";
   const BASE_CSP_DIRECTIVES = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://plausible.io https://www.googletagmanager.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com https://appssdk.zoom.us https://www.gstatic.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' ws: wss: https://www.google-analytics.com https://cloudflareinsights.com https://plausible.io https://us.i.posthog.com https://eu.i.posthog.com",
+    "connect-src 'self' ws: wss: https://appssdk.zoom.us https://www.google-analytics.com https://cloudflareinsights.com https://plausible.io https://us.i.posthog.com https://eu.i.posthog.com",
     "media-src 'self' data: blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -2942,6 +2950,7 @@ export function createAppServer(options = {}) {
   api.get('/embed/config', (req, res) => {
     const cloudProjectNumber = String(env.GOOGLE_CLOUD_PROJECT_NUMBER || '').trim();
     const zoomClientId = String(env.ZOOM_CLIENT_ID || '').trim();
+    const zoomWebhookConfigured = !!String(env.ZOOM_WEBHOOK_SECRET_TOKEN || '').trim();
     const proto = isSecureReq(req) ? 'https' : 'http';
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
     res.json({
@@ -2954,9 +2963,156 @@ export function createAppServer(options = {}) {
       },
       zoom: {
         configured: !!zoomClientId,
+        clientId: zoomClientId || '',
+        webhookConfigured: zoomWebhookConfigured,
       },
     });
   });
+
+  // Phase 2 — Zoom App meeting-to-room binding (auto-joins participants in the same Zoom call)
+  const ZOOM_BIND_TTL_MS = 6 * 60 * 60 * 1000;
+
+  api.get(
+    '/embed/zoom/meeting-room',
+    wrap(async (req, res) => {
+      const meetingUUID = String(req.query.meetingUUID || '').trim();
+      const kvKey = zoomMeetingKey(meetingUUID);
+      if (!kvKey) {
+        res.status(400).json({ ok: false, error: 'Invalid meetingUUID' });
+        return;
+      }
+      const bound = await store.get(kvKey);
+      if (!bound || (bound.expiresAt && Date.now() > bound.expiresAt)) {
+        if (bound) await store.del(kvKey);
+        res.json({ ok: true, room: null });
+        return;
+      }
+      const session = await data.getSessionByCode(bound.code);
+      if (!session || session.status === 'closed') {
+        await store.del(kvKey);
+        res.json({ ok: true, room: null });
+        return;
+      }
+      res.json({
+        ok: true,
+        room: {
+          code: session.code,
+          sessionName: session.name || bound.sessionName || '',
+          tvToken: bound.tvToken || '',
+          boundAt: bound.boundAt || 0,
+        },
+      });
+    }),
+  );
+
+  api.post(
+    '/embed/zoom/meeting-room',
+    wrap(async (req, res) => {
+      const token = hostTokenFromReq(req);
+      const session = token ? await data.getSessionByHostToken(token) : null;
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Host authentication required' });
+        return;
+      }
+      const meetingUUID = String(req.body?.meetingUUID || '').trim();
+      const kvKey = zoomMeetingKey(meetingUUID);
+      if (!kvKey) {
+        res.status(400).json({ ok: false, error: 'Valid meetingUUID required' });
+        return;
+      }
+      const tvToken = String(req.body?.tvToken || session.tvToken || '').trim().slice(0, 128);
+      const record = {
+        code: session.code,
+        sessionId: session.id,
+        sessionName: session.name || '',
+        tvToken,
+        boundAt: Date.now(),
+        expiresAt: Date.now() + ZOOM_BIND_TTL_MS,
+      };
+      await store.set(kvKey, record);
+      log(`[zoom] bound meeting -> room ${session.code}`);
+      res.json({ ok: true, room: { code: record.code, sessionName: record.sessionName } });
+    }),
+  );
+
+  api.delete(
+    '/embed/zoom/meeting-room',
+    wrap(async (req, res) => {
+      const token = hostTokenFromReq(req);
+      const session = token ? await data.getSessionByHostToken(token) : null;
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Host authentication required' });
+        return;
+      }
+      const meetingUUID = String(req.query.meetingUUID || req.body?.meetingUUID || '').trim();
+      const kvKey = zoomMeetingKey(meetingUUID);
+      if (!kvKey) {
+        res.status(400).json({ ok: false, error: 'Valid meetingUUID required' });
+        return;
+      }
+      const existing = await store.get(kvKey);
+      if (existing && existing.sessionId === session.id) {
+        await store.del(kvKey);
+      }
+      res.json({ ok: true });
+    }),
+  );
+
+  // Zoom Marketplace OAuth Redirect URL (install flow; stores zero Zoom user data)
+  api.get(
+    '/embed/zoom/oauth',
+    wrap(async (req, res) => {
+      const code = String(req.query.code || '').trim();
+      const clientId = String(env.ZOOM_CLIENT_ID || '').trim();
+      const clientSecret = String(env.ZOOM_CLIENT_SECRET || '').trim();
+      const proto = isSecureReq(req) ? 'https' : 'http';
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      const redirectUri = String(env.ZOOM_REDIRECT_URI || (host ? `${proto}://${host}/api/embed/zoom/oauth` : '')).trim();
+      let exchanged = false;
+      if (code && clientId && clientSecret) {
+        const result = await exchangeZoomOAuthCode({ code, redirectUri, clientId, clientSecret, fetchImpl });
+        exchanged = !!result.ok;
+        log(`[zoom-oauth] install exchange ok=${exchanged}${result.error ? ` err=${result.error}` : ''}`);
+      }
+      res.redirect(302, `/embed/zoom?installed=${exchanged ? '1' : '0'}`);
+    }),
+  );
+
+  // Zoom Marketplace Webhook (URL validation challenge + app_deauthorized compliance)
+  api.post(
+    '/embed/zoom/webhook',
+    wrap(async (req, res) => {
+      const secret = String(env.ZOOM_WEBHOOK_SECRET_TOKEN || '').trim();
+      const event = String(req.body?.event || '').trim();
+      if (event === 'endpoint.url_validation') {
+        const plainToken = String(req.body?.payload?.plainToken || '').trim();
+        if (!secret || !plainToken) {
+          res.status(400).json({ ok: false, error: 'Missing webhook secret or plainToken' });
+          return;
+        }
+        res.json({
+          plainToken,
+          encryptedToken: zoomWebhookChallengeToken(plainToken, secret),
+        });
+        return;
+      }
+      if (secret) {
+        const ts = req.headers['x-zm-request-timestamp'];
+        const sig = req.headers['x-zm-signature'];
+        if (!verifyZoomWebhookSignature(req.rawBody, ts, sig, secret)) {
+          res.status(401).json({ ok: false, error: 'Invalid Zoom webhook signature' });
+          return;
+        }
+      }
+      if (event === 'app_deauthorized') {
+        // Whisoo stores zero Zoom user PII or OAuth tokens — immediate compliance.
+        log(`[zoom-webhook] app_deauthorized acknowledged (zero Zoom user data stored)`);
+      } else {
+        log(`[zoom-webhook] event=${event || 'unknown'}`);
+      }
+      res.json({ ok: true });
+    }),
+  );
 
   api.get(
     '/qr',
@@ -5290,6 +5446,45 @@ export function createAppServer(options = {}) {
     // Phase 1 — Google Meet Add-on entry surfaces (Main Stage + Side Panel)
     app.get('/embed/meet/sidepanel', (req, res) => sendNoCacheHtml(res, 'embed/meet/sidepanel.html'));
     app.get('/embed/meet/mainstage', (req, res) => sendNoCacheHtml(res, 'embed/meet/mainstage.html'));
+    // Phase 2 — Zoom App Home URL (decrypts optional x-zoom-app-context header safely)
+    app.get('/embed/zoom', (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+      const filePath = path.join(PUBLIC_DIR, 'embed/zoom/app.html');
+      const rawCtx = String(req.headers['x-zoom-app-context'] || '').trim();
+      const zoomSecret = String(env.ZOOM_CLIENT_SECRET || '').trim();
+      if (rawCtx && zoomSecret) {
+        const decrypted = decryptZoomAppContext(rawCtx, zoomSecret);
+        if (decrypted) {
+          try {
+            const safeMeta = Buffer.from(
+              JSON.stringify({
+                mid: String(decrypted.mid || '').slice(0, 256),
+                typ: String(decrypted.typ || '').slice(0, 40),
+                ts: Number(decrypted.ts) || 0,
+              }),
+              'utf8',
+            ).toString('base64');
+            const html = fs
+              .readFileSync(filePath, 'utf8')
+              .replace('</head>', `  <meta name="whisoo-zoom-ctx" content="${safeMeta}" />\n  </head>`);
+            res.type('html').send(html);
+            return;
+          } catch {}
+        }
+      }
+      res.sendFile(filePath);
+    });
+    // Optional Zoom Marketplace domain verification file (set ZOOM_VERIFY_TOKEN in env)
+    app.get('/zoomverify/verifyzoom.html', (req, res) => {
+      const tok = String(env.ZOOM_VERIFY_TOKEN || '').trim();
+      if (!tok) {
+        res.status(404).end();
+        return;
+      }
+      res.type('text/plain').setHeader('Cache-Control', 'no-store').send(tok);
+    });
     // Never expose /admin.html via express.static; only serve admin console at
     // ADMIN_PATH (default /admin locally) and never on the marketing apex domain.
     app.get('/admin.html', (_req, res) => {

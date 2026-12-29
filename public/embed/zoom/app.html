@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Whisoo — Zoom App</title>
+    <meta name="theme-color" content="#0C0B0A" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/embed/zoom/zoom.css?v=68" />
+    <script src="https://appssdk.zoom.us/sdk.min.js"></script>
+  </head>
+  <body>
+    <div class="zoom-shell">
+      <header class="zoom-bar">
+        <div class="zoom-brand">
+          <img src="/icons/whisoo-mark.svg" alt="" width="24" height="15" />
+          <span>Whisoo</span>
+        </div>
+        <div class="zoom-bar-right">
+          <span data-lang-slot></span>
+          <div class="zoom-tabs" id="zoom-tabs" hidden>
+            <button type="button" class="zoom-tab" id="tab-host" data-mode="host">Host</button>
+            <button type="button" class="zoom-tab" id="tab-tv" data-mode="tv">TV</button>
+            <button type="button" class="zoom-tab" id="tab-play" data-mode="play">Play</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Host broadcast & collaborate controls (visible once Host opens a room) -->
+      <section class="zoom-stage-banner" id="host-banner" hidden aria-live="polite">
+        <div class="zoom-stage-row">
+          <span><span class="zoom-dot"></span><span id="host-banner-status">ROOM READY FOR CALL</span></span>
+          <span id="host-banner-code"></span>
+        </div>
+        <div class="zoom-banner-actions">
+          <button type="button" class="zoom-btn zoom-btn-sm zoom-btn-brass" id="btn-share-stage">
+            Share TV Stage to Call
+          </button>
+          <button type="button" class="zoom-btn zoom-btn-sm zoom-btn-outline" id="btn-invite-all">
+            Invite All
+          </button>
+        </div>
+      </section>
+
+      <!-- Guest auto-detected live room banner -->
+      <section class="zoom-stage-banner is-live" id="guest-banner" hidden aria-live="polite">
+        <div class="zoom-stage-row">
+          <span><span class="zoom-dot"></span><span>LIVE ROOM IN THIS MEETING</span></span>
+          <span id="guest-banner-code"></span>
+        </div>
+        <div class="zoom-banner-actions">
+          <button type="button" class="zoom-btn zoom-btn-sm zoom-btn-brass" id="btn-guest-join">
+            Join Room Now
+          </button>
+          <button type="button" class="zoom-btn zoom-btn-sm zoom-btn-outline" id="btn-guest-tv">
+            Watch TV
+          </button>
+        </div>
+      </section>
+
+      <!-- Clean Launcher -->
+      <main class="zoom-launcher" id="zoom-launcher">
+        <span class="zoom-kicker">ZOOM MEETINGS STAGE</span>
+        <h1>Play Whisoo right inside this Zoom call.</h1>
+        <p>
+          Share the live TV broadcast stage to everyone in the meeting while each participant makes secret moves from Zoom or their phone.
+        </p>
+        <div class="zoom-install-pill" id="zoom-installed-banner" hidden>
+          Whisoo is installed! Open any Zoom meeting and click <strong>Apps → Whisoo</strong> to host or join live games.
+        </div>
+        <div class="zoom-actions">
+          <button type="button" class="zoom-btn zoom-btn-brass" id="btn-open-host">
+            Host a Game
+          </button>
+          <button type="button" class="zoom-btn zoom-btn-outline" id="btn-open-play">
+            Join an Existing Room
+          </button>
+        </div>
+        <p class="zoom-status-note" id="zoom-sdk-status">Connecting to Zoom…</p>
+      </main>
+
+      <!-- Persistent lazy-mounted iframes so switching Host / TV / Play never drops live sockets -->
+      <div class="zoom-frames" id="zoom-frames" hidden>
+        <iframe id="frame-host" class="zoom-frame" title="Whisoo Host Dashboard" allow="autoplay" hidden></iframe>
+        <iframe id="frame-tv" class="zoom-frame" title="Whisoo Live TV Stage" allow="autoplay" hidden></iframe>
+        <iframe id="frame-play" class="zoom-frame" title="Whisoo Player Controller" allow="autoplay" hidden></iframe>
+      </div>
+    </div>
+
+    <script type="module" src="/embed/zoom/app.js?v=68"></script>
+  </body>
+</html>
