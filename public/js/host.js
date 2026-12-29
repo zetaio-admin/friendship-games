@@ -17,6 +17,7 @@ import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { initTooltips, tipBtn } from '/js/shared/tooltip.js';
 import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
 import { tGame, onLangChange } from '/js/shared/i18n.js';
+import { mountFlashcardDeck, flashcardsForGame } from '/js/shared/flashcards.js';
 
 initTooltips();
 initTheme();
@@ -42,6 +43,9 @@ let clockSkew = 0;
 let busy = false;
 let hostLogOpen = false; // action-log modal (only when the admin shares the log)
 let formatChoice = 'auto'; // 'auto' | 'single' | 'tournament'
+let hostBriefingDeck = null;
+let hostBriefingGameId = '';
+let hostBriefingIndex = 0;
 let lastStateSig = '';
 let lastRev = -1;
 let lastEpoch = '';
@@ -393,13 +397,31 @@ async function hostAct(action, { okMessage = '' } = {}) {
 // Render entry
 // ---------------------------------------------------------------------------
 
+function destroyHostBriefingDeck() {
+  if (hostBriefingDeck) {
+    try {
+      hostBriefingDeck.destroy();
+    } catch {}
+    hostBriefingDeck = null;
+  }
+}
+
 function render() {
   if (screen === 'loading') {
+    destroyHostBriefingDeck();
+    hostBriefingGameId = '';
+    hostBriefingIndex = 0;
     app.innerHTML = `<div class="auth-wrap"><div class="auth-head"><div class="eyebrow">HOST DASHBOARD</div><h1>Loading…</h1></div></div>`;
     return;
   }
-  if (screen === 'create') renderCreate();
-  else renderDashboard();
+  if (screen === 'create') {
+    destroyHostBriefingDeck();
+    hostBriefingGameId = '';
+    hostBriefingIndex = 0;
+    renderCreate();
+  } else {
+    renderDashboard();
+  }
   updateConnUI();
 }
 
@@ -638,6 +660,7 @@ function tvUrlFor(payload) {
 }
 
 function renderDashboard() {
+  destroyHostBriefingDeck();
   const p = state;
   if (!p) return;
   const s = p.session;
@@ -1140,11 +1163,11 @@ function renderGamePanel(p, g) {
     return `
       <section class="card">
         <div class="live-head">
-          <div><div class="eyebrow">PRE-GAME BRIEFING</div><h2>${esc(g.title)}</h2></div>
-          <span class="pill gold">Briefing on TV</span>
+          <div><div class="eyebrow">HOW IT WORKS · BRIEFING</div><h2>${esc(g.title)}</h2></div>
+          <span class="pill gold">Flashcards on TV &amp; phones</span>
         </div>
-        <p class="hint" style="margin-bottom:10px">Rules are live on TV &amp; phones. Start when everyone’s ready.</p>
-        <div class="live-controls" style="margin-top:12px">
+        <div id="host-briefing-deck" data-host-deck-game="${esc(g.gameId || '')}" style="margin:10px 0 12px"></div>
+        <div class="live-controls" style="margin-top:10px">
           <button class="btn primary big" id="start-dealing-btn">▶ Start game — open the draw</button>
           <button class="btn ghost" id="finish-game-btn">↩ Return to lobby</button>
         </div>
@@ -1476,6 +1499,28 @@ function renderStandingsCard(p, memberIds) {
 
 function bindDashboard(p, joinUrl, tvUrl) {
   const s = p.session;
+
+  destroyHostBriefingDeck();
+  const hostDeckSlot = app.querySelector('#host-briefing-deck');
+  if (hostDeckSlot) {
+    const gid = hostDeckSlot.dataset.hostDeckGame;
+    if (gid && flashcardsForGame(gid)) {
+      if (gid !== hostBriefingGameId) {
+        hostBriefingGameId = gid;
+        hostBriefingIndex = 0;
+      }
+      hostBriefingDeck = mountFlashcardDeck(hostDeckSlot, gid, {
+        variant: 'host',
+        initialIndex: hostBriefingIndex,
+        onSlideChange: (idx) => {
+          hostBriefingIndex = idx;
+        },
+      });
+    }
+  } else {
+    hostBriefingGameId = '';
+    hostBriefingIndex = 0;
+  }
 
   const openHostLog = app.querySelector('[data-open-host-log]');
   if (openHostLog) {

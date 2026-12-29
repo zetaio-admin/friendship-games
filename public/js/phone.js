@@ -8,6 +8,7 @@ import { initTooltips } from '/js/shared/tooltip.js';
 import { PhoneSound } from '/js/phone-sound.js';
 import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
 import { tGame } from '/js/shared/i18n.js';
+import { mountFlashcardDeck, flashcardsForGame } from '/js/shared/flashcards.js';
 
 initTooltips();
 initTheme();
@@ -27,6 +28,7 @@ let gameModId = null;
 let gameMounted = false;
 let gameRoot = null;
 let gameKey = null;
+let briefingDeck = null;
 let landError = '';
 let landName = '';
 let landPhrase = '';
@@ -1019,8 +1021,15 @@ async function renderBriefing(p, seq) {
   const gameId = room.gameId || '';
   const title = room.gameTitle || room.title || 'The game';
   const playersCount = room.playerCount ?? 8;
-  const prevScroll = app.querySelector('.briefing-scroll')?.scrollTop || 0;
   const first = screenKey !== 'briefing' || gameKey !== code;
+  // Don't reset the user's current swipe card on routine heartbeat/roster updates.
+  if (!first && briefingDeck && app.querySelector(`[data-briefing-game="${gameId}"]`)) {
+    return;
+  }
+  if (briefingDeck) {
+    briefingDeck.destroy();
+    briefingDeck = null;
+  }
   screenKey = 'briefing';
   gameKey = code;
   gameMounted = false;
@@ -1034,15 +1043,16 @@ async function renderBriefing(p, seq) {
       </header>
       <main class="lobby-main briefing-main">
         <div class="briefing-head">
-          <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>Pre-game briefing</span>
+          <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>How to play</span>
           <h1 class="briefing-title">${esc(title)}</h1>
-          <p class="briefing-sub">Read the rules — the host will open the draw when everyone is ready.</p>
+          <p class="briefing-sub">Swipe through the 4 cards — the host starts when everyone is ready.</p>
         </div>
         <div class="briefing-actions">
           <button type="button" class="btn big" id="briefing-characters-btn" hidden>Roles &amp; characters</button>
         </div>
         <div class="briefing-scroll" id="briefing-rules" tabindex="0" role="region" aria-label="How to play">
-          <p class="briefing-loading muted">Loading the rules…</p>
+          <div id="briefing-deck-slot"></div>
+          <div id="briefing-more-slot"></div>
         </div>
       </main>
     </div>`;
@@ -1054,6 +1064,12 @@ async function renderBriefing(p, seq) {
     } catch {}
   }
 
+  // Mount swipeable visual flashcards immediately (zero wait!).
+  const deckSlot = document.getElementById('briefing-deck-slot');
+  if (deckSlot && flashcardsForGame(gameId)) {
+    briefingDeck = mountFlashcardDeck(deckSlot, gameId, { variant: 'phone' });
+  }
+
   let mod = null;
   try {
     mod = await ensureGame(gameId);
@@ -1062,8 +1078,6 @@ async function renderBriefing(p, seq) {
   }
   if (seq !== stateSeq) return; // a newer state arrived while the module loaded
   if (screenKey !== 'briefing' || payload?.room?.code !== code || payload?.room?.phase !== 'briefing') return;
-  const box = document.getElementById('briefing-rules');
-  if (!box) return;
 
   const charsBtn = document.getElementById('briefing-characters-btn');
   if (charsBtn && mod && typeof mod.showCharacters === 'function') {
@@ -1079,23 +1093,30 @@ async function renderBriefing(p, seq) {
   } catch {
     html = '';
   }
-  if (html) {
-    box.innerHTML = `<div class="briefing-doc">${html}</div>`;
-  } else {
-    const hasRules = !!(mod && typeof mod.showRules === 'function');
-    box.innerHTML = `<div class="rules-doc"><section class="ro-rule-sec briefing-fallback">
-      <h3>How to play</h3>
-      <p>The host is explaining this game now. Read the rules on this screen, then get ready — the draw opens for everyone at once.</p>
-      ${hasRules ? '<button type="button" class="btn primary big" id="briefing-open-rules">Open full rules</button>' : ''}
-    </section></div>`;
-    const openRules = document.getElementById('briefing-open-rules');
-    if (openRules) {
-      openRules.addEventListener('click', () => {
-        mod.showRules({ roleTable: mod.roleTableForClient ? mod.roleTableForClient(playersCount) : null, playersCount });
+
+  const moreSlot = document.getElementById('briefing-more-slot');
+  if (briefingDeck) {
+    if (moreSlot && html) {
+      moreSlot.innerHTML = `
+        <button type="button" class="btn ghost briefing-full-rules-btn" id="briefing-toggle-full" aria-expanded="false">Read full rulebook ▾</button>
+        <div class="briefing-doc briefing-full-doc" id="briefing-full-doc" hidden>${html}</div>`;
+      const toggleBtn = document.getElementById('briefing-toggle-full');
+      const fullDoc = document.getElementById('briefing-full-doc');
+      toggleBtn?.addEventListener('click', () => {
+        const open = fullDoc.hidden;
+        fullDoc.hidden = !open;
+        toggleBtn.setAttribute('aria-expanded', String(open));
+        toggleBtn.textContent = open ? 'Hide full rulebook ▴' : 'Read full rulebook ▾';
       });
     }
+    return;
   }
-  if (prevScroll) box.scrollTop = prevScroll;
+
+  const box = document.getElementById('briefing-rules');
+  if (!box) return;
+  if (html) {
+    box.innerHTML = `<div class="briefing-doc">${html}</div>`;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1134,7 +1155,18 @@ async function ensureGame(gameId) {
   return gameMod;
 }
 
+function destroyBriefingDeck() {
+  if (briefingDeck) {
+    try {
+      briefingDeck.destroy();
+    } catch {}
+    briefingDeck = null;
+  }
+  briefingKey = '';
+}
+
 function teardownGameUi() {
+  destroyBriefingDeck();
   if (gameMod && typeof gameMod.unmount === 'function') {
     try {
       gameMod.unmount();
@@ -1171,6 +1203,7 @@ const gameCtx = {
 };
 
 async function enterGameUi(p, seq) {
+  destroyBriefingDeck();
   const code = p.room.code;
   if (screenKey !== 'game' || gameKey !== code) {
     if (gameMod && typeof gameMod.unmount === 'function') {

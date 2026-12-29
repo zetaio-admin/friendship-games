@@ -16,6 +16,7 @@ import { confetti } from '/js/shared/reveal.js';
 import { TvSound } from '/js/tv-sound.js';
 import { initTheme, refreshThemeUi, themeIconFor, toggleTheme } from '/js/shared/theme.js';
 import { tGame } from '/js/shared/i18n.js';
+import { mountFlashcardDeck, flashcardsForGame } from '/js/shared/flashcards.js';
 
 initTheme();
 
@@ -886,8 +887,14 @@ function stopBriefingTimer() {
   }
 }
 
+let briefingDeck = null;
+
 function resetBriefing() {
   stopBriefingTimer();
+  if (briefingDeck) {
+    briefingDeck.destroy();
+    briefingDeck = null;
+  }
   briefingSlides = [];
   briefingIndex = 0;
   briefingKey = '';
@@ -906,7 +913,13 @@ function startBriefingTimer() {
 }
 
 function briefingStep(delta) {
-  if (currentScreen !== 'briefing' || briefingSlides.length < 2) return;
+  if (currentScreen !== 'briefing') return;
+  if (briefingDeck) {
+    if (delta > 0) briefingDeck.next(true);
+    else briefingDeck.prev(true);
+    return;
+  }
+  if (briefingSlides.length < 2) return;
   briefingIndex = (briefingIndex + delta + briefingSlides.length) % briefingSlides.length;
   renderBriefingSlide();
   startBriefingTimer(); // restart the 12s auto-advance after manual navigation
@@ -966,6 +979,13 @@ async function showBriefing(p) {
   const memberCount = game.room?.playerCount ?? p.room?.playerCount ?? p.session?.memberCount ?? 8;
   const key = `${game.code || ''}:${gameId}`;
   const first = key !== briefingKey;
+  if (!first && briefingDeck && gameLayerEl.querySelector(`[data-briefing-game="${gameId}"]`)) {
+    return;
+  }
+  if (briefingDeck) {
+    briefingDeck.destroy();
+    briefingDeck = null;
+  }
   if (first) {
     briefingKey = key;
     briefingIndex = 0;
@@ -975,17 +995,17 @@ async function showBriefing(p) {
       <div class="tbr-brand">
         <span class="tbr-mark" aria-hidden="true">?</span>
         <div>
-          <div class="eyebrow">PRE-GAME BRIEFING</div>
+          <div class="eyebrow">HOW IT WORKS</div>
           <h1 class="tv-briefing-title">HOW TO PLAY — ${esc(String(title).toUpperCase())}</h1>
         </div>
       </div>
-      <div class="tbr-count" aria-hidden="true"><span>GUIDE</span><b class="tbr-counter">1 / 1</b></div>
+      <div class="tbr-count" aria-hidden="true"><span>CARD</span><b class="tbr-counter">1 / 4</b></div>
     </header>
-    <section class="tv-briefing-slide tbr-slide" id="tv-briefing-slide" tabindex="0" role="region" aria-label="How to play slides" aria-live="polite"></section>
+    <section class="tv-briefing-slide tbr-slide" id="tv-briefing-slide" tabindex="0" role="region" aria-label="How to play flashcards" aria-live="polite"></section>
     <footer class="tbr-foot">
-      <button type="button" class="tbr-nav tbr-prev" data-briefing-prev aria-label="Previous slide">← Prev</button>
-      <p class="tbr-note">Read the guide — the host will start the game when everyone is ready.</p>
-      <button type="button" class="tbr-nav tbr-next" data-briefing-next aria-label="Next slide">Next →</button>
+      <button type="button" class="tbr-nav tbr-prev" data-briefing-prev aria-label="Previous card">← Prev</button>
+      <p class="tbr-note">Swipe or use arrows — the host starts when everyone is ready.</p>
+      <button type="button" class="tbr-nav tbr-next" data-briefing-next aria-label="Next card">Next →</button>
     </footer>
   </div>`;
   if (first) {
@@ -994,6 +1014,21 @@ async function showBriefing(p) {
       sound.playOpen?.();
     } catch {}
   }
+
+  // Mount swipeable visual flashcards immediately if available for this game!
+  const slideBox = gameLayerEl.querySelector('#tv-briefing-slide');
+  if (slideBox && flashcardsForGame(gameId)) {
+    const counter = gameLayerEl.querySelector('.tbr-counter');
+    briefingDeck = mountFlashcardDeck(slideBox, gameId, {
+      variant: 'tv',
+      autoAdvanceMs: 9000,
+      onSlideChange: (idx, total) => {
+        if (counter) counter.textContent = `${idx + 1} / ${total}`;
+      },
+    });
+    return;
+  }
+
   let mod = null;
   try {
     mod = await ensureTvModule(gameId);
