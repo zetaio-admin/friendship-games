@@ -260,7 +260,8 @@ function playSceneCue(prev, next) {
   }
   if (next === 'reveal') {
     sfx('playCardFlip');
-    sfx('playStinger', true);
+    if (typeof sound?.playGemChime === 'function') sfx('playGemChime');
+    else sfx('playStinger', true);
     return;
   }
   if (next === 'result') {
@@ -288,9 +289,17 @@ function playEventCues(fresh, scene) {
   if (!sound || !Array.isArray(fresh) || !fresh.length) return;
   for (const ev of fresh) {
     if (!ev || typeof ev !== 'object') continue;
-    if (ev.type === 'bid_resolved' && scene === 'bid') sfx('playStinger', true);
-    else if (ev.type === 'pass_changed' && scene === 'swap') sfx('playAlert');
-    else if (ev.type === 'bomb_bonus' && scene === 'swap') sfx('playDraw');
+    if (ev.type === 'bid_resolved' && scene === 'bid') {
+      if (typeof sound?.playGavel === 'function') sfx('playGavel');
+      else sfx('playStinger', true);
+      if (typeof sound?.playGemChime === 'function') sfx('playGemChime');
+    } else if (ev.type === 'pass_changed' && scene === 'swap') {
+      if (typeof sound?.playWhisperPing === 'function') sfx('playWhisperPing');
+      else sfx('playAlert');
+    } else if (ev.type === 'bomb_bonus' && scene === 'swap') {
+      if (typeof sound?.playSabotage === 'function') sfx('playSabotage');
+      else sfx('playDraw');
+    }
   }
 }
 
@@ -1618,7 +1627,7 @@ function tick() {
   if (low) {
     if (sec !== lastTickSec) {
       lastTickSec = sec;
-      sfx('playTick');
+      sfx('playTick', sec);
     }
   } else if (sec <= 0) {
     lastTickSec = null;

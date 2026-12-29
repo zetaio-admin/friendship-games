@@ -210,8 +210,10 @@ function onFreshEvent(ev) {
     lastTickSec = null;
     sound?.playRoundStart?.();
   } else if (ev.type === 'lot_revealed') {
-    sound?.playCardFlip?.();
-    if (!ev.winnerId) sound?.playAlert?.();
+    if (typeof sound?.playGavel === 'function') sound.playGavel();
+    else sound?.playCardFlip?.();
+    if (ev.winnerId) sound?.playStinger?.(true);
+    else sound?.playStinger?.(false);
   }
 }
 
@@ -677,7 +679,7 @@ function tick() {
   if (v.step === 'bidding' && sec <= 5 && sec > 0) {
     if (sec !== lastTickSec) {
       lastTickSec = sec;
-      sound?.playTick?.();
+      sound?.playTick?.(sec);
     }
   } else {
     lastTickSec = null;

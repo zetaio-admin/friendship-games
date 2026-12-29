@@ -273,7 +273,7 @@ async function beginHold() {
   pointerHolding = true;
   holdStartedLocal = Date.now();
   applyHoldUI();
-  sfx('playTap');
+  sfx('playBidHold');
   vibe(12);
 
   let res;

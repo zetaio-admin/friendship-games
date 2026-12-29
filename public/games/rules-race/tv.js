@@ -621,13 +621,16 @@ async function presentEvent(v, ev) {
 
   if (ev.type === 'roll') {
     rollPulse = { at: Date.now(), key: `${ev.id}:${ev.playerId}:${ev.face}:${ev.extra ? 1 : 0}` };
-    sound?.playDraw?.();
+    if (typeof sound?.playDiceRoll === 'function') sound.playDiceRoll(ev.face);
+    else sound?.playDraw?.();
   } else if (ev.type === 'player_imprisoned') {
-    sound?.playStinger?.(false);
+    if (typeof sound?.playSabotage === 'function') sound.playSabotage();
+    else sound?.playStinger?.(false);
   } else if (ev.type === 'prison_escape' || ev.type === 'player_finished') {
     sound?.playCheckpoint?.();
   } else if (ev.type === 'office_landed') {
-    sound?.playAlert?.();
+    if (typeof sound?.playGavel === 'function') sound.playGavel();
+    else sound?.playAlert?.();
   } else if (ev.type === 'race_started') {
     sound?.playRoundStart?.();
   } else if (ev.type === 'rule_change_opened') {
@@ -646,7 +649,8 @@ async function presentEvent(v, ev) {
   }
   if (ev.type === 'group_rule_changed') {
     sound?.playStageSlam?.();
-    sound?.playAlert?.();
+    if (typeof sound?.playGavel === 'function') sound.playGavel();
+    else sound?.playAlert?.();
     const ms = Math.max(650, Math.round(2600 * Math.max(scale, 0.3)));
     showReveal(groupRuleRevealHTML(v, ev), 'spot', true);
     await waitReveal(ms);

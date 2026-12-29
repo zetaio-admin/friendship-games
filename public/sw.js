@@ -1,6 +1,6 @@
 // Service worker: network-first with an offline cache fallback for the app shell.
 // API calls and Socket.IO traffic are never cached.
-const CACHE = 'whisoo-v61';
+const CACHE = 'whisoo-v62';
 const CORE = [
   '/',
   '/play',
