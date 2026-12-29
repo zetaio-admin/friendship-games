@@ -548,7 +548,7 @@ const GAME_SCHEMATICS = {
     defaultPlayers: '2+ · Word race',
     defaultDuration: '30–60 min',
     isBig: false,
-    tvCopy: 'Live AI closeness bar, clue history, rising point multiplier (1 → 2 → 6 pts), and guess timer.',
+    tvCopy: 'Live AI closeness bar, clue history, escalating clue-giver bonuses (+2 → +4 → +6 pts), and timed guessing window.',
     phoneCopy: 'Your private 5-word list when setting clues, or a fast answer keyboard when guessing.',
     tvHtml: `
       <div class="sch-row is-brass"><span>Clue #07 · “glacier”</span><strong>96.4% MATCH</strong></div>

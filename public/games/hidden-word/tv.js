@@ -2,7 +2,7 @@
 // Public info only: the draw, a one-focal dashboard (giant similarity gauge +
 // clue ladder + lock-in progress), cinematic reveal cards for every scored
 // clue and turn result, then the final winner board.
-import { tvSlides, scoreBand, fmtScore, STAGE_BANK } from './content.js';
+import { tvSlides, scoreBand, fmtScore, STAGE_BANK, STAGE_BONUS } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
 
@@ -419,14 +419,14 @@ function centerPanel(v) {
   const mark = v.setter?.position ?? 1;
   const setterCount = v.setter?.count ?? v.totalPlayers;
   const wordIndex = v.setter?.wordIndex ?? 1;
-  const wordsPerSetter = v.setter?.wordsPerSetter ?? v.wordsPerSetter ?? 5;
+  const wordsPerSetter = v.setter?.wordsPerSetter ?? v.wordsPerSetter ?? 3;
 
   if (step === 'pick') {
     return `<div class="hw-tv-panel step-pick">
-      <div class="hw-panel-kicker">WORD ${v.round} OF ${v.totalRounds} · GIVEN WORD ${wordIndex} OF ${wordsPerSetter}</div>
+      <div class="hw-panel-kicker">TURN ${v.round} OF ${v.totalRounds} · CYCLE ${v.cycle ?? 1} OF ${wordsPerSetter}</div>
       <h2 class="hw-panel-title">${esc(setterName)} IS PICKING</h2>
-      <div class="hw-backs" aria-hidden="true">${'<div class="hw-back"><span>?</span></div>'.repeat(5)}</div>
-      <p class="hw-panel-sub">Setter ${mark} of ${setterCount} chooses which remaining given word becomes the hidden word. Clues must reach ${v.threshold}%.</p>
+      <div class="hw-backs" aria-hidden="true">${'<div class="hw-back"><span>?</span></div>'.repeat(wordsPerSetter)}</div>
+      <p class="hw-panel-sub">Player #${mark} of ${setterCount} picks 1 secret word from their hand (word ${wordIndex}/${wordsPerSetter}). Clues must reach ${v.threshold}%.</p>
     </div>`;
   }
 
@@ -450,16 +450,18 @@ function centerPanel(v) {
   if (step === 'guess') {
     const guessers = v.guessers || Math.max(1, v.totalPlayers - 1);
     const pct = Math.round(((v.submittedCount || 0) / guessers) * 100);
-    const bankIfMiss = STAGE_BANK[Math.max(1, Math.min(STAGE_BANK.length - 1, v.stage || 1))] ?? 1;
+    const stg = Math.max(1, Math.min(STAGE_BANK.length - 1, v.stage || 1));
+    const bonusIfMiss = STAGE_BONUS[stg] ?? 2;
+    const bankIfMiss = STAGE_BANK[stg] ?? 2;
     return `<div class="hw-tv-panel step-guess">
       <div class="hw-tv-clue-grid">
         <div class="hw-tv-guess-wrap">
-          <div class="hw-panel-kicker">STAGE ${v.stage} OF ${v.maxStages} · GUESSING OPEN</div>
+          <div class="hw-panel-kicker">STAGE ${v.stage} OF ${v.maxStages} · TIMED GUESSING WINDOW</div>
           <h2 class="hw-panel-title">GUESS THE WORD</h2>
           <div class="hw-big-count"><b>${v.submittedCount || 0}</b><span>/ ${guessers} LOCKED IN</span></div>
           <div class="hw-progress hw-tv-progress"><div style="width:${pct}%"></div></div>
           ${namesChips(v.lockedNames, v.waitingNames)}
-          <p class="hw-panel-sub">Right guess = +1. If nobody guesses: <b>${esc(setterName)}</b> ends this stage with ${bankIfMiss} point${bankIfMiss === 1 ? '' : 's'}${v.stage < v.maxStages ? ' — same word continues' : ' — word over'}.</p>
+          <p class="hw-panel-sub">Every right guess scores <b>+1</b> (order doesn’t matter). If nobody gets it: <b>${esc(setterName)}</b> scores <b>+${bonusIfMiss}</b> (${bankIfMiss} total)${v.stage < v.maxStages ? ' — same word continues' : ' — turn over'}.</p>
         </div>
         <div class="hw-tv-ladder-wrap">
           <div class="hw-ladder-head"><h3>CLUES ON THE BOARD</h3><span>${clues.length} clue${clues.length === 1 ? '' : 's'} · a clue at ${v.threshold}% opened guessing</span></div>
@@ -513,16 +515,16 @@ function centerPanel(v) {
         <b>${esc(tr.hiddenWord)}</b>
         <p>${
           clueFail
-            ? `<b>${esc(tr.setterName)}</b> failed to reach ${v.threshold}% — loses <b>${tr.penalty}</b> pts · next setter starts`
+            ? `<b>${esc(tr.setterName)}</b> failed to reach ${v.threshold}% — loses <b>${tr.penalty}</b> pts · next player takes over`
             : someoneRight
-              ? `<b>${esc(names.join(', '))}</b> guessed it (+1 each)${tr.setterPoints ? ` · ${esc(tr.setterName)} keeps ${tr.setterPoints}` : ''}`
-              : `Nobody guessed it — <b>${esc(tr.setterName)}</b> banked ${tr.setterPoints}`
+              ? `<b>${esc(names.join(', '))}</b> guessed it (+1 each)${tr.setterPoints ? ` · ${esc(tr.setterName)} kept ${tr.setterPoints} from earlier` : ` · ${esc(tr.setterName)} gets 0`}`
+              : `Nobody guessed it — <b>${esc(tr.setterName)}</b> banked <b>+${tr.setterPoints}</b> (+2 / +4 / +6)`
         }</p>
         ${awards ? `<span class="awards">${esc(awards)}</span>` : ''}
       </div>
       ${rightCol}
     </div>
-    <div class="hw-wait-strip">${v.awaitingNextRound ? `WAITING FOR THE HOST TO START WORD ${v.nextRound ?? tr.round + 1}` : 'GAME OVER'}</div>
+    <div class="hw-wait-strip">${v.awaitingNextRound ? `WAITING FOR THE HOST TO START TURN ${v.nextRound ?? tr.round + 1}` : 'GAME OVER'}</div>
   </div>`;
 }
 
@@ -545,11 +547,11 @@ function dashboardHTML() {
 
   let nowLine = '';
   const wi = v.setter?.wordIndex ?? 1;
-  const wp = v.setter?.wordsPerSetter ?? v.wordsPerSetter ?? 5;
+  const wp = v.setter?.wordsPerSetter ?? v.wordsPerSetter ?? 3;
   if (waiting) {
-    nowLine = `WORD ${v.round} RESOLVED — WAITING FOR THE HOST TO START WORD ${v.nextRound ?? v.round + 1}`;
+    nowLine = `TURN ${v.round} RESOLVED — WAITING FOR THE HOST TO START TURN ${v.nextRound ?? v.round + 1}`;
   } else if (step === 'pick') {
-    nowLine = `WORD ${v.round} OF ${v.totalRounds} · ${String(setterName).toUpperCase()} IS PICKING — GIVEN WORD ${wi} OF ${wp}`;
+    nowLine = `TURN ${v.round} OF ${v.totalRounds} · ${String(setterName).toUpperCase()} (#${v.setter?.position ?? 1}) IS PICKING — WORD ${wi} OF ${wp}`;
   } else if (step === 'clue') {
     nowLine = `STAGE ${v.stage} OF ${v.maxStages} · ${String(setterName).toUpperCase()} MUST REACH ${v.threshold}% — ${v.stageClues} / ${v.clueLimit} CLUES${last ? ` · LAST “${String(last.word).toUpperCase()}” ${fmtScore(last.score)}` : ''}`;
   } else if (step === 'guess') {
@@ -702,11 +704,11 @@ async function handleEvent(ev) {
     showReveal(
       bigReveal({
         tone: 'spot',
-        kicker: `HIDDEN WORD · WORD ${ev.round} OF ${ev.totalRounds}`,
-        title: `WORD ${ev.round}`,
+        kicker: `HIDDEN WORD · TURN ${ev.round} OF ${ev.totalRounds} · CYCLE ${ev.cycle ?? 1}`,
+        title: `TURN ${ev.round}`,
         name: ev.setterName,
-        sub: `sets given word ${ev.wordIndex ?? 1} of ${ev.wordsPerSetter ?? 5}${ev.round === 1 ? '' : ` · setter ${ev.setterPosition ?? 1} of ${ev.setterCount ?? 8}`}.`,
-        foot: 'Five given words each · keep clueing until 95%',
+        sub: `Player #${ev.setterPosition ?? 1} of ${ev.setterCount ?? 8} picks word ${ev.wordIndex ?? 1} of ${ev.wordsPerSetter ?? 3}.`,
+        foot: 'Rotate #1 → #N · hit 95% to open guessing',
       }),
       { tone: 'spot' },
     );
@@ -722,10 +724,10 @@ async function handleEvent(ev) {
     showReveal(
       bigReveal({
         tone: 'mint',
-        kicker: `STAGE ${ev.stage} · GUESSING OPEN`,
+        kicker: `STAGE ${ev.stage} · GUESSING WINDOW OPEN`,
         title: 'GUESS THE WORD',
-        sub: `A clue hit the ${ev.threshold}% line — everyone locks in a guess.`,
-        foot: 'Guesses reveal together · the setter does not guess',
+        sub: `A clue hit ${ev.threshold}% — every other player submits before time runs out.`,
+        foot: 'Not first-to-guess · every right guess gets +1',
       }),
       { tone: 'mint' },
     );
@@ -737,11 +739,11 @@ async function handleEvent(ev) {
     showReveal(
       bigReveal({
         tone: 'spot',
-        kicker: `STAGE ${ev.prevStage} FAILED · NO CORRECT GUESS`,
+        kicker: `STAGE ${ev.prevStage} UNGUESSED · +${ev.added} PTS`,
         title: `STAGE ${ev.stage}`,
         name: ev.setterName,
-        sub: `now has ${ev.setterPoints} point${ev.setterPoints === 1 ? '' : 's'} for this word (+${ev.added}). Next failed stage → ${ev.stageWorth} points.`,
-        foot: 'Same hidden word · fresh 20 clues and clock',
+        sub: `scored +${ev.added} (${ev.setterPoints} total)! Stump them again for +${ev.nextBonus ?? 4} extra (${ev.stageWorth} total).`,
+        foot: 'Same hidden word · reach 95% again to reopen guessing',
       }),
       { tone: 'spot' },
     );
@@ -804,8 +806,8 @@ async function revealTurnResolved(ev) {
         tag: `−${ev.penalty} PTS`,
         title: String(ev.hiddenWord).toUpperCase(),
         extra: `<div class="hw-rv-guesses"><div class="hw-rv-guess"><span class="nm">${esc(ev.setterName)}</span><span class="wd">${esc(cause)} · ${esc(clueInfo)}</span><span class="pt">−${ev.penalty}</span></div></div>`,
-        sub: `${ev.setterName} loses ${ev.penalty} points and their run ends — the next player becomes setter.`,
-        foot: `Given word ${ev.wordIndex ?? 1} of ${ev.wordsPerSetter ?? 5}`,
+        sub: `${ev.setterName} loses ${ev.penalty} points — the next player in draw order takes over.`,
+        foot: `Turn ${ev.round} of ${ev.totalRounds}`,
       }),
       { tone: 'flame', fx: 'shake' },
     );
@@ -832,9 +834,9 @@ async function revealTurnResolved(ev) {
       title: String(ev.hiddenWord).toUpperCase(),
       extra: `<div class="hw-rv-guesses">${chips}</div>`,
       sub: someoneRight
-        ? `${names.join(', ')} guessed it (+1 each)${ev.setterPoints ? ` · ${ev.setterName} keeps ${ev.setterPoints} pt${ev.setterPoints === 1 ? '' : 's'}` : ''}.`
-        : `Nobody guessed it — ${ev.setterName} banked ${ev.setterPoints} points across 3 stages.`,
-      foot: ev.reason === 'exhausted' ? `Stage 3 failed · setter moves to their next given word` : `Given word ${ev.wordIndex ?? 1} of ${ev.wordsPerSetter ?? 5} · setter keeps ${ev.setterPoints}`,
+        ? `${names.join(', ')} guessed it (+1 each)${ev.setterPoints ? ` · ${ev.setterName} kept ${ev.setterPoints}` : ` · ${ev.setterName} gets 0`}.`
+        : `Nobody guessed it — ${ev.setterName} banked ${ev.setterPoints} points (+2 / +4 / +6)!`,
+      foot: `Turn ends · next player in draw order gives clues`,
     }),
     { tone: someoneRight ? 'mint' : 'spot' },
   );

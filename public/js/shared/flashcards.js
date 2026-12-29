@@ -317,8 +317,8 @@ export const GAME_FLASHCARDS = {
   'hidden-word': [
     {
       tag: '1 · THE GOAL',
-      title: 'Guide the room to 95%',
-      body: 'One player knows a secret word and types one-word clues. Everyone else tries to guess it first.',
+      title: 'Hit 95% to open guessing',
+      body: 'The clue-giver gives clues until the meter hits 95%. Then everyone else gets a timed window to guess.',
       tone: 'spot',
       scene: `
         <div class="fc-scene fc-hw-link">
@@ -329,8 +329,8 @@ export const GAME_FLASHCARDS = {
     },
     {
       tag: '2 · WHAT YOU DO',
-      title: 'Give clues to heat up',
-      body: 'The clue-giver gets 5 secret words and types one-word clues. The TV meter scores how close each clue is.',
+      title: 'Give clues, then everyone guesses',
+      body: 'Everyone submits a guess before time runs out. Every right guess earns 1 point — speed does not matter.',
       tone: 'sky',
       scene: `
         <div class="fc-scene fc-bars">
@@ -341,25 +341,26 @@ export const GAME_FLASHCARDS = {
     },
     {
       tag: '3 · THE TWIST',
-      title: 'At 95%, everyone races',
-      body: 'Once a clue hits 95% or higher, all phones unlock. Type the exact secret word first to steal the round.',
+      title: 'Stump the room for big points',
+      body: 'If nobody guesses right, the clue-giver scores +2, then +4 more, then +6 more. Spend 1 point for a 2nd guess.',
       tone: 'mint',
       scene: `
-        <div class="fc-scene fc-hw-race">
-          <div class="fc-caption-pill is-mint">96% MATCH · PHONES UNLOCKED!</div>
-          <div class="fc-input-mock"><span>Type exact word:</span><b>OCEAN</b><em>SEND</em></div>
+        <div class="fc-scene fc-trio">
+          <div class="fc-token-card is-spot"><b>STAGE 1</b><span>No right guess</span><em>+2 PTS</em></div>
+          <div class="fc-token-card is-sky"><b>STAGE 2</b><span>No right guess</span><em>+4 EXTRA</em></div>
+          <div class="fc-token-card is-mint"><b>STAGE 3</b><span>No right guess</span><em>+6 EXTRA</em></div>
         </div>`,
     },
     {
       tag: '4 · HOW YOU WIN',
-      title: 'Score fast for bigger points',
-      body: 'Fast guesses and sharp clues earn bigger points. Highest total after everyone takes a turn wins.',
+      title: 'Take turns from #1 to #N',
+      body: 'After each word, the next player becomes clue-giver. Most points after all turns wins.',
       tone: 'spot',
       scene: `
-        <div class="fc-scene fc-trio">
-          <div class="fc-token-card is-spot"><b>FAST</b><span>Early round</span><em>+6 PTS</em></div>
-          <div class="fc-token-card is-sky"><b>MID</b><span>Mid round</span><em>+3 PTS</em></div>
-          <div class="fc-token-card is-mint"><b>CLUE</b><span>Good hint</span><em>+2 PTS</em></div>
+        <div class="fc-scene fc-bars">
+          <div class="fc-bar-row is-top"><b>Maya</b><i style="width:94%"></i><span>14 PTS · #1</span></div>
+          <div class="fc-bar-row"><b>Leo</b><i style="width:66%"></i><span>10 PTS</span></div>
+          <div class="fc-bar-row"><b>Sam</b><i style="width:40%"></i><span>6 PTS</span></div>
         </div>`,
     },
   ],
