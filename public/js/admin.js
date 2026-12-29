@@ -19,8 +19,9 @@ let loginError = '';
 let loginKey = '';
 let busy = false;
 let refreshTimer = null;
-// Remember the test-bench form so the 6s overview refresh never wipes a selection.
+// Remember the test-bench & keys forms so the 6s overview refresh never wipes a selection.
 let benchForm = { gameId: '', bots: null, botSpeed: 'normal' };
+let keyForm = { label: '', preset: 'unlimited', count: '1' };
 let campaignForm = {
   templateId: 'new-game',
   segment: 'test',
@@ -149,18 +150,25 @@ function stopRefresh() {
   }
 }
 
+function isEditingAdminForm() {
+  const active = document.activeElement;
+  if (!active || !app.contains(active)) return false;
+  if (active.matches && active.matches('input, select, textarea')) return true;
+  return !!(active.closest && active.closest('.test-bench, .campaigns-card, #keys-form, #settings-form'));
+}
+
 function startRefresh() {
   stopRefresh();
   refreshTimer = setInterval(async () => {
     if (view !== 'overview' || busy) return;
-    // Don't re-render underneath an admin who is using the test-bench or campaign composer.
-    const active = document.activeElement;
-    if (active && active.closest && (active.closest('.test-bench') || active.closest('.campaigns-card'))) return;
+    // Don't re-render underneath an admin who is typing or picking from a dropdown.
+    if (isEditingAdminForm()) return;
     const res = await apiGet(base, '/admin/overview');
     if (res.ok) {
       data = res.json;
       if (logState?.sessionId) await fetchLog(logState.sessionId, { quiet: true });
-      if (view === 'overview') renderKeepScroll();
+      // Re-check after async fetch in case the admin focused an input/select while the request was in flight.
+      if (view === 'overview' && !isEditingAdminForm()) renderKeepScroll();
     } else if (res.status === 401) {
       view = 'login';
       data = null;
@@ -787,17 +795,17 @@ function renderOverview() {
         `<section class="card admin-card">
           <div class="card-head"><h2 class="label-row">Session creation keys ${tipBtn('Single-use UUIDs hosts redeem at /host. Can be revoked anytime before use.', 'About creation keys')}</h2></div>
           <form id="keys-form" class="inline-form" style="margin-bottom:10px">
-            <label class="field">Label (optional)<input id="key-label" maxlength="60" placeholder="e.g. Friday night"></label>
+            <label class="field">Label (optional)<input id="key-label" maxlength="60" placeholder="e.g. Friday night" value="${esc(keyForm.label)}"></label>
             <label class="field" style="max-width:220px">Pass tier
               <select id="key-preset">
-                <option value="unlimited">Unlimited (admin)</option>
-                <option value="night">Game Night ($5.99 · 12p · 12h)</option>
-                <option value="party">Big Party ($19.99 · 40p · 24h)</option>
-                <option value="team">Team &amp; Offsite ($69 · 40p · 24h)</option>
-                <option value="venue">Venue Season ($99 · 90d Reusable 40p)</option>
+                <option value="unlimited"${keyForm.preset === 'unlimited' ? ' selected' : ''}>Unlimited (admin)</option>
+                <option value="night"${keyForm.preset === 'night' ? ' selected' : ''}>Game Night ($5.99 · 12p · 12h)</option>
+                <option value="party"${keyForm.preset === 'party' ? ' selected' : ''}>Big Party ($19.99 · 40p · 24h)</option>
+                <option value="team"${keyForm.preset === 'team' ? ' selected' : ''}>Team &amp; Offsite ($69 · 40p · 24h)</option>
+                <option value="venue"${keyForm.preset === 'venue' ? ' selected' : ''}>Venue Season ($99 · 90d Reusable 40p)</option>
               </select>
             </label>
-            <label class="field" style="max-width:90px">How many<input id="key-count" type="number" min="1" max="20" value="1"></label>
+            <label class="field" style="max-width:90px">How many<input id="key-count" type="number" min="1" max="20" value="${esc(keyForm.count)}"></label>
             <button class="btn primary small" type="submit">Generate</button>
           </form>
           <div class="key-list">
@@ -1115,11 +1123,23 @@ function bindOverview() {
   });
 
   const keysForm = document.getElementById('keys-form');
+  const keyLabelEl = document.getElementById('key-label');
+  const keyPresetEl = document.getElementById('key-preset');
+  const keyCountEl = document.getElementById('key-count');
+  keyLabelEl?.addEventListener('input', () => {
+    keyForm.label = keyLabelEl.value;
+  });
+  keyPresetEl?.addEventListener('change', () => {
+    keyForm.preset = keyPresetEl.value || 'unlimited';
+  });
+  keyCountEl?.addEventListener('input', () => {
+    keyForm.count = keyCountEl.value;
+  });
   keysForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const label = document.getElementById('key-label').value.trim();
-    const count = Math.max(1, Math.min(20, Number(document.getElementById('key-count').value) || 1));
-    const preset = document.getElementById('key-preset')?.value || 'unlimited';
+    const label = keyLabelEl.value.trim();
+    const count = Math.max(1, Math.min(20, Number(keyCountEl.value) || 1));
+    const preset = keyPresetEl?.value || 'unlimited';
     const extra =
       preset === 'night'
         ? { tier: 'night', maxPlayers: 12, sessionHours: 12, validDays: 180 }
@@ -1130,7 +1150,12 @@ function bindOverview() {
             : preset === 'venue'
               ? { tier: 'venue', maxPlayers: 40, sessionHours: 24, validDays: 90, reusable: true }
               : { tier: 'standard' };
-    await act({ type: 'createKeys', label, count, ...extra }, { okMessage: `Generated ${count} key${count === 1 ? '' : 's'}.` });
+    const res = await act({ type: 'createKeys', label, count, ...extra }, { okMessage: `Generated ${count} key${count === 1 ? '' : 's'}.` });
+    if (res?.ok) {
+      keyForm.label = '';
+      keyForm.count = '1';
+      renderKeepScroll();
+    }
   });
 
   const settingsForm = document.getElementById('settings-form');
