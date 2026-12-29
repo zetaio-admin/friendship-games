@@ -1,5 +1,5 @@
 // Gem Black Market — pure rules engine (no I/O, deterministic given inputs).
-// Adapted from The Devil's Plan S3 Day 3 for 8+ players (no upper limit) on
+// Live hidden-trade and secret-partner strategy game for 8+ players (no upper limit) on
 // phones + a shared TV screen. Every player plays every round; the final
 // ranking pays out game-night points.
 //

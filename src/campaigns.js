@@ -225,21 +225,31 @@ export function selectCampaignRecipients({ segment = 'test', testEmail = '', lea
       const em = String(o?.buyerEmail || '').trim().toLowerCase();
       if (!em) continue;
       const lead = leadByEmail.get(em);
-      pushUnique(em, lead?.unsubscribeToken || '');
+      // GDPR/ePrivacy: only send promotional marketing campaigns to buyers who opted in
+      if (!lead || !lead.marketingOptIn || lead.unsubscribedAt) continue;
+      pushUnique(em, lead.unsubscribeToken || '');
     }
     return out;
   }
 
   for (const l of leads || []) {
-    if (!l || l.unsubscribedAt || !l.marketingOptIn) continue;
+    if (!l || l.unsubscribedAt) continue;
     const lType = l.leadType || 'trial';
     const lSeg = String(l.leadSegment || '').toLowerCase();
+    // Single-purpose Remote Beta waitlist alerts require waitlistOptIn or marketingOptIn;
+    // all other marketing segments strictly require explicit marketingOptIn.
+    if (segment === 'remote_waitlist') {
+      if (lType !== 'remote_waitlist') continue;
+      if (!l.waitlistOptIn && !l.marketingOptIn) continue;
+      pushUnique(l.email, l.unsubscribeToken || '');
+      continue;
+    }
+    if (!l.marketingOptIn) continue;
     if (segment === 'unused_trial' && (l.sessionCreatedAt || l.paidOrderId || !['trial', 'podium_guest'].includes(lType))) continue;
     if (segment === 'played_trial' && (!(l.sessionCreatedAt || l.gameFinishedAt) || l.paidOrderId)) continue;
     if (segment === 'team_leads' && !(lSeg === 'team' || lType === 'team_kit')) continue;
     if (segment === 'campus_venue' && !(lSeg === 'campus' || lSeg === 'venue')) continue;
     if (segment === 'later_hosts' && lType !== 'later_host') continue;
-    if (segment === 'remote_waitlist' && lType !== 'remote_waitlist') continue;
     if (segment === 'podium_guests' && lType !== 'podium_guest') continue;
     pushUnique(l.email, l.unsubscribeToken || '');
   }

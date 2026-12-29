@@ -1,9 +1,7 @@
 // Remove One — pure rules engine (no I/O, deterministic given inputs).
-// Adapted from The Devil's Plan: Death Room (Season 2, Day 1 prison match) for
+// Live lowest-unique-number bluffing game for
 // 2+ players on phones + a shared TV screen (no upper limit), with no eliminations: every
 // player plays every round and the final ranking pays out game-night points.
-//
-// Terminology: rewards are called "points" (the show calls them Pieces).
 //
 // Round flow (faithful to the show):
 //   1. Every player secretly plays TWO available cards face down (from 1–8).

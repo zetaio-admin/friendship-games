@@ -1370,6 +1370,7 @@ teamForm?.addEventListener('submit', async (e) => {
       leadSegment: String(teamSegmentSel?.value || 'team'),
       groupSize: String(document.getElementById('team-size')?.value || '20-40'),
       eventDate: String(document.getElementById('team-date')?.value || ''),
+      marketingOptIn: !!document.getElementById('team-optin')?.checked,
       website: String(document.getElementById('team-website')?.value || ''),
       utmSource: attr.utmSource,
       utmMedium: attr.utmMedium,

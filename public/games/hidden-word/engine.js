@@ -1,5 +1,5 @@
 // Hidden Word — rules engine (async: clues are scored by the similarity service).
-// Adapted from The Devil's Plan: Dead Again (Season 3, Day 5) for 2+ players (no upper limit)
+// Live semantic-similarity deduction game for 2+ players (no upper limit)
 // on phones + a shared TV, with no eliminations: every player takes one setter
 // run and the final ranking pays out game-night points.
 //

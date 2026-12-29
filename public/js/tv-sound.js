@@ -1,5 +1,5 @@
 // Studio-grade procedural Web Audio sound engine for the TV screen (zero external files).
-// Built on game-audio psychoacoustics (Balatro, Kahoot, Mario Party, Jackbox, The Devil's Plan):
+// Built on game-audio psychoacoustics for high-tension live broadcast party games:
 // - Master warmth EQ + DynamicsCompressorNode + cached stereo studio room ConvolverNode
 // - Tactile multi-band transients, FM bells, marimba bars, lip-scooped brass, studio handclaps
 // - Organic micro-variation (±2–4%) and pitch-escalating combo streaks (joins, flips, countdowns)
@@ -700,7 +700,7 @@ export class TvSound {
       tick();
       intervals.push(setInterval(tick, stepMs));
     } else if (name === 'game' || name === 'tension') {
-      // Sleek "Devil's Plan" Strategic Tension Pulse (104 BPM for tension, 96 BPM for game):
+      // Sleek Strategic Tension Pulse (104 BPM for tension, 96 BPM for game):
       // Syncopated muted bass heartbeat, crisp clockwork offbeat ticks, sparse minor-9th kalimba.
       const bpm = name === 'tension' ? 104 : 96;
       const beat = 60 / bpm;
@@ -967,7 +967,7 @@ export class TvSound {
   }
 
   playRoundStart() {
-    // Authoritative Devil's Plan / broadcast show opener: timpani + lip-scooped brass fifth + resonant studio gong.
+    // Authoritative broadcast game-show opener: timpani + lip-scooped brass fifth + resonant studio gong.
     this.thump(0, 0.6, 70);
     this.rimClick(0, 0.09, 1300);
     this.brass(130.81, 0.02, 1.45, 0.135, null, { brightness: 2100, attack: 0.035, scoop: true });

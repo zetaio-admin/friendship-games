@@ -1,5 +1,5 @@
 // Equation High-Low — pure rules engine (no I/O, deterministic given inputs).
-// Adapted from The Devil's Plan S1 Day 6 Main Match for 2+ phone players + a shared TV.
+// Live math-poker betting game for 2+ phone players + a shared TV.
 //
 // Core loop:
 //   1. DEALING: every player taps to draw a private seat number 1..N (clockwise
@@ -81,7 +81,7 @@ export const meta = {
   title: 'Equation High-Low',
   tagline: 'Build the sharpest formula. Bet High (20), Low (1), or Swing for both.',
   description:
-    'Math-poker showdown from The Devil’s Plan. Every player receives 1 hidden number card, 3 open number cards (0–10 in Gold, Silver, Bronze, or Dirt), and math operators (+, −, ÷, plus rare × and √ draws). Bet poker-style across two streets, arrange your formula closest to 20 (High) or 1 (Low), or gamble on a Swing to sweep the entire pot.',
+    'Live math-poker showdown. Every player receives 1 hidden number card, 3 open number cards (0–10 in Gold, Silver, Bronze, or Dirt), and math operators (+, −, ÷, plus rare × and √ draws). Bet poker-style across two streets, arrange your formula closest to 20 (High) or 1 (Low), or gamble on a Swing to sweep the entire pot.',
   minPlayers: MIN_PLAYERS,
   maxPlayers: null,
   playersLabel: '2+ players',

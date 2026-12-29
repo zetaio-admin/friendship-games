@@ -91,8 +91,17 @@ test('Zoom App Home URL (/embed/zoom) serves OWASP headers, CSP, and decrypted m
   }
 });
 
-test('Zoom webhook handles endpoint.url_validation challenge and enforces HMAC signature on events', async () => {
-  const srv = await startServer();
+test('Zoom webhook handles endpoint.url_validation, enforces HMAC + replay window, fails closed without secret, and calls Zoom Data Compliance API', async () => {
+  const complianceCalls = [];
+  const srv = await startServer(
+    {},
+    {
+      fetchImpl: async (url, init) => {
+        complianceCalls.push({ url, method: init?.method, headers: init?.headers, body: JSON.parse(init?.body || '{}') });
+        return { ok: true, status: 200, text: async () => '' };
+      },
+    },
+  );
   try {
     // 1. URL Validation challenge
     const valRes = await fetch(`${srv.base}/api/embed/zoom/webhook`, {
@@ -119,8 +128,34 @@ test('Zoom webhook handles endpoint.url_validation challenge and enforces HMAC s
     });
     assert.equal(badRes.status, 401);
 
-    // 3. Validly signed app_deauthorized accepted
-    const raw = JSON.stringify({ event: 'app_deauthorized', payload: { user_id: 'u1' } });
+    // 3. Stale timestamp (>5 min old) rejected for replay protection even with valid HMAC
+    const payloadObj = {
+      event: 'app_deauthorized',
+      payload: {
+        account_id: 'acct_1',
+        user_id: 'u1',
+        client_id: 'zoom_test_client_id',
+        user_data_retention: false,
+      },
+    };
+    const raw = JSON.stringify(payloadObj);
+    const staleTs = String(Math.floor(Date.now() / 1000) - 600);
+    const staleSig =
+      'v0=' +
+      crypto.createHmac('sha256', 'zoom_webhook_secret_456').update(`v0:${staleTs}:${raw}`).digest('hex');
+    assert.equal(verifyZoomWebhookSignature(raw, staleTs, staleSig, 'zoom_webhook_secret_456'), false);
+    const staleRes = await fetch(`${srv.base}/api/embed/zoom/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-zm-request-timestamp': staleTs,
+        'x-zm-signature': staleSig,
+      },
+      body: raw,
+    });
+    assert.equal(staleRes.status, 401);
+
+    // 4. Freshly signed app_deauthorized accepted AND triggers Zoom Data Compliance API callback
     const ts = String(Math.floor(Date.now() / 1000));
     const sig =
       'v0=' +
@@ -136,9 +171,29 @@ test('Zoom webhook handles endpoint.url_validation challenge and enforces HMAC s
       body: raw,
     });
     assert.equal(okRes.status, 200);
-    assert.equal((await okRes.json()).ok, true);
+    const okJson = await okRes.json();
+    assert.equal(okJson.ok, true);
+    assert.equal(okJson.complianceSent, true);
+    assert.equal(complianceCalls.length, 1);
+    assert.equal(complianceCalls[0].url, 'https://api.zoom.us/oauth/data/compliance');
+    assert.equal(complianceCalls[0].body.compliance_completed, true);
+    assert.equal(complianceCalls[0].body.user_id, 'u1');
+    assert.equal(complianceCalls[0].body.account_id, 'acct_1');
   } finally {
     await srv.close();
+  }
+
+  // 5. Fails closed (503) if ZOOM_WEBHOOK_SECRET_TOKEN is unset
+  const noSecretSrv = await startServer({ ZOOM_WEBHOOK_SECRET_TOKEN: '' });
+  try {
+    const r = await fetch(`${noSecretSrv.base}/api/embed/zoom/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'app_deauthorized', payload: { user_id: 'u1' } }),
+    });
+    assert.equal(r.status, 503);
+  } finally {
+    await noSecretSrv.close();
   }
 });
 

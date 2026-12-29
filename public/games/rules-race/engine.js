@@ -1,5 +1,5 @@
 // Rules Race — pure rules engine (no I/O, deterministic given inputs).
-// Adapted from The Devil's Plan S1 Day 2 for 2+ phone players + a shared TV (no upper limit).
+// Live rule-building board race for 2+ phone players + a shared TV (no upper limit).
 //
 // Flow:
 //   • Dealing (platform draw): every player taps to draw a private seat / racer

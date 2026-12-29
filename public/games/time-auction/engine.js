@@ -1,5 +1,5 @@
 // Time Auction — pure rules engine (no I/O, deterministic given inputs).
-// Adapted from The Devil's Plan: Death Room (Season 2, Day 2 prison match) for
+// Live blind clock-bidding auction game for
 // 2+ players on phones + a shared TV screen (no upper limit). No eliminations:
 // every player starts with a private clock, bids by holding the button, and
 // the final token ranking pays out game-night points.

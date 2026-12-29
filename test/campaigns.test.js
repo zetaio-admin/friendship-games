@@ -85,19 +85,21 @@ test('selectCampaignRecipients strictly honors marketingOptIn and unsubscribedAt
     { email: 'optin-played@legit.org', marketingOptIn: true, sessionCreatedAt: 1000, unsubscribeToken: 't2' },
     { email: 'no-optin@legit.org', marketingOptIn: false, unsubscribeToken: 't3' },
     { email: 'unsubbed@legit.org', marketingOptIn: true, unsubscribedAt: 2000, unsubscribeToken: 't4' },
+    { email: 'buyer-optin@legit.org', marketingOptIn: true, unsubscribeToken: 't5' },
   ];
   const orders = [
-    { buyerEmail: 'buyer@legit.org' },
+    { buyerEmail: 'buyer-optin@legit.org' },
+    { buyerEmail: 'buyer-no-consent@legit.org' }, // must be excluded: never opted in to marketing!
     { buyerEmail: 'unsubbed@legit.org' }, // must be excluded because they unsubscribed!
   ];
 
   assert.deepEqual(
     selectCampaignRecipients({ segment: 'opted_in', leads, orders }).map((r) => r.email),
-    ['optin-unused@legit.org', 'optin-played@legit.org'],
+    ['optin-unused@legit.org', 'optin-played@legit.org', 'buyer-optin@legit.org'],
   );
   assert.deepEqual(
     selectCampaignRecipients({ segment: 'unused_trial', leads, orders }).map((r) => r.email),
-    ['optin-unused@legit.org'],
+    ['optin-unused@legit.org', 'buyer-optin@legit.org'],
   );
   assert.deepEqual(
     selectCampaignRecipients({ segment: 'played_trial', leads, orders }).map((r) => r.email),
@@ -105,7 +107,7 @@ test('selectCampaignRecipients strictly honors marketingOptIn and unsubscribedAt
   );
   assert.deepEqual(
     selectCampaignRecipients({ segment: 'buyers', leads, orders }).map((r) => r.email),
-    ['buyer@legit.org'],
+    ['buyer-optin@legit.org'],
   );
   assert.deepEqual(
     selectCampaignRecipients({ segment: 'test', testEmail: 'hello@whisoo.com', leads, orders }).map((r) => r.email),
@@ -191,12 +193,14 @@ test('Admin Campaigns preview, Resend Batch send, and automatic Resend Audience 
     assert.equal(batchCall.body[0].reply_to, 'hello@whisoo.com');
     assert.ok(batchCall.body[0].headers['List-Unsubscribe']);
 
-    // 4) Unsubscribing fan1 marks unsubscribed: true in Resend Audience
+    // 4) RFC 8058 One-Click Unsubscribe (POST) marks unsubscribed: true in Resend Audience
     const lead1 = await srv.data.getLead('fan1@legit.org');
     const unsub = await req(url, `/api/leads/unsubscribe?token=${encodeURIComponent(lead1.unsubscribeToken)}`, {
-      method: 'GET',
+      method: 'POST',
+      body: { 'List-Unsubscribe': 'One-Click' },
     });
     assert.equal(unsub.status, 200);
+    assert.equal(unsub.json.unsubscribed, true);
     await new Promise((r) => setTimeout(r, 25));
     const unsubSync = mock.calls.filter((c) => c.url.includes('/audiences/aud_whisoo_123/contacts')).pop();
     assert.equal(unsubSync.body.email, 'fan1@legit.org');

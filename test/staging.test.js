@@ -95,11 +95,22 @@ test('APP_ENV=staging sets X-Robots-Tag noindex, disables pricing/trials so only
   }
 });
 
-test('public marketing page frames Meet/Zoom and more Devil’s Plan games honestly as Coming soon', () => {
+test('public marketing, privacy, and support pages meet trademark hygiene and marketplace disclosure standards', () => {
   const mkt = fs.readFileSync(path.join(ROOT, 'public/marketing.html'), 'utf8');
   assert.match(mkt, /Play via Google Meet &amp; Zoom/i);
   assert.match(mkt, /Coming soon/i);
-  assert.match(mkt, /Devil’s Plan/i);
+  assert.match(mkt, /More live mind-games in production/i);
+  assert.equal(/Devil[’']s Plan/i.test(mkt), false, 'marketing.html must not infringe third-party TV show trademarks');
+  assert.equal(/The Traitors/i.test(mkt), false, 'marketing.html must not cite third-party TV show trademarks');
   // Must NOT claim remote Zoom/Meet is live today in the FAQ
   assert.equal(/Can we run a session remotely over Zoom/i.test(mkt), false);
+
+  const priv = fs.readFileSync(path.join(ROOT, 'public/privacy.html'), 'utf8');
+  assert.match(priv, /Google Meet Add-on/i);
+  assert.match(priv, /Zoom App/i);
+  assert.match(priv, /x-zoom-app-context/i);
+
+  const sup = fs.readFileSync(path.join(ROOT, 'public/support.html'), 'utf8');
+  assert.match(sup, /Zoom App Marketplace/i);
+  assert.match(sup, /\/privacy/);
 });

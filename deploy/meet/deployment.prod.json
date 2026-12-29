@@ -1,7 +1,7 @@
 {
   "addOns": {
     "common": {
-      "name": "Whisoo — Live Game Show",
+      "name": "Whisoo",
       "logoUrl": "https://play.whisoo.com/icons/icon-192.png",
       "useLocaleFromApp": true
     },

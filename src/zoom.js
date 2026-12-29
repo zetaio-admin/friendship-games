@@ -98,16 +98,27 @@ export function zoomWebhookChallengeToken(plainToken, webhookSecret) {
 }
 
 /**
- * Verifies Zoom's `x-zm-signature` header (`v0=<hex>` over `v0:<timestamp>:<rawBody>`).
+ * Verifies Zoom's `x-zm-signature` header (`v0=<hex>` over `v0:<timestamp>:<rawBody>`)
+ * and enforces a ±5-minute timestamp replay window (OWASP / Zoom Marketplace compliance).
  */
-export function verifyZoomWebhookSignature(rawBody, timestamp, signature, webhookSecret) {
+export function verifyZoomWebhookSignature(
+  rawBody,
+  timestamp,
+  signature,
+  webhookSecret,
+  { nowSec = Math.floor(Date.now() / 1000), maxSkewSec = 300 } = {},
+) {
   if (!webhookSecret || !timestamp || !signature) return false;
+  const tsStr = String(timestamp).trim();
+  const tsNum = Number(tsStr);
+  if (!Number.isFinite(tsNum) || tsNum <= 0) return false;
+  if (maxSkewSec > 0 && Math.abs(nowSec - tsNum) > maxSkewSec) return false;
   const sigStr = String(signature).trim();
   if (!sigStr.startsWith('v0=')) return false;
   const bodyStr = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
   const expected = `v0=${crypto
     .createHmac('sha256', String(webhookSecret))
-    .update(`v0:${String(timestamp).trim()}:${bodyStr}`)
+    .update(`v0:${tsStr}:${bodyStr}`)
     .digest('hex')}`;
   const a = Buffer.from(sigStr, 'utf8');
   const b = Buffer.from(expected, 'utf8');
@@ -150,6 +161,42 @@ export async function exchangeZoomOAuthCode({ code, redirectUri, clientId, clien
     const json = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, status: res.status, error: json?.reason || json?.error || `http_${res.status}` };
     return { ok: true, scope: json?.scope || '', expiresIn: json?.expires_in || 0 };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+}
+
+/**
+ * Reports completion of Zoom's Data Compliance requirement after `app_deauthorized`
+ * when `user_data_retention === false`.
+ * Docs: POST https://api.zoom.us/oauth/data/compliance (Basic auth client_id:client_secret)
+ */
+export async function sendZoomDataCompliance({ payload, clientId, clientSecret, fetchImpl = fetch }) {
+  if (!clientId || !clientSecret || !payload || typeof payload !== 'object') {
+    return { ok: false, reason: 'not_configured' };
+  }
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const body = {
+    client_id: String(payload.client_id || clientId),
+    user_id: String(payload.user_id || ''),
+    account_id: String(payload.account_id || ''),
+    deauthorization_event_received: payload,
+    compliance_completed: true,
+  };
+  try {
+    const res = await fetchImpl('https://api.zoom.us/oauth/data/compliance', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basic}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      return { ok: false, status: res.status, error: txt.slice(0, 200) || `http_${res.status}` };
+    }
+    return { ok: true, status: res.status };
   } catch (err) {
     return { ok: false, error: String(err?.message || err) };
   }

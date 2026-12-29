@@ -776,6 +776,10 @@ function renderFinal() {
                 />
                 <button type="submit" class="btn primary" id="podium-claim-btn">Email Free Pass</button>
               </form>
+              <label class="phc-optin" style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-size:0.78rem;color:var(--muted);cursor:pointer">
+                <input type="checkbox" id="podium-optin" style="margin-top:2px" />
+                <span>Send me new game drops &amp; host tips (optional — 1-click unsubscribe anytime)</span>
+              </label>
               <p class="phc-error" id="podium-claim-err" role="alert" hidden></p>`
         }
       </section>`
@@ -874,7 +878,7 @@ function renderFinal() {
         const res = await apiPost(base, '/leads/trial', {
           email,
           leadType: 'podium_guest',
-          marketingOptIn: true,
+          marketingOptIn: !!document.getElementById('podium-optin')?.checked,
           utmSource: 'in_room',
           utmMedium: 'podium',
           utmCampaign: 'guest_to_host',

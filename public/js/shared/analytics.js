@@ -11,7 +11,12 @@
   const SID_KEY = 'whisoo_sid';
   const FIRST_ATTR_KEY = 'whisoo_attr_first';
   const LAST_ATTR_KEY = 'whisoo_attr_last';
-  const FIRST_ATTR_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+  // Zero-banner ePrivacy hygiene: purge any legacy persistent localStorage attribution key
+  // and keep attribution strictly scoped to same-session sessionStorage.
+  try {
+    localStorage.removeItem(FIRST_ATTR_KEY);
+  } catch {}
 
   function getSessionId() {
     try {
@@ -36,14 +41,10 @@
 
   function readFirstTouch() {
     try {
-      const raw = localStorage.getItem(FIRST_ATTR_KEY);
+      const raw = sessionStorage.getItem(FIRST_ATTR_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return null;
-      if (parsed.expiresAt && Date.now() > Number(parsed.expiresAt)) {
-        localStorage.removeItem(FIRST_ATTR_KEY);
-        return null;
-      }
       return parsed;
     } catch {
       return null;
@@ -64,16 +65,15 @@
       };
       const hasUrlAttr = !!(urlTouch.utmSource || urlTouch.utmMedium || urlTouch.utmCampaign || urlTouch.utmContent || urlTouch.refCode);
 
-      // 1) First-touch persistence in localStorage (write-once, 30-day TTL, zero cookies)
+      // 1) First-touch persistence in same-session sessionStorage (zero cookies, zero cross-session tracking)
       let firstTouch = readFirstTouch();
       if (!firstTouch) {
         firstTouch = {
           ...urlTouch,
           savedAt: Date.now(),
-          expiresAt: Date.now() + FIRST_ATTR_TTL_MS,
         };
         try {
-          localStorage.setItem(FIRST_ATTR_KEY, JSON.stringify(firstTouch));
+          sessionStorage.setItem(FIRST_ATTR_KEY, JSON.stringify(firstTouch));
         } catch {}
       } else if (
         hasUrlAttr &&
@@ -87,10 +87,9 @@
           ...firstTouch,
           ...urlTouch,
           referrer: firstTouch.referrer || urlTouch.referrer,
-          expiresAt: Date.now() + FIRST_ATTR_TTL_MS,
         };
         try {
-          localStorage.setItem(FIRST_ATTR_KEY, JSON.stringify(firstTouch));
+          sessionStorage.setItem(FIRST_ATTR_KEY, JSON.stringify(firstTouch));
         } catch {}
       }
 

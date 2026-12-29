@@ -83,6 +83,7 @@ import {
   verifyZoomWebhookSignature,
   zoomMeetingKey,
   exchangeZoomOAuthCode,
+  sendZoomDataCompliance,
 } from './zoom.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -516,9 +517,9 @@ export function createAppServer(options = {}) {
         }
       }
 
-      // Email 4: Next-day (~20h) post-session feedback + segment-aware upgrade follow-up
+      // Email 4: Next-day (~20h) post-session feedback + segment-aware upgrade follow-up (requires marketing opt-in)
       const sessionAnchor = lead.gameFinishedAt || lead.sessionCreatedAt;
-      if (sessionAnchor && !lead.followupSentAt && now - sessionAnchor >= 20 * 60 * 60 * 1000) {
+      if (lead.marketingOptIn && sessionAnchor && !lead.followupSentAt && now - sessionAnchor >= 20 * 60 * 60 * 1000) {
         if (!(await checkBudget())) break;
         const res = await sendTrialFollowupEmail({
           to: lead.email,
@@ -537,8 +538,15 @@ export function createAppServer(options = {}) {
         }
       }
 
-      // Email 1: Day-1 (+24h) unused trial lineup guidance
-      if (!lead.sessionCreatedAt && !lead.day1LineupSentAt && lead.keyId && ageMs >= DAY_MS && (!lead.keyExpiresAt || lead.keyExpiresAt - now > DAY_MS)) {
+      // Email 1: Day-1 (+24h) unused trial lineup guidance (contains paid pricing -> requires marketing opt-in)
+      if (
+        lead.marketingOptIn &&
+        !lead.sessionCreatedAt &&
+        !lead.day1LineupSentAt &&
+        lead.keyId &&
+        ageMs >= DAY_MS &&
+        (!lead.keyExpiresAt || lead.keyExpiresAt - now > DAY_MS)
+      ) {
         const key = await data.getKey(lead.keyId);
         if (key && !key.usedAt && !key.revokedAt) {
           if (!(await checkBudget())) break;
@@ -563,9 +571,10 @@ export function createAppServer(options = {}) {
         }
       }
 
-      // Email 2: Day-4 Date-Extension Rescue (when key valid window >= 7 days and >24h left)
+      // Email 2: Day-4 Date-Extension Rescue (requires marketing opt-in)
       const totalWindowMs = lead.keyExpiresAt && lead.createdAt ? lead.keyExpiresAt - lead.createdAt : 0;
       if (
+        lead.marketingOptIn &&
         !lead.sessionCreatedAt &&
         !lead.midTrialRescueSentAt &&
         lead.keyId &&
@@ -2936,7 +2945,7 @@ export function createAppServer(options = {}) {
       const supportTo = String(env.FOUNDER_ALERT_EMAIL || env.REPLY_TO || 'hello@whisoo.com').trim();
       const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
       const subject = `[Whisoo Support · ${topic}] ${name}`;
-      const text = `From: ${name} <${email}>\nTopic: ${topic}\nIP: ${ip}\n\n${message}\n`;
+      const text = `From: ${name} <${email}>\nTopic: ${topic}\n\n${message}\n`;
       const html = `<p><strong>From:</strong> ${escHtml(name)} &lt;${escHtml(email)}&gt;<br><strong>Topic:</strong> ${escHtml(topic)}</p><pre style="white-space:pre-wrap;font-family:sans-serif;background:#f5f0e6;padding:12px;border-radius:6px">${escHtml(message)}</pre>`;
       const mail = await sendResendEmail({
         to: supportTo,
@@ -3084,16 +3093,21 @@ export function createAppServer(options = {}) {
     }),
   );
 
-  // Zoom Marketplace Webhook (URL validation challenge + app_deauthorized compliance)
+  // Zoom Marketplace Webhook (URL validation challenge + app_deauthorized Data Compliance API)
   api.post(
     '/embed/zoom/webhook',
     wrap(async (req, res) => {
       const secret = String(env.ZOOM_WEBHOOK_SECRET_TOKEN || '').trim();
+      if (!secret) {
+        // Fail closed: never accept unsigned Zoom webhook calls when secret is unset.
+        res.status(503).json({ ok: false, error: 'Zoom webhook secret is not configured' });
+        return;
+      }
       const event = String(req.body?.event || '').trim();
       if (event === 'endpoint.url_validation') {
         const plainToken = String(req.body?.payload?.plainToken || '').trim();
-        if (!secret || !plainToken) {
-          res.status(400).json({ ok: false, error: 'Missing webhook secret or plainToken' });
+        if (!plainToken) {
+          res.status(400).json({ ok: false, error: 'Missing plainToken' });
           return;
         }
         res.json({
@@ -3102,20 +3116,29 @@ export function createAppServer(options = {}) {
         });
         return;
       }
-      if (secret) {
-        const ts = req.headers['x-zm-request-timestamp'];
-        const sig = req.headers['x-zm-signature'];
-        if (!verifyZoomWebhookSignature(req.rawBody, ts, sig, secret)) {
-          res.status(401).json({ ok: false, error: 'Invalid Zoom webhook signature' });
-          return;
-        }
+      const ts = req.headers['x-zm-request-timestamp'];
+      const sig = req.headers['x-zm-signature'];
+      if (!verifyZoomWebhookSignature(req.rawBody, ts, sig, secret)) {
+        res.status(401).json({ ok: false, error: 'Invalid or expired Zoom webhook signature' });
+        return;
       }
       if (event === 'app_deauthorized') {
-        // Whisoo stores zero Zoom user PII or OAuth tokens — immediate compliance.
-        log(`[zoom-webhook] app_deauthorized acknowledged (zero Zoom user data stored)`);
-      } else {
-        log(`[zoom-webhook] event=${event || 'unknown'}`);
+        // Whisoo stores zero Zoom user PII or OAuth tokens — report immediate compliance to Zoom.
+        const payload = req.body?.payload && typeof req.body.payload === 'object' ? req.body.payload : {};
+        const clientId = String(env.ZOOM_CLIENT_ID || '').trim();
+        const clientSecret = String(env.ZOOM_CLIENT_SECRET || '').trim();
+        let complianceSent = false;
+        if (payload.user_data_retention !== true && clientId && clientSecret) {
+          const cmp = await sendZoomDataCompliance({ payload, clientId, clientSecret, fetchImpl });
+          complianceSent = !!cmp.ok;
+          log(`[zoom-webhook] app_deauthorized compliance_api ok=${complianceSent}${cmp.error ? ` err=${cmp.error}` : ''}`);
+        } else {
+          log(`[zoom-webhook] app_deauthorized acknowledged (zero Zoom user data stored)`);
+        }
+        res.json({ ok: true, complianceSent });
+        return;
       }
+      log(`[zoom-webhook] event=${event || 'unknown'}`);
       res.json({ ok: true });
     }),
   );
@@ -3592,7 +3615,18 @@ export function createAppServer(options = {}) {
               if (r?.sent) data.recordDailyEmailSend('transactional', 1).catch(() => {});
             })
             .catch(() => {});
-          syncResendContact({ email: parsed.buyerEmail, unsubscribed: false, env, fetchImpl }).catch(() => {});
+          // Only sync buyer into Resend marketing Audience if they previously opted in to marketing.
+          const normBuyer = normalizeEmail(parsed.buyerEmail, { env });
+          if (normBuyer.ok) {
+            data
+              .getLead(normBuyer.canonical)
+              .then((existingLead) => {
+                if (existingLead?.marketingOptIn && !existingLead.unsubscribedAt) {
+                  return syncResendContact({ email: parsed.buyerEmail, unsubscribed: false, env, fetchImpl });
+                }
+              })
+              .catch(() => {});
+          }
         }
         await data.recordFunnelEvent('paid_pass_bought', funnelSource);
         analytics.record({
@@ -4433,7 +4467,7 @@ export function createAppServer(options = {}) {
           eventDate: eventDate || existing?.eventDate || '',
           leadType: 'team_kit',
           leadSegment,
-          marketingOptIn: req.body?.marketingOptIn !== false,
+          marketingOptIn: Boolean(req.body?.marketingOptIn || existing?.marketingOptIn),
           source: existing?.source && existing.source !== 'direct' ? existing.source : source,
           utmSource: existing?.utmSource || utmSource,
           utmMedium: existing?.utmMedium || utmMedium,
@@ -4552,7 +4586,7 @@ export function createAppServer(options = {}) {
         canonicalEmail: norm.canonical,
         email: norm.email,
         leadType: existing?.keyId ? existing.leadType || 'trial' : 'later_host',
-        marketingOptIn: true,
+        marketingOptIn: Boolean(req.body?.marketingOptIn || existing?.marketingOptIn),
         source: existing?.source && existing.source !== 'direct' ? existing.source : source,
         utmSource: existing?.utmSource || utmSource,
         utmMedium: existing?.utmMedium || utmMedium,
@@ -4576,7 +4610,9 @@ export function createAppServer(options = {}) {
         fetchImpl,
       });
       if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
-      syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
+      if (lead.marketingOptIn) {
+        syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
+      }
       await maybeAlertFounder(lead).catch(() => {});
 
       analytics.record({
@@ -4651,7 +4687,8 @@ export function createAppServer(options = {}) {
         email: norm.email,
         leadType: existing?.keyId ? existing.leadType || 'trial' : 'remote_waitlist',
         groupSize: groupSize || existing?.groupSize || '',
-        marketingOptIn: true,
+        waitlistOptIn: true,
+        marketingOptIn: Boolean(req.body?.marketingOptIn || existing?.marketingOptIn),
         source: existing?.source && existing.source !== 'direct' ? existing.source : source,
         utmSource: existing?.utmSource || utmSource,
         utmMedium: existing?.utmMedium || utmMedium,
@@ -4675,7 +4712,9 @@ export function createAppServer(options = {}) {
         fetchImpl,
       });
       if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
-      syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
+      if (lead.marketingOptIn) {
+        syncResendContact({ email: lead.email, unsubscribed: false, env, fetchImpl }).catch(() => {});
+      }
       await maybeAlertFounder(lead).catch(() => {});
 
       analytics.record({
@@ -4758,18 +4797,35 @@ export function createAppServer(options = {}) {
     }),
   );
 
+  async function applyLeadUnsubscribe(token) {
+    const clean = String(token || '').trim();
+    const lead = clean ? await data.getLeadByUnsubToken(clean) : null;
+    if (lead) {
+      lead.unsubscribedAt = lead.unsubscribedAt || Date.now();
+      lead.marketingOptIn = false;
+      lead.phoneOptIn = false;
+      lead.waitlistOptIn = false;
+      await data.saveLead(lead);
+      syncResendContact({ email: lead.email, unsubscribed: true, env, fetchImpl }).catch(() => {});
+    }
+    return lead;
+  }
+
+  // RFC 8058 One-Click Unsubscribe (POST required by Gmail / Yahoo / Apple Mail)
+  api.post(
+    '/leads/unsubscribe',
+    wrap(async (req, res) => {
+      const token = String(req.query.token || req.body?.token || '').trim();
+      const lead = await applyLeadUnsubscribe(token);
+      res.status(200).json({ ok: true, unsubscribed: !!lead });
+    }),
+  );
+
   api.get(
     '/leads/unsubscribe',
     wrap(async (req, res) => {
       const token = String(req.query.token || '').trim();
-      const lead = token ? await data.getLeadByUnsubToken(token) : null;
-      if (lead) {
-        lead.unsubscribedAt = lead.unsubscribedAt || Date.now();
-        lead.marketingOptIn = false;
-        lead.phoneOptIn = false;
-        await data.saveLead(lead);
-        syncResendContact({ email: lead.email, unsubscribed: true, env, fetchImpl }).catch(() => {});
-      }
+      const lead = await applyLeadUnsubscribe(token);
       const siteUrl = marketingBaseUrlFor(req);
       res
         .status(200)

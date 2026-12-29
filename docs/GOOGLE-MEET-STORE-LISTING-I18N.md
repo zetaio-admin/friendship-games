@@ -36,7 +36,7 @@ HOW IT WORKS IN GOOGLE MEET
 3. Everyone else joins automatically in their Side Panel (or scans the QR code on their phone) — always free for guests.
 
 7 LIVE SOCIAL STRATEGY GAMES INCLUDED
-• The Virus Game (7+ players) — Hidden terrorists spread an infection around the table while citizens race to find the cure and neutral roles chase secret agendas.
+• The Virus Game (7+ players) — Hidden saboteurs spread an infection around the table while citizens race to find the cure and neutral roles chase secret agendas.
 • Remove One (2+ players) — Play two cards face down, secretly keep one. Duplicate numbers cancel out; the lowest unique number scores.
 • Hidden Word (2+ players) — Give one-word clues until semantic similarity reaches 95%, then challenge the table to crack your secret word.
 • Rules Race (2+ players) — Pick a secret personal rule, roll along a live board, and rewrite the shared group rule to outmaneuver or sabotage rivals.

@@ -360,24 +360,30 @@ test('Lifecycle sweep runs Day-1, Day-4, T-24h, Day-14 AND enforces daily Resend
       body: { leadToken: c1.json.leadToken, leadSegment: 'friends' },
     });
 
-    // Day +1 (new UTC day): Day-1 Lineup email fires!
+    // Non-opted-in trial lead must NEVER receive commercial Day-1, Day-4, Post-Night, or Day-14 emails (only T-24h expiry)
+    const noOptClaim = await req(env.url, '/api/trial/claim', {
+      body: { email: 'noopt.life@gmail.com', marketingOptIn: false, deviceId: 'dev_life_noopt' },
+    });
+    assert.equal(noOptClaim.status, 200);
+
+    // Day +1 (new UTC day): Day-1 Lineup email fires ONLY for opted-in alice!
     const day1Ts = baseNow + 26 * 3600 * 1000;
     const s1 = await env.srv.runLifecycleEmailSweep(day1Ts);
     assert.equal(s1.day1Sent, 1);
     assert.match(mock.sent[mock.sent.length - 1].body.subject, /opener/i);
 
-    // Day +4 (new UTC day): Day-4 Date-Extension Rescue fires!
+    // Day +4 (new UTC day): Day-4 Date-Extension Rescue fires ONLY for opted-in alice!
     const day4Ts = baseNow + 4 * 86400000 + 2 * 3600 * 1000;
     const s4 = await env.srv.runLifecycleEmailSweep(day4Ts);
     assert.equal(s4.midRescueSent, 1);
     assert.match(mock.sent[mock.sent.length - 1].body.subject, /extend your pass/i);
 
-    // Day +13.5 (within 24h of 14d expiry): T-24h expiry reminder fires!
+    // Day +13.5 (within 24h of 14d expiry): Strictly transactional T-24h expiry reminder fires for BOTH leads!
     const day13Ts = baseNow + 13 * 86400000 + 12 * 3600 * 1000;
     const s13 = await env.srv.runLifecycleEmailSweep(day13Ts);
-    assert.equal(s13.remindersSent, 1);
+    assert.equal(s13.remindersSent, 2);
 
-    // Day +15 (opted-in non-buyer): Day-14 Win-Back fires!
+    // Day +15 (opted-in non-buyer): Day-14 Win-Back fires ONLY for opted-in alice!
     const day15Ts = baseNow + 15 * 86400000;
     const s15 = await env.srv.runLifecycleEmailSweep(day15Ts);
     assert.equal(s15.winbackSent, 1);
@@ -432,16 +438,18 @@ test('P1 capture surfaces (team kit, later_host without burning key, remote_wait
     const teamLead = await env.srv.data.getLead('people@startup.io');
     assert.equal(teamLead.leadType, 'team_kit');
     assert.equal(teamLead.organization, 'Startup Labs');
+    assert.equal(teamLead.marketingOptIn, false, 'team kit must default marketingOptIn to false unless explicitly checked');
     assert.ok(mock.sent.some((m) => m.body.to?.[0] === 'people@startup.io' && /Run-of-Show/i.test(m.body.subject)));
     assert.ok(mock.sent.some((m) => m.body.to?.[0] === 'hello@whisoo.com' && /Startup Labs/i.test(m.body.subject)));
 
-    // 2) Later Host (/api/leads/later-host): sends Cheat Sheet WITHOUT minting/burning a 14-day key!
+    // 2) Later Host (/api/leads/later-host): sends Cheat Sheet WITHOUT burning a key and defaults marketingOptIn to false
     const laterRes = await req(env.url, '/api/leads/later-host', {
       body: { email: 'planner@gmail.com', utmSource: 'reddit' },
     });
     assert.equal(laterRes.status, 200);
     const laterLead = await env.srv.data.getLead('planner@gmail.com');
     assert.equal(laterLead.leadType, 'later_host');
+    assert.equal(laterLead.marketingOptIn, false, 'later_host must default marketingOptIn to false');
     assert.equal(laterLead.keyId, undefined, 'later_host must NOT burn a trial key yet');
 
     // Later, that same planner CAN activate their Free Host Pass cleanly!
@@ -452,7 +460,7 @@ test('P1 capture surfaces (team kit, later_host without burning key, remote_wait
     const activatedLead = await env.srv.data.getLead('planner@gmail.com');
     assert.ok(activatedLead.keyId, 'later_host upgraded smoothly to an active pass key');
 
-    // 3) Remote Waitlist (/api/leads/waitlist)
+    // 3) Remote Waitlist (/api/leads/waitlist): sets waitlistOptIn=true, keeps marketingOptIn=false by default
     const waitRes = await req(env.url, '/api/leads/waitlist', {
       body: { email: 'remote.team@gmail.com', groupSize: '10-25' },
     });
@@ -460,16 +468,19 @@ test('P1 capture surfaces (team kit, later_host without burning key, remote_wait
     const waitLead = await env.srv.data.getLead('remoteteam@gmail.com');
     assert.equal(waitLead.leadType, 'remote_waitlist');
     assert.equal(waitLead.groupSize, '10-25');
+    assert.equal(waitLead.waitlistOptIn, true);
+    assert.equal(waitLead.marketingOptIn, false);
 
-    // 4) Campaign segment filters cover all new segments
+    // 4) Campaign segment filters cover all new segments (marketingOptIn enforced; waitlist allows single-purpose waitlistOptIn)
     const allLeads = [
       teamLead,
+      { email: 'team-optin@startup.io', marketingOptIn: true, leadSegment: 'team', leadType: 'team_kit' },
       { email: 'campus@gmail.com', marketingOptIn: true, leadSegment: 'campus', leadType: 'trial' },
       { email: 'later2@gmail.com', marketingOptIn: true, leadType: 'later_host' },
       waitLead,
       { email: 'guest@gmail.com', marketingOptIn: true, leadType: 'podium_guest' },
     ];
-    assert.deepEqual(selectCampaignRecipients({ segment: 'team_leads', leads: allLeads }).map((r) => r.email), ['people@startup.io']);
+    assert.deepEqual(selectCampaignRecipients({ segment: 'team_leads', leads: allLeads }).map((r) => r.email), ['team-optin@startup.io']);
     assert.deepEqual(selectCampaignRecipients({ segment: 'campus_venue', leads: allLeads }).map((r) => r.email), ['campus@gmail.com']);
     assert.deepEqual(selectCampaignRecipients({ segment: 'later_hosts', leads: allLeads }).map((r) => r.email), ['later2@gmail.com']);
     assert.deepEqual(selectCampaignRecipients({ segment: 'remote_waitlist', leads: allLeads }).map((r) => r.email), ['remote.team@gmail.com']);

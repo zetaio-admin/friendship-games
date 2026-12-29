@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Privacy Policy — Whisoo</title>
     <meta name="theme-color" content="#0C0B0A" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
     <script src="/js/shared/theme-boot.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,8 +28,14 @@
       }
       :root[data-theme='light'] {
         color-scheme: light;
-        --obsidian: #F5F0E6; --deck: #FFFFFF; --chalk: #12100E; --tungsten: #5B5349;
-        --brass: #B5730A; --crimson: #C62820; --hairline: rgba(18, 16, 14, 0.14);
+        --bg: #F5F0E6;
+        --surface: #FFFFFF;
+        --line: rgba(18, 16, 14, 0.14);
+        --line-2: rgba(18, 16, 14, 0.24);
+        --ink: #12100E;
+        --muted: #4C453D;
+        --dim: #6B6257;
+        --accent: #B5730A;
       }
       *, *::before, *::after { box-sizing: border-box; }
       body {
@@ -91,7 +97,7 @@
         <a class="back" href="/">← Back to Whisoo</a>
       </div>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: December 28, 2026</p>
+      <p class="updated">Last updated: December 30, 2026</p>
 
       <p>Whisoo is built to run party games without requiring player accounts, passwords, or tracking profiles. Here is the minimal data we process so your game night works smoothly.</p>
 
@@ -111,17 +117,23 @@
 
       <h2>2. Purchases, Free Host Pass &amp; email</h2>
       <p>When a host buys a prepaid pass through our payment partner (such as Gumroad), the payment provider acts as Merchant of Record and handles card details, billing address, and tax compliance under their own privacy policy. We receive only the order ID, product purchased, and buyer email address so we can mint and email your single-use host key(s).</p>
-      <p>When you request a <strong>Free Host Pass</strong>, we store your email address, optional phone/WhatsApp number (if you choose to share it), referral source (such as UTM parameters), and whether you opted in to marketing updates. We send your transactional Free Host Pass link plus up to two follow-up emails (a 24-hour expiry reminder if unused, and a next-day feedback check-in). Every email includes a <strong>1-click unsubscribe</strong> link, and marketing messages are sent only if you explicitly opt in.</p>
+      <p>When you request a <strong>Free Host Pass</strong>, we store your email address, optional phone/WhatsApp number (if you choose to share it), referral source (such as UTM parameters), and whether you explicitly opted in to marketing updates. Transactional emails are limited to delivering your Free Host Pass key and a single 24-hour expiry reminder if unused. Optional game-night tips, upgrade reminders, and new-game announcements are sent <strong>only if you explicitly opt in</strong>, and every email supports RFC 8058 <strong>1-click unsubscribe</strong>.</p>
 
-      <h2>3. Hidden Word AI clue scoring</h2>
+      <h2>3. Google Meet Add-on &amp; Zoom App</h2>
+      <ul>
+        <li><strong>Google Meet Add-on:</strong> Whisoo requests <strong>zero Google OAuth scopes</strong> and never accesses your Google Drive, Gmail, Calendar, contacts, or meeting audio/video. The add-on uses Google Meet’s collaboration state (<code>additionalData</code>) solely to share your active Whisoo room code and stage link with participants inside the call. Any use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
+        <li><strong>Zoom App:</strong> When opened inside Zoom, Whisoo transiently decrypts Zoom’s <code>x-zoom-app-context</code> header in server memory solely to identify the current meeting and panel state, uses <code>getUserContext().screenName</code> locally in your browser to pre-fill your display name, and stores a one-way SHA-256 hash of the active meeting UUID mapped to the room code for up to 6 hours (auto-deleted when the session ends or expires). OAuth install tokens are discarded immediately after exchange; Whisoo stores zero Zoom user PII or OAuth tokens and confirms immediate deletion via Zoom’s Data Compliance API upon <code>app_deauthorized</code>.</li>
+      </ul>
+
+      <h2>4. Hidden Word AI clue scoring</h2>
       <p>During <em>Hidden Word</em>, single clue words submitted by players may be sent to an embeddings API (such as OpenAI) solely to calculate semantic similarity percentages. No player names or personal information are sent.</p>
 
-      <h2>4. Retention &amp; deletion</h2>
+      <h2>5. Retention &amp; deletion</h2>
       <p>Closed session states and Winning Phrases are purged when sessions are deleted. If you would like your player record or purchase email deleted, email <a href="mailto:hello@whisoo.com">hello@whisoo.com</a> and we will remove it promptly.</p>
 
-      <h2>5. Contact</h2>
+      <h2>6. Contact</h2>
       <p>Questions about privacy? Email <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.</p>
     </main>
-    <script defer src="/js/shared/analytics.js?v=52"></script>
+    <script defer src="/js/shared/analytics.js?v=75"></script>
   </body>
 </html>

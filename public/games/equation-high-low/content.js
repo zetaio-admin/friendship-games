@@ -96,7 +96,7 @@ export function rulesSections() {
   return [
     {
       heading: 'The idea',
-      html: `<p><b>Equation High-Low</b> is a math-poker showdown inspired by <i>The Devil’s Plan</i>. Every hand, you receive <b>4 number cards</b> (1 hidden on your phone, 3 face-up on TV) and <b>math operators</b>. Bet poker-style across two streets, then secretly arrange your cards into an equation targeting <b>HIGH (closest to 20)</b>, <b>LOW (closest to 1)</b>, or <b>SWING (both!)</b>.</p>`,
+      html: `<p><b>Equation High-Low</b> is a high-stakes math-poker showdown. Every hand, you receive <b>4 number cards</b> (1 hidden on your phone, 3 face-up on TV) and <b>math operators</b>. Bet poker-style across two streets, then secretly arrange your cards into an equation targeting <b>HIGH (closest to 20)</b>, <b>LOW (closest to 1)</b>, or <b>SWING (both!)</b>.</p>`,
     },
     {
       heading: 'Cards, colors & special modifiers',
