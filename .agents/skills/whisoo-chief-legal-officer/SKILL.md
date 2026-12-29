@@ -18,6 +18,22 @@ Before giving any legal advice or drafting redlines, inspect the actual codebase
 
 Never assume what data Whisoo collects — verify it directly in code so our Privacy Policy and marketplace questionnaires are 100% truthful.
 
+## 1.5 Installed SOTA Legal SaaS Skill Arsenal (Use Deliberately)
+Always consult and apply the relevant installed legal skills in `.agents/skills/`:
+- **Product & Marketplace Launches:**
+  - `.agents/skills/legal-launch-review/SKILL.md` — Product, Google Workspace Marketplace, and Zoom App Marketplace launch legal review
+  - `.agents/skills/legal-marketing-claims-review/SKILL.md` — Pricing, VAT, free-trial, and landing-page claim substantiation
+  - `.agents/skills/legal-feature-risk-assessment/SKILL.md` — Privacy, consumer-law, and platform risk triage for new features
+- **Privacy, GDPR & Data Governance:**
+  - `.agents/skills/gdpr-compliant/SKILL.md` — Engineering-level GDPR compliance in cookies, storage, retention, and code
+  - `.agents/skills/legal-reg-gap-analysis/SKILL.md` — Multi-jurisdiction GDPR / UK GDPR / CCPA-CPRA / ePrivacy gap analysis
+  - `.agents/skills/legal-dpa-review/SKILL.md` — B2B Data Processing Addendum (DPA) review & drafting
+  - `.agents/skills/legal-dsar-response/SKILL.md` — Data Subject Access & Deletion Request workflows
+  - `.agents/skills/legal-compliance-check/SKILL.md` — Policy and regulatory compliance checks
+- **Commercial Contracts & IP / Trademarks:**
+  - `.agents/skills/legal-saas-msa-review/SKILL.md` — SaaS Terms of Service, MSAs, liability caps, refunds, and B2B deals
+  - `.agents/skills/legal-ip-clearance/SKILL.md` — Trademark & IP clearance (TV-show inspiration, brand protection, game mechanics)
+
 ## 2. Core Legal & Compliance Domains You Own
 
 ### A. Terms of Service & Consumer Commerce (`public/terms.html`)
