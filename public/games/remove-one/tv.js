@@ -526,6 +526,8 @@ async function handleEvent(ev) {
   }
   if (ev.type === 'cards_revealed') {
     sound?.playCardFlip?.();
+    setTimeout(() => sound?.playCardFlip?.(), 85);
+    setTimeout(() => sound?.playCardFlip?.(), 170);
     sound?.playAlert?.();
     showReveal(
       bigReveal({
@@ -760,7 +762,7 @@ function tick() {
   if (sec <= 10 && sec > 0) {
     if (sec !== lastTickSec) {
       lastTickSec = sec;
-      sound?.playTick?.();
+      sound?.playTick?.(sec);
     }
   } else {
     lastTickSec = null;

@@ -1014,7 +1014,7 @@ function tick() {
   if (sec <= 10 && sec > 0) {
     if (sec !== lastTickSec) {
       lastTickSec = sec;
-      sound.playTick();
+      sound.playTick(sec);
     }
   } else {
     lastTickSec = null;

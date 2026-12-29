@@ -758,8 +758,13 @@ async function handleEvent(ev) {
 async function revealClue(ev) {
   const band = scoreBand(ev.score);
   const hit = !ev.auto && ev.score >= (ev.threshold || 95);
-  if (hit) sound?.playStinger?.(true);
-  else sound?.playCardFlip?.();
+  if (typeof sound?.playProximityHit === 'function') {
+    sound.playProximityHit(ev.score, ev.threshold || 95);
+  } else if (hit) {
+    sound?.playStinger?.(true);
+  } else {
+    sound?.playCardFlip?.();
+  }
   const extra = `<div class="hw-rv-score tone-${band.key}">
       <b>${fmtScore(ev.score)}</b>
       <span>${esc(band.label)}${ev.auto ? ' · AUTO-REVEALED' : ''}</span>
@@ -1002,7 +1007,7 @@ function tick() {
   if (sec <= 10 && sec > 0) {
     if (sec !== lastTickSec) {
       lastTickSec = sec;
-      sound?.playTick?.();
+      sound?.playTick?.(sec);
     }
   } else {
     lastTickSec = null;

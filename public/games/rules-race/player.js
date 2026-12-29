@@ -1322,7 +1322,7 @@ function bindPlaying() {
         ctx?.toast?.(res?.error || 'The roll did not go through.', 'error');
         sfx('playLose');
       } else {
-        sfx('playLock');
+        sfx('playDiceRoll');
         vibe(20);
       }
       render();
@@ -1374,7 +1374,7 @@ function bindPlaying() {
         ctx?.toast?.(res?.error || 'Could not change the group rule.', 'error');
         sfx('playLose');
       } else {
-        sfx('playCheckpoint');
+        sfx('playGavel');
         vibe(22);
       }
       render();

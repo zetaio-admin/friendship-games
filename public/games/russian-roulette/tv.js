@@ -257,7 +257,8 @@ function update(p) {
     for (const ev of fresh) {
       if (ev.type === 'secret_action') {
         showHint('Secret chamber check performed');
-        sound?.playTick?.();
+        if (typeof sound?.playWhisperPing === 'function') sound.playWhisperPing();
+        else sound?.playTick?.();
       } else {
         queue.push(ev);
       }
@@ -342,8 +343,11 @@ async function handleEvent(ev) {
       chamberIndex: ev.chamberIndex,
     };
     renderDashboard(view);
-    sound?.playClick?.();
-    sound?.playStinger?.(true);
+    if (typeof sound?.playDryClick === 'function') sound.playDryClick();
+    else {
+      sound?.playClick?.();
+      sound?.playStinger?.(true);
+    }
     await wait(650);
     activeFx = null;
     renderDashboard(view);
@@ -359,7 +363,8 @@ async function handleEvent(ev) {
       chamberIndex: ev.chamberIndex,
     };
     renderDashboard(view);
-    sound?.playDeath?.('shot');
+    if (typeof sound?.playGunshot === 'function') sound.playGunshot();
+    else sound?.playDeath?.('shot');
     await wait(850);
 
     // Drama second: full-screen elimination card.
@@ -395,7 +400,8 @@ async function handleEvent(ev) {
       chamberIndex: null,
     };
     renderDashboard(view);
-    sound?.playCardFlip?.();
+    if (typeof sound?.playCylinderSpin === 'function') sound.playCylinderSpin();
+    else sound?.playCardFlip?.();
     await wait(850);
     activeFx = null;
     renderDashboard(payload.view);
@@ -410,7 +416,8 @@ async function handleEvent(ev) {
       chamberIndex: null,
     };
     renderDashboard(view);
-    sound?.playAlert?.();
+    if (typeof sound?.playGunPass === 'function') sound.playGunPass();
+    else sound?.playAlert?.();
     await wait(900);
     activeFx = null;
     renderDashboard(payload.view);
@@ -1025,7 +1032,7 @@ function tick() {
   if (v.step === 'turn' && sec <= 5 && sec > 0) {
     if (sec !== lastTickSec) {
       lastTickSec = sec;
-      sound?.playTick?.();
+      sound?.playTick?.(sec);
     }
   } else {
     lastTickSec = null;

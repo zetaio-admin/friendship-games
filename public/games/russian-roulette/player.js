@@ -546,7 +546,7 @@ function bindPlaying() {
       const type = btn.dataset.act;
       busy = true;
       render();
-      sfx(type === 'pull' ? 'playLock' : 'playSelect');
+      sfx(type === 'pull' ? 'playDryClick' : type === 'spin' ? 'playCylinderSpin' : type === 'peek' ? 'playWhisperPing' : 'playSelect');
       vibe(type === 'pull' ? 28 : 14);
       let res;
       try {
