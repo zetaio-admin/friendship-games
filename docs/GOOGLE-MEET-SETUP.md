@@ -37,7 +37,7 @@ gcloud workspace-add-ons deployments install whisoo-meet-staging
 ```
 Now open **Google Meet** (`meet.google.com/new`):
 1. Click **Activities** (bottom-right shapes icon) → **Whisoo (Staging)**.
-2. Click **Host a Game Night** → paste a staging host key minted from `staging.whisoo.com<ADMIN_PATH>` → create a session.
+2. Click **Host a Game** → paste a staging host key minted from `staging.whisoo.com<ADMIN_PATH>` → create a session.
 3. Click the brass **Broadcast TV to Everyone in Call** button → Whisoo's live TV stage appears natively on the Meet Main Stage for every participant!
 4. Every other participant in the call opens **Whisoo** from the prompt and automatically lands in `/play` with the room code pre-filled (or scans the QR code on the Main Stage with their phone).
 

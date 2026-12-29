@@ -1175,7 +1175,7 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     assert.ok(tv.closed);
     for (const p of players) {
       assert.ok(p.peer.closed);
-      assert.match(p.peer.closed, /Game night over/);
+      assert.match(p.peer.closed, /Session over/);
     }
   } finally {
     await env.close();

@@ -604,7 +604,7 @@ function renderPodiumRecapPng({ sessionName, winnerNames, winningPhrase, gamesPl
   // Session Title + Crown
   ctx.fillStyle = '#9B9286';
   ctx.font = '600 34px system-ui, -apple-system, sans-serif';
-  ctx.fillText(String(sessionName || 'Game Night').slice(0, 34), 110, 270);
+  ctx.fillText(String(sessionName || 'Whisoo Session').slice(0, 34), 110, 270);
 
   ctx.fillStyle = '#E6A83A';
   ctx.font = '700 30px ui-monospace, Menlo, monospace';
@@ -656,7 +656,7 @@ function renderPodiumRecapPng({ sessionName, winnerNames, winningPhrase, gamesPl
   ctx.fillText('LINEUP PLAYED', 110, statsY);
   statsY += 54;
   const uniqueGames = [...new Set((gamesPlayed || []).filter(Boolean))];
-  const gameList = uniqueGames.length ? uniqueGames.slice(0, 5).join('  ·  ') : 'Whisoo Mind-Game Night';
+  const gameList = uniqueGames.length ? uniqueGames.slice(0, 5).join('  ·  ') : 'Whisoo Mind-Games';
   ctx.fillStyle = '#DDD5C7';
   ctx.font = '600 36px system-ui, -apple-system, sans-serif';
   ctx.fillText(gameList.slice(0, 44), 110, statsY);
@@ -781,7 +781,7 @@ function renderFinal() {
         <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main final-main">
-        <div class="eyebrow">Game night over</div>
+        <div class="eyebrow">Session over</div>
         <h1>${myPlace ? `You finished <span class="final-place">#${esc(String(myPlace.rank))}</span>` : 'That’s a wrap'}</h1>
         <p class="final-points"><b>${esc(String(pts))} point${Math.abs(Number(pts)) === 1 ? '' : 's'} tonight</b>${you.globalPoints != null ? ` · ${esc(String(you.globalPoints))} all-time` : ''}</p>
         ${quoteCardHTML}

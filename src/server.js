@@ -2067,7 +2067,7 @@ export function createAppServer(options = {}) {
   async function startGameOnSession(session, gameId, { playerIds = null, tournamentMeta = null } = {}) {
     if (session.finalizedAt) return fail('The session has ended. Return to the lobby to play more games.');
     if (isSessionExpired(session)) {
-      return fail('This game night pass has expired. End the session to reveal final standings, or start a new pass.');
+      return fail('This host pass has expired. End the session to reveal final standings, or start a new pass.');
     }
     if (session.gameCode) return fail('A game is already running. Finish it first.');
     const mod = getGame(gameId);
@@ -2321,7 +2321,7 @@ export function createAppServer(options = {}) {
       const useTournament = !!action.tournamentMode;
       if (useTournament) {
         if (session.finalizedAt) return fail('The session has ended. Return to the lobby to play more games.');
-        if (isSessionExpired(session)) return fail('This game night pass has expired.');
+        if (isSessionExpired(session)) return fail('This host pass has expired.');
         if (session.gameCode) return fail('A game is already running. Finish it first.');
         const mod = getGame(gameId);
         if (!mod) return fail('Unknown game.');
@@ -2574,8 +2574,8 @@ export function createAppServer(options = {}) {
         const pts = winners[0].points;
         reason =
           winners.length === 1
-            ? `Game night over — ${winners[0].name} won with ${pts} point${pts === 1 ? '' : 's'}!`
-            : `Game night over — ${winners.map((w) => w.name).join(' & ')} tied for first with ${pts} point${pts === 1 ? '' : 's'}!`;
+            ? `Session over — ${winners[0].name} won with ${pts} point${pts === 1 ? '' : 's'}!`
+            : `Session over — ${winners.map((w) => w.name).join(' & ')} tied for first with ${pts} point${pts === 1 ? '' : 's'}!`;
       }
       await closeSessionInternal(session, { reason });
       return ok({ closed: true });
@@ -2960,11 +2960,11 @@ export function createAppServer(options = {}) {
       }
       clearCodeMisses(ip);
       if (session.finalizedAt) {
-        res.status(409).json({ ok: false, error: 'This game night has ended. Ask the host for a new session.' });
+        res.status(409).json({ ok: false, error: 'This session has ended. Ask the host for a new session.' });
         return;
       }
       if (isSessionExpired(session)) {
-        res.status(409).json({ ok: false, error: 'This game night pass has expired. Ask the host to open a new session.' });
+        res.status(409).json({ ok: false, error: 'This host pass has expired. Ask the host to open a new session.' });
         return;
       }
       const existingPlayerToken = playerTokenFromReq(req);
@@ -3114,7 +3114,7 @@ export function createAppServer(options = {}) {
         res.status(400).json({ ok: false, error: 'Recovery PIN must be 4 to 8 digits.' });
         return;
       }
-      let sessionName = normalizeName(req.body?.sessionName) || `${hostName}'s game night`;
+      let sessionName = normalizeName(req.body?.sessionName) || `${hostName}'s game`;
       const settings = await data.getSettings();
       let startingPoints = req.body?.startingPoints;
       if (startingPoints === undefined || startingPoints === null || startingPoints === '') {

@@ -408,7 +408,7 @@ function renderCreate() {
     <div class="auth-wrap">
       <header class="auth-head">
         <div class="eyebrow" style="display:inline-flex;align-items:center;gap:8px"><img src="/icons/whisoo.svg" alt="" width="24" height="24" style="border-radius:5px"><span>WHISOO · HOST DECK</span><button class="btn ghost small theme-btn-dash" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode" style="margin-left:6px">${themeIconFor()}</button></div>
-        <h1>Host a game night</h1>
+        <h1>Host a game</h1>
         <p>One room, one scoreboard — every Whisoo game included.</p>
       </header>
       ${
@@ -450,7 +450,7 @@ function renderCreate() {
             <input id="f-host" maxlength="24" placeholder="e.g. Alex" value="${esc(form.hostName)}" required>
           </label>
           <label class="field">Session name
-            <input id="f-session" maxlength="40" placeholder="e.g. Friday game night" value="${esc(form.sessionName)}">
+            <input id="f-session" maxlength="40" placeholder="e.g. Friday game or Team offsite" value="${esc(form.sessionName)}">
           </label>
         </div>
         <div class="setup-row">
@@ -463,7 +463,7 @@ function renderCreate() {
         </div>
         ${
           claimedKeys.length > 1
-            ? `<div class="claimed-bundle"><span class="eyebrow">Your bundle keys (${claimedKeys.length})</span><p class="hint" style="margin:4px 0 6px">Key #1 is prefilled above. Save your remaining keys for future game nights:</p>${claimedKeys
+            ? `<div class="claimed-bundle"><span class="eyebrow">Your bundle keys (${claimedKeys.length})</span><p class="hint" style="margin:4px 0 6px">Key #1 is prefilled above. Save your remaining keys for future sessions:</p>${claimedKeys
                 .map((k, i) => `<div class="cb-row"><span>#${i + 1}</span><code>${esc(k.id)}</code></div>`)
                 .join('')}</div>`
             : ''
@@ -728,7 +728,7 @@ function renderFinalView(p) {
         <div class="d-brand">
           <span class="d-mark final-mark">♛</span>
           <div>
-            <div class="eyebrow">GAME NIGHT OVER · SESSION ${esc(s.code)}</div>
+            <div class="eyebrow">SESSION OVER · ROOM ${esc(s.code)}</div>
             <h1>${esc(s.name)}</h1>
           </div>
         </div>
@@ -997,7 +997,7 @@ function renderSetupCard(p, s, games, selectedGameId, meta) {
   let reason;
   let canStart = true;
   if (s.expired) {
-    reason = 'This game night pass has expired. End the session to reveal final standings, or open a new pass.';
+    reason = 'This host pass has expired. End the session to reveal final standings, or open a new pass.';
     canStart = false;
   } else if (!meta) {
     reason = 'No games registered.';

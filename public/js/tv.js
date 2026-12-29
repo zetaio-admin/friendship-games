@@ -476,7 +476,7 @@ function showLanding(message = '') {
       <div class="tl-inner">
         <header class="tl-head">
           <div class="tl-bug">WHISOO · THE BIG SCREEN</div>
-          <h1 class="tl-title"><span>GAME NIGHT</span><em>IS LIVE</em></h1>
+          <h1 class="tl-title"><span>THE STAGE</span><em>IS LIVE</em></h1>
           <p class="tl-sub">Connect this TV to tonight’s session.</p>
         </header>
         <form id="tv-code-form" class="tv-code-card" autocomplete="off">
@@ -712,7 +712,7 @@ function showWaiting() {
       </header>
       <div class="ltv-grid tw-grid">
         <section class="ltv-join tw-join">
-          <div class="ltv-kicker">JOIN THE GAME NIGHT</div>
+          <div class="ltv-kicker">JOIN THE GAME</div>
           <div class="ltv-code" aria-label="Session code ${esc(s.code)}">${esc(s.code)}</div>
           <div class="ltv-qr"><img src="${esc(base)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=320" width="320" height="320" alt="QR code to join the session"></div>
           <div class="ltv-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</div>
