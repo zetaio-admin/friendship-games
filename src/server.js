@@ -2891,6 +2891,26 @@ export function createAppServer(options = {}) {
     res.json({ games: listGameMetas() });
   });
 
+  // Public embed / meeting plugin configuration (exposes ONLY non-secret public IDs).
+  api.get('/embed/config', (req, res) => {
+    const cloudProjectNumber = String(env.GOOGLE_CLOUD_PROJECT_NUMBER || '').trim();
+    const zoomClientId = String(env.ZOOM_CLIENT_ID || '').trim();
+    const proto = isSecureReq(req) ? 'https' : 'http';
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    res.json({
+      ok: true,
+      env: appEnv,
+      origin: host ? `${proto}://${host}` : '',
+      meet: {
+        cloudProjectNumber,
+        configured: /^\d{6,20}$/.test(cloudProjectNumber),
+      },
+      zoom: {
+        configured: !!zoomClientId,
+      },
+    });
+  });
+
   api.get(
     '/qr',
     wrap(async (req, res) => {
@@ -5219,6 +5239,9 @@ export function createAppServer(options = {}) {
     for (const page of ['play', 'tv', 'host', 'privacy', 'terms']) {
       app.get(`/${page}`, (req, res) => sendNoCacheHtml(res, `${page}.html`));
     }
+    // Phase 1 — Google Meet Add-on entry surfaces (Main Stage + Side Panel)
+    app.get('/embed/meet/sidepanel', (req, res) => sendNoCacheHtml(res, 'embed/meet/sidepanel.html'));
+    app.get('/embed/meet/mainstage', (req, res) => sendNoCacheHtml(res, 'embed/meet/mainstage.html'));
     // Never expose /admin.html via express.static; only serve admin console at
     // ADMIN_PATH (default /admin locally) and never on the marketing apex domain.
     app.get('/admin.html', (_req, res) => {

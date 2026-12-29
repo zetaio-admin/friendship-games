@@ -1,0 +1,18 @@
+{
+  "addOns": {
+    "common": {
+      "name": "Whisoo (Staging)",
+      "logoUrl": "https://staging.whisoo.com/icons/icon-192.png",
+      "useLocaleFromApp": true
+    },
+    "meet": {
+      "web": {
+        "sidePanelUri": "https://staging.whisoo.com/embed/meet/sidepanel",
+        "addOnOrigins": ["https://staging.whisoo.com"],
+        "darkModeLogoUrl": "https://staging.whisoo.com/icons/icon-192.png",
+        "logoUrl": "https://staging.whisoo.com/icons/icon-192.png",
+        "supportsScreenSharing": false
+      }
+    }
+  }
+}

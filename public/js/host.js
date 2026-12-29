@@ -148,12 +148,32 @@ function acceptState(p) {
   return true;
 }
 
+function notifyEmbedHostSession(session) {
+  if (!embedded || typeof window === 'undefined' || !window.parent || window.parent === window) return;
+  try {
+    if (session?.code && session?.tvToken) {
+      window.parent.postMessage(
+        {
+          type: 'whisoo:host-session',
+          code: session.code,
+          tvToken: session.tvToken,
+          sessionName: session.name || '',
+        },
+        location.origin,
+      );
+    } else {
+      window.parent.postMessage({ type: 'whisoo:host-session-closed' }, location.origin);
+    }
+  } catch {}
+}
+
 function applyHostState(p) {
   state = p;
   lastStateSig = stateSig(p);
   clockSkew = p.serverNow - Date.now();
   screen = 'dashboard';
   if (!state?.session?.hostLog) hostLogOpen = false;
+  notifyEmbedHostSession(p?.session || null);
   render();
 }
 
@@ -181,6 +201,7 @@ function wireSocket() {
   socket.on('host:no_session', () => {
     state = null;
     screen = 'create';
+    notifyEmbedHostSession(null);
     render();
   });
   socket.on('host:closed', (d) => {
@@ -190,6 +211,7 @@ function wireSocket() {
     lastEpoch = '';
     createError = d?.reason || 'Your session was closed.';
     screen = 'create';
+    notifyEmbedHostSession(null);
     reconnectSocket();
     render();
   });

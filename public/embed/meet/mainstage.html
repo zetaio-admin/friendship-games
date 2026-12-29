@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Whisoo — Google Meet Main Stage</title>
+    <meta name="theme-color" content="#0C0B0A" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/embed/meet/meet.css?v=57" />
+    <script src="https://www.gstatic.com/meetjs/addons/1.1.0/meet.addons.js"></script>
+  </head>
+  <body>
+    <main class="meet-ms-shell">
+      <div class="meet-standby" id="meet-standby">
+        <img src="/icons/whisoo-mark.svg" alt="" width="48" height="30" />
+        <span class="meet-kicker">WHISOO · GOOGLE MEET STAGE</span>
+        <h1 id="standby-title">Connecting to the live table…</h1>
+        <p id="standby-copy">
+          Waiting for the host to launch a Whisoo room from the Google Meet Side Panel.
+        </p>
+      </div>
+
+      <iframe
+        id="meet-tv-frame"
+        class="meet-frame"
+        title="Whisoo Live Broadcast TV Stage"
+        allow="autoplay"
+        hidden
+      ></iframe>
+    </main>
+
+    <script type="module" src="/embed/meet/mainstage.js?v=57"></script>
+  </body>
+</html>
