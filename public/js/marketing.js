@@ -7,6 +7,7 @@
 
 import { detectBase, apiGet, apiPost } from '/js/shared/conn.js';
 import { initTheme } from '/js/shared/theme.js';
+import { tGame, onLangChange } from '/js/shared/i18n.js';
 
 initTheme();
 
@@ -670,8 +671,8 @@ function renderDossier(gameId) {
   if (dossierCode) dossierCode.textContent = g.code;
   if (dossierPlayers) dossierPlayers.textContent = g.playersText;
   if (dossierDuration) dossierDuration.textContent = g.durationText;
-  if (dossierTitle) dossierTitle.textContent = g.title;
-  if (dossierDesc) dossierDesc.textContent = g.description;
+  if (dossierTitle) dossierTitle.textContent = tGame(g.id, 'title', g.title);
+  if (dossierDesc) dossierDesc.textContent = tGame(g.id, 'description', g.description);
   if (dossierTvSchematic) dossierTvSchematic.innerHTML = g.tvHtml;
   if (dossierTvCopy) dossierTvCopy.textContent = g.tvCopy;
   if (dossierPhoneSchematic) dossierPhoneSchematic.innerHTML = g.phoneHtml;
@@ -693,10 +694,10 @@ function renderLedgerRows() {
         <span class="ledger-ico" aria-hidden="true"><img src="${esc(gameIconUrl(g.id))}" alt="" width="30" height="30" loading="lazy"></span>
         <div class="ledger-main">
           <div class="ledger-title-line">
-            <span class="ledger-title"><span class="ledger-ch">${String(idx + 1).padStart(2, '0')}</span> ${esc(g.title)}</span>
+            <span class="ledger-title"><span class="ledger-ch">${String(idx + 1).padStart(2, '0')}</span> ${esc(tGame(g.id, 'title', g.title))}</span>
             <span class="ledger-dur">${esc(g.durationText)}</span>
           </div>
-          <span class="ledger-hook">${esc(g.tagline)}</span>
+          <span class="ledger-hook">${esc(tGame(g.id, 'tagline', g.tagline))}</span>
           <span class="ledger-players${g.isBig ? ' is-big' : ''}">${esc(g.playersText)}</span>
         </div>
       </button>`,
@@ -710,6 +711,11 @@ function renderLedgerRows() {
 
 renderLedgerRows();
 renderDossier(selectedGameId);
+
+onLangChange(() => {
+  renderLedgerRows();
+  renderDossier(selectedGameId);
+});
 
 async function hydrateGames() {
   try {

@@ -6,7 +6,8 @@ import { detectBase, makeSocket, forceReconnect, apiPost, emitAck, isEmbedded, s
 import { esc } from '/js/shared/util.js';
 import { initTooltips } from '/js/shared/tooltip.js';
 import { PhoneSound } from '/js/phone-sound.js';
-import { initTheme, themeIconFor } from '/js/shared/theme.js';
+import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
+import { tGame } from '/js/shared/i18n.js';
 
 initTooltips();
 initTheme();
@@ -333,7 +334,10 @@ function renderLanding() {
   app.innerHTML = `
     <main class="landing">
       <header class="landing-brand">
-        <div class="landing-bug">WHISOO</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%">
+          <div class="landing-bug">WHISOO</div>
+          <span data-lang-slot></span>
+        </div>
         <h1>Join the room</h1>
       </header>
       <form id="join-form" class="join-card" autocomplete="off">
@@ -351,6 +355,7 @@ function renderLanding() {
         <button class="btn primary big" id="join-btn" type="submit" ${landBusy ? 'disabled' : ''}>${landBusy ? 'Joining…' : 'Join'}</button>
       </form>
     </main>`;
+  refreshThemeUi();
   const form = document.getElementById('join-form');
   const codeInput = document.getElementById('code-input');
   const nameInput = document.getElementById('name-input');
@@ -449,13 +454,13 @@ function renderWaiting() {
     <div class="lobby-screen waiting-room" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}" data-game="${esc(gs?.gameId || '')}">
       <header class="topbar">
         <div class="brand-mini">WHISOO</div>
-        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
+        <div class="topbar-right"><span data-lang-slot></span>${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main waiting-main">
         <div class="waiting-hero">
           <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>${p.tournament?.status === 'active' ? `${esc(p.tournament.stageLabel)} · between heats` : 'Waiting for the host'}</span>
           <h1>You’re in, ${esc(you.name)}</h1>
-          <p class="waiting-sub">${gs ? `Next up: ${esc(gs.title)}` : 'Next game starts soon.'}</p>
+          <p class="waiting-sub">${gs ? `Next up: ${esc(tGame(gs.gameId, 'title', gs.title))}` : 'Next game starts soon.'}</p>
         </div>
         ${renderTournamentPhoneBanner(p.tournament, p.tournamentYou)}
         ${phraseCardHTML}
@@ -467,6 +472,7 @@ function renderWaiting() {
       </main>
     </div>`;
   syncSoundButtons();
+  refreshThemeUi();
 
   const editBtn = document.getElementById('waiting-phrase-edit');
   if (editBtn) {
@@ -790,6 +796,7 @@ function renderFinal() {
       </main>
     </div>`;
   syncSoundButtons();
+  refreshThemeUi();
 
   document.getElementById('podium-share-btn')?.addEventListener('click', async () => {
     const canvas = renderPodiumRecapPng({
@@ -986,6 +993,7 @@ function renderSpectator() {
       </main>
     </div>`;
   syncSoundButtons();
+  refreshThemeUi();
   document.getElementById('spec-rules-btn')?.addEventListener('click', async () => {
     const mod = await ensureGame(g.gameId);
     if (mod && typeof mod.showRules === 'function') mod.showRules({ playersCount: n });
@@ -1039,6 +1047,7 @@ async function renderBriefing(p, seq) {
       </main>
     </div>`;
   syncSoundButtons();
+  refreshThemeUi();
   if (first) {
     try {
       sound.playOpen?.();

@@ -2,6 +2,8 @@
 // Persists in localStorage (`whisoo_theme`), syncs across tabs, swaps dark/light
 // containerless Dual-OO marks, and drives every [data-theme-toggle] button.
 
+import { initI18n, refreshLangUi } from '/js/shared/i18n.js';
+
 const STORAGE_KEY = 'whisoo_theme';
 
 export const THEME_ICONS = {
@@ -73,6 +75,7 @@ let wired = false;
 export function initTheme() {
   syncThemeDom(getTheme());
   mountStagingBadge();
+  initI18n();
   if (wired) return;
   wired = true;
 
@@ -95,6 +98,7 @@ export function initTheme() {
 // Re-sync newly rendered DOM chunks (e.g. after innerHTML replacement)
 export function refreshThemeUi() {
   syncThemeDom(getTheme());
+  refreshLangUi();
 }
 
 // Show a discreet, unmistakable STAGING pill whenever browsing staging.whisoo.com

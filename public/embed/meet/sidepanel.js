@@ -5,6 +5,7 @@
 
 import { detectBase, apiGet } from '/js/shared/conn.js';
 import { initTheme } from '/js/shared/theme.js';
+import { t, getLang, onLangChange } from '/js/shared/i18n.js';
 
 initTheme();
 
@@ -63,12 +64,16 @@ function syncBroadcastBanner() {
   stageBannerEl.classList.toggle('is-live', stageLive);
   if (stageCodeEl) stageCodeEl.textContent = `ROOM ${activeRoom.code}`;
   if (stageStatusEl) {
-    stageStatusEl.textContent = stageLive ? 'TV LIVE ON MAIN STAGE' : 'ROOM READY FOR CALL';
+    stageStatusEl.textContent = stageLive ? t('meet.tvLive') : t('meet.roomReady');
   }
   if (btnBroadcastEl) {
-    btnBroadcastEl.textContent = stageLive ? 'Re-Sync TV to Main Stage' : 'Broadcast TV to Everyone in Call';
+    btnBroadcastEl.textContent = stageLive ? t('meet.resyncBtn') : t('meet.broadcastBtn');
   }
 }
+
+onLangChange(() => {
+  syncBroadcastBanner();
+});
 
 function openSurface(mode, roomCode = '') {
   meetMode = mode;
@@ -76,7 +81,7 @@ function openSurface(mode, roomCode = '') {
   if (frameEl) {
     frameEl.hidden = false;
     const code = roomCode || activeRoom?.code || '';
-    const qs = new URLSearchParams({ embed: 'meet' });
+    const qs = new URLSearchParams({ embed: 'meet', lang: getLang() });
     if (mode === 'play' && code) qs.set('session', code);
     const nameParam = (params.get('name') || '').trim();
     if (nameParam) qs.set('name', nameParam);
@@ -96,7 +101,7 @@ async function broadcastToMainStage() {
   if (!activeRoom?.code || !activeRoom?.tvToken) return;
   if (btnBroadcastEl) {
     btnBroadcastEl.disabled = true;
-    btnBroadcastEl.textContent = 'Launching TV Stage…';
+    btnBroadcastEl.textContent = t('meet.launching');
   }
   const payload = JSON.stringify({
     code: activeRoom.code,
@@ -114,16 +119,16 @@ async function broadcastToMainStage() {
         additionalData: payload,
       });
       stageLive = true;
-      setSdkStatus(`Broadcasted room ${activeRoom.code} to Main Stage.`);
+      setSdkStatus(t('meet.broadcasted', { code: activeRoom.code }));
     } else {
       // Preview / standalone browser fallback (outside Google Meet)
       stageLive = true;
       window.open(
-        `${mainStageUrl}?code=${encodeURIComponent(activeRoom.code)}&token=${encodeURIComponent(activeRoom.tvToken)}`,
+        `${mainStageUrl}?code=${encodeURIComponent(activeRoom.code)}&token=${encodeURIComponent(activeRoom.tvToken)}&lang=${encodeURIComponent(getLang())}`,
         '_blank',
         'noopener',
       );
-      setSdkStatus('Preview mode: opened Main Stage in a new tab.');
+      setSdkStatus(t('meet.previewTab'));
     }
   } catch (err) {
     setSdkStatus(`Could not open Main Stage: ${err?.message || 'Meet SDK error'}`, true);
@@ -172,7 +177,7 @@ async function bootMeetSidePanel() {
 
   const sdk = window.meet?.addon;
   if (!sdk || typeof sdk.createAddonSession !== 'function') {
-    setSdkStatus('Preview mode (open inside Google Meet for live Main Stage broadcast).');
+    setSdkStatus(t('meet.previewMode'));
     const qsCode = (params.get('session') || params.get('code') || '').trim().toUpperCase();
     if (qsCode) openSurface('play', qsCode);
     return;
@@ -186,7 +191,7 @@ async function bootMeetSidePanel() {
   try {
     const session = await sdk.createAddonSession({ cloudProjectNumber });
     sidePanelClient = await session.createSidePanelClient();
-    setSdkStatus('Connected to Google Meet.');
+    setSdkStatus(t('meet.connected'));
 
     // Auto-join guests/late joiners if a Host already started a Whisoo room in this call
     if (typeof sidePanelClient.getActivityStartingState === 'function') {
@@ -199,7 +204,7 @@ async function bootMeetSidePanel() {
     }
   } catch (err) {
     // Expected when opened directly in a normal browser tab outside Meet
-    setSdkStatus('Standalone preview mode (not inside an active Google Meet call).');
+    setSdkStatus(t('meet.standaloneMode'));
     const qsCode = (params.get('session') || params.get('code') || '').trim().toUpperCase();
     if (qsCode) openSurface('play', qsCode);
   }

@@ -5,6 +5,7 @@
 
 import { detectBase, apiGet } from '/js/shared/conn.js';
 import { initTheme } from '/js/shared/theme.js';
+import { t, getLang } from '/js/shared/i18n.js';
 
 initTheme();
 
@@ -34,7 +35,7 @@ function parseAdditionalData(raw) {
 
 function mountTvStage({ code, tvToken }) {
   if (!tvFrameEl || !code) return;
-  const qs = new URLSearchParams({ embed: 'meet', code });
+  const qs = new URLSearchParams({ embed: 'meet', code, lang: getLang() });
   if (tvToken) qs.set('token', tvToken);
   tvFrameEl.src = `/tv?${qs}`;
   tvFrameEl.hidden = false;
@@ -65,11 +66,11 @@ async function bootMeetMainStage() {
 
   const sdk = window.meet?.addon;
   if (!sdk || typeof sdk.createAddonSession !== 'function' || !cloudProjectNumber) {
-    if (standbyTitleEl) standbyTitleEl.textContent = 'Waiting for host broadcast';
+    if (standbyTitleEl) standbyTitleEl.textContent = t('meet.waitHostTitle');
     if (standbyCopyEl) {
       standbyCopyEl.textContent = !cloudProjectNumber
         ? 'Set GOOGLE_CLOUD_PROJECT_NUMBER in the server environment to enable Google Meet Main Stage.'
-        : 'Open Whisoo from the Google Meet Activities side panel to start a live game.';
+        : t('meet.waitHostCopy');
     }
     return;
   }
@@ -83,14 +84,14 @@ async function bootMeetMainStage() {
       mountTvStage(parsed);
       return;
     }
-    if (standbyTitleEl) standbyTitleEl.textContent = 'Room not started yet';
+    if (standbyTitleEl) standbyTitleEl.textContent = t('meet.notStartedTitle');
     if (standbyCopyEl) {
-      standbyCopyEl.textContent = 'Ask the host to click “Broadcast TV to Everyone in Call” in the Side Panel.';
+      standbyCopyEl.textContent = t('meet.notStartedCopy');
     }
   } catch {
-    if (standbyTitleEl) standbyTitleEl.textContent = 'Open inside Google Meet';
+    if (standbyTitleEl) standbyTitleEl.textContent = t('meet.openInMeetTitle');
     if (standbyCopyEl) {
-      standbyCopyEl.textContent = 'This stage runs automatically when launched from the Whisoo Google Meet Add-on.';
+      standbyCopyEl.textContent = t('meet.openInMeetCopy');
     }
   }
 }

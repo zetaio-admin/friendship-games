@@ -260,48 +260,48 @@
           </a>
           <div class="top-right">
             <button type="button" class="theme-btn" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode"></button>
-            <a class="back" href="/">← Back to Whisoo</a>
+            <a class="back" href="/" data-i18n="support.back">← Back to Whisoo</a>
           </div>
         </div>
 
-        <div class="kicker">Support &amp; Help Center</div>
-        <h1>How can we help?</h1>
-        <p class="lead">
+        <div class="kicker" data-i18n="support.kicker">Support &amp; Help Center</div>
+        <h1 data-i18n="support.title">How can we help?</h1>
+        <p class="lead" data-i18n="support.lead">
           Need help running a session on your living-room TV or inside Google Meet, recovering a host key, or planning a team offsite? Send us a note below or email us directly.
         </p>
 
         <div class="direct-strip">
-          <span>Direct email: <a href="mailto:hello@whisoo.com">hello@whisoo.com</a></span>
-          <span class="meta">Typical reply: within 24 hours (faster during active events)</span>
+          <span><span data-i18n="support.directEmail">Direct email:</span> <a href="mailto:hello@whisoo.com" data-no-i18n>hello@whisoo.com</a></span>
+          <span class="meta" data-i18n="support.sla">Typical reply: within 24 hours (faster during active events)</span>
         </div>
       </section>
 
       <div class="grid-2">
         <section class="card" aria-labelledby="contact-heading">
-          <h2 id="contact-heading">Send a message</h2>
+          <h2 id="contact-heading" data-i18n="support.formHeading">Send a message</h2>
           <form class="form" id="support-form" novalidate>
             <div class="field">
-              <label for="s-name">Your name</label>
+              <label for="s-name" data-i18n="support.name">Your name</label>
               <input id="s-name" name="name" maxlength="60" placeholder="Alex" required />
             </div>
             <div class="field">
-              <label for="s-email">Your email</label>
+              <label for="s-email" data-i18n="support.email">Your email</label>
               <input id="s-email" name="email" type="email" autocomplete="email" maxlength="160" placeholder="you@example.com" required />
             </div>
             <div class="field">
-              <label for="s-topic">Topic</label>
+              <label for="s-topic" data-i18n="support.topic">Topic</label>
               <select id="s-topic" name="topic">
-                <option value="google-meet">Google Meet Add-on</option>
-                <option value="host-pass">Host Pass / Billing / Receipt</option>
-                <option value="tv-setup">TV Pairing / Room Setup</option>
-                <option value="team-event">Team Offsite / Campus / Venue</option>
-                <option value="bug">Bug Report / Feedback</option>
-                <option value="other">Other</option>
+                <option value="google-meet" data-i18n="support.topicMeet">Google Meet Add-on</option>
+                <option value="host-pass" data-i18n="support.topicPass">Host Pass / Billing / Receipt</option>
+                <option value="tv-setup" data-i18n="support.topicTv">TV Pairing / Room Setup</option>
+                <option value="team-event" data-i18n="support.topicTeam">Team Offsite / Campus / Venue</option>
+                <option value="bug" data-i18n="support.topicBug">Bug Report / Feedback</option>
+                <option value="other" data-i18n="support.topicOther">Other</option>
               </select>
             </div>
             <div class="field">
-              <label for="s-message">Message</label>
-              <textarea id="s-message" name="message" maxlength="2000" placeholder="Tell us what happened, your room code (if any), or how we can help…" required></textarea>
+              <label for="s-message" data-i18n="support.message">Message</label>
+              <textarea id="s-message" name="message" maxlength="2000" data-i18n-placeholder="support.messagePh" placeholder="Tell us what happened, your room code (if any), or how we can help…" required></textarea>
             </div>
             <div class="hp" aria-hidden="true">
               <label for="s-website">Website</label>
@@ -309,39 +309,39 @@
             </div>
             <div class="status-box is-err" id="support-err" role="alert" hidden></div>
             <div class="status-box is-ok" id="support-ok" role="status" hidden></div>
-            <button type="submit" class="btn-submit" id="support-submit">Send Support Request</button>
+            <button type="submit" class="btn-submit" id="support-submit" data-i18n="support.submit">Send Support Request</button>
           </form>
         </section>
 
         <section class="card" aria-labelledby="quick-help-heading">
-          <h2 id="quick-help-heading">Quick answers</h2>
+          <h2 id="quick-help-heading" data-i18n="support.quickHeading">Quick answers</h2>
           <div class="help-list">
             <div class="help-item">
-              <h3>Using Whisoo in Google Meet</h3>
+              <h3 data-i18n="support.qMeetTitle">Using Whisoo in Google Meet</h3>
               <p>
                 Open <strong>Activities / Meeting tools → Whisoo</strong> inside an active call. Click <strong>Host a Game</strong> to create a room, then click <strong>Broadcast TV to Everyone in Call</strong> to put the shared stage on every participant’s screen.
               </p>
             </div>
             <div class="help-item">
-              <h3>Host phone died or switched device?</h3>
+              <h3 data-i18n="support.qPinTitle">Host phone died or switched device?</h3>
               <p>
                 Open <code>play.whisoo.com/host</code> on any other phone or laptop, click <strong>Use recovery PIN</strong>, and enter your room code + 4-digit Recovery PIN to resume hosting immediately.
               </p>
             </div>
             <div class="help-item">
-              <h3>TV Pairing Lock</h3>
+              <h3 data-i18n="support.qTvTitle">TV Pairing Lock</h3>
               <p>
                 Open your private host TV link from the Host Dashboard, or enter the room code on <code>play.whisoo.com/tv</code> and approve the 4-digit pairing code from your Host screen.
               </p>
             </div>
             <div class="help-item">
-              <h3>Didn’t receive your pass email?</h3>
+              <h3 data-i18n="support.qEmailTitle">Didn’t receive your pass email?</h3>
               <p>
                 Check Spam/Promotions for <strong>hello@mail.whisoo.com</strong>. Still missing? Message us on the left with your purchase email or order ID and we’ll resend your host key right away.
               </p>
             </div>
             <div class="help-item">
-              <h3>Data &amp; Privacy</h3>
+              <h3 data-i18n="support.qPrivacyTitle">Data &amp; Privacy</h3>
               <p>
                 Whisoo does not require player accounts or Google Drive/Gmail/Calendar access. Read our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.
               </p>
@@ -366,6 +366,7 @@
     <script type="module">
       import { detectBase, apiPost } from '/js/shared/conn.js';
       import { initTheme } from '/js/shared/theme.js';
+      import { t } from '/js/shared/i18n.js';
 
       initTheme();
       const yearEl = document.getElementById('year');
@@ -387,29 +388,29 @@
         const website = document.getElementById('s-website').value;
 
         if (!name || !email || !message) {
-          errBox.textContent = 'Please fill in your name, email, and message.';
+          errBox.textContent = t('support.errRequired');
           errBox.hidden = false;
           return;
         }
         btn.disabled = true;
-        btn.textContent = 'Sending…';
+        btn.textContent = t('support.sending');
         try {
           const base = await detectBase();
           const res = await apiPost(base, '/support/contact', { name, email, topic, message, website });
           if (!res.ok) {
-            errBox.textContent = res.error || 'Could not send right now. Please email hello@whisoo.com directly.';
+            errBox.textContent = res.error || t('support.errFailed');
             errBox.hidden = false;
             return;
           }
-          okBox.textContent = 'Message received! We’ll reply to ' + email + ' soon.';
+          okBox.textContent = t('support.ok', { email });
           okBox.hidden = false;
           form.reset();
         } catch {
-          errBox.textContent = 'Network error. Please email hello@whisoo.com directly.';
+          errBox.textContent = t('support.errNetwork');
           errBox.hidden = false;
         } finally {
           btn.disabled = false;
-          btn.textContent = 'Send Support Request';
+          btn.textContent = t('support.submit');
         }
       });
     </script>

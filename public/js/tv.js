@@ -15,6 +15,7 @@ import { esc } from '/js/shared/util.js';
 import { confetti } from '/js/shared/reveal.js';
 import { TvSound } from '/js/tv-sound.js';
 import { initTheme, refreshThemeUi, themeIconFor, toggleTheme } from '/js/shared/theme.js';
+import { tGame } from '/js/shared/i18n.js';
 
 initTheme();
 
@@ -706,7 +707,7 @@ function showWaiting() {
         <div class="ltv-count">
           <b>${members.length}</b>
           <span>player${members.length === 1 ? '' : 's'} in the room</span>
-          <em>${gs ? esc(gs.title) : 'No game selected'}</em>
+          <em>${gs ? esc(tGame(gs.gameId, 'title', gs.title)) : 'No game selected'}</em>
         </div>
       </header>
       <div class="ltv-grid tw-grid">

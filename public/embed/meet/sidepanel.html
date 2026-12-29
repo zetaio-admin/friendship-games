@@ -23,39 +23,42 @@
           <img src="/icons/whisoo-mark.svg" alt="" width="24" height="15" />
           <span>Whisoo</span>
         </div>
-        <div class="meet-tabs" id="meet-tabs" hidden>
-          <button type="button" class="meet-tab" id="tab-host" data-mode="host">Host</button>
-          <button type="button" class="meet-tab" id="tab-play" data-mode="play">Play</button>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span data-lang-slot></span>
+          <div class="meet-tabs" id="meet-tabs" hidden>
+            <button type="button" class="meet-tab" id="tab-host" data-mode="host" data-i18n="meet.tabHost">Host</button>
+            <button type="button" class="meet-tab" id="tab-play" data-mode="play" data-i18n="meet.tabPlay">Play</button>
+          </div>
         </div>
       </header>
 
       <!-- Shown automatically when host creates/resumes a room -->
       <section class="meet-stage-banner" id="stage-banner" hidden aria-live="polite">
         <div class="meet-stage-row">
-          <span><span class="meet-dot"></span><span id="stage-status-label">ROOM READY FOR CALL</span></span>
+          <span><span class="meet-dot"></span><span id="stage-status-label" data-i18n="meet.roomReady">ROOM READY FOR CALL</span></span>
           <span id="stage-room-code"></span>
         </div>
-        <button type="button" class="meet-btn meet-btn-brass" id="btn-broadcast-stage">
+        <button type="button" class="meet-btn meet-btn-brass" id="btn-broadcast-stage" data-i18n="meet.broadcastBtn">
           Broadcast TV to Everyone in Call
         </button>
       </section>
 
       <!-- Clean Launcher (before room is selected) -->
       <main class="meet-launcher" id="meet-launcher">
-        <span class="meet-kicker">GOOGLE MEET STAGE</span>
-        <h1>Play Whisoo right inside this call.</h1>
-        <p>
+        <span class="meet-kicker" data-i18n="meet.kicker">GOOGLE MEET STAGE</span>
+        <h1 data-i18n="meet.title">Play Whisoo right inside this call.</h1>
+        <p data-i18n="meet.copy">
           Put the live TV stage on everyone’s main screen while each player makes secret moves from their side panel or phone.
         </p>
         <div class="meet-launcher-actions">
-          <button type="button" class="meet-btn meet-btn-brass" id="btn-open-host">
+          <button type="button" class="meet-btn meet-btn-brass" id="btn-open-host" data-i18n="meet.hostBtn">
             Host a Game
           </button>
-          <button type="button" class="meet-btn meet-btn-outline" id="btn-open-play">
+          <button type="button" class="meet-btn meet-btn-outline" id="btn-open-play" data-i18n="meet.joinBtn">
             Join an Existing Room
           </button>
         </div>
-        <p class="meet-status-note" id="meet-sdk-status">Connecting to Google Meet…</p>
+        <p class="meet-status-note" id="meet-sdk-status" data-i18n="meet.connecting">Connecting to Google Meet…</p>
       </main>
 
       <!-- Embedded Whisoo Host / Player surface -->
@@ -68,6 +71,6 @@
       ></iframe>
     </div>
 
-    <script type="module" src="/embed/meet/sidepanel.js?v=57"></script>
+    <script type="module" src="/embed/meet/sidepanel.js?v=66"></script>
   </body>
 </html>
