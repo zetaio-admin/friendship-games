@@ -404,6 +404,9 @@ function renderCreate() {
   document.title = 'Host — Whisoo';
   const passHref = buyPassUrl();
   const trialHref = trialPassUrl();
+  const extAttrs = embedded ? ' target="_blank" rel="noopener noreferrer"' : '';
+  const playHref = embedded ? '/play?embed=meet' : '/play';
+  const supportHref = /^play\.whisoo\.com$/i.test(location.hostname) ? 'https://whisoo.com/support' : '/support';
   const onStaging = /^(staging|play-staging)\./i.test(location.hostname);
   app.innerHTML = `
     <div class="auth-wrap">
@@ -429,16 +432,16 @@ function renderCreate() {
             </div>`
           : `<div class="card auth-card host-pass-cta">
               <div class="hpc-copy">
-                <span class="pill">First night free</span>
+                <span class="pill">First session free</span>
                 <div>
                   <b>Need a host key?</b>
-                  <span>Try 1 night free (up to 8 players) or grab a prepaid pass from $5.99.</span>
+                  <span>Try 1 free session (up to 10 players) or grab a prepaid pass from $5.99.</span>
                 </div>
               </div>
               <div class="hpc-actions">
-                <a class="btn primary small" id="try-free-cta" href="${esc(trialHref)}">Try 1 Night Free</a>
-                <a class="btn ghost small" id="buy-pass-cta" href="${esc(passHref)}">Buy a Pass</a>
-                <a class="btn ghost small" href="/play">Join as Player</a>
+                <a class="btn primary small" id="try-free-cta" href="${esc(trialHref)}"${extAttrs}>Get Free Host Pass</a>
+                <a class="btn ghost small" id="buy-pass-cta" href="${esc(passHref)}"${extAttrs}>Buy a Pass</a>
+                <a class="btn ghost small" href="${esc(playHref)}">Join as Player</a>
               </div>
             </div>`
       }
@@ -494,7 +497,7 @@ function renderCreate() {
             : ''
         }
       </div>
-      <p class="hint" style="text-align:center;margin-top:14px">Need help? <a href="mailto:hello@whisoo.com">hello@whisoo.com</a></p>
+      <p class="hint" style="text-align:center;margin-top:14px">Need help? <a href="${esc(supportHref)}"${extAttrs}>Support Center</a> · <a href="mailto:hello@whisoo.com">hello@whisoo.com</a></p>
     </div>`;
 
   const fKey = document.getElementById('f-key');
