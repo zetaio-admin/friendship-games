@@ -45,7 +45,7 @@ export const TRACK_CHOICES = Object.freeze([20, 24, 28, 32]);
 // Old rooms/tests may still use these shorter track lengths; host setup only offers TRACK_CHOICES.
 const LEGACY_TRACK_CHOICES = Object.freeze([10, 14, 18]);
 export const TURN_SECOND_CHOICES = Object.freeze([30, 40, 60, 90]);
-export const OFFICE_SECOND_CHOICES = Object.freeze([20, 30, 40, 60]);
+export const OFFICE_SECOND_CHOICES = Object.freeze([45, 60, 90, 120]);
 export const PREP_SECOND_CHOICES = Object.freeze([60, 90, 120]);
 export const CHANGE_SECOND_CHOICES = Object.freeze([30, 60, 90, 120]);
 export const POINTS_PAYOUT = Object.freeze({
@@ -98,14 +98,14 @@ export const meta = {
     },
     {
       key: 'officeSeconds',
-      label: 'Office choice timer',
+      label: 'Office / Group rule timer',
       type: 'select',
-      default: 30,
+      default: 90,
       choices: [
-        { value: 20, label: '20 seconds' },
-        { value: 30, label: '30 seconds' },
-        { value: 40, label: '40 seconds' },
+        { value: 45, label: '45 seconds' },
         { value: 60, label: '60 seconds' },
+        { value: 90, label: '90 seconds' },
+        { value: 120, label: '2 minutes' },
       ],
     },
     {
@@ -255,7 +255,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   const requestedTrack = Number(options.trackLength);
   const trackLength = TRACK_CHOICES.includes(requestedTrack) || LEGACY_TRACK_CHOICES.includes(requestedTrack) ? requestedTrack : 20;
   const turnSeconds = TURN_SECOND_CHOICES.includes(Number(options.turnSeconds)) ? Number(options.turnSeconds) : 40;
-  const officeSeconds = OFFICE_SECOND_CHOICES.includes(Number(options.officeSeconds)) ? Number(options.officeSeconds) : 30;
+  const officeSeconds = OFFICE_SECOND_CHOICES.includes(Number(options.officeSeconds)) ? Number(options.officeSeconds) : 90;
   const prepSeconds = PREP_SECOND_CHOICES.includes(Number(options.prepSeconds)) ? Number(options.prepSeconds) : 90;
   const changeSeconds = CHANGE_SECOND_CHOICES.includes(Number(options.changeSeconds)) ? Number(options.changeSeconds) : 60;
   const offices = officeTilesFor(trackLength);
