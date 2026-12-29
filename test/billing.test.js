@@ -300,6 +300,21 @@ test('host-based root routing serves marketing.html on whisoo.com and redirects 
     assert.equal(terms.status, 200);
     assert.match(await terms.text(), /Terms of Service/);
 
+    const support = await fetch(env.url + '/support');
+    assert.equal(support.status, 200);
+    assert.match(await support.text(), /Support &amp; Contact/);
+
+    const contact = await fetch(env.url + '/contact');
+    assert.equal(contact.status, 200);
+
+    const supportPost = await fetch(env.url + '/api/support/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Alex', email: 'alex@example.com', topic: 'google-meet', message: 'Testing support form!' }),
+    });
+    assert.equal(supportPost.status, 200);
+    assert.equal((await supportPost.json()).ok, true);
+
     // Admin routes must NEVER be exposed on whisoo.com apex or via /admin.html
     const apexAdmin = await fetch(env.url + '/admin', { headers: { 'X-Forwarded-Host': 'whisoo.com' } });
     assert.equal(apexAdmin.status, 404);

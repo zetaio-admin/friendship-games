@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Support &amp; Contact — Whisoo</title>
+    <meta
+      name="description"
+      content="Get help with Whisoo — living-room TV setup, Google Meet Add-on, Host Recovery PIN, prepaid passes, and direct contact with our support team."
+    />
+    <meta name="theme-color" content="#0C0B0A" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0C0B0A;
+        --surface: #161412;
+        --surface-2: #1E1B18;
+        --line: rgba(244, 239, 228, 0.13);
+        --line-2: rgba(244, 239, 228, 0.24);
+        --ink: #F4EFE4;
+        --muted: #B7AEA0;
+        --dim: #9B9286;
+        --accent: #E6A83A;
+        --accent-ink: #0C0B0A;
+        --danger: #E03C31;
+        --ok: #2FB37E;
+        --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-editorial: 'Newsreader', Georgia, serif;
+        --font-ui: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --bg: #F5F0E6;
+        --surface: #FFFFFF;
+        --surface-2: #F0E9DC;
+        --line: rgba(18, 16, 14, 0.13);
+        --line-2: rgba(18, 16, 14, 0.24);
+        --ink: #12100E;
+        --muted: #4E473E;
+        --dim: #6A6156;
+        --accent: #B5730A;
+        --accent-ink: #FFFFFF;
+        --danger: #C62820;
+        --ok: #1E825A;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        font-family: var(--font-ui);
+        color: var(--ink);
+        background: var(--bg);
+        line-height: 1.6;
+        padding: 2rem 1rem 4rem;
+        -webkit-font-smoothing: antialiased;
+      }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .wrap {
+        width: min(860px, 100%);
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 1.85rem;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1.4rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        color: var(--ink);
+        text-decoration: none;
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 1.25rem;
+        letter-spacing: 0.01em;
+      }
+      .brand img { width: 32px; height: 20px; display: block; }
+      .top-right { display: inline-flex; align-items: center; gap: 12px; }
+      .back { color: var(--accent); text-decoration: none; font-weight: 700; font-size: 0.88rem; }
+      .back:hover { text-decoration: underline; }
+      .theme-btn {
+        width: 34px; height: 34px; border-radius: 5px;
+        border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink);
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      }
+      .kicker {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+        text-transform: uppercase;
+        margin-bottom: 0.4rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-family: var(--font-display);
+        font-size: clamp(2rem, 4vw, 2.65rem);
+        font-weight: 800;
+        line-height: 1.02;
+        letter-spacing: -0.015em;
+      }
+      .lead { margin: 0; color: var(--muted); font-size: 0.98rem; max-width: 62ch; }
+      .direct-strip {
+        margin-top: 1.25rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        align-items: center;
+        padding: 12px 14px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--accent);
+        border-radius: 6px;
+        font-size: 0.9rem;
+      }
+      .direct-strip a { color: var(--accent); font-weight: 700; text-decoration: none; }
+      .direct-strip a:hover { text-decoration: underline; }
+      .direct-strip .meta { font-family: var(--font-mono); font-size: 0.76rem; color: var(--dim); }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 1.5rem;
+        align-items: start;
+      }
+      h2 {
+        margin: 0 0 0.85rem;
+        font-family: var(--font-display);
+        font-size: 1.45rem;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+      .form { display: flex; flex-direction: column; gap: 12px; }
+      .field { display: flex; flex-direction: column; gap: 5px; }
+      .field label {
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--dim);
+      }
+      .field input, .field select, .field textarea {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--line-2);
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-ui);
+        font-size: 0.94rem;
+      }
+      .field textarea { min-height: 120px; resize: vertical; }
+      .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+      .btn-submit {
+        min-height: 44px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 6px;
+        background: #E6A83A;
+        color: #0C0B0A;
+        font-family: var(--font-ui);
+        font-weight: 700;
+        font-size: 0.95rem;
+        cursor: pointer;
+      }
+      .btn-submit:disabled { opacity: 0.65; cursor: wait; }
+      .status-box {
+        padding: 10px 12px;
+        border-radius: 6px;
+        font-size: 0.88rem;
+        line-height: 1.45;
+      }
+      .status-box.is-err {
+        background: rgba(224, 60, 49, 0.12);
+        border: 1px solid rgba(224, 60, 49, 0.45);
+        color: var(--danger);
+      }
+      .status-box.is-ok {
+        background: rgba(47, 179, 126, 0.12);
+        border: 1px solid rgba(47, 179, 126, 0.45);
+        color: var(--ok);
+      }
+
+      .help-list { display: flex; flex-direction: column; gap: 10px; }
+      .help-item {
+        padding: 12px 14px;
+        border-radius: 6px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+      }
+      .help-item h3 {
+        margin: 0 0 4px;
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: var(--ink);
+      }
+      .help-item p { margin: 0; font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+      code {
+        font-family: var(--font-mono);
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        padding: 1px 5px;
+        border-radius: 4px;
+        color: var(--ink);
+        font-size: 0.83em;
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px 18px;
+        font-size: 0.84rem;
+        color: var(--dim);
+        padding-inline: 4px;
+      }
+      .foot a { color: var(--muted); text-decoration: none; }
+      .foot a:hover { color: var(--accent); }
+      .foot-links { display: flex; flex-wrap: wrap; gap: 14px; }
+
+      @media (max-width: 760px) {
+        .grid-2 { grid-template-columns: 1fr; }
+        .card { padding: 1.35rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="card">
+        <div class="top">
+          <a class="brand" href="/">
+            <img src="/icons/whisoo-mark.svg" alt="" width="32" height="20" />
+            <span>Whisoo</span>
+          </a>
+          <div class="top-right">
+            <button type="button" class="theme-btn" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode"></button>
+            <a class="back" href="/">← Back to Whisoo</a>
+          </div>
+        </div>
+
+        <div class="kicker">Support &amp; Help Center</div>
+        <h1>How can we help?</h1>
+        <p class="lead">
+          Need help running a session on your living-room TV or inside Google Meet, recovering a host key, or planning a team offsite? Send us a note below or email us directly.
+        </p>
+
+        <div class="direct-strip">
+          <span>Direct email: <a href="mailto:hello@whisoo.com">hello@whisoo.com</a></span>
+          <span class="meta">Typical reply: within 24 hours (faster during active events)</span>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card" aria-labelledby="contact-heading">
+          <h2 id="contact-heading">Send a message</h2>
+          <form class="form" id="support-form" novalidate>
+            <div class="field">
+              <label for="s-name">Your name</label>
+              <input id="s-name" name="name" maxlength="60" placeholder="Alex" required />
+            </div>
+            <div class="field">
+              <label for="s-email">Your email</label>
+              <input id="s-email" name="email" type="email" autocomplete="email" maxlength="160" placeholder="you@example.com" required />
+            </div>
+            <div class="field">
+              <label for="s-topic">Topic</label>
+              <select id="s-topic" name="topic">
+                <option value="google-meet">Google Meet Add-on</option>
+                <option value="host-pass">Host Pass / Billing / Receipt</option>
+                <option value="tv-setup">TV Pairing / Room Setup</option>
+                <option value="team-event">Team Offsite / Campus / Venue</option>
+                <option value="bug">Bug Report / Feedback</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="s-message">Message</label>
+              <textarea id="s-message" name="message" maxlength="2000" placeholder="Tell us what happened, your room code (if any), or how we can help…" required></textarea>
+            </div>
+            <div class="hp" aria-hidden="true">
+              <label for="s-website">Website</label>
+              <input id="s-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+            <div class="status-box is-err" id="support-err" role="alert" hidden></div>
+            <div class="status-box is-ok" id="support-ok" role="status" hidden></div>
+            <button type="submit" class="btn-submit" id="support-submit">Send Support Request</button>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="quick-help-heading">
+          <h2 id="quick-help-heading">Quick answers</h2>
+          <div class="help-list">
+            <div class="help-item">
+              <h3>Using Whisoo in Google Meet</h3>
+              <p>
+                Open <strong>Activities / Meeting tools → Whisoo</strong> inside an active call. Click <strong>Host a Game</strong> to create a room, then click <strong>Broadcast TV to Everyone in Call</strong> to put the shared stage on every participant’s screen.
+              </p>
+            </div>
+            <div class="help-item">
+              <h3>Host phone died or switched device?</h3>
+              <p>
+                Open <code>play.whisoo.com/host</code> on any other phone or laptop, click <strong>Use recovery PIN</strong>, and enter your room code + 4-digit Recovery PIN to resume hosting immediately.
+              </p>
+            </div>
+            <div class="help-item">
+              <h3>TV Pairing Lock</h3>
+              <p>
+                Open your private host TV link from the Host Dashboard, or enter the room code on <code>play.whisoo.com/tv</code> and approve the 4-digit pairing code from your Host screen.
+              </p>
+            </div>
+            <div class="help-item">
+              <h3>Didn’t receive your pass email?</h3>
+              <p>
+                Check Spam/Promotions for <strong>hello@mail.whisoo.com</strong>. Still missing? Message us on the left with your purchase email or order ID and we’ll resend your host key right away.
+              </p>
+            </div>
+            <div class="help-item">
+              <h3>Data &amp; Privacy</h3>
+              <p>
+                Whisoo does not require player accounts or Google Drive/Gmail/Calendar access. Read our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="foot">
+        <span>© <span id="year">2026</span> Whisoo</span>
+        <nav class="foot-links" aria-label="Legal and links">
+          <a href="/">Home</a>
+          <a href="/host">Host</a>
+          <a href="/play">Join</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>
+        </nav>
+      </footer>
+    </main>
+
+    <script type="module">
+      import { detectBase, apiPost } from '/js/shared/conn.js';
+      import { initTheme } from '/js/shared/theme.js';
+
+      initTheme();
+      const yearEl = document.getElementById('year');
+      if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+      const form = document.getElementById('support-form');
+      const errBox = document.getElementById('support-err');
+      const okBox = document.getElementById('support-ok');
+      const btn = document.getElementById('support-submit');
+
+      form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errBox.hidden = true;
+        okBox.hidden = true;
+        const name = document.getElementById('s-name').value.trim();
+        const email = document.getElementById('s-email').value.trim();
+        const topic = document.getElementById('s-topic').value;
+        const message = document.getElementById('s-message').value.trim();
+        const website = document.getElementById('s-website').value;
+
+        if (!name || !email || !message) {
+          errBox.textContent = 'Please fill in your name, email, and message.';
+          errBox.hidden = false;
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+        try {
+          const base = await detectBase();
+          const res = await apiPost(base, '/support/contact', { name, email, topic, message, website });
+          if (!res.ok) {
+            errBox.textContent = res.error || 'Could not send right now. Please email hello@whisoo.com directly.';
+            errBox.hidden = false;
+            return;
+          }
+          okBox.textContent = 'Message received! We’ll reply to ' + email + ' soon.';
+          okBox.hidden = false;
+          form.reset();
+        } catch {
+          errBox.textContent = 'Network error. Please email hello@whisoo.com directly.';
+          errBox.hidden = false;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Send Support Request';
+        }
+      });
+    </script>
+  </body>
+</html>

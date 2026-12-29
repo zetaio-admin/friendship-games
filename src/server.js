@@ -69,6 +69,7 @@ import {
 import {
   CAMPAIGN_TEMPLATES,
   resendConfig,
+  sendResendEmail,
   syncResendContact,
   renderTemplate,
   selectCampaignRecipients,
@@ -2891,6 +2892,52 @@ export function createAppServer(options = {}) {
     res.json({ games: listGameMetas() });
   });
 
+  // Public support / contact form endpoint (delivers directly to REPLY_TO / hello@whisoo.com)
+  const supportRateMap = new Map();
+  api.post(
+    '/support/contact',
+    wrap(async (req, res) => {
+      if (String(req.body?.website || '').trim()) {
+        res.json({ ok: true });
+        return;
+      }
+      const name = String(req.body?.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
+      const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 160);
+      const topic = String(req.body?.topic || 'other').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || 'other';
+      const message = String(req.body?.message || '').trim().slice(0, 2000);
+      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || message.length < 4) {
+        res.status(400).json({ ok: false, error: 'Please enter a valid name, email, and message.' });
+        return;
+      }
+      const ip = clientIpFromReq(req);
+      const now = Date.now();
+      const recent = (supportRateMap.get(ip) || []).filter((t) => now - t < 60 * 60 * 1000);
+      if (recent.length >= 5) {
+        res.status(429).json({ ok: false, error: 'Too many requests — please email hello@whisoo.com directly.' });
+        return;
+      }
+      recent.push(now);
+      supportRateMap.set(ip, recent);
+
+      const supportTo = String(env.FOUNDER_ALERT_EMAIL || env.REPLY_TO || 'hello@whisoo.com').trim();
+      const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const subject = `[Whisoo Support · ${topic}] ${name}`;
+      const text = `From: ${name} <${email}>\nTopic: ${topic}\nIP: ${ip}\n\n${message}\n`;
+      const html = `<p><strong>From:</strong> ${escHtml(name)} &lt;${escHtml(email)}&gt;<br><strong>Topic:</strong> ${escHtml(topic)}</p><pre style="white-space:pre-wrap;font-family:sans-serif;background:#f5f0e6;padding:12px;border-radius:6px">${escHtml(message)}</pre>`;
+      const mail = await sendResendEmail({
+        to: supportTo,
+        replyTo: email,
+        subject,
+        html,
+        text,
+        env,
+        fetchImpl,
+      });
+      log(`[support] ${topic} from ${email} (sent=${!!mail.sent})`);
+      res.json({ ok: true, delivered: !!mail.sent });
+    }),
+  );
+
   // Public embed / meeting plugin configuration (exposes ONLY non-secret public IDs).
   api.get('/embed/config', (req, res) => {
     const cloudProjectNumber = String(env.GOOGLE_CLOUD_PROJECT_NUMBER || '').trim();
@@ -5236,9 +5283,10 @@ export function createAppServer(options = {}) {
       res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
       res.sendFile(path.join(PUBLIC_DIR, file));
     };
-    for (const page of ['play', 'tv', 'host', 'privacy', 'terms']) {
+    for (const page of ['play', 'tv', 'host', 'privacy', 'terms', 'support']) {
       app.get(`/${page}`, (req, res) => sendNoCacheHtml(res, `${page}.html`));
     }
+    app.get('/contact', (req, res) => sendNoCacheHtml(res, 'support.html'));
     // Phase 1 — Google Meet Add-on entry surfaces (Main Stage + Side Panel)
     app.get('/embed/meet/sidepanel', (req, res) => sendNoCacheHtml(res, 'embed/meet/sidepanel.html'));
     app.get('/embed/meet/mainstage', (req, res) => sendNoCacheHtml(res, 'embed/meet/mainstage.html'));
