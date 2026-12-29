@@ -1209,9 +1209,10 @@ export function createAppServer(options = {}) {
     clearRoomTimer(room);
     const st = room.gameState;
     if (!st || room.phase !== 'playing' || st.ended) return;
-    // Test-bench rooms with a human seat never auto-resolve on the clock:
+    // Test-bench rooms with a human seat never auto-resolve player turns on the clock:
     // bots wait their turns, and the human (or host force) drives every step.
-    if (room.sandbox && [...room.players.values()].some((p) => !p.bot)) return;
+    // Exception: sequential resolution beats (`step === 'resolving'`) always auto-tick.
+    if (room.sandbox && st.step !== 'resolving' && [...room.players.values()].some((p) => !p.bot)) return;
     const t = st.timer;
     if (!t || t.paused || !t.endsAt) return;
     const delay = Math.max(0, t.endsAt - Date.now());
@@ -2103,6 +2104,11 @@ export function createAppServer(options = {}) {
     // Give engines that ask for it a public description of the similarity scorer
     // (Hidden Word shows it on the TV/phone); never persisted into session options.
     const createOptions = { ...options };
+    if (session.sandbox && session.botSpeed === 'fast') {
+      // Fast sandbox rooms speed up sequential resolution beats (automated socket
+      // tests with tiny testTiming still exercise the real resolving state machine).
+      createOptions.beatScale = TEST_TIMING.stepMs <= 20 ? 0.005 : 0.25;
+    }
     if (similarity && typeof similarity.describe === 'function') createOptions.scorerInfo = similarity.describe();
     if (Array.isArray(session.usedWords?.[gameId]) && session.usedWords[gameId].length) {
       createOptions.usedWords = session.usedWords[gameId];

@@ -53,6 +53,8 @@ let prevPositions = new Map();
 let rollPulse = null;
 let rollPulseTimer = null;
 let finishingPlayerId = null;
+let finishingTimer = null;
+let lastBeatKey = '';
 let lastSoundRoll = '';
 let resultShownFor = '';
 
@@ -147,6 +149,9 @@ function resetAll() {
   if (rollPulseTimer) clearTimeout(rollPulseTimer);
   rollPulseTimer = null;
   finishingPlayerId = null;
+  if (finishingTimer) clearTimeout(finishingTimer);
+  finishingTimer = null;
+  lastBeatKey = '';
   lastSoundRoll = '';
   resultShownFor = '';
 }
@@ -167,6 +172,8 @@ function unmount() {
   layoutRaf = null;
   if (rollPulseTimer) clearTimeout(rollPulseTimer);
   rollPulseTimer = null;
+  if (finishingTimer) clearTimeout(finishingTimer);
+  finishingTimer = null;
   if (revealWaitTimer) clearTimeout(revealWaitTimer);
   revealWaitTimer = null;
   cancelReveal();
@@ -269,33 +276,90 @@ function update(p) {
     return;
   }
 
-  // Race ended while we may still have queued actions to show sequentially.
+  // Race ended.
   if (view.phase === 'ended' || room.phase === 'ended') {
-    const fresh = takeFreshEvents(view);
-    liveView = view;
-    if (fresh.length || presenting || presentQueue.length) {
-      for (const ev of fresh) presentQueue.push(ev);
-      pendingEndView = view;
-      ensurePresenter();
-    } else {
-      enterEnded(view, room);
-    }
+    takeFreshEvents(view);
+    enterEnded(view, room);
     return;
   }
 
   const fresh = takeFreshEvents(view);
   liveView = view;
-  if (!shownView) shownView = cloneView(view);
-  if (fresh.length) {
-    for (const ev of fresh) presentQueue.push(ev);
-    ensurePresenter();
-  } else if (!presenting) {
-    // Idle: sync with the authoritative view (timers, pending office choice, …).
-    shownView = liveView;
-    callout = null;
-    renderGame(shownView);
-    scheduleLayout();
+  shownView = view;
+  callout = null;
+
+  // Trigger audio + finish/group-rule dramatic beats without stalling server-timed resolution.
+  const res = view.step === 'resolving' ? view.resolving : null;
+  const beatKey = res ? `${res.id}:${res.beatSeq}` : '';
+  if (res && beatKey !== lastBeatKey) {
+    lastBeatKey = beatKey;
+    if (res.kind === 'roll') {
+      rollPulse = { at: Date.now(), key: beatKey };
+      if (typeof sound?.playDiceRoll === 'function') sound.playDiceRoll(res.roll?.face);
+      else sound?.playDraw?.();
+      if (res.roll?.outcome === 'imprisoned') {
+        setTimeout(() => {
+          if (typeof sound?.playSabotage === 'function') sound.playSabotage();
+          else sound?.playStinger?.(false);
+        }, 280);
+      } else if (res.roll?.outcome === 'escaped' || res.roll?.outcome === 'finished' || res.roll?.outcome === 'ticket_escaped') {
+        setTimeout(() => sound?.playCheckpoint?.(), 260);
+      }
+    } else if (res.kind === 'group' || res.kind === 'meta_group') {
+      if (res.deltaTone === 'crimson') {
+        if (typeof sound?.playSabotage === 'function') sound.playSabotage();
+        else sound?.playStinger?.(false);
+      } else if (typeof sound?.playGavel === 'function') {
+        sound.playGavel();
+      } else {
+        sound?.playAlert?.();
+      }
+    } else if (res.kind === 'personal') {
+      if (res.overriddenByGroup) {
+        if (typeof sound?.playGavel === 'function') sound.playGavel();
+        else sound?.playStinger?.(false);
+      } else if (res.deltaTone === 'crimson') {
+        if (typeof sound?.playSabotage === 'function') sound.playSabotage();
+        else sound?.playAlert?.();
+      } else {
+        sound?.playAlert?.();
+      }
+    }
+  } else if (!res) {
+    lastBeatKey = '';
   }
+
+  for (const ev of fresh) {
+    if (ev.type === 'race_started') sound?.playRoundStart?.();
+    else if (ev.type === 'rule_change_opened') sound?.playAlert?.();
+    else if (ev.type === 'rule_change_closed') sound?.playStinger?.(true);
+    else if (ev.type === 'office_landed') {
+      if (typeof sound?.playGavel === 'function') sound.playGavel();
+      else sound?.playAlert?.();
+    } else if (ev.type === 'player_finished') {
+      sound?.playCheckpoint?.();
+      finishingPlayerId = ev.playerId || null;
+      if (finishingTimer) clearTimeout(finishingTimer);
+      finishingTimer = setTimeout(() => {
+        finishingPlayerId = null;
+        if (shownView) {
+          renderGame(shownView);
+          scheduleLayout();
+        }
+      }, 900);
+    } else if (ev.type === 'group_rule_changed') {
+      sound?.playStageSlam?.();
+      if (typeof sound?.playGavel === 'function') sound.playGavel();
+      else sound?.playAlert?.();
+      showReveal(groupRuleRevealHTML(view, ev), 'spot', true);
+      waitReveal(2400).then(() => {
+        hideReveal();
+      });
+    }
+  }
+
+  renderGame(shownView);
+  scheduleLayout();
 }
 
 // ---------------------------------------------------------------------------
@@ -980,7 +1044,7 @@ function positionTokens() {
   // Spacing in rem so the 1920 TV (larger rem) never packs tokens on top of
   // each other or their name plates; dense groups hide names and use a tight grid.
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const currentShown = view.step === 'turn' || view.step === 'office';
+  const currentShown = view.step === 'turn' || view.step === 'resolving' || view.step === 'office';
   for (const [key, list] of groups.entries()) {
     let rect = null;
     if (key === 'prison') {
@@ -1042,7 +1106,36 @@ function scheduleLayout() {
   });
 }
 
-function centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCount, activeCount, rollAt }) {
+function rollPinHTML(roll, players, stepBadge = '') {
+  if (!roll) return '';
+  const roller = (players || []).find((p) => p.id === roll.playerId) || null;
+  const seatNum = roll.seat ?? roller?.seat ?? null;
+  const color = seatNum != null ? TOKEN_COLORS[(seatNum - 1) % TOKEN_COLORS.length] : 'spot';
+  const movedTxt =
+    Number.isFinite(roll.from) && Number.isFinite(roll.to) && roll.to !== roll.from
+      ? ` <span class="rr-pin-move">(Tile ${roll.from} → ${roll.to})</span>`
+      : roll.outcome === 'imprisoned'
+        ? ' <span class="rr-pin-move">(Prison)</span>'
+        : roll.outcome === 'safe_start'
+          ? ' <span class="rr-pin-move">(Safe on START)</span>'
+          : roll.outcome === 'escaped' || roll.outcome === 'ticket_escaped'
+            ? ' <span class="rr-pin-move">(Escaped!)</span>'
+            : '';
+  const actionTxt = roll.outcome === 'ticket_escaped' ? 'TICKET ESCAPE' : `ROLLED ${faceLabel(roll.face)}`;
+  return `<div class="rr-roll-pin">
+    <span class="rr-pin-kicker">${roll.extra ? 'BONUS ROLL' : 'RECENT ROLL'}</span>
+    <span class="rr-pin-die">${dieFaceHTML(roll.face)}</span>
+    <span class="rr-pin-who">
+      ${seatNum != null ? `<span class="rr-pin-seat rr-tok-${color}">#${seatNum}</span>` : ''}
+      <b>${esc(roll.playerName || '')}</b>
+      <span class="rr-pin-sep">·</span>
+      <span class="rr-pin-face">${esc(actionTxt)}</span>${movedTxt}
+    </span>
+    ${stepBadge ? `<span class="rr-pin-step">${esc(stepBadge)}</span>` : ''}
+  </div>`;
+}
+
+function centerStageHTML(view, { isPrep, isChange, isResolving, isOffice, decidedCount, activeCount, rollAt }) {
   const players = view.players || [];
   const lr = view.lastRoll;
   const meta = viewRoundMeta(view);
@@ -1069,51 +1162,116 @@ function centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCoun
       </div>
     </div>`;
   }
-  if (isWait) {
-    const completed = meta.roundNumber;
-    return `<div class="rr-center-idle">
-      ${idleDie}
-      <div class="rr-center-who">
-        <span class="rr-center-kicker">ROUND ${completed} COMPLETE</span>
-        <b class="rr-center-title">WAITING FOR HOST</b>
-        <span class="rr-center-result">Every racer took their turn · host starts Round ${meta.nextRound}</span>
-      </div>
-    </div>`;
-  }
-  if (lr) {
-    const roller = players.find((p) => p.id === lr.playerId) || null;
-    const tone = lr.face === 'prison' ? 'flame' : lr.face === 'escape' ? 'sky' : 'spot';
-    const color = roller ? TOKEN_COLORS[(roller.seat - 1) % TOKEN_COLORS.length] : 'spot';
-    const seat = roller?.seat != null ? `<span class="rr-center-seat rr-tok-${color}">#${roller.seat}</span>` : '';
-    const bigFace = dieFaceHTML(lr.face, rollAt ? 'is-rolling' : 'is-result');
-    return `<div class="rr-center-roll tone-${tone}">
-      <div class="rr-center-die">${bigFace}</div>
-      <div class="rr-center-who">
-        <span class="rr-center-kicker">${lr.extra ? 'BONUS ROLL' : 'LATEST ROLL'}</span>
-        <div class="rr-center-player">
-          <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
-          <b>${esc(lr.playerName)}</b>
-          ${seat}
+  if (isResolving && view.resolving) {
+    const res = view.resolving;
+    const beatMs = Math.max(150, Number(res.durationMs) || 2200);
+    const beatBar = `<div class="rr-beat-bar" data-beat-seq="${esc(res.beatSeq)}" style="--beat-ms:${beatMs}ms"><i></i></div>`;
+    // Beat 0: Bold roll reveal (100% of center stage)
+    if (res.kind === 'roll') {
+      const roll = res.roll || {};
+      const roller = players.find((p) => p.id === roll.playerId) || null;
+      const seatNum = roll.seat ?? roller?.seat ?? 1;
+      const color = TOKEN_COLORS[(seatNum - 1) % TOKEN_COLORS.length];
+      const tone =
+        roll.outcome === 'imprisoned' || roll.outcome === 'stayed_prison'
+          ? 'flame'
+          : roll.outcome === 'escaped' || roll.outcome === 'ticket_escaped' || roll.outcome === 'safe_start'
+            ? 'sky'
+            : roll.outcome === 'finished'
+              ? 'mint'
+              : 'spot';
+      const bigFace = dieFaceHTML(roll.face, rollAt ? 'is-rolling' : 'is-result');
+      return `<div class="rr-center-roll rr-roll-beat tone-${tone}" data-beat-seq="${esc(res.beatSeq)}">
+        <div class="rr-center-die">${bigFace}</div>
+        <div class="rr-center-who">
+          <span class="rr-center-kicker">${roll.extra ? 'BONUS ROLL' : `ROUND ${meta.roundNumber} · TURN ${meta.turnNumber}/${meta.turnTotal}`}</span>
+          <div class="rr-center-player">
+            <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
+            <b>${esc(roll.playerName || '')}</b>
+            <span class="rr-center-seat rr-tok-${color}">#${seatNum}</span>
+          </div>
+          <b class="rr-beat-headline">${esc(res.headline || `ROLLED ${faceLabel(roll.face)}`)}</b>
+          ${res.deltaLabel ? `<span class="rr-delta-pill tone-${esc(res.deltaTone || 'spot')}">${esc(res.deltaLabel)}</span>` : ''}
+          ${res.stepTotal > 0 ? `<span class="rr-beat-next-hint">${res.stepTotal} rule${res.stepTotal === 1 ? '' : 's'} resolving next…</span>` : ''}
         </div>
-        <span class="rr-center-result">rolled <b>${esc(faceLabel(lr.face))}</b>${lr.extra ? ' <em>· bonus roll</em>' : ''}</span>
+        ${beatBar}
+      </div>`;
+    }
+    // Beats 1..N: Persistent top RECENT ROLL dock + sequential Group / Personal card
+    const isGroup = res.kind === 'group' || res.kind === 'meta_group';
+    const stepBadge = res.stepTotal > 0 ? `STEP ${res.stepIndex} / ${res.stepTotal}` : '';
+    const ownerColor = res.ownerSeat != null ? TOKEN_COLORS[(res.ownerSeat - 1) % TOKEN_COLORS.length] : 'spot';
+    const targetColor = res.targetSeat != null ? TOKEN_COLORS[(res.targetSeat - 1) % TOKEN_COLORS.length] : 'spot';
+    const sweepHTML = res.sweep?.seats?.length
+      ? `<div class="rr-seat-rail" aria-label="Resolution seat order">${res.sweep.seats
+          .map(
+            (s) =>
+              `<span class="rr-rail-seat is-${esc(s.status)}">#${s.seat}${s.status === 'done' ? ' ✓' : s.status === 'active' ? ' ●' : ''}</span>`,
+          )
+          .join('')}</div>`
+      : '';
+    const badgeHTML = isGroup
+      ? `<span class="rr-res-badge is-group">${res.triggeredByPersonalRule ? 'GROUP RULE COUNTER' : 'GROUP RULE'} · ${esc(stepBadge)}</span>`
+      : `<span class="rr-res-badge is-personal rr-tok-${ownerColor}">PERSONAL RULE · ${esc(stepBadge)}</span>
+         ${res.overriddenByGroup ? '<span class="rr-res-tag is-override">GROUP RULE OVERRIDES PERSONAL</span>' : '<span class="rr-res-tag is-secret">SECRET RULE</span>'}`;
+    const bodyHTML = isGroup
+      ? `<p class="rr-resolve-quote">“${esc(res.ruleText || '')}”</p>
+         ${sweepHTML}
+         ${res.targetName ? `<div class="rr-resolve-target"><span class="rr-pin-seat rr-tok-${targetColor}">#${res.targetSeat ?? '?'}</span><b>${esc(res.targetName)}</b></div>` : ''}`
+      : `<div class="rr-resolve-owner">
+           <span class="rr-center-cameo rr-tok-${ownerColor}">${RACER_ICON}</span>
+           <b class="rr-resolve-headline">${esc(res.headline || '')}</b>
+         </div>
+         ${res.targetId && res.targetId !== res.ownerId && res.targetName ? `<div class="rr-resolve-target">Target: <span class="rr-pin-seat rr-tok-${targetColor}">#${res.targetSeat ?? '?'}</span><b>${esc(res.targetName)}</b></div>` : ''}`;
+    return `<div class="rr-resolve-stack" data-beat-seq="${esc(res.beatSeq)}">
+      ${rollPinHTML(res.roll, players, stepBadge)}
+      <div class="rr-resolve-card ${isGroup ? 'is-group' : 'is-personal'}${res.overriddenByGroup ? ' is-override' : ''}">
+        <div class="rr-resolve-top">${badgeHTML}</div>
+        <div class="rr-resolve-body">${bodyHTML}</div>
+        ${res.deltaLabel ? `<div class="rr-delta-pill tone-${esc(res.deltaTone || 'spot')}">${esc(res.deltaLabel)}</div>` : ''}
+        ${beatBar}
       </div>
     </div>`;
   }
-  // No roll yet in the race (or a fresh turn with no roll): show the player about to roll.
+  // Active turn / office choice: show next roller clearly AND keep the recent roll pinned on top if one occurred!
   const cur = players.find((p) => p.id === view.currentPlayerId) || null;
   if (cur && !isOffice) {
     const color = TOKEN_COLORS[(cur.seat - 1) % TOKEN_COLORS.length];
-    return `<div class="rr-center-idle">
-      ${idleDie}
-      <div class="rr-center-who">
-        <span class="rr-center-kicker">ROUND ${meta.roundNumber} · TURN ${meta.turnNumber}/${meta.turnTotal}</span>
-        <b class="rr-center-title">NOW TO ROLL${cur.inPrison ? ' · IN PRISON' : ''}</b>
-        <div class="rr-center-player rr-center-player-next">
-          <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
-          <b>${esc(cur.name)}</b>
-          <span class="rr-center-seat rr-tok-${color}">#${cur.seat}</span>
+    const recentPin = lr ? rollPinHTML(lr, players, '') : '';
+    return `<div class="rr-turn-stack">
+      ${recentPin}
+      <div class="rr-center-idle">
+        ${idleDie}
+        <div class="rr-center-who">
+          <span class="rr-center-kicker">ROUND ${meta.roundNumber} · TURN ${meta.turnNumber}/${meta.turnTotal}</span>
+          <b class="rr-center-title">NOW TO ROLL${cur.inPrison ? ' · IN PRISON' : ''}</b>
+          <div class="rr-center-player rr-center-player-next">
+            <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
+            <b>${esc(cur.name)}</b>
+            <span class="rr-center-seat rr-tok-${color}">#${cur.seat}</span>
+          </div>
+          <span class="rr-center-result">tile ${cur.pos} / ${view.trackLength} · ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'}</span>
         </div>
-        <span class="rr-center-result">tile ${cur.pos} / ${view.trackLength} · ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'}</span>
+      </div>
+    </div>`;
+  }
+  if (isOffice && cur) {
+    const color = TOKEN_COLORS[(cur.seat - 1) % TOKEN_COLORS.length];
+    const recentPin = lr ? rollPinHTML(lr, players, '') : '';
+    return `<div class="rr-turn-stack">
+      ${recentPin}
+      <div class="rr-center-idle">
+        ${idleDie}
+        <div class="rr-center-who">
+          <span class="rr-center-kicker">OFFICE TILE ${view.pending?.tile ?? cur.pos}</span>
+          <b class="rr-center-title">CHOOSING BENEFIT</b>
+          <div class="rr-center-player rr-center-player-next">
+            <span class="rr-center-cameo rr-tok-${color}">${RACER_ICON}</span>
+            <b>${esc(cur.name)}</b>
+            <span class="rr-center-seat rr-tok-${color}">#${cur.seat}</span>
+          </div>
+          <span class="rr-center-result">Ticket · Bonus roll · Change group rule</span>
+        </div>
       </div>
     </div>`;
   }
@@ -1131,22 +1289,20 @@ function renderGame(view) {
   if (!stageEl) return;
   const freshSkeleton = ensureSkeleton(view);
   const isPrep = view.step === 'prep';
+  const isResolving = view.step === 'resolving';
   const isOffice = view.step === 'office';
   const isChange = view.step === 'change';
-  const isWait = view.step === 'wait';
   const activePlayers = (view.players || []).filter((p) => !p.finished);
   const activeCount = activePlayers.length;
   const decidedCount = activePlayers.filter((p) => p.changeDone).length;
-  const cur = !isPrep && !isChange && !isWait
+  const cur = !isPrep && !isChange
     ? (view.players || []).find((p) => p.id === view.currentPlayerId) || null
     : null;
   const pending = view.pending || null;
   const roundMeta = viewRoundMeta(view);
   const completedRound = roundMeta.roundNumber;
-  const nextRound = roundMeta.nextRound;
 
-  // Header chips: ROUND is the fixed host-started round; TURN shows which
-  // player's turn it is inside that round (plus stage states between turns).
+  // Header chips: ROUND is the full round; TURN shows which player's turn it is inside that round.
   const roundChip = stageEl.querySelector('#rr-round-chip');
   if (roundChip) {
     roundChip.textContent = `ROUND ${completedRound}`;
@@ -1157,8 +1313,8 @@ function renderGame(view) {
       ? 'DRAFT'
       : isChange
         ? 'RULE CHANGE'
-        : isWait
-          ? 'HOST WAIT'
+        : isResolving && view.resolving?.stepTotal > 0 && view.resolving?.kind !== 'roll'
+          ? `RULES ${view.resolving.stepIndex}/${view.resolving.stepTotal}`
           : roundMeta.turnNumber && roundMeta.turnTotal
             ? `TURN ${roundMeta.turnNumber}/${roundMeta.turnTotal}${cur ? ` · ${cur.name}` : ''}`
             : roundMeta.turnNumber
@@ -1169,8 +1325,8 @@ function renderGame(view) {
   if (finChip) finChip.textContent = `${(view.finishOrder || []).length} FINISHED`;
   const clock = stageEl.querySelector('#rr-clock');
   if (clock) {
-    clock.outerHTML = isWait
-      ? '<span class="rr-chip rr-chip-clock is-idle" id="rr-clock">WAITING</span>'
+    clock.outerHTML = isResolving
+      ? '<span class="rr-chip rr-chip-clock is-resolving" id="rr-clock">RESOLVING</span>'
       : `<span class="rr-chip rr-chip-clock" id="rr-clock" ${timerAttrs(view.timer, view.roundMs, skew)}>--:--</span>`;
   }
 
@@ -1179,6 +1335,7 @@ function renderGame(view) {
   const nowText = stageEl.querySelector('#rr-now-text');
   if (ribbon && nowText) {
     let text = '';
+    let kicker = 'NOW ON STAGE';
     const turnText = roundMeta.turnNumber && roundMeta.turnTotal ? `Turn ${roundMeta.turnNumber} of ${roundMeta.turnTotal} · ` : '';
     if (view.timer?.paused) text = 'CLOCK PAUSED — waiting for the host';
     else if (isPrep) {
@@ -1186,8 +1343,12 @@ function renderGame(view) {
       text = `Round ${completedRound} · ${picked}/${(view.players || []).length} players picked a secret personal rule — shorter rule acts first`;
     } else if (isChange) {
       text = `Round ${completedRound} complete — rule-change window · ${decidedCount}/${activeCount} players decided · swap or keep your secret rule`;
-    } else if (isWait) {
-      text = `Round ${completedRound} complete — every racer took their turn · waiting for the host to start Round ${nextRound}`;
+    } else if (isResolving && view.resolving) {
+      const r = view.resolving;
+      kicker = r.kind === 'roll' ? 'ROLL RESULT' : r.kind === 'personal' ? 'PERSONAL RULE' : 'GROUP RULE';
+      text = r.kind === 'roll'
+        ? `${r.roll?.playerName || ''} · ${r.headline}${r.deltaLabel ? ` — ${r.deltaLabel}` : ''}`
+        : `${r.headline}${r.deltaLabel ? ` — ${r.deltaLabel}` : ''}`;
     } else if (isOffice && pending) {
       text = `Round ${completedRound} · ${turnText}${pending.playerName} landed on office tile ${pending.tile} — choosing a benefit`;
     } else if (cur) {
@@ -1195,25 +1356,22 @@ function renderGame(view) {
         ? `Round ${completedRound} · ${turnText}${cur.name} is in the prison cell — roll for escape or spend a ticket`
         : `Round ${completedRound} · ${turnText}${cur.name} to roll — tile ${cur.pos} / ${view.trackLength}`;
     }
-    if (callout && callout.text) {
-      text = callout.text;
-      const kickerEl = stageEl.querySelector('.rr-now-kicker');
-      if (kickerEl) kickerEl.textContent = callout.tag || 'NOW ON STAGE';
-    } else {
-      const kickerEl = stageEl.querySelector('.rr-now-kicker');
-      if (kickerEl) kickerEl.textContent = 'NOW ON STAGE';
-    }
+    const kickerEl = stageEl.querySelector('.rr-now-kicker');
+    if (kickerEl) kickerEl.textContent = kicker;
     nowText.textContent = text;
     ribbon.classList.toggle('is-paused', !!view.timer?.paused);
     ribbon.classList.toggle('is-change', isChange);
-    ribbon.classList.toggle('is-wait', isWait);
+    ribbon.classList.toggle('is-resolving', isResolving);
+    ribbon.classList.remove('is-wait');
   }
 
-  // Centre stage: big rolled dice face + the player who rolled it (free centre of the frame)
+  // Centre stage: bold roll reveal or sequential Group → Personal rule resolution
   const rollAt = !!(rollPulse && Date.now() - rollPulse.at < 850);
   const centerEl = stageEl.querySelector('#rr-center-stage');
   if (centerEl) {
-    centerEl.innerHTML = centerStageHTML(view, { isPrep, isChange, isWait, isOffice, decidedCount, activeCount, rollAt });
+    centerEl.classList.toggle('is-roll-beat', !!(isResolving && view.resolving?.kind === 'roll'));
+    centerEl.classList.toggle('is-resolving', !!(isResolving && view.resolving?.kind !== 'roll'));
+    centerEl.innerHTML = centerStageHTML(view, { isPrep, isChange, isResolving, isOffice, decidedCount, activeCount, rollAt });
   }
 
   // Group rule card — always visible, prominent at top of right rail

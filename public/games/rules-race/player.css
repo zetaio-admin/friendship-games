@@ -1085,7 +1085,172 @@ body:has(.rr-player) .phone-reconnect:not(.is-offline):not(.is-connecting) { dis
   .rr-build-block { padding: 9px 9px 10px; }
 }
 
+/* --------------------------------------------------------------------------
+   Sequential Roll & Rule Resolution (Phone)
+   -------------------------------------------------------------------------- */
+
+.rr-step-resolving { color: var(--brass); }
+.rr-my-rule.is-firing {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 2px var(--brass), 0 0 22px rgba(230, 168, 58, 0.35);
+  animation: rr-rule-pulse 0.7s var(--ease-pop) both;
+}
+@keyframes rr-rule-pulse {
+  0% { transform: scale(0.98); }
+  50% { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+
+.rr-hero.rr-resolving {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 16px;
+  border-color: var(--line-spot);
+}
+.rr-hero.rr-resolving.is-group,
+.rr-hero.rr-resolving.is-your-rule,
+.rr-hero.rr-resolving.is-override {
+  border-color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 10%, var(--deck));
+}
+.rr-hero.rr-resolving.is-hit-bad {
+  border-color: var(--crimson);
+  background: color-mix(in srgb, var(--crimson) 10%, var(--deck));
+}
+.rr-hero.rr-resolving.is-hit-good {
+  border-color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 10%, var(--deck));
+}
+.rr-phone-roll-pin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline-strong);
+  border-left: 3px solid var(--brass);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--paper-2);
+}
+.rr-phone-pin-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rr-phone-pin-txt b {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: var(--brass);
+}
+.rr-phone-roll-big {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+}
+.rr-phone-big-die .rr-die-face {
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 10px;
+}
+.rr-phone-big-die .rr-pips i { width: 0.56rem; height: 0.56rem; }
+.rr-phone-big-die .rr-die-bars i { width: 0.18rem; height: 1.05rem; }
+.rr-phone-big-die .rr-die-key { font-size: 1.25rem; }
+.rr-phone-big-die .rr-die-word { font-size: 0.54rem; }
+.rr-phone-roll-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rr-delta-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 5px;
+  background: #0C0B0A;
+  border: 1px solid var(--hairline-strong);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--chalk);
+}
+.rr-delta-pill.tone-mint { border-color: var(--line-mint); color: var(--mint); }
+.rr-delta-pill.tone-crimson { border-color: var(--line-flame); color: var(--crimson); }
+.rr-delta-pill.tone-sky { border-color: rgba(123, 167, 217, 0.6); color: var(--sky); }
+.rr-delta-pill.tone-spot { border-color: var(--line-spot); color: var(--brass); }
+.rr-delta-pill.tone-muted { color: var(--tungsten); }
+
+.rr-res-tag.is-override {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--brass);
+  color: var(--on-gold);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.rr-seat-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rr-rail-seat {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid var(--hairline-strong);
+  background: var(--obsidian);
+  color: var(--tungsten);
+}
+.rr-rail-seat.is-done { border-color: var(--line-mint); color: var(--mint); }
+.rr-rail-seat.is-active { border-color: var(--brass); background: var(--brass); color: var(--on-gold); }
+
+.rr-next-roller-pill {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: 1px dashed var(--line-spot);
+  background: rgba(230, 168, 58, 0.08);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--brass);
+}
+.rr-beat-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.rr-beat-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--brass);
+  transform-origin: left center;
+  animation: rr-phone-beat-shrink var(--beat-ms, 2200ms) linear forwards;
+}
+@keyframes rr-phone-beat-shrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rr-alert-overlay, .rr-alert-card.tone-rule { animation: none; }
+  .rr-alert-overlay, .rr-alert-card.tone-rule, .rr-my-rule.is-firing, .rr-beat-bar i { animation: none; }
   .rr-rule-card, .rr-choice-btn, .rr-roll-btn { transition: none; }
 }

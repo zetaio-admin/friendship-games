@@ -28,7 +28,7 @@ function mulberry32(a) {
 function setup(n = 8) {
   const s = createGame({
     players: makePlayers(n),
-    options: { trackLength: 20, turnSeconds: 40, prepSeconds: 60 },
+    options: { trackLength: 20, turnSeconds: 40, prepSeconds: 60, paced: false },
     now: 1000,
     rng: mulberry32(0xc0ffee),
   });
@@ -110,34 +110,16 @@ test('round vs turn: turns advance one player at a time while the round stays fi
   assert.equal(pub2.raceRound, 1);
 });
 
-test('host moves rounds: round completes after every racer takes a turn, then Start Round advances the round', () => {
+test('continuous rounds: round completes after every racer takes a turn and advances directly into Round 2', () => {
   const s = setup(8);
   startRace(s);
   let now = 5000;
   for (let i = 0; i < 8; i++) rollHoldTurn(s, (now += 10));
 
-  const wait = publicView(s, pubCtx);
-  assert.equal(wait.step, 'wait');
-  assert.equal(wait.awaitingNextRound, true);
-  assert.equal(wait.awaitingRound, 2);
-  assert.equal(wait.roundNumber, 1, 'host gate still reports the completed Round 1');
-  assert.equal(wait.nextRound, 2);
-  assert.equal(wait.turnNumber, 0);
-  assert.equal(wait.turnTotal, 0);
-  assert.match(wait.host.stepLabel, /ROUND 1 COMPLETE/);
-  assert.match(wait.host.stepLabel, /ROUND 2/);
-  assert.match(wait.host.hint, /every racer has taken their turn/i);
-  const wpv = playerView(s, 'p0', pvCtx);
-  assert.equal(wpv.roundNumber, 1);
-  assert.equal(wpv.nextRound, 2);
-  assert.equal(wpv.awaitingRound, 2);
-  assert.equal(wpv.turnNumber, 0);
-
-  const started = handleHostAction(s, { type: 'startRound' }, now + 10);
-  assert.equal(started.ok, true, started.error);
   const r2 = publicView(s, pubCtx);
   assert.equal(r2.step, 'turn');
-  assert.equal(r2.roundNumber, 2, 'the host moved the race to Round 2');
+  assert.equal(r2.awaitingNextRound, false);
+  assert.equal(r2.roundNumber, 2, 'rounds advance automatically into Round 2');
   assert.equal(r2.nextRound, 2);
   assert.equal(r2.turnNumber, 1, 'turns restart at 1 inside the new round');
   assert.equal(r2.turnTotal, 8);
@@ -145,6 +127,7 @@ test('host moves rounds: round completes after every racer takes a turn, then St
   assert.equal(ev.raceRound, 2);
   assert.equal(ev.turnNumber, 1);
   assert.equal(ev.turnTotal, 8);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, now + 10).ok, false);
 
   // Turn 2 in Round 2 again does not change the round.
   rollHoldTurn(s, now + 20);
@@ -158,14 +141,12 @@ test('a skipped turn is still a turn in the round: skip consumes turn 1, next ra
   const s = setup(8);
   startRace(s);
   let now = 5000;
-  for (let i = 0; i < 8; i++) rollHoldTurn(s, (now += 10));
-  assert.equal(s.step, 'wait');
+  for (let i = 0; i < 7; i++) rollHoldTurn(s, (now += 10));
 
-  // p0 will miss the first turn of Round 2.
+  // p0 will miss the first turn of Round 2 once Round 1 completes.
   const firstOfRound2 = s.turnOrder[0];
   s.players[firstOfRound2].skipTurns = 1;
-  const started = handleHostAction(s, { type: 'startRound' }, now + 10);
-  assert.equal(started.ok, true, started.error);
+  rollHoldTurn(s, (now += 10));
 
   const skipped = s.events.filter((e) => e.type === 'turn_skipped').at(-1);
   assert.ok(skipped, 'skip event emitted');
@@ -180,15 +161,11 @@ test('a skipped turn is still a turn in the round: skip consumes turn 1, next ra
   assert.notEqual(pub.currentPlayerId, firstOfRound2);
 });
 
-test('rule-change window after round 3 reports the completed round and the next host round separately', () => {
+test('rule-change window after round 3 reports the completed round and resumes directly into Round 4', () => {
   const s = setup(8);
   startRace(s);
   let now = 5000;
   for (let round = 1; round <= 3; round++) {
-    if (round > 1) {
-      const res = handleHostAction(s, { type: 'startRound' }, now + 5);
-      assert.equal(res.ok, true, res.error);
-    }
     for (let i = 0; i < 8; i++) rollHoldTurn(s, (now += 10));
   }
   const change = publicView(s, pubCtx);
@@ -199,20 +176,14 @@ test('rule-change window after round 3 reports the completed round and the next 
   assert.equal(change.turnNumber, 0);
   assert.match(change.host.stepLabel, /RULE CHANGE/);
 
-  // Everyone keeps their rule → host gate for Round 4.
+  // Everyone keeps their rule → resumes straight into Round 4, Turn 1/8.
   for (const id of s.order) {
     const res = handleAction(s, id, { type: 'keep_personal_rule' }, (now += 10));
     assert.equal(res.ok, true, res.error);
   }
-  const gate = publicView(s, pubCtx);
-  assert.equal(gate.step, 'wait');
-  assert.equal(gate.roundNumber, 3);
-  assert.equal(gate.nextRound, 4);
-  assert.equal(gate.awaitingRound, 4);
-
-  const next = handleHostAction(s, { type: 'startRound' }, now + 10);
-  assert.equal(next.ok, true, next.error);
   const r4 = publicView(s, pubCtx);
+  assert.equal(r4.step, 'turn');
+  assert.equal(r4.awaitingNextRound, false);
   assert.equal(r4.roundNumber, 4);
   assert.equal(r4.turnNumber, 1);
   assert.equal(r4.turnTotal, 8);

@@ -1093,11 +1093,331 @@
 .rr-token.is-skip .rr-token-skip { display: inline-flex; }
 .rr-token.is-dense .rr-token-skip { font-size: 0.34rem; top: -0.46rem; }
 
+/* --------------------------------------------------------------------------
+   Sequential Roll & Rule Resolution Stage (Beat 0 Bold Roll → Pinned Roll + Cards)
+   -------------------------------------------------------------------------- */
+
+.rr-chip-clock.is-resolving {
+  color: var(--brass);
+  border-color: var(--line-spot);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+}
+.rr-now-ribbon.is-resolving {
+  border-left-color: var(--brass);
+  background: linear-gradient(90deg, rgba(230, 168, 58, 0.14), var(--deck) 62%);
+}
+.rr-center-stage.is-resolving,
+.rr-center-stage.is-roll-beat {
+  padding: 0.55rem 0.75rem;
+}
+.rr-center-stage.is-roll-beat {
+  border-color: var(--line-spot);
+}
+.rr-roll-beat {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding-bottom: 0.35rem;
+}
+.rr-beat-headline {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 5vmin, 3.4rem);
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: 0.02em;
+  color: var(--chalk);
+}
+.rr-roll-beat.tone-flame .rr-beat-headline { color: var(--crimson); }
+.rr-roll-beat.tone-sky .rr-beat-headline { color: var(--sky); }
+.rr-roll-beat.tone-mint .rr-beat-headline { color: var(--mint); }
+.rr-roll-beat.tone-spot .rr-beat-headline { color: var(--brass); }
+.rr-beat-next-hint {
+  margin-top: 0.18rem;
+  font-family: var(--font-mono);
+  font-size: clamp(0.68rem, 1.3vmin, 0.88rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--tungsten);
+  text-transform: uppercase;
+}
+
+.rr-resolve-stack,
+.rr-turn-stack {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-height: 0;
+}
+.rr-turn-stack .rr-center-idle {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Persistent top RECENT ROLL dock */
+.rr-roll-pin {
+  flex: none;
+  min-height: 2.45rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.42rem;
+  background: var(--deck);
+  border: 1px solid var(--hairline-strong);
+  border-left: 0.24rem solid var(--brass);
+}
+.rr-pin-kicker {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--brass);
+  text-transform: uppercase;
+}
+.rr-pin-die { flex: none; display: inline-flex; }
+.rr-pin-die .rr-die-face {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 0.32rem;
+  box-shadow: none;
+  gap: 0;
+}
+.rr-pin-die .rr-pips { gap: 0.12rem; }
+.rr-pin-die .rr-pips i { width: 0.28rem; height: 0.28rem; }
+.rr-pin-die .rr-die-bars i { width: 0.1rem; height: 0.55rem; }
+.rr-pin-die .rr-die-key { font-size: 0.68rem; }
+.rr-pin-die .rr-die-word { font-size: 0.3rem; }
+.rr-pin-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  font-size: clamp(0.76rem, 1.45vmin, 1rem);
+  font-weight: 700;
+  color: var(--chalk);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rr-pin-seat {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.04rem 0.34rem;
+  border-radius: 0.22rem;
+  background: var(--tc, var(--brass));
+  color: var(--on-gold);
+  font-family: var(--font-mono);
+  font-size: 0.72em;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.rr-pin-sep { color: var(--tungsten); }
+.rr-pin-face { font-weight: 800; color: var(--brass); }
+.rr-pin-move { font-family: var(--font-mono); font-size: 0.88em; color: var(--paper-2); }
+.rr-pin-step {
+  flex: none;
+  padding: 0.14rem 0.5rem;
+  border-radius: 0.26rem;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline-strong);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--chalk);
+}
+
+/* Sequential Rule Resolution Card */
+.rr-resolve-card {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.7rem 0.95rem 0.85rem;
+  border-radius: 0.48rem;
+  background: var(--deck);
+  border: 1.5px solid var(--hairline-strong);
+  overflow: hidden;
+  animation: rr-center-in 0.28s var(--ease-pop) both;
+}
+.rr-resolve-card.is-group {
+  border-color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 9%, var(--deck));
+}
+.rr-resolve-card.is-personal {
+  border-color: var(--hairline-strong);
+  background: color-mix(in srgb, var(--deck-lift) 85%, var(--obsidian));
+}
+.rr-resolve-card.is-override {
+  border-color: var(--brass);
+}
+.rr-resolve-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+}
+.rr-res-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.58rem;
+  border-radius: 0.28rem;
+  font-family: var(--font-mono);
+  font-size: clamp(0.66rem, 1.3vmin, 0.84rem);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.rr-res-badge.is-group {
+  background: var(--brass);
+  color: var(--on-gold);
+}
+.rr-res-badge.is-personal {
+  background: var(--tc, var(--sky));
+  color: var(--on-gold);
+}
+.rr-res-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.52rem;
+  border-radius: 0.28rem;
+  font-family: var(--font-mono);
+  font-size: clamp(0.6rem, 1.15vmin, 0.76rem);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.rr-res-tag.is-secret {
+  border: 1px solid var(--hairline-strong);
+  background: var(--obsidian);
+  color: var(--tungsten);
+}
+.rr-res-tag.is-override {
+  background: var(--brass);
+  color: var(--on-gold);
+}
+.rr-resolve-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.rr-resolve-quote {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 2.7vmin, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--chalk);
+}
+.rr-resolve-owner {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.rr-resolve-headline {
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 3.6vmin, 2.45rem);
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--chalk);
+}
+.rr-resolve-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: clamp(0.84rem, 1.65vmin, 1.12rem);
+  font-weight: 700;
+  color: var(--paper-2);
+}
+.rr-resolve-target b { color: var(--chalk); }
+
+/* Multi-player #1 → #n seat sweep rail */
+.rr-seat-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+.rr-rail-seat {
+  padding: 0.12rem 0.44rem;
+  border-radius: 0.24rem;
+  font-family: var(--font-mono);
+  font-size: clamp(0.64rem, 1.2vmin, 0.82rem);
+  font-weight: 800;
+  border: 1px solid var(--hairline-strong);
+  background: var(--obsidian);
+  color: var(--tungsten);
+}
+.rr-rail-seat.is-done {
+  border-color: var(--line-mint);
+  color: var(--mint);
+}
+.rr-rail-seat.is-active {
+  border-color: var(--brass);
+  background: var(--brass);
+  color: var(--on-gold);
+}
+
+/* Recessed delta pill */
+.rr-delta-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.72rem;
+  border-radius: 0.34rem;
+  background: #0C0B0A;
+  border: 1px solid var(--hairline-strong);
+  font-family: var(--font-mono);
+  font-size: clamp(0.82rem, 1.9vmin, 1.25rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--chalk);
+}
+.rr-delta-pill.tone-mint { border-color: var(--line-mint); color: var(--mint); }
+.rr-delta-pill.tone-crimson { border-color: var(--line-flame); color: var(--crimson); }
+.rr-delta-pill.tone-sky { border-color: rgba(123, 167, 217, 0.6); color: var(--sky); }
+.rr-delta-pill.tone-spot { border-color: var(--line-spot); color: var(--brass); }
+.rr-delta-pill.tone-muted { color: var(--tungsten); }
+
+/* Flush 3px bottom beat countdown bar */
+.rr-beat-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.rr-beat-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--brass);
+  transform-origin: left center;
+  animation: rr-beat-shrink var(--beat-ms, 2200ms) linear forwards;
+}
+@keyframes rr-beat-shrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rr-token { transition: none; }
+  .rr-beat-bar i { animation: none; }
   .rr-die-face.is-rolling,
   .rr-center-roll,
   .rr-center-idle,
+  .rr-resolve-card,
   .rr-center-die .rr-die-face.is-rolling,
   .rr-tv-res-head h1,
   .rr-group-card.has-rule,

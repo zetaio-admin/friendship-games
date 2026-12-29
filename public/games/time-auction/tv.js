@@ -300,14 +300,18 @@ function renderDashboard(v) {
     ? 'PAUSED'
     : step === 'bidding'
       ? 'BID CLOSES'
-      : isLast
-        ? 'RESULT IN'
-        : 'NEXT LOT';
+      : v.awaitingNextRound
+        ? 'HOST TO START'
+        : isLast
+          ? 'RESULT IN'
+          : 'NEXT LOT';
   const center = step === 'bidding' ? stageBidding(v) : stageReveal(v);
   const footer =
     step === 'bidding'
       ? 'Hold the button on your phone — release locks your bid. Every second you hold is spent, win or lose.'
-      : 'Longest positive bid wins the gemstone · ties → more time left → lower secret draw.';
+      : v.awaitingNextRound
+        ? `Waiting for the host to start Lot ${v.nextRound || v.round + 1}.`
+        : 'Longest positive bid wins the gemstone · ties → more time left → lower secret draw.';
 
   stageEl.innerHTML = `<div class="ta-tv-dash">
       <header class="ta-tv-top">
@@ -324,7 +328,7 @@ function renderDashboard(v) {
           <span class="ta-tv-stepchip step-${step}">${step === 'bidding' ? 'BIDDING' : 'REVEAL'}</span>
         </div>
         <div class="ta-tv-clock ${paused ? 'paused' : ''}">
-          <div class="ta-tv-ring" data-ring="1" ${timerAttrs(v.timer, v.roundMs, skew)}>--:--</div>
+          <div class="ta-tv-ring" data-ring="1" ${timerAttrs(v.timer, v.roundMs, skew)}>${v.awaitingNextRound ? `LOT ${v.nextRound || v.round + 1}` : '--:--'}</div>
           <div class="ta-tv-clock-lbl">${timerLabel}</div>
         </div>
       </header>

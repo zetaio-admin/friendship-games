@@ -144,7 +144,7 @@ export function eventTicker(ev) {
       return {
         tag: 'ROUND COMPLETE',
         tone: 'round',
-        text: `Round ${ev.round} complete — every racer took their turn. Waiting for the host to start Round ${ev.nextRound}.`,
+        text: `Round ${ev.round} complete — starting Round ${ev.nextRound}.`,
       };
     case 'rule_change_opened':
       return {
@@ -153,7 +153,7 @@ export function eventTicker(ev) {
         text: `Round ${ev.afterRound} complete — rule-change window open (${ev.seconds}s): swap or keep your secret rule.`,
       };
     case 'rule_change_closed':
-      return { tag: 'RULE CHANGE', tone: 'round', text: `Rule changes locked after Round ${ev.afterRound} — waiting for the host.` };
+      return { tag: 'RULE CHANGE', tone: 'round', text: `Rule changes locked after Round ${ev.afterRound} — starting Round ${ev.raceRound}.` };
     case 'game_over':
       return { tag: 'GAME OVER', tone: 'mint', text: `${ev.winnerName} wins Rules Race!` };
     default:
@@ -171,7 +171,7 @@ export function rulesSections() {
       heading: 'The idea',
       html: `<p>Everyone races a token along a tile track from <b>Start</b> to <b>Finish</b>. Before the race, each player secretly sets one <b>personal rule</b> — pick one of four cards or <b>build your own</b> from trigger + effect blocks. During the race, anyone who lands on an <b>office tile</b> can set a public <b>group rule</b> that applies to the whole table.</p>
         <p>When you reach the finish tile you are done and earn your placing. Finish order decides the game-night points.</p>
-        <p><b>Rounds vs turns:</b> the race runs in <b>rounds</b>. In each round every active racer takes one <b>turn</b>, one player at a time in the fixed turn order — your turn is when your phone says “Your turn” and the roll button is live; other racers take their turns before or after you. When every active racer has taken their turn, the round is complete and the race pauses for the <b>host</b>, who starts the next round.</p>`,
+        <p><b>Rounds vs turns:</b> the race runs in continuous <b>rounds</b>. In each round every active racer takes one <b>turn</b>, one player at a time in the fixed turn order. After each roll, the TV shows the roll boldly and resolves all matching rules sequentially before unlocking the next player’s Roll button. Rounds flow automatically — with a <b>rule-change window</b> opening every 3 complete rounds.</p>`,
     },
     {
       heading: 'Prep: your secret personal rule',
@@ -191,7 +191,7 @@ export function rulesSections() {
           <li>Every racing player gets <b>4 fresh personal rule cards</b> (never their current rule) on their phone — and may also <b>build a brand-new rule</b> from blocks.</li>
           <li>Secretly <b>swap</b> to one of the new cards, swap to a rule you built, or <b>keep</b> your current rule. The table only hears that the window happened — never who changed or what they picked.</li>
           <li>If you have already finished, you sit this window out. Your turn order stays exactly the same.</li>
-          <li>The window has the draft timer; if it runs out (or the host forces it), anyone undecided <b>keeps their current rule</b>. The host then starts the next round.</li>
+          <li>The window has the draft timer; if it runs out (or the host forces it), anyone undecided <b>keeps their current rule</b>, and the next round starts right away.</li>
         </ul>`,
     },
     {
@@ -202,15 +202,17 @@ export function rulesSections() {
           <li><b>PRISON</b> — your token goes to the prison cell. Your place on the track is saved. <b>Safe on START:</b> while your token is still on tile 0 (START), a PRISON roll cannot send you to prison — it is ignored (the face still counts for rules that trigger on prison).</li>
           <li><b>ESCAPE PRISON</b> — if you are in prison, you are released and <b>roll again immediately</b>. If you are not in prison, nothing happens.</li>
           <li>Reaching or passing the <b>Finish</b> tile finishes you. Finished players are skipped and their personal rules stop firing.</li>
-          <li><b>Turn vs round:</b> on your turn you roll the die (and choose any office benefit). When every active racer has taken their turn in a round, the round ends and the <b>host</b> starts the next round — or a rule-change window opens first after Rounds 3, 6, 9…</li>
+          <li><b>Turn vs round:</b> on your turn you roll the die (and choose any office benefit). When every active racer has taken their turn in a round, the next round begins automatically — with a rule-change window opening first after Rounds 3, 6, 9…</li>
         </ul>`,
     },
     {
-      heading: 'Rules fire in order (Group precedence)',
-      html: `<p>When a die is rolled, the <b>current group rule fires FIRST and takes precedence over personal rules</b>, followed by matching <b>personal rules in the order they were picked</b>. Several rules can fire on the same roll, but if a personal rule directly conflicts with the group rule on the same player (e.g. move vs. retreat, ticket gain vs. ticket loss, or prison override), the <b>group rule wins</b>.</p>
+      heading: 'Rules fire sequentially (Group first, #1 → #n)',
+      html: `<p>After each roll, the roll result stays pinned visibly while rules resolve one step at a time (the next player’s Roll button stays locked until every rule finishes):</p>
         <ul>
+          <li><b>1. Group rule fires FIRST (#1 → #n):</b> the active public group rule resolves first (sweeping players <b>#1 to #n</b> when it applies to others) and <b>takes precedence over conflicting personal rules</b> on the same player.</li>
+          <li><b>2. Personal rules fire SECOND (#1 → #n):</b> matching secret personal rules announce and apply sequentially from player <b>#1 to #n</b>. If a personal rule contradicts what the group rule just did to the same player, the <b>group rule applies</b>.</li>
           <li><b>Personal “anyone” rules exclude you:</b> personal rules watching <b>anyone</b> only trigger when <b>another player</b> causes the event — never when the rule’s owner does.</li>
-          <li><b>Countering personal rules:</b> group rules can also react whenever anyone moves forward, gains/loses/steals tickets, retreats, avoids prison, or triggers any effect <b>due to a personal rule</b>.</li>
+          <li><b>3. Group rules countering personal rules:</b> group rules can react whenever anyone moves forward, gains/loses/steals tickets, retreats, avoids prison, or triggers any effect <b>due to a personal rule</b>.</li>
           <li>Rule movement is added after the die movement. Movement from a rule can finish you, but <b>landing on an office by rule movement gives no office benefit</b>.</li>
           <li>A rule that converts PRISON into a move counts as a die move of that many tiles.</li>
           <li><b>Sabotage timing:</b> retreat happens after the die (and rule) movement; losing/stealing tickets is immediate; a skipped turn is consumed the next time that player would roll (they are marked as having acted for that round).</li>
@@ -251,7 +253,7 @@ export function rulesSections() {
     {
       heading: 'Timers & host',
       html: `<p>The <b>turn timer</b> runs only during the current racer's turn: if you do not roll in time, the die rolls for you. Office choice timer: if you do not choose, you take an <b>escape ticket</b>. Draft timer: unpicked hands auto-pick their first card. Rule-change timer: undecided players keep their current rule.</p>
-        <p><b>Turns run automatically</b> one player at a time in the fixed order. The race only pauses for the host <b>between rounds</b>: press <b>Start Round N</b> to move to the next round. The host can also pause/resume the clock, force the current step to resolve (including a rule-change window), or restart the game.</p>`,
+        <p><b>Turns and rounds run automatically</b> one player at a time in the fixed order — after each roll, rules resolve step-by-step on the TV before the next player can roll. The host can pause/resume the clock, force the current step to resolve immediately (including skipping rule resolution or closing a rule-change window), or restart the game.</p>`,
     },
   ];
 }
@@ -301,12 +303,12 @@ export function tvSlides() {
     },
     {
       kicker: 'ROUNDS & TURNS',
-      title: 'Host-started rounds, one turn each',
-      html: `<p class="rr-slide-lead"><b>Rounds vs turns:</b> each round every active racer takes one <b>turn</b>, one player at a time in the fixed order. When everyone has taken their turn, the <b>round</b> is complete and the race pauses for the <b>host</b> to start the next round. After <b>Rounds 3, 6 and 9…</b>, a <b>rule-change window</b> opens first.</p>
+      title: 'Continuous rounds & rule-change windows',
+      html: `<p class="rr-slide-lead"><b>Rounds flow automatically:</b> each round every active racer takes one <b>turn</b>, one player at a time. After each roll, the TV shows the roll result boldly and resolves matching <b>Group rules (#1 → #n)</b> then <b>Personal rules (#1 → #n)</b> before the next player rolls. After <b>Rounds 3, 6 and 9…</b>, a <b>rule-change window</b> opens.</p>
         <ul class="rr-slide-list">
           <li>Each racing phone gets <b>4 fresh personal rule cards</b> — secretly swap to a card, build and swap to a new rule, or keep your current rule.</li>
           <li>Nobody learns who changed or what they picked. Finished players sit out; turn order never changes.</li>
-          <li>Window timer runs out (or host forces) → undecided players keep their current rule, then the host starts the next round.</li>
+          <li>Window timer runs out (or host forces) → undecided players keep their current rule, and the next round starts straight away.</li>
         </ul>`,
     },
     {
@@ -316,7 +318,7 @@ export function tvSlides() {
           <li><b>Numbers</b> move your token forward. Reaching Finish finishes you.</li>
           <li><b>PRISON</b> sends your token to the prison cell — but not while you are still on the START tile (tile 0). Numbers do nothing inside — only ESCAPE PRISON or a ticket gets you out.</li>
           <li><b>ESCAPE PRISON</b> frees a prisoner and they roll again immediately; outside prison it does nothing.</li>
-          <li>Rolling a number lands your token; rules then fire (personal rules in pick order, then the group rule).</li>
+          <li>Rolling a number lands your token; then rules resolve sequentially (<b>Group rule first #1 → #n</b>, then <b>Personal rules #1 → #n</b> — Group rule wins any conflict).</li>
         </ul>`,
     },
     {

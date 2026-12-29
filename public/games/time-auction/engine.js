@@ -577,12 +577,23 @@ function resolveLot(state, now) {
   for (const p of allPlayers(state)) p.holdingSince = null;
 
   state.step = 'reveal';
-  state.roundMs = state.options.revealMs;
-  state.timer = {
-    endsAt: now + state.options.revealMs,
-    remainingMs: null,
-    paused: false,
-  };
+  const hasNextLot = state.lotIndex + 1 < state.lots.length;
+  if (hasNextLot) {
+    // Pause on the Lot Reveal until the host clicks Start Round N+1.
+    state.awaitingNextRound = true;
+    state.awaitingRound = state.round + 1;
+    state.roundMs = 0;
+    state.timer = { endsAt: null, remainingMs: null, paused: false };
+  } else {
+    state.awaitingNextRound = false;
+    state.awaitingRound = null;
+    state.roundMs = state.options.revealMs;
+    state.timer = {
+      endsAt: now + state.options.revealMs,
+      remainingMs: null,
+      paused: false,
+    };
+  }
 
   pushEvent(state, { type: 'lot_revealed', ...record }, now);
 }
@@ -689,7 +700,12 @@ export function onTimer(state, now = Date.now()) {
 export function handleHostAction(state, action, now = Date.now()) {
   const type = action?.type;
   if (type === 'startRound') {
-    return fail('Time Auction advances automatically — use Force to close the current lot.');
+    if (state.ended) return fail('The game has ended.');
+    if (state.step === 'reveal' && (state.awaitingNextRound || state.lotIndex + 1 >= state.lots.length)) {
+      advanceFromReveal(state, now);
+      return ok();
+    }
+    return fail('The current lot is still open — wait for bidding to finish or use Force.');
   }
   if (type === 'pause' || type === 'resume') {
     if (state.ended) return fail('The game has ended.');
@@ -933,7 +949,11 @@ function hostSummary(state) {
   let hint =
     'Players hold the button on their phone to bid — releasing locks the bid and spends their time.';
   if (state.ended) hint = 'Game over — points have been settled.';
-  else if (state.step === 'reveal') hint = 'Reveal is on the TV. The next lot (or the result) starts automatically; Force skips ahead.';
+  else if (state.step === 'reveal') {
+    hint = state.awaitingNextRound
+      ? `Reveal is on the TV. Click Start Round ${state.awaitingRound} when the table is ready for the next lot.`
+      : 'Final reveal is on the TV. Final standings appear next (or click Force to finish now).';
+  }
   else if (state.step === 'bidding') hint = 'Force close ends bidding now — active holds count as bids ended at that moment.';
   else if (state.round < 1) hint = 'Everyone draws a private tie-break number on their phone. Once every phone has drawn, begin Round 1.';
 
@@ -1005,8 +1025,8 @@ export function publicView(state, ctx = {}) {
     phase: ended ? 'ended' : 'playing',
     ended,
     round: state.round,
-    awaitingNextRound: false,
-    nextRound: null,
+    awaitingNextRound: !!state.awaitingNextRound,
+    nextRound: state.awaitingRound ?? null,
     totalRounds: total,
     totalLots: total,
     lotIndex: state.lotIndex,
@@ -1134,8 +1154,8 @@ export function playerView(state, playerId, ctx = {}) {
     phase: ended ? 'ended' : 'playing',
     ended,
     round: state.round,
-    awaitingNextRound: false,
-    nextRound: null,
+    awaitingNextRound: !!state.awaitingNextRound,
+    nextRound: state.awaitingRound ?? null,
     totalRounds: total,
     totalLots: total,
     lotIndex: state.lotIndex,

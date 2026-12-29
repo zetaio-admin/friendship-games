@@ -121,6 +121,7 @@ function rulesBtnHTML() {
 
 let lastEventId = 0;
 let lastNoticeId = 0;
+let lastResolvingBeatKey = '';
 let eventsInit = false;
 let noticesInit = false;
 
@@ -168,14 +169,14 @@ function update(p, skewMs) {
     return;
   }
 
-  // playing (prep / change / turn / office / wait)
+  // playing (prep / change / resolving / turn / office)
   const stepKey =
     view.step === 'prep'
       ? 'prep'
       : view.step === 'change'
         ? `change:${view.changeAfterRound ?? view.raceRound}`
-        : view.step === 'wait'
-          ? `wait:${view.awaitingRound ?? ''}`
+        : view.step === 'resolving'
+          ? `resolving:${view.resolving?.id ?? view.round}`
           : `${view.round}:${view.step}`;
   if (stepKey !== lastStepKey) {
     const prev = lastStepKey;
@@ -193,13 +194,25 @@ function update(p, skewMs) {
     } else if (view.step === 'office' && view.you?.canChooseOffice) {
       sfx('playSelect');
       vibe(20);
-    } else if (view.step === 'wait') {
-      sfx('playCheckpoint');
-      vibe(15);
     } else if (prev && prev !== 'prep' && prev !== 'change') {
-      // calm turn-handover cue
       if (view.step === 'turn') sfx('playTap');
     }
+  }
+
+  // Haptic + audio pulse when your personal rule fires on a sequential resolving beat.
+  const resBeat = view.step === 'resolving' ? view.resolving : null;
+  const beatKey = resBeat ? `${resBeat.id}:${resBeat.beatSeq}` : '';
+  if (resBeat && beatKey !== lastResolvingBeatKey) {
+    lastResolvingBeatKey = beatKey;
+    if (resBeat.isYourRule) {
+      sfx(resBeat.overriddenByGroup ? 'playGavel' : 'playElimination');
+      vibe([35, 45, 35]);
+    } else if (resBeat.hitsYou && resBeat.kind !== 'roll') {
+      sfx(resBeat.deltaTone === 'crimson' ? 'playSabotage' : 'playSelect');
+      vibe(20);
+    }
+  } else if (!resBeat) {
+    lastResolvingBeatKey = '';
   }
 
   if (!eventsInit) {
@@ -211,11 +224,12 @@ function update(p, skewMs) {
     lastNoticeId = (view.notices || []).reduce((m, n) => Math.max(m, n.id), 0);
   }
 
-  // Fresh private notices → own personal rule fired (dramatic self card).
+  // Fresh private notices → own personal rule fired (skip blocking modal during
+  // live sequential resolving because the pinned secret rule + resolving hero already show it).
   for (const n of view.notices || []) {
     if (n.id <= lastNoticeId) continue;
     lastNoticeId = Math.max(lastNoticeId, n.id);
-    if (n.type === 'rule_fired') {
+    if (n.type === 'rule_fired' && view.step !== 'resolving') {
       queueAlert(
         {
           kicker: 'YOUR PERSONAL RULE FIRED',
@@ -231,20 +245,11 @@ function update(p, skewMs) {
     }
   }
 
-  // Fresh public events → calm alerts for others / group changes / finishes.
+  // Fresh public events → calm alerts for group changes / finishes / rule change windows.
   for (const ev of view.events || []) {
     if (ev.id <= lastEventId) continue;
     lastEventId = Math.max(lastEventId, ev.id);
-    if (ev.type === 'rule_fired' && ev.kind === 'personal') {
-      if (ev.ownerId !== view.you?.id) {
-        queueAlert({
-          kicker: 'PERSONAL RULE',
-          title: `${ev.ownerName}'s rule fired`,
-          sub: 'The rule stays secret — only the firing is announced.',
-          tone: 'calm',
-        });
-      }
-    } else if (ev.type === 'group_rule_changed') {
+    if (ev.type === 'group_rule_changed') {
       queueAlert({
         kicker: 'NEW GROUP RULE',
         title: 'Group rule changed',
@@ -279,41 +284,6 @@ function update(p, skewMs) {
         },
         2600,
       );
-    } else if (ev.type === 'prison_blocked' && ev.playerId === view.you?.id) {
-      queueAlert({
-        kicker: 'SAFE ON START',
-        title: 'PRISON ignored on tile 0',
-        sub: 'You cannot be sent to prison while still on START.',
-        tone: 'calm',
-      });
-    } else if (ev.type === 'rule_retreat' && ev.playerId === view.you?.id) {
-      queueAlert({
-        kicker: 'SABOTAGE',
-        title: `You retreat ${ev.amount} tile${ev.amount === 1 ? '' : 's'}`,
-        sub: `Back to tile ${ev.to}.`,
-        tone: 'calm',
-      });
-    } else if (ev.type === 'tickets_lost' && ev.playerId === view.you?.id) {
-      queueAlert({
-        kicker: 'SABOTAGE',
-        title: ev.all ? 'You lose all your escape tickets' : `You lose ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'}`,
-        sub: 'Watch your tickets in the tile bar above.',
-        tone: 'calm',
-      });
-    } else if (ev.type === 'ticket_stolen' && ev.fromId === view.you?.id) {
-      queueAlert({
-        kicker: 'SABOTAGE',
-        title: `${ev.toName} stole ${ev.amount} escape ticket${ev.amount === 1 ? '' : 's'}`,
-        sub: 'A personal rule triggered.',
-        tone: 'calm',
-      });
-    } else if (ev.type === 'turn_skip_set' && ev.playerId === view.you?.id) {
-      queueAlert({
-        kicker: 'SABOTAGE',
-        title: 'You will miss your next turn',
-        sub: ev.turns > 1 ? `${ev.turns} turns will be skipped.` : 'Your next turn is skipped.',
-        tone: 'calm',
-      });
     } else if (ev.type === 'turn_skipped' && ev.playerId === view.you?.id) {
       queueAlert({
         kicker: 'TURN SKIPPED',
@@ -595,7 +565,7 @@ function bindDealing() {
 // Personal rule card (pinned, secret)
 // ---------------------------------------------------------------------------
 
-function personalRuleCardHTML(you) {
+function personalRuleCardHTML(you, isFiringNow = false) {
   const rule = you?.personalRule;
   if (!rule) {
     return `<section class="rr-my-rule is-empty" aria-label="Your secret personal rule">
@@ -605,11 +575,12 @@ function personalRuleCardHTML(you) {
   }
   const cm = categoryMeta(rule.category);
   const fired = Number(you.ruleFiredCount) || 0;
+  const firingCls = isFiringNow ? ' is-firing' : '';
   if (ruleVeiled) {
-    return `<section class="rr-my-rule is-veiled${fired ? ' has-fired' : ''}" aria-label="Your secret personal rule (veiled)">
+    return `<section class="rr-my-rule is-veiled${fired ? ' has-fired' : ''}${firingCls}" aria-label="Your secret personal rule (veiled)">
       <button type="button" class="rr-my-veil-btn" data-toggle-rule-veil="1" aria-pressed="true">
         <span class="rr-my-rule-top">
-          <span class="rr-my-kicker">YOUR SECRET RULE · VEILED</span>
+          <span class="rr-my-kicker">${isFiringNow ? 'YOUR SECRET RULE · FIRING NOW' : 'YOUR SECRET RULE · VEILED'}</span>
           <span class="rr-shutter-pill">${ICONS.lock} TAP TO PEEK</span>
         </span>
         <span class="rr-my-veiled-copy">Tap to reveal your personal rule</span>
@@ -619,9 +590,9 @@ function personalRuleCardHTML(you) {
       </button>
     </section>`;
   }
-  return `<section class="rr-my-rule ${fired ? 'has-fired' : ''}" aria-label="Your secret personal rule">
+  return `<section class="rr-my-rule ${fired ? 'has-fired' : ''}${firingCls}" aria-label="Your secret personal rule">
     <div class="rr-my-rule-top">
-      <span class="rr-my-kicker">YOUR SECRET RULE</span>
+      <span class="rr-my-kicker">${isFiringNow ? 'YOUR SECRET RULE · FIRING NOW' : 'YOUR SECRET RULE'}</span>
       <button type="button" class="rr-shutter-pill" data-toggle-rule-veil="1" aria-pressed="false" aria-label="Hide secret personal rule">${ICONS.lock} HIDE</button>
     </div>
     <p class="rr-my-text">${esc(rule.text)}</p>
@@ -843,20 +814,20 @@ function renderPlaying() {
   const you = view.you || {};
   const prep = view.step === 'prep';
   const change = view.step === 'change';
-  const wait = view.step === 'wait';
+  const resolving = view.step === 'resolving';
   const meta = roundTurnMeta(view);
-  // The gold pill always shows the host-started ROUND; the step chip shows the
-  // individual TURN (or the current stage) inside that round.
   const chip = `ROUND ${meta.roundNumber}`;
-  const showTurn = !prep && !change && !wait && meta.turnTotal > 0;
+  const showTurn = !prep && !change && meta.turnTotal > 0;
   const stepChip = prep
     ? 'PICK RULE'
     : change
       ? you.canChangeRule
         ? 'SWAP RULE'
         : 'DECIDED'
-      : wait
-        ? 'HOST WAIT'
+      : resolving
+        ? view.resolving?.stepTotal > 0 && view.resolving?.kind !== 'roll'
+          ? `RULES ${view.resolving.stepIndex}/${view.resolving.stepTotal}`
+          : 'RESOLVING'
         : showTurn
           ? `TURN ${meta.turnNumber}/${meta.turnTotal}`
           : view.step === 'office'
@@ -864,30 +835,113 @@ function renderPlaying() {
             : you.isYourTurn
               ? 'YOUR ROLL'
               : 'RACE';
+  const isMyRuleFiring = !!(resolving && view.resolving?.isYourRule);
   let body = '';
   if (prep) body = renderPrep();
   else if (change) {
-    body = `${personalRuleCardHTML(you)}${renderChangeHero(you)}${groupStripHTML(view.groupRule)}`;
-  } else if (wait) {
-    body = `${personalRuleCardHTML(you)}${renderWaitHero(you)}${groupStripHTML(view.groupRule)}`;
+    body = `${personalRuleCardHTML(you, false)}${renderChangeHero(you)}${groupStripHTML(view.groupRule)}`;
+  } else if (resolving) {
+    body = `${personalRuleCardHTML(you, isMyRuleFiring)}${renderResolvingHero(you)}${groupStripHTML(view.groupRule)}`;
   } else {
-    body = `${personalRuleCardHTML(you)}${renderRaceHero(you)}${groupStripHTML(view.groupRule)}`;
+    body = `${personalRuleCardHTML(you, false)}${renderRaceHero(you)}${groupStripHTML(view.groupRule)}`;
   }
   return `<div class="rr-playing rr-step-${esc(view.step)}">
-    ${renderHead(chip, stepChip)}
+    ${renderHead(chip, stepChip, resolving)}
     ${tileHudHTML(you, view)}
     <div class="rr-body">${body}</div>
   </div>`;
 }
 
-function renderWaitHero() {
-  const meta = roundTurnMeta(view);
-  const completed = meta.roundNumber;
-  const nextRound = meta.nextRound;
-  return `<section class="rr-hero rr-waiting rr-round-wait">
-    <div class="rr-hero-kicker">ROUND ${completed} COMPLETE</div>
-    <h2 class="rr-hero-title">Waiting for the host…</h2>
-    <p class="rr-hero-sub">Every racer has taken their turn in Round ${completed}. The host starts <b>Round ${nextRound}</b> when everyone is ready.</p>
+function renderResolvingHero(you) {
+  const res = view.resolving;
+  if (!res) {
+    return `<section class="rr-hero rr-waiting rr-resolving">
+      <div class="rr-hero-kicker">RESOLVING</div>
+      <h2 class="rr-hero-title">Eyes on the TV…</h2>
+      <p class="rr-hero-sub">Rules are resolving before the next roller takes their turn.</p>
+    </section>`;
+  }
+  const roll = res.roll || {};
+  const isMeRoller = roll.playerId === you.id;
+  const beatMs = Math.max(150, Number(res.durationMs) || 2200);
+  const movedTxt =
+    Number.isFinite(roll.from) && Number.isFinite(roll.to) && roll.to !== roll.from
+      ? ` (Tile ${roll.from} → ${roll.to})`
+      : '';
+  const rollSummaryText = roll.outcome === 'ticket_escaped'
+    ? `${isMeRoller ? 'You' : roll.playerName} used an escape ticket`
+    : `${isMeRoller ? 'You' : `#${roll.seat ?? '?'} ${roll.playerName}`} rolled ${faceLabel(roll.face)}${movedTxt}`;
+  const pinStrip = `<div class="rr-phone-roll-pin">
+    <span class="rr-last-die">${dieFaceHTML(roll.face)}</span>
+    <span class="rr-phone-pin-txt"><b>RECENT ROLL</b> · ${esc(rollSummaryText)}</span>
+  </div>`;
+  const beatBar = `<div class="rr-beat-bar" data-beat-seq="${esc(res.beatSeq)}" style="--beat-ms:${beatMs}ms"><i></i></div>`;
+  const nextBadge = you.isNextRoller
+    ? '<div class="rr-next-roller-pill">You roll next — waiting for rules to finish</div>'
+    : '';
+  const sweepHTML = res.sweep?.seats?.length
+    ? `<div class="rr-seat-rail">${res.sweep.seats
+        .map((s) => `<span class="rr-rail-seat is-${esc(s.status)}">#${s.seat}${s.status === 'done' ? ' ✓' : s.status === 'active' ? ' ●' : ''}</span>`)
+        .join('')}</div>`
+    : '';
+
+  // Beat 0: Bold Roll Result
+  if (res.kind === 'roll') {
+    return `<section class="rr-hero rr-resolving rr-resolving-roll" data-beat-seq="${esc(res.beatSeq)}">
+      <div class="rr-hero-kicker">${isMeRoller ? 'YOUR ROLL' : `ROLL RESULT · #${roll.seat ?? '?'} ${esc(roll.playerName || '')}`}</div>
+      <div class="rr-phone-roll-big">
+        <span class="rr-phone-big-die">${dieFaceHTML(roll.face)}</span>
+        <div class="rr-phone-roll-meta">
+          <h2 class="rr-hero-title">${esc(res.headline || `ROLLED ${faceLabel(roll.face)}`)}</h2>
+          ${res.deltaLabel ? `<span class="rr-delta-pill tone-${esc(res.deltaTone || 'spot')}">${esc(res.deltaLabel)}</span>` : ''}
+        </div>
+      </div>
+      ${res.stepTotal > 0 ? `<p class="rr-hero-sub">${res.stepTotal} rule${res.stepTotal === 1 ? '' : 's'} resolving sequentially next…</p>` : '<p class="rr-hero-sub">Next turn coming right up.</p>'}
+      ${nextBadge}
+      ${beatBar}
+    </section>`;
+  }
+
+  // Beats 1..N: 3 contextual states (Your Rule Fired / Hits You / Watching)
+  const isGroup = res.kind === 'group' || res.kind === 'meta_group';
+  const stepLabel = res.stepTotal > 0 ? `STEP ${res.stepIndex} OF ${res.stepTotal}` : 'RESOLVING';
+  let kicker = isGroup ? `GROUP RULE · ${stepLabel}` : `PERSONAL RULE · ${stepLabel}`;
+  let title = '';
+  let sub = '';
+  let toneCls = isGroup ? 'is-group' : 'is-personal';
+
+  if (res.isYourRule) {
+    toneCls = res.overriddenByGroup ? 'is-override' : 'is-your-rule';
+    kicker = res.overriddenByGroup ? `OVERRIDDEN BY GROUP RULE · ${stepLabel}` : `YOUR PERSONAL RULE FIRED · ${stepLabel}`;
+    title = res.overriddenByGroup ? 'Group rule took precedence' : 'Your secret rule fired!';
+    sub = res.overriddenByGroup
+      ? 'The active group rule contradicted your rule on the same player, so the group rule applied.'
+      : 'Only you see your wording above — the table only hears that your rule fired.';
+  } else if (res.hitsYou) {
+    toneCls = res.deltaTone === 'crimson' ? 'is-hit-bad' : 'is-hit-good';
+    kicker = isGroup ? `GROUP RULE HITS YOU · ${stepLabel}` : `SECRET RULE HITS YOU · ${stepLabel}`;
+    title = isGroup ? 'Group rule applies to you' : `${res.ownerName || 'A player'}’s rule hits you`;
+    sub = isGroup && res.ruleText ? `“${res.ruleText}”` : 'Watch the effect below — their wording stays secret.';
+  } else {
+    kicker = `EYES ON THE TV · ${isGroup ? 'GROUP RULE' : 'PERSONAL RULE'} · ${stepLabel}`;
+    title = isGroup ? (res.targetName ? `Group rule → #${res.targetSeat ?? '?'} ${res.targetName}` : 'Group rule firing') : (res.headline || 'Personal rule firing');
+    sub = isGroup && res.ruleText
+      ? `“${res.ruleText}”`
+      : res.overriddenByGroup
+        ? 'Group rule overrides conflicting personal rule.'
+        : 'Resolving rules sequentially from #1 to last before the next roll.';
+  }
+
+  return `<section class="rr-hero rr-resolving ${toneCls}" data-beat-seq="${esc(res.beatSeq)}">
+    ${pinStrip}
+    <div class="rr-hero-kicker">${esc(kicker)}</div>
+    <h2 class="rr-hero-title">${esc(title)}</h2>
+    ${res.overriddenByGroup ? '<span class="rr-res-tag is-override">GROUP RULE OVERRIDES PERSONAL</span>' : ''}
+    ${sweepHTML}
+    ${res.deltaLabel ? `<div class="rr-delta-pill tone-${esc(res.deltaTone || 'spot')}">${esc(res.deltaLabel)}</div>` : ''}
+    <p class="rr-hero-sub">${esc(sub)}</p>
+    ${nextBadge}
+    ${beatBar}
   </section>`;
 }
 
@@ -1329,7 +1383,7 @@ function bindPlaying() {
     }
     return;
   }
-  if (view.step === 'wait') return;
+  if (view.step === 'resolving') return;
 
   const rollBtn = root.querySelector('#rr-roll-btn');
   if (rollBtn) {

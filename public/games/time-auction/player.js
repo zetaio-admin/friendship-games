@@ -544,9 +544,11 @@ function renderHead() {
     ? 'PAUSED'
     : view.step === 'bidding'
       ? 'BID CLOSES'
-      : isLast
-        ? 'RESULT IN'
-        : 'NEXT LOT';
+      : view.awaitingNextRound
+        ? 'HOST TO START'
+        : isLast
+          ? 'RESULT IN'
+          : 'NEXT LOT';
   return `<header class="ta-head">
     <h1 class="sr-only">Time Auction — lot ${view.round} of ${view.totalRounds}</h1>
     <div class="ta-head-top">
@@ -558,7 +560,7 @@ function renderHead() {
         ${soundBtnHTML()}
         <button type="button" class="ta-icon-btn" id="ta-rules-btn" aria-label="How to play" title="How to play">?</button>
         <div class="ta-clock ${pausd ? 'paused' : ''}">
-          <div class="ta-clock-time" ${timerAttrs(t, view.roundMs, skew)}>--:--</div>
+          <div class="ta-clock-time" ${timerAttrs(t, view.roundMs, skew)}>${view.awaitingNextRound ? `LOT ${view.nextRound || view.round + 1}` : '--:--'}</div>
           <div class="ta-clock-label">${clockLabel}</div>
         </div>
       </div>

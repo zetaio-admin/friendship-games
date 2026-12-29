@@ -61,6 +61,17 @@ export const POINTS_PAYOUT = Object.freeze({
   last: -2,
 });
 
+// Human-readable pacing for sequential roll & rule resolution beats (ms).
+export const BEAT_MS = Object.freeze({
+  rollNumeric: 2200,
+  rollSpecial: 2500,
+  groupSingle: 2400,
+  groupSweepFirst: 2200,
+  groupSweepNext: 1400,
+  personal: 2300,
+  metaGroup: 2400,
+});
+
 const ok = (extra) => ({ ok: true, ...(extra || {}) });
 const fail = (error) => ({ ok: false, error });
 
@@ -216,6 +227,21 @@ function activePlayers(state) {
   return state.order.map((id) => state.players[id]).filter((p) => p && !p.finished);
 }
 
+/** Players ordered #1 → #n by their TV seat number (racer badge). */
+function playersBySeat(state) {
+  return state.order
+    .map((id) => state.players[id])
+    .filter(Boolean)
+    .sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999));
+}
+
+function beatDurationMs(state, baseMs) {
+  const scale = Number.isFinite(Number(state?.options?.beatScale)) && Number(state.options.beatScale) > 0
+    ? Number(state.options.beatScale)
+    : 1;
+  return Math.max(10, Math.round(baseMs * scale));
+}
+
 function anyActive(state) {
   return activePlayers(state).length > 0;
 }
@@ -263,6 +289,8 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   const officeSeconds = OFFICE_SECOND_CHOICES.includes(Number(options.officeSeconds)) ? Number(options.officeSeconds) : 90;
   const prepSeconds = PREP_SECOND_CHOICES.includes(Number(options.prepSeconds)) ? Number(options.prepSeconds) : 90;
   const changeSeconds = CHANGE_SECOND_CHOICES.includes(Number(options.changeSeconds)) ? Number(options.changeSeconds) : 60;
+  const paced = options.paced !== false;
+  const beatScale = Number.isFinite(Number(options.beatScale)) && Number(options.beatScale) > 0 ? Number(options.beatScale) : 1;
   const offices = officeTilesFor(trackLength);
   const seats = shuffle(Array.from({ length: n }, (_, i) => i + 1), rng);
   const seed = Math.floor(rng() * 0xffffffff) >>> 0;
@@ -276,11 +304,11 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     round: 0, // 0 = draw/dealing, then 1 = first turn (prep happens under round 1), +1 per turn
     raceRound: 1, // full race rounds: a round completes when every active player has rolled
     roundActed: [], // player ids who have completed a turn in the current raceRound
-    step: 'idle', // idle | prep | turn | office | change | ended
+    step: 'idle', // idle | prep | turn | resolving | office | change | ended
     trackLength,
     finishTile: trackLength,
     offices,
-    options: { trackLength, turnSeconds, officeSeconds, prepSeconds, changeSeconds },
+    options: { trackLength, turnSeconds, officeSeconds, prepSeconds, changeSeconds, paced, beatScale },
     durations: {
       prep: prepSeconds * 1000,
       turn: turnSeconds * 1000,
@@ -294,8 +322,10 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     turnOrder: [],
     currentId: null,
     pending: null, // { type:'office', playerId, tile, options:{ groupRules:[id,id] } }
+    resolving: null, // active sequential roll/rule resolution state while step === 'resolving'
+    beatSeq: 0,
     changeAfterRound: null, // set while step === 'change' (after every 3 complete rounds)
-    awaitingNextRound: false, // true between full rounds — the host presses Start Round
+    awaitingNextRound: false,
     awaitingRound: null,
     groupRuleId: null,
     customRules: {}, // built rules by id (plain object so it survives JSON KV serialization)
@@ -386,376 +416,503 @@ function matchesTrigger(trigger, ctx, ownerId, isGroup) {
   return true;
 }
 
-function collectFirings(state, ctx) {
-  const out = [];
-  // Group rule fires FIRST (higher precedence than personal rules).
-  // Meta group rules (`on: 'personal_rule'`) are evaluated right after personal rules resolve.
-  if (state.groupRuleId) {
-    const gcard = resolveGroupRule(state, state.groupRuleId);
-    if (gcard && gcard.trigger?.on !== 'personal_rule' && matchesTrigger(gcard.trigger, ctx, null, true)) {
-      out.push({ kind: 'group', card: gcard, owner: null, targetId: ctx.rollerId });
-    }
-  }
-  for (const ownerId of state.ruleOrder) {
-    const owner = state.players[ownerId];
-    if (!owner || !owner.personalRuleId || owner.finished) continue;
-    const card = resolvePersonalRule(state, owner.personalRuleId);
-    if (!card) continue;
-    if (!matchesTrigger(card.trigger, ctx, owner.id, false)) continue;
-    out.push({ kind: 'personal', card, owner, targetId: owner.id });
-  }
-  return out;
-}
-
 /**
  * Who a sabotage-style effect hits: group rules always hit the roller; a
  * personal rule with who:'any' hits the roller, a personal who:'self' rule
  * hits its owner.
  */
-function ruleTargetId(firing, ctx) {
-  if (firing.kind === 'group') return ctx.rollerId;
-  return firing.card.trigger?.who === 'any' ? ctx.rollerId : firing.owner.id;
+function ruleTargetId(kind, card, ownerId, ctx) {
+  if (kind === 'group' || kind === 'meta_group') return ctx.rollerId;
+  return card.trigger?.who === 'any' ? ctx.rollerId : ownerId;
+}
+
+function addUnique(arr, id) {
+  if (id && !arr.includes(id)) arr.push(id);
+}
+
+/** Check whether a personal rule directly conflicts with what the group rule already did. */
+function isSupersededByGroup(gd, card, ownerId, ctx) {
+  if (!gd || !card) return false;
+  const eff = card.effect || {};
+  if (eff.type === 'ignore_prison' && ownerId === ctx.rollerId && gd.ignorePrison) return true;
+  if (eff.type === 'move' && gd.retreats.includes(ownerId)) return true;
+  if (eff.type === 'retreat' && gd.moves.includes(ruleTargetId('personal', card, ownerId, ctx))) return true;
+  if (eff.type === 'ticket' && gd.ticketLosses.includes(ownerId)) return true;
+  if (eff.type === 'lose_tickets' && gd.ticketGains.includes(ruleTargetId('personal', card, ownerId, ctx))) return true;
+  if (eff.type === 'steal_ticket') {
+    const victimId = ctx.rollerId;
+    const thiefId = ownerId;
+    if (gd.ticketGains.includes(victimId) || gd.ticketLosses.includes(thiefId)) return true;
+  }
+  return false;
+}
+
+/** True when a matching Group or Personal ignore_prison rule applies to the roller. */
+function hasMatchingIgnorePrison(state, ctx) {
+  if (ctx.on !== 'prison') return false;
+  if (state.groupRuleId) {
+    const gcard = resolveGroupRule(state, state.groupRuleId);
+    if (
+      gcard &&
+      gcard.trigger?.on !== 'personal_rule' &&
+      gcard.effect?.type === 'ignore_prison' &&
+      matchesTrigger(gcard.trigger, ctx, null, true)
+    ) {
+      return true;
+    }
+  }
+  for (const owner of playersBySeat(state)) {
+    if (!owner.personalRuleId || owner.finished) continue;
+    const card = resolvePersonalRule(state, owner.personalRuleId);
+    if (!card || card.effect?.type !== 'ignore_prison') continue;
+    if (owner.id !== ctx.rollerId) continue;
+    if (matchesTrigger(card.trigger, ctx, owner.id, false)) return true;
+  }
+  return false;
+}
+
+function emptyGroupDominated() {
+  return { moves: [], retreats: [], ticketGains: [], ticketLosses: [], ignorePrison: false };
 }
 
 /**
- * Fire every matching rule for an event: the group rule fires FIRST and takes
- * precedence over conflicting personal-rule effects on the same player,
- * followed by personal rules in registration order. Also records personal-rule
- * actions so meta group rules (`on: 'personal_rule'`) can react cleanly.
+ * Queue sequential beats for one trigger context:
+ *   1. Active Group Rule FIRST (sweeping players #1 → #n if multi-player, else single target)
+ *   2. Matching Personal Rules SECOND, strictly ordered #1 → #n by player seat
+ *   3. Internal sentinel to check Meta Group Rules (`on: 'personal_rule'`) after personal rules finish
  */
-function fireRules(state, ctx, now) {
-  const firings = collectFirings(state, ctx);
-  const moves = [];
-  const retreats = [];
-  const personalEvents = [];
-  let ignorePrison = false;
-  let ignorePrisonN = 0;
-  let groupIgnorePrison = false;
-
-  // Track which targets the group rule acted on so conflicting personal-rule
-  // effects on the same target are superseded by group-rule precedence.
-  const groupMoves = new Set();
-  const groupRetreats = new Set();
-  const groupTicketGains = new Set();
-  const groupTicketLosses = new Set();
-
-  // Public group-rule source fields only — personal rule ids/texts stay secret.
-  const groupSource = (f) => (f.kind === 'group' ? { sourceId: f.card.id, sourceName: f.card.text } : {});
-
-  function isSupersededByGroup(f) {
-    if (f.kind !== 'personal') return false;
-    const eff = f.card.effect || {};
-    if (eff.type === 'ignore_prison' && f.targetId === ctx.rollerId && groupIgnorePrison) return true;
-    if (eff.type === 'move' && groupRetreats.has(f.targetId)) return true;
-    if (eff.type === 'retreat' && groupMoves.has(ruleTargetId(f, ctx))) return true;
-    if (eff.type === 'ticket' && groupTicketLosses.has(f.targetId)) return true;
-    if (eff.type === 'lose_tickets' && groupTicketGains.has(ruleTargetId(f, ctx))) return true;
-    if (eff.type === 'steal_ticket') {
-      const victimId = ctx.rollerId;
-      const thiefId = f.owner?.id;
-      if (groupTicketGains.has(victimId) || groupTicketLosses.has(thiefId)) return true;
+function enqueueTriggerBeats(state, res, ctx) {
+  const added = [];
+  if (state.groupRuleId) {
+    const gcard = resolveGroupRule(state, state.groupRuleId);
+    if (gcard && gcard.trigger?.on !== 'personal_rule' && matchesTrigger(gcard.trigger, ctx, null, true)) {
+      const eff = gcard.effect || {};
+      if (eff.type === 'ticket_others' || eff.type === 'lose_tickets_others') {
+        const seats = playersBySeat(state).filter((p) => !p.finished && p.id !== ctx.rollerId);
+        const sweepSeats = seats.map((p) => ({ id: p.id, seat: p.seat, name: p.name }));
+        if (seats.length) {
+          seats.forEach((p, idx) => {
+            added.push({
+              kind: 'group',
+              cardId: gcard.id,
+              isSweep: true,
+              isFirstSweep: idx === 0,
+              sweepIndex: idx,
+              sweepSeats,
+              targetId: p.id,
+              triggerCtx: ctx,
+              baseMs: idx === 0 ? BEAT_MS.groupSweepFirst : BEAT_MS.groupSweepNext,
+            });
+          });
+        } else {
+          added.push({
+            kind: 'group',
+            cardId: gcard.id,
+            isSweep: false,
+            isFirstSweep: true,
+            targetId: ctx.rollerId,
+            triggerCtx: ctx,
+            baseMs: BEAT_MS.groupSingle,
+          });
+        }
+      } else {
+        added.push({
+          kind: 'group',
+          cardId: gcard.id,
+          isSweep: false,
+          isFirstSweep: true,
+          targetId: ctx.rollerId,
+          triggerCtx: ctx,
+          baseMs: BEAT_MS.groupSingle,
+        });
+      }
     }
-    return false;
   }
 
-  for (const f of firings) {
-    const eff = f.card.effect || {};
-    if (isSupersededByGroup(f)) {
-      addNotice(
-        state,
-        f.owner.id,
-        {
-          type: 'rule_superseded',
-          round: state.round,
-          kind: 'personal',
-          text: f.card.text,
-          reason: 'Group rule took precedence.',
-        },
-        now,
-      );
-      continue;
-    }
-    if (f.kind === 'personal') {
-      f.owner.ruleFiredCount = (f.owner.ruleFiredCount || 0) + 1;
-      emit(state, { type: 'rule_fired', kind: 'personal', ownerId: f.owner.id, ownerName: f.owner.name }, now);
-      personalEvents.push({ action: 'any', subjectId: f.owner.id, ownerId: f.owner.id });
-      addNotice(
-        state,
-        f.owner.id,
-        {
-          type: 'rule_fired',
-          round: state.round,
-          kind: 'personal',
-          text: f.card.text,
-          effectType: eff.type,
-        },
-        now,
-      );
+  for (const owner of playersBySeat(state)) {
+    if (!owner.personalRuleId || owner.finished) continue;
+    const card = resolvePersonalRule(state, owner.personalRuleId);
+    if (!card) continue;
+    if (!matchesTrigger(card.trigger, ctx, owner.id, false)) continue;
+    added.push({
+      kind: 'personal',
+      cardId: card.id,
+      ownerId: owner.id,
+      targetId: owner.id,
+      triggerCtx: ctx,
+      baseMs: BEAT_MS.personal,
+    });
+  }
+
+  if (added.length) {
+    res.ruleStepTotal += added.length;
+    res.queue.push(...added);
+    res.queue.push({ kind: 'check_meta_group', triggerCtx: ctx });
+  }
+  return added.length;
+}
+
+/** Build meta group rule beats (`on: 'personal_rule'`) ordered #1 → #n by seat. */
+function buildMetaGroupBeats(state, res, ctx) {
+  if (state.ended || !state.groupRuleId || !res.personalEvents?.length) return [];
+  const gcard = resolveGroupRule(state, state.groupRuleId);
+  if (!gcard || gcard.trigger?.on !== 'personal_rule') return [];
+
+  const wantedAction = gcard.trigger.action || 'any';
+  const matchedIds = new Set();
+  for (const pev of res.personalEvents) {
+    if (!pev || !pev.subjectId) continue;
+    if (wantedAction !== 'any' && pev.action !== wantedAction) continue;
+    const subj = state.players[pev.subjectId];
+    if (!subj || subj.finished) continue;
+    matchedIds.add(pev.subjectId);
+  }
+  if (!matchedIds.size) return [];
+
+  const subjects = playersBySeat(state).filter((p) => matchedIds.has(p.id) && !p.finished);
+  if (!subjects.length) return [];
+
+  const eff = gcard.effect || {};
+  const beats = [];
+  for (const subj of subjects) {
+    if (eff.type === 'ticket_others' || eff.type === 'lose_tickets_others') {
+      const others = playersBySeat(state).filter((p) => !p.finished && p.id !== subj.id);
+      const sweepSeats = others.map((p) => ({ id: p.id, seat: p.seat, name: p.name }));
+      if (others.length) {
+        others.forEach((p, idx) => {
+          beats.push({
+            kind: 'meta_group',
+            cardId: gcard.id,
+            subjectId: subj.id,
+            personalAction: wantedAction,
+            isSweep: true,
+            isFirstSweep: idx === 0,
+            sweepIndex: idx,
+            sweepSeats,
+            targetId: p.id,
+            triggerCtx: ctx,
+            baseMs: idx === 0 ? BEAT_MS.groupSweepFirst : BEAT_MS.groupSweepNext,
+          });
+        });
+      }
     } else {
+      beats.push({
+        kind: 'meta_group',
+        cardId: gcard.id,
+        subjectId: subj.id,
+        personalAction: wantedAction,
+        isSweep: false,
+        isFirstSweep: true,
+        targetId: subj.id,
+        triggerCtx: ctx,
+        baseMs: BEAT_MS.metaGroup,
+      });
+    }
+  }
+  return beats;
+}
+
+function buildSweepView(beat) {
+  if (!beat.isSweep || !Array.isArray(beat.sweepSeats) || !beat.sweepSeats.length) return null;
+  return {
+    index: beat.sweepIndex,
+    seats: beat.sweepSeats.map((s, idx) => ({
+      id: s.id,
+      seat: s.seat,
+      name: s.name,
+      status: idx < beat.sweepIndex ? 'done' : idx === beat.sweepIndex ? 'active' : 'pending',
+    })),
+  };
+}
+
+/**
+ * Execute one queued rule beat (`group`, `personal`, or `meta_group`), mutating
+ * state, emitting the exact public/private events, and returning the display
+ * payload for TV & Phone.
+ */
+function executeRuleBeat(state, res, beat, now) {
+  const ctx = beat.triggerCtx || {};
+  const isPersonal = beat.kind === 'personal';
+  const isMeta = beat.kind === 'meta_group';
+  const card = isPersonal ? resolvePersonalRule(state, beat.cardId) : resolveGroupRule(state, beat.cardId);
+  if (!card) return null;
+
+  const owner = isPersonal ? state.players[beat.ownerId] : null;
+  if (isPersonal && (!owner || owner.finished)) return null;
+
+  const eff = card.effect || {};
+  const groupSource = !isPersonal ? { sourceId: card.id, sourceName: card.text } : {};
+  const stepIndex = ++res.ruleStepIndex;
+  const beatSeq = ++state.beatSeq;
+  const gd = res.groupDominated;
+
+  // Group-rule precedence check for personal rules
+  if (isPersonal && isSupersededByGroup(gd, card, owner.id, ctx)) {
+    addNotice(
+      state,
+      owner.id,
+      {
+        type: 'rule_superseded',
+        round: state.round,
+        kind: 'personal',
+        text: card.text,
+        reason: 'Group rule took precedence.',
+      },
+      now,
+    );
+    return {
+      seq: beatSeq,
+      kind: 'personal',
+      stepIndex,
+      ruleText: null,
+      privateRuleText: card.text,
+      ruleCategory: null,
+      triggeredByPersonalRule: false,
+      overriddenByGroup: true,
+      ownerId: owner.id,
+      ownerName: owner.name,
+      ownerSeat: owner.seat,
+      targetId: ruleTargetId('personal', card, owner.id, ctx),
+      targetName: state.players[ruleTargetId('personal', card, owner.id, ctx)]?.name || null,
+      targetSeat: state.players[ruleTargetId('personal', card, owner.id, ctx)]?.seat ?? null,
+      headline: `#${owner.seat} ${owner.name.toUpperCase()}'S RULE BLOCKED`,
+      deltaLabel: 'GROUP RULE TAKES PRECEDENCE',
+      deltaTone: 'spot',
+      sweep: null,
+    };
+  }
+
+  // Announce firing
+  if (isPersonal) {
+    owner.ruleFiredCount = (owner.ruleFiredCount || 0) + 1;
+    emit(state, { type: 'rule_fired', kind: 'personal', ownerId: owner.id, ownerName: owner.name }, now);
+    res.personalEvents.push({ action: 'any', subjectId: owner.id, ownerId: owner.id });
+    addNotice(
+      state,
+      owner.id,
+      {
+        type: 'rule_fired',
+        round: state.round,
+        kind: 'personal',
+        text: card.text,
+        effectType: eff.type,
+      },
+      now,
+    );
+  } else if (isMeta) {
+    if (beat.isFirstSweep) {
+      const subj = state.players[beat.subjectId];
       emit(
         state,
         {
           type: 'rule_fired',
           kind: 'group',
-          ruleId: f.card.id,
-          ruleText: f.card.text,
+          ruleId: card.id,
+          ruleText: card.text,
           ownerId: null,
-          targetId: ctx.rollerId,
-          targetName: state.players[ctx.rollerId]?.name || null,
+          targetId: subj?.id || beat.subjectId,
+          targetName: subj?.name || null,
+          triggeredByPersonalRule: true,
+          personalAction: beat.personalAction || 'any',
         },
         now,
       );
     }
-    if (eff.type === 'move') {
-      if (f.kind === 'group') groupMoves.add(f.targetId);
-      moves.push({ targetId: f.targetId, n: Number(eff.n) || 0, kind: f.kind });
-    } else if (eff.type === 'ticket') {
-      const t = state.players[f.targetId];
-      if (t && !t.finished) {
-        const n = Number(eff.n) || 0;
-        t.tickets += n;
-        if (f.kind === 'group') groupTicketGains.add(t.id);
-        else if (n > 0) personalEvents.push({ action: 'ticket', subjectId: t.id, ownerId: f.owner?.id });
-        emit(
-          state,
-          { type: 'ticket_gained', playerId: t.id, playerName: t.name, amount: n, reason: f.kind },
-          now,
-        );
-      }
-    } else if (eff.type === 'ticket_others') {
-      const n = Number(eff.n) || 0;
-      for (const p of activePlayers(state)) {
-        if (p.id === f.targetId) continue;
-        p.tickets += n;
-        if (f.kind === 'group') groupTicketGains.add(p.id);
-      }
-      emit(
-        state,
-        { type: 'ticket_gained', playerId: null, targetId: f.targetId, amount: n, reason: 'others', kind: f.kind },
-        now,
-      );
-    } else if (eff.type === 'ignore_prison') {
-      if (f.targetId === ctx.rollerId) {
-        const n = Number(eff.n) || 1;
-        if (f.kind === 'group') {
-          ignorePrison = true;
-          groupIgnorePrison = true;
-          ignorePrisonN = n;
-        } else if (!groupIgnorePrison) {
-          ignorePrison = true;
-          ignorePrisonN = Math.max(ignorePrisonN, n);
-          personalEvents.push({ action: 'ignore_prison', subjectId: ctx.rollerId, ownerId: f.owner?.id });
-        }
-      }
-    } else if (eff.type === 'retreat') {
-      const tid = ruleTargetId(f, ctx);
-      if (f.kind === 'group') groupRetreats.add(tid);
-      retreats.push({ targetId: tid, n: Number(eff.n) || 0, kind: f.kind });
-    } else if (eff.type === 'lose_tickets') {
-      const tid = ruleTargetId(f, ctx);
-      if (f.kind === 'group') groupTicketLosses.add(tid);
-      const target = state.players[tid];
-      if (target && !target.finished && target.tickets > 0) {
-        const amount =
-          eff.n === 'all' ? target.tickets : Math.min(target.tickets, Math.max(0, Number(eff.n) || 0));
-        if (amount > 0) {
-          target.tickets -= amount;
-          if (f.kind === 'personal') {
-            personalEvents.push({ action: 'lose_tickets', subjectId: target.id, ownerId: f.owner?.id });
-          }
-          emit(
-            state,
-            {
-              type: 'tickets_lost',
-              playerId: target.id,
-              playerName: target.name,
-              amount,
-              all: eff.n === 'all',
-              kind: f.kind,
-              ...groupSource(f),
-            },
-            now,
-          );
-        }
-      }
-    } else if (eff.type === 'lose_tickets_others') {
-      const n = Math.max(1, Number(eff.n) || 1);
-      for (const p of activePlayers(state)) {
-        if (p.id === ctx.rollerId) continue;
-        if (f.kind === 'group') groupTicketLosses.add(p.id);
-        if (p.tickets <= 0) continue;
-        const amount = Math.min(p.tickets, n);
-        p.tickets -= amount;
-        emit(
-          state,
-          {
-            type: 'tickets_lost',
-            playerId: p.id,
-            playerName: p.name,
-            amount,
-            all: false,
-            kind: f.kind,
-            via: 'others',
-            ...groupSource(f),
-          },
-          now,
-        );
-      }
-    } else if (eff.type === 'skip_turn') {
-      const target = state.players[ruleTargetId(f, ctx)];
-      if (target && !target.finished) {
-        const amount = Math.max(1, Number(eff.n) || 1);
-        target.skipTurns = Math.min(6, (target.skipTurns || 0) + amount);
-        if (f.kind === 'personal') {
-          personalEvents.push({ action: 'skip_turn', subjectId: target.id, ownerId: f.owner?.id });
-        }
-        emit(
-          state,
-          {
-            type: 'turn_skip_set',
-            playerId: target.id,
-            playerName: target.name,
-            amount,
-            turns: target.skipTurns,
-            kind: f.kind,
-            ...groupSource(f),
-          },
-          now,
-        );
-      }
-    } else if (eff.type === 'steal_ticket') {
-      // Personal, who:'any' only: the owner steals from the roller.
-      const thief = f.owner;
-      const victim = state.players[ctx.rollerId];
-      if (
-        thief &&
-        !thief.finished &&
-        victim &&
-        !victim.finished &&
-        victim.id !== thief.id &&
-        victim.tickets > 0
-      ) {
-        const amount = Math.min(1, victim.tickets);
-        victim.tickets -= amount;
-        thief.tickets += amount;
-        personalEvents.push({ action: 'steal_ticket', subjectId: thief.id, ownerId: thief.id });
-        personalEvents.push({ action: 'lose_tickets', subjectId: victim.id, ownerId: thief.id });
-        emit(
-          state,
-          {
-            type: 'ticket_stolen',
-            fromId: victim.id,
-            fromName: victim.name,
-            toId: thief.id,
-            toName: thief.name,
-            amount,
-            kind: 'personal',
-          },
-          now,
-        );
-      }
-    }
-  }
-  return { moves, retreats, ignorePrison, ignorePrisonN, firings, personalEvents };
-}
-
-/**
- * Evaluate a meta group rule (`trigger.on === 'personal_rule'`) whenever any
- * player performed a matching action due to a personal rule. Returns the set
- * of player ids whose board position changed so office checks remain accurate.
- */
-function applyPersonalRuleMetaGroup(state, personalEvents, now) {
-  const posChanged = new Set();
-  if (state.ended || !state.groupRuleId || !personalEvents?.length) return posChanged;
-  const gcard = resolveGroupRule(state, state.groupRuleId);
-  if (!gcard || gcard.trigger?.on !== 'personal_rule') return posChanged;
-
-  const wantedAction = gcard.trigger.action || 'any';
-  const matchedSubjects = [];
-  const seen = new Set();
-  for (const pev of personalEvents) {
-    if (!pev || !pev.subjectId) continue;
-    if (wantedAction !== 'any' && pev.action !== wantedAction) continue;
-    if (seen.has(pev.subjectId)) continue;
-    const subj = state.players[pev.subjectId];
-    if (!subj || subj.finished) continue;
-    seen.add(pev.subjectId);
-    matchedSubjects.push(pev.subjectId);
-  }
-  if (!matchedSubjects.length) return posChanged;
-
-  const eff = gcard.effect || {};
-  const gSource = { sourceId: gcard.id, sourceName: gcard.text };
-
-  for (const subjectId of matchedSubjects) {
-    if (state.ended) break;
-    const target = state.players[subjectId];
-    if (!target || target.finished) continue;
+  } else if (beat.isFirstSweep) {
     emit(
       state,
       {
         type: 'rule_fired',
         kind: 'group',
-        ruleId: gcard.id,
-        ruleText: gcard.text,
+        ruleId: card.id,
+        ruleText: card.text,
         ownerId: null,
-        targetId: target.id,
-        targetName: target.name,
-        triggeredByPersonalRule: true,
-        personalAction: wantedAction,
+        targetId: ctx.rollerId,
+        targetName: state.players[ctx.rollerId]?.name || null,
       },
       now,
     );
+  }
 
-    if (eff.type === 'move') {
-      const m = applyMoveEffects(state, [{ targetId: target.id, n: Number(eff.n) || 0, kind: 'group' }], now);
-      for (const id of m) posChanged.add(id);
-    } else if (eff.type === 'retreat') {
-      const r = applyRetreatEffects(state, [{ targetId: target.id, n: Number(eff.n) || 0, kind: 'group' }], now);
-      for (const id of r) posChanged.add(id);
-    } else if (eff.type === 'ticket') {
-      const n = Number(eff.n) || 0;
-      if (n > 0) {
-        target.tickets += n;
-        emit(state, { type: 'ticket_gained', playerId: target.id, playerName: target.name, amount: n, reason: 'group' }, now);
-      }
-    } else if (eff.type === 'ticket_others') {
-      const n = Number(eff.n) || 0;
-      if (n > 0) {
-        for (const p of activePlayers(state)) {
-          if (p.id === target.id) continue;
-          p.tickets += n;
+  // Apply effect & build human-readable delta
+  let affectedId = beat.targetId;
+  let victimId = null;
+  let deltaLabel = 'NO EFFECT';
+  let deltaTone = 'muted';
+
+  if (eff.type === 'move') {
+    const tid = isMeta ? beat.subjectId : beat.targetId;
+    affectedId = tid;
+    if (!isPersonal && !isMeta) addUnique(gd.moves, tid);
+    const p = state.players[tid];
+    const n = Number(eff.n) || 0;
+    if (p && !p.finished && !p.inPrison && n > 0) {
+      const from = p.pos;
+      const to = Math.min(state.trackLength, Math.max(0, from + n));
+      if (to !== from) {
+        p.pos = to;
+        if (tid === res.actorId) {
+          res.rollerMovedByRule = true;
+          res.dieLandedOffice = false;
         }
+        if (isPersonal) res.personalEvents.push({ action: 'move', subjectId: p.id, ownerId: owner.id });
         emit(
           state,
-          { type: 'ticket_gained', playerId: null, targetId: target.id, amount: n, reason: 'others', kind: 'group' },
+          { type: 'rule_move', playerId: p.id, playerName: p.name, from, to, amount: to - from, kind: isPersonal ? 'personal' : 'group' },
           now,
         );
+        if (p.pos >= state.trackLength) markFinished(state, p, now, from, to);
+        deltaLabel = p.finished ? `TILE ${from} → FINISH  +${to - from}` : `TILE ${from} → ${to}  +${to - from}`;
+        deltaTone = 'mint';
+      } else {
+        deltaLabel = `STAYED ON TILE ${from}`;
       }
-    } else if (eff.type === 'lose_tickets') {
-      if (target.tickets > 0) {
-        const amount = eff.n === 'all' ? target.tickets : Math.min(target.tickets, Math.max(0, Number(eff.n) || 0));
-        if (amount > 0) {
-          target.tickets -= amount;
-          emit(
-            state,
-            {
-              type: 'tickets_lost',
-              playerId: target.id,
-              playerName: target.name,
-              amount,
-              all: eff.n === 'all',
-              kind: 'group',
-              ...gSource,
-            },
-            now,
-          );
+    } else if (p?.inPrison) {
+      deltaLabel = 'BLOCKED (IN PRISON)';
+    }
+  } else if (eff.type === 'retreat') {
+    const tid = isMeta ? beat.subjectId : ruleTargetId(beat.kind, card, owner?.id, ctx);
+    affectedId = tid;
+    if (!isPersonal && !isMeta) addUnique(gd.retreats, tid);
+    const p = state.players[tid];
+    const n = Number(eff.n) || 0;
+    if (p && !p.finished && !p.inPrison && n > 0) {
+      const from = p.pos;
+      const to = Math.max(0, from - n);
+      if (to !== from) {
+        p.pos = to;
+        if (tid === res.actorId) {
+          res.rollerMovedByRule = true;
+          res.dieLandedOffice = false;
         }
+        if (isPersonal) res.personalEvents.push({ action: 'retreat', subjectId: p.id, ownerId: owner.id });
+        emit(
+          state,
+          { type: 'rule_retreat', playerId: p.id, playerName: p.name, from, to, amount: from - to, kind: isPersonal ? 'personal' : 'group' },
+          now,
+        );
+        deltaLabel = `TILE ${from} → ${to}  −${from - to}`;
+        deltaTone = 'crimson';
+      } else {
+        deltaLabel = `ALREADY AT START (TILE 0)`;
       }
-    } else if (eff.type === 'lose_tickets_others') {
-      const n = Math.max(1, Number(eff.n) || 1);
-      for (const p of activePlayers(state)) {
-        if (p.id === target.id || p.tickets <= 0) continue;
+    } else if (p?.inPrison) {
+      deltaLabel = 'BLOCKED (IN PRISON)';
+    }
+  } else if (eff.type === 'ticket') {
+    const tid = isMeta ? beat.subjectId : beat.targetId;
+    affectedId = tid;
+    const t = state.players[tid];
+    const n = Number(eff.n) || 0;
+    if (t && !t.finished && n > 0) {
+      const before = t.tickets;
+      t.tickets += n;
+      if (!isPersonal && !isMeta) addUnique(gd.ticketGains, t.id);
+      if (isPersonal) res.personalEvents.push({ action: 'ticket', subjectId: t.id, ownerId: owner.id });
+      emit(
+        state,
+        { type: 'ticket_gained', playerId: t.id, playerName: t.name, amount: n, reason: isPersonal ? 'personal' : 'group' },
+        now,
+      );
+      deltaLabel = `TICKETS ${before} → ${t.tickets}  +${n}`;
+      deltaTone = 'sky';
+    }
+  } else if (eff.type === 'ticket_others') {
+    const p = state.players[beat.targetId];
+    affectedId = beat.targetId;
+    const n = Number(eff.n) || 0;
+    if (p && !p.finished && p.id !== (isMeta ? beat.subjectId : ctx.rollerId) && n > 0) {
+      const before = p.tickets;
+      p.tickets += n;
+      if (!isMeta) addUnique(gd.ticketGains, p.id);
+      emit(
+        state,
+        {
+          type: 'ticket_gained',
+          playerId: p.id,
+          playerName: p.name,
+          targetId: isMeta ? beat.subjectId : ctx.rollerId,
+          amount: n,
+          reason: 'group',
+          via: 'others',
+          kind: 'group',
+        },
+        now,
+      );
+      deltaLabel = `TICKETS ${before} → ${p.tickets}  +${n}`;
+      deltaTone = 'sky';
+    } else {
+      deltaLabel = 'NO OTHER ACTIVE RACERS';
+    }
+  } else if (eff.type === 'ignore_prison') {
+    affectedId = ctx.rollerId;
+    const actor = state.players[ctx.rollerId];
+    const n = Number(eff.n) || 1;
+    if (!isPersonal) {
+      gd.ignorePrison = true;
+    } else if (!gd.ignorePrison) {
+      res.personalEvents.push({ action: 'ignore_prison', subjectId: ctx.rollerId, ownerId: owner.id });
+    }
+    if (actor && !actor.inPrison && !actor.finished && !res.ignorePrisonApplied) {
+      res.ignorePrisonApplied = true;
+      const mv = moveByDie(state, actor, n, now);
+      res.dieMovedTo = mv.to;
+      res.roll.to = mv.to;
+      res.roll.outcome = actor.finished ? 'finished' : 'moved';
+      res.dieLandedOffice =
+        !res.rollerMovedByRule &&
+        !actor.inPrison &&
+        !actor.finished &&
+        state.offices.includes(mv.to) &&
+        state.offices.includes(actor.pos);
+      deltaLabel = actor.finished
+        ? `PRISON → FINISH (TILE ${mv.from} → ${mv.to})`
+        : `PRISON → MOVE +${n} (TILE ${mv.from} → ${mv.to})`;
+      deltaTone = 'mint';
+    } else if (actor?.inPrison) {
+      deltaLabel = 'ALREADY IN PRISON';
+    } else {
+      deltaLabel = `TREATED AS +${n}`;
+      deltaTone = 'mint';
+    }
+  } else if (eff.type === 'lose_tickets') {
+    const tid = isMeta ? beat.subjectId : ruleTargetId(beat.kind, card, owner?.id, ctx);
+    affectedId = tid;
+    if (!isPersonal && !isMeta) addUnique(gd.ticketLosses, tid);
+    const target = state.players[tid];
+    if (target && !target.finished && target.tickets > 0) {
+      const before = target.tickets;
+      const amount = eff.n === 'all' ? target.tickets : Math.min(target.tickets, Math.max(0, Number(eff.n) || 0));
+      if (amount > 0) {
+        target.tickets -= amount;
+        if (isPersonal) res.personalEvents.push({ action: 'lose_tickets', subjectId: target.id, ownerId: owner.id });
+        emit(
+          state,
+          {
+            type: 'tickets_lost',
+            playerId: target.id,
+            playerName: target.name,
+            amount,
+            all: eff.n === 'all',
+            kind: isPersonal ? 'personal' : 'group',
+            ...groupSource,
+          },
+          now,
+        );
+        deltaLabel = eff.n === 'all' ? `LOST ALL TICKETS (${before} → 0)` : `TICKETS ${before} → ${target.tickets}  −${amount}`;
+        deltaTone = 'crimson';
+      }
+    } else {
+      deltaLabel = '0 TICKETS (NO LOSS)';
+    }
+  } else if (eff.type === 'lose_tickets_others') {
+    const p = state.players[beat.targetId];
+    affectedId = beat.targetId;
+    const n = Math.max(1, Number(eff.n) || 1);
+    if (p && !p.finished && p.id !== (isMeta ? beat.subjectId : ctx.rollerId)) {
+      if (!isMeta) addUnique(gd.ticketLosses, p.id);
+      if (p.tickets > 0) {
+        const before = p.tickets;
         const amount = Math.min(p.tickets, n);
         p.tickets -= amount;
         emit(
@@ -768,14 +925,26 @@ function applyPersonalRuleMetaGroup(state, personalEvents, now) {
             all: false,
             kind: 'group',
             via: 'others',
-            ...gSource,
+            ...groupSource,
           },
           now,
         );
+        deltaLabel = `TICKETS ${before} → ${p.tickets}  −${amount}`;
+        deltaTone = 'crimson';
+      } else {
+        deltaLabel = '0 TICKETS (NO LOSS)';
       }
-    } else if (eff.type === 'skip_turn') {
+    } else {
+      deltaLabel = 'NO OTHER ACTIVE RACERS';
+    }
+  } else if (eff.type === 'skip_turn') {
+    const tid = isMeta ? beat.subjectId : ruleTargetId(beat.kind, card, owner?.id, ctx);
+    affectedId = tid;
+    const target = state.players[tid];
+    if (target && !target.finished) {
       const amount = Math.max(1, Number(eff.n) || 1);
       target.skipTurns = Math.min(6, (target.skipTurns || 0) + amount);
+      if (isPersonal) res.personalEvents.push({ action: 'skip_turn', subjectId: target.id, ownerId: owner.id });
       emit(
         state,
         {
@@ -784,15 +953,75 @@ function applyPersonalRuleMetaGroup(state, personalEvents, now) {
           playerName: target.name,
           amount,
           turns: target.skipTurns,
-          kind: 'group',
-          ...gSource,
+          kind: isPersonal ? 'personal' : 'group',
+          ...groupSource,
         },
         now,
       );
+      deltaLabel = target.skipTurns > 1 ? `MISS NEXT ${target.skipTurns} TURNS` : 'MISS NEXT TURN';
+      deltaTone = 'crimson';
+    }
+  } else if (eff.type === 'steal_ticket') {
+    const thief = owner;
+    const victim = state.players[ctx.rollerId];
+    affectedId = thief?.id || null;
+    victimId = victim?.id || null;
+    if (thief && !thief.finished && victim && !victim.finished && victim.id !== thief.id && victim.tickets > 0) {
+      const amount = Math.min(1, victim.tickets);
+      victim.tickets -= amount;
+      thief.tickets += amount;
+      res.personalEvents.push({ action: 'steal_ticket', subjectId: thief.id, ownerId: thief.id });
+      res.personalEvents.push({ action: 'lose_tickets', subjectId: victim.id, ownerId: thief.id });
+      emit(
+        state,
+        {
+          type: 'ticket_stolen',
+          fromId: victim.id,
+          fromName: victim.name,
+          toId: thief.id,
+          toName: thief.name,
+          amount,
+          kind: 'personal',
+        },
+        now,
+      );
+      deltaLabel = `STOLE 1 TICKET FROM #${victim.seat} ${victim.name.toUpperCase()}`;
+      deltaTone = 'crimson';
+    } else {
+      deltaLabel = `${victim ? `#${victim.seat} ${victim.name.toUpperCase()}` : 'ROLLER'} HAS 0 TICKETS`;
     }
   }
 
-  return posChanged;
+  const targetPlayer = affectedId ? state.players[affectedId] : null;
+  const headline = isPersonal
+    ? `#${owner.seat} ${owner.name.toUpperCase()}'S RULE FIRED`
+    : isMeta
+      ? `GROUP RULE COUNTERS #${targetPlayer?.seat ?? ''} ${(targetPlayer?.name || '').toUpperCase()}`.trim()
+      : targetPlayer
+        ? `APPLIES TO #${targetPlayer.seat} ${targetPlayer.name.toUpperCase()}`
+        : 'GROUP RULE FIRED';
+
+  return {
+    seq: beatSeq,
+    kind: beat.kind,
+    stepIndex,
+    ruleText: isPersonal ? null : card.text,
+    privateRuleText: isPersonal ? card.text : null,
+    ruleCategory: isPersonal ? null : card.category,
+    triggeredByPersonalRule: isMeta,
+    overriddenByGroup: false,
+    ownerId: isPersonal ? owner.id : null,
+    ownerName: isPersonal ? owner.name : null,
+    ownerSeat: isPersonal ? owner.seat : null,
+    targetId: targetPlayer?.id || affectedId || null,
+    targetName: targetPlayer?.name || null,
+    targetSeat: targetPlayer?.seat ?? null,
+    victimId,
+    headline,
+    deltaLabel,
+    deltaTone,
+    sweep: buildSweepView(beat),
+  };
 }
 
 function moveByDie(state, player, steps, now) {
@@ -804,58 +1033,6 @@ function moveByDie(state, player, steps, now) {
   }
   if (player.pos >= state.trackLength) markFinished(state, player, now, from, to);
   return { from, to };
-}
-
-function applyMoveEffects(state, moves, now, personalEvents = null) {
-  const moved = new Set();
-  for (const m of moves) {
-    if (state.ended) break;
-    const p = state.players[m.targetId];
-    if (!p || p.finished || p.inPrison) continue;
-    const n = Number(m.n) || 0;
-    if (!n) continue;
-    const from = p.pos;
-    const to = Math.min(state.trackLength, Math.max(0, from + n));
-    if (to === from) continue;
-    p.pos = to;
-    moved.add(p.id);
-    if (personalEvents && m.kind === 'personal') {
-      personalEvents.push({ action: 'move', subjectId: p.id });
-    }
-    emit(state, { type: 'rule_move', playerId: p.id, playerName: p.name, from, to, amount: to - from, kind: m.kind }, now);
-    if (p.pos >= state.trackLength) markFinished(state, p, now, from, to);
-  }
-  return moved;
-}
-
-/**
- * Apply rule retreats after die resolution and positive rule moves. Tokens
- * move back up to `n` tiles (floor 0); finished / imprisoned targets are
- * ignored, retreats never finish anyone and never open an office.
- */
-function applyRetreatEffects(state, retreats, now, personalEvents = null) {
-  const moved = new Set();
-  for (const r of retreats || []) {
-    if (state.ended) break;
-    const p = state.players[r.targetId];
-    if (!p || p.finished || p.inPrison) continue;
-    const n = Number(r.n) || 0;
-    if (n <= 0) continue;
-    const from = p.pos;
-    const to = Math.max(0, from - n);
-    if (to === from) continue;
-    p.pos = to;
-    moved.add(p.id);
-    if (personalEvents && r.kind === 'personal') {
-      personalEvents.push({ action: 'retreat', subjectId: p.id });
-    }
-    emit(
-      state,
-      { type: 'rule_retreat', playerId: p.id, playerName: p.name, from, to, amount: from - to, kind: r.kind },
-      now,
-    );
-  }
-  return moved;
 }
 
 function markFinished(state, player, now, from, to) {
@@ -881,7 +1058,7 @@ function markFinished(state, player, now, from, to) {
 }
 
 // ---------------------------------------------------------------------------
-// Dice, turns, office choices
+// Dice, turns, sequential resolution & office choices
 // ---------------------------------------------------------------------------
 
 export function rollDie(state) {
@@ -903,6 +1080,16 @@ function setOfficeTimer(state, now) {
   state.timer = { endsAt: now + state.roundMs, remainingMs: null, paused: false };
 }
 
+function setBeatTimer(state, baseMs, now) {
+  const dur = beatDurationMs(state, baseMs);
+  state.roundMs = dur;
+  state.timer = { endsAt: now + dur, remainingMs: null, paused: false };
+  if (state.resolving) {
+    state.resolving.beatStartedAt = now;
+    state.resolving.beatDurationMs = dur;
+  }
+}
+
 function openOfficeChoice(state, actor, now) {
   const pool = GROUP_RULES.map((g) => g.id).filter((id) => id !== state.groupRuleId);
   const shuffled = [];
@@ -917,21 +1104,26 @@ function openOfficeChoice(state, actor, now) {
     options: { groupRules: shuffled },
   };
   state.step = 'office';
+  state.resolving = null;
   setOfficeTimer(state, now);
 }
 
 /**
- * Resolve one die roll for `actor`, firing rules, moving tokens and opening an
- * office choice when the die roll itself lands on an office. Does NOT advance
- * the turn — callers call completeTurn() unless state.pending was opened.
+ * Beat 0 for a die roll: roll the die, apply die movement / prison / escape
+ * cleanly, display the bold roll result, and enqueue sequential Group (#1→#n)
+ * then Personal (#1→#n) then Meta Group (#1→#n) rule beats.
+ *
+ * When `state.options.paced === false`, drains every beat synchronously.
  */
-function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
+function startRollResolution(state, actor, opts = {}, now = Date.now()) {
   if (state.ended) return;
   const allowOffice = opts.allowOffice !== false;
   const extra = !!opts.extra;
   const face = rollDie(state);
   const wasInPrison = actor.inPrison;
   const numeric = faceNumber(face);
+  const from = actor.pos;
+
   state.lastRoll = {
     round: state.round,
     playerId: actor.id,
@@ -947,89 +1139,336 @@ function rollAndResolve(state, actor, opts = {}, now = Date.now()) {
     now,
   );
 
-  // Evaluate matching rules (group rule first with precedence, then personal rules).
   let evCtx = null;
   if (numeric != null) evCtx = { on: 'roll', face: numeric, rollerId: actor.id };
   else if (face === 'prison') evCtx = { on: 'prison', rollerId: actor.id };
   else if (face === 'escape' && wasInPrison) evCtx = { on: 'escape', rollerId: actor.id };
-  const ruleRes = evCtx ? fireRules(state, evCtx, now) : { moves: [], retreats: [], ignorePrison: false, personalEvents: [] };
+
+  const willIgnorePrison = !wasInPrison && face === 'prison' && hasMatchingIgnorePrison(state, evCtx);
 
   let actualEscape = false;
-  let dieMovedTo = null; // set only when the die face itself moved the actor
+  let dieMovedTo = null;
+  let to = from;
+  let outcome = 'no_op';
+  let headline = `ROLLED ${faceLabel(face)}`;
+  let deltaLabel = '';
+  let deltaTone = 'spot';
+
   if (face === 'escape') {
     if (wasInPrison) {
       actor.inPrison = false;
       actualEscape = true;
+      outcome = 'escaped';
+      headline = 'ESCAPED PRISON!';
+      deltaLabel = 'FREE · BONUS ROLL NEXT';
+      deltaTone = 'sky';
       emit(state, { type: 'prison_escape', playerId: actor.id, playerName: actor.name, via: 'roll' }, now);
+    } else {
+      outcome = 'no_op';
+      headline = 'ROLLED ESCAPE';
+      deltaLabel = 'NO EFFECT OUTSIDE PRISON';
+      deltaTone = 'muted';
     }
-    // A free player rolling the escape-prison face simply stays put.
   } else if (face === 'prison') {
-    if (ruleRes.ignorePrison) {
-      // Treated as a numeric move (default 1) instead of going to prison.
-      if (!actor.inPrison && !actor.finished) {
-        const mv = moveByDie(state, actor, ruleRes.ignorePrisonN || 1, now);
-        dieMovedTo = mv.to;
-      }
-    } else if (!actor.inPrison) {
-      if (actor.pos > 0) {
-        actor.inPrison = true;
-        emit(state, { type: 'player_imprisoned', playerId: actor.id, playerName: actor.name }, now);
-      } else {
-        // START-tile safety: a racer still on tile 0 cannot be sent to prison.
-        emit(state, { type: 'prison_blocked', playerId: actor.id, playerName: actor.name, reason: 'start' }, now);
-      }
+    if (wasInPrison) {
+      outcome = 'stayed_prison';
+      headline = 'STILL IN PRISON';
+      deltaLabel = 'STAYED IN CELL';
+      deltaTone = 'crimson';
+    } else if (willIgnorePrison) {
+      outcome = 'prison_rule_pending';
+      headline = 'ROLLED PRISON';
+      deltaLabel = 'RULES OVERRIDING PRISON…';
+      deltaTone = 'spot';
+    } else if (actor.pos > 0) {
+      actor.inPrison = true;
+      outcome = 'imprisoned';
+      headline = 'SENT TO PRISON';
+      deltaLabel = `LOCKED IN CELL (TILE ${from} SAVED)`;
+      deltaTone = 'crimson';
+      emit(state, { type: 'player_imprisoned', playerId: actor.id, playerName: actor.name }, now);
+    } else {
+      outcome = 'safe_start';
+      headline = 'ROLLED PRISON';
+      deltaLabel = 'SAFE ON START (TILE 0)';
+      deltaTone = 'sky';
+      emit(state, { type: 'prison_blocked', playerId: actor.id, playerName: actor.name, reason: 'start' }, now);
     }
   } else if (numeric != null) {
-    if (!actor.inPrison && !actor.finished) {
+    if (!wasInPrison && !actor.finished) {
       const mv = moveByDie(state, actor, numeric, now);
       dieMovedTo = mv.to;
+      to = mv.to;
+      if (actor.finished) {
+        outcome = 'finished';
+        headline = `ROLLED ${numeric} · FINISH!`;
+        deltaLabel = `TILE ${from} → FINISH`;
+        deltaTone = 'mint';
+      } else {
+        outcome = 'moved';
+        headline = `ROLLED ${numeric}`;
+        deltaLabel = `TILE ${from} → ${to}  +${to - from}`;
+        deltaTone = 'spot';
+      }
+    } else if (wasInPrison) {
+      outcome = 'stayed_prison';
+      headline = `ROLLED ${numeric}`;
+      deltaLabel = 'STUCK IN PRISON';
+      deltaTone = 'crimson';
     }
   }
 
-  // Track whether the die movement itself landed on an office tile.
-  let dieLandedOffice =
+  const dieLandedOffice =
     dieMovedTo != null &&
     !actor.inPrison &&
     !actor.finished &&
     state.offices.includes(dieMovedTo) &&
     state.offices.includes(actor.pos);
 
-  // Apply rule movement after the die movement, then rule retreats, then any
-  // meta group rule reacting to personal-rule outcomes. Any rule movement or
-  // retreat by the actor cancels the "landed on an office by die roll" benefit.
-  const rollPersonalEvents = [...(ruleRes.personalEvents || [])];
-  const moved = applyMoveEffects(state, ruleRes.moves, now, rollPersonalEvents);
-  if (moved.has(actor.id)) dieLandedOffice = false;
-  const retreated = applyRetreatEffects(state, ruleRes.retreats, now, rollPersonalEvents);
-  if (retreated.has(actor.id)) dieLandedOffice = false;
-  const metaMoved = applyPersonalRuleMetaGroup(state, rollPersonalEvents, now);
-  if (metaMoved.has(actor.id)) dieLandedOffice = false;
-  if (actor.inPrison || actor.finished) dieLandedOffice = false;
-  if (actor.pos < 0 || !state.offices.includes(actor.pos)) dieLandedOffice = false;
+  const beatSeq = ++state.beatSeq;
+  const rollSummary = {
+    playerId: actor.id,
+    playerName: actor.name,
+    seat: actor.seat,
+    face,
+    extra,
+    wasInPrison,
+    from,
+    to,
+    outcome,
+  };
 
-  if (dieLandedOffice && allowOffice && !state.ended) {
-    // Office-trigger rules (e.g. "When anyone lands on an office, gain 1 ticket").
-    const offRes = fireRules(state, { on: 'office', rollerId: actor.id, tile: actor.pos }, now);
-    const offPersonalEvents = [...(offRes.personalEvents || [])];
-    if (offRes.moves.length) {
-      const offMoved = applyMoveEffects(state, offRes.moves, now, offPersonalEvents);
-      if (offMoved.has(actor.id)) dieLandedOffice = false;
+  const res = {
+    id: nextSeq(state),
+    phase: 'roll',
+    actorId: actor.id,
+    allowOffice,
+    extra,
+    roll: rollSummary,
+    actualEscape,
+    dieMovedTo,
+    dieLandedOffice,
+    rollerMovedByRule: false,
+    ignorePrisonApplied: false,
+    groupDominated: emptyGroupDominated(),
+    personalEvents: [],
+    queue: [],
+    ruleStepIndex: 0,
+    ruleStepTotal: 0,
+    current: {
+      seq: beatSeq,
+      kind: 'roll',
+      stepIndex: 0,
+      ruleText: null,
+      privateRuleText: null,
+      ruleCategory: null,
+      triggeredByPersonalRule: false,
+      overriddenByGroup: false,
+      ownerId: null,
+      ownerName: null,
+      ownerSeat: null,
+      targetId: actor.id,
+      targetName: actor.name,
+      targetSeat: actor.seat,
+      victimId: null,
+      headline,
+      deltaLabel,
+      deltaTone,
+      sweep: null,
+    },
+    beatStartedAt: now,
+    beatDurationMs: 0,
+  };
+
+  if (evCtx) enqueueTriggerBeats(state, res, evCtx);
+
+  state.step = 'resolving';
+  state.pending = null;
+  state.resolving = res;
+  const baseMs = face === 'prison' || face === 'escape' ? BEAT_MS.rollSpecial : BEAT_MS.rollNumeric;
+  setBeatTimer(state, baseMs, now);
+
+  if (state.options?.paced === false) {
+    drainResolving(state, now);
+  }
+}
+
+/** Spend an escape ticket, sequentially resolve `on: 'escape'` rules, then roll immediately. */
+function startTicketEscapeResolution(state, actor, now = Date.now()) {
+  if (state.ended) return;
+  const from = actor.pos;
+  actor.tickets -= 1;
+  actor.inPrison = false;
+  emit(state, { type: 'prison_escape', playerId: actor.id, playerName: actor.name, via: 'ticket' }, now);
+
+  const beatSeq = ++state.beatSeq;
+  const res = {
+    id: nextSeq(state),
+    phase: 'escape_ticket',
+    actorId: actor.id,
+    allowOffice: true,
+    extra: true,
+    roll: {
+      playerId: actor.id,
+      playerName: actor.name,
+      seat: actor.seat,
+      face: 'escape',
+      extra: false,
+      wasInPrison: true,
+      from,
+      to: from,
+      outcome: 'ticket_escaped',
+    },
+    actualEscape: false,
+    dieMovedTo: null,
+    dieLandedOffice: false,
+    rollerMovedByRule: false,
+    ignorePrisonApplied: false,
+    groupDominated: emptyGroupDominated(),
+    personalEvents: [],
+    queue: [],
+    ruleStepIndex: 0,
+    ruleStepTotal: 0,
+    current: {
+      seq: beatSeq,
+      kind: 'roll',
+      stepIndex: 0,
+      ruleText: null,
+      privateRuleText: null,
+      ruleCategory: null,
+      triggeredByPersonalRule: false,
+      overriddenByGroup: false,
+      ownerId: null,
+      ownerName: null,
+      ownerSeat: null,
+      targetId: actor.id,
+      targetName: actor.name,
+      targetSeat: actor.seat,
+      victimId: null,
+      headline: 'TICKET ESCAPE!',
+      deltaLabel: 'SPENT 1 TICKET · ROLLING NEXT',
+      deltaTone: 'sky',
+      sweep: null,
+    },
+    beatStartedAt: now,
+    beatDurationMs: 0,
+  };
+
+  enqueueTriggerBeats(state, res, { on: 'escape', rollerId: actor.id });
+  state.step = 'resolving';
+  state.pending = null;
+  state.resolving = res;
+  setBeatTimer(state, BEAT_MS.rollSpecial, now);
+
+  if (state.options?.paced === false) {
+    drainResolving(state, now);
+  }
+}
+
+/** Advance to the next beat in `state.resolving`, or complete the current resolution phase. */
+function advanceResolving(state, now = Date.now()) {
+  if (state.ended || state.step !== 'resolving' || !state.resolving) return;
+  const res = state.resolving;
+
+  while (res.queue.length) {
+    const next = res.queue.shift();
+    if (next.kind === 'check_meta_group') {
+      const metaBeats = buildMetaGroupBeats(state, res, next.triggerCtx);
+      if (metaBeats.length) {
+        res.ruleStepTotal += metaBeats.length;
+        res.queue.unshift(...metaBeats);
+      }
+      continue;
     }
-    if (offRes.retreats?.length) {
-      const offRetreated = applyRetreatEffects(state, offRes.retreats, now, offPersonalEvents);
-      if (offRetreated.has(actor.id)) dieLandedOffice = false;
-    }
-    const offMetaMoved = applyPersonalRuleMetaGroup(state, offPersonalEvents, now);
-    if (offMetaMoved.has(actor.id)) dieLandedOffice = false;
-    if (!actor.finished && !actor.inPrison && state.offices.includes(actor.pos)) {
-      emit(state, { type: 'office_landed', playerId: actor.id, playerName: actor.name, tile: actor.pos }, now);
-      openOfficeChoice(state, actor, now);
-    }
+    const display = executeRuleBeat(state, res, next, now);
+    if (!display) continue;
+    res.current = display;
+    setBeatTimer(state, next.baseMs || BEAT_MS.personal, now);
+    return;
   }
 
-  // Escaping by rolling the escape face grants an immediate extra roll.
-  if (actualEscape && !actor.finished && !state.pending && !state.ended) {
-    rollAndResolve(state, actor, { allowOffice, extra: true }, now);
+  finishResolvingPhase(state, now);
+}
+
+function finishResolvingPhase(state, now = Date.now()) {
+  const res = state.resolving;
+  if (!res || state.ended) {
+    state.resolving = null;
+    return;
+  }
+  const actor = state.players[res.actorId];
+  if (!anyActive(state)) {
+    state.resolving = null;
+    endGame(state, now, 'all_finished');
+    return;
+  }
+
+  if (res.phase === 'escape_ticket') {
+    state.resolving = null;
+    if (!actor || actor.finished) {
+      completeTurn(state, now);
+      return;
+    }
+    startRollResolution(state, actor, { allowOffice: true, extra: true }, now);
+    return;
+  }
+
+  if (res.phase === 'roll') {
+    const stillOnOffice =
+      actor &&
+      res.dieLandedOffice &&
+      res.allowOffice &&
+      !res.rollerMovedByRule &&
+      !actor.finished &&
+      !actor.inPrison &&
+      state.offices.includes(actor.pos);
+
+    if (stillOnOffice) {
+      res.phase = 'office_rules';
+      res.groupDominated = emptyGroupDominated();
+      res.personalEvents = [];
+      const officeAdded = enqueueTriggerBeats(state, res, { on: 'office', rollerId: actor.id, tile: actor.pos });
+      if (officeAdded > 0) {
+        advanceResolving(state, now);
+        return;
+      }
+      state.resolving = null;
+      emit(state, { type: 'office_landed', playerId: actor.id, playerName: actor.name, tile: actor.pos }, now);
+      openOfficeChoice(state, actor, now);
+      return;
+    }
+
+    if (res.actualEscape && actor && !actor.finished && !state.ended) {
+      state.resolving = null;
+      startRollResolution(state, actor, { allowOffice: res.allowOffice, extra: true }, now);
+      return;
+    }
+
+    state.resolving = null;
+    completeTurn(state, now);
+    return;
+  }
+
+  if (res.phase === 'office_rules') {
+    state.resolving = null;
+    if (actor && !actor.finished && !actor.inPrison && state.offices.includes(actor.pos)) {
+      emit(state, { type: 'office_landed', playerId: actor.id, playerName: actor.name, tile: actor.pos }, now);
+      openOfficeChoice(state, actor, now);
+      return;
+    }
+    completeTurn(state, now);
+    return;
+  }
+
+  state.resolving = null;
+  completeTurn(state, now);
+}
+
+/** Synchronously finish every pending beat in `state.resolving` (used by paced:false and Host Force). */
+function drainResolving(state, now = Date.now()) {
+  let guard = 0;
+  while (state.step === 'resolving' && !state.ended && guard++ < 500) {
+    advanceResolving(state, now);
   }
 }
 
@@ -1059,7 +1498,7 @@ function roundIsDone(state) {
 
 /** How many turns belong to the current full round (finished racers who already acted still count). */
 function turnTotalFor(state) {
-  if (state.step !== 'turn' && state.step !== 'office') return 0;
+  if (state.step !== 'turn' && state.step !== 'resolving' && state.step !== 'office') return 0;
   return state.order.filter((id) => {
     const p = state.players[id];
     return p && (!p.finished || state.roundActed.includes(id));
@@ -1068,24 +1507,15 @@ function turnTotalFor(state) {
 
 /**
  * Explicit round vs turn counters:
- *  - roundNumber: the host-started full round (every active racer takes one turn)
+ *  - roundNumber: the full round (every active racer takes one turn)
  *  - nextRound: the round that starts next (same as roundNumber during a round)
  *  - turnNumber / turnTotal: position of the current player's turn inside the round (0 when between turns)
  */
 function roundTurnInfo(state) {
-  const activeStep = state.step === 'turn' || state.step === 'office';
-  const completed =
-    state.awaitingRound != null
-      ? state.awaitingRound - 1
-      : state.changeAfterRound != null
-        ? state.changeAfterRound
-        : state.raceRound || 1;
-  const roundNumber = state.step === 'wait' || state.step === 'change' ? Math.max(1, completed) : Math.max(1, state.raceRound || 1);
-  let nextRound;
-  if (state.awaitingRound != null) nextRound = state.awaitingRound;
-  else if (state.changeAfterRound != null) nextRound = state.changeAfterRound + 1;
-  else if (state.step === 'wait' || state.step === 'change') nextRound = roundNumber + 1;
-  else nextRound = roundNumber;
+  const activeStep = state.step === 'turn' || state.step === 'resolving' || state.step === 'office';
+  const completed = state.changeAfterRound != null ? state.changeAfterRound : state.raceRound || 1;
+  const roundNumber = state.step === 'change' ? Math.max(1, completed) : Math.max(1, state.raceRound || 1);
+  const nextRound = state.step === 'change' ? roundNumber + 1 : roundNumber;
   const turnTotal = activeStep ? turnTotalFor(state) : 0;
   const turnNumber = activeStep ? Math.max(1, Math.min(turnTotal || 1, state.roundActed.length + 1)) : 0;
   return { roundNumber, nextRound, turnNumber, turnTotal };
@@ -1093,7 +1523,8 @@ function roundTurnInfo(state) {
 
 /**
  * Shared round-completion logic: every 3rd complete round opens the rule-change
- * window, otherwise the race stops at the host wait gate.
+ * window; otherwise rounds flow directly into the next round without pausing
+ * for a host click.
  */
 function handleRoundDone(state, now = Date.now()) {
   const completed = state.raceRound || 1;
@@ -1103,9 +1534,11 @@ function handleRoundDone(state, now = Date.now()) {
   }
   state.raceRound = completed + 1;
   state.roundActed = [];
-  // Between full rounds the race waits for the host to start the next round.
-  enterRoundWait(state, completed, now);
-  return 'wait';
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
+  emit(state, { type: 'round_completed', round: completed, nextRound: completed + 1 }, now);
+  advanceToNextTurn(state, now);
+  return 'turn';
 }
 
 function advanceToNextTurn(state, now = Date.now()) {
@@ -1237,7 +1670,7 @@ function allChangeDecided(state) {
   return active.length > 0 && active.every((p) => p.changeDone);
 }
 
-/** Close the rule-change window (undecided players keep their current rule) and resume the race. */
+/** Close the rule-change window (undecided players keep their current rule) and resume the race directly. */
 function finishChangeWindow(state, now = Date.now()) {
   if (state.ended || state.step !== 'change') return;
   const afterRound = state.changeAfterRound;
@@ -1252,24 +1685,14 @@ function finishChangeWindow(state, now = Date.now()) {
   const completed = afterRound || state.raceRound || 1;
   state.raceRound = completed + 1;
   state.roundActed = [];
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
   emit(
     state,
     { type: 'rule_change_closed', afterRound: completed, raceRound: state.raceRound },
     now,
   );
-  // The change window closes into the normal between-rounds host gate.
-  enterRoundWait(state, completed, now);
-}
-
-function enterRoundWait(state, completedRound, now = Date.now()) {
-  if (state.ended) return;
-  state.step = 'wait';
-  state.pending = null;
-  state.awaitingNextRound = true;
-  state.awaitingRound = completedRound + 1;
-  state.timer = { endsAt: null, remainingMs: null, paused: false };
-  state.roundMs = 0;
-  emit(state, { type: 'round_completed', round: completedRound, nextRound: completedRound + 1 }, now);
+  advanceToNextTurn(state, now);
 }
 
 function completeTurn(state, now = Date.now()) {
@@ -1434,10 +1857,7 @@ function actBuildPersonalRulePrep(state, actor, action, now) {
 function actRoll(state, actor, now) {
   if (state.step !== 'turn' || state.currentId !== actor.id) return fail('It is not your turn to roll.');
   state.pending = null;
-  rollAndResolve(state, actor, { allowOffice: true, extra: false }, now);
-  if (state.ended) return ok();
-  if (state.pending && state.step === 'office') return ok();
-  completeTurn(state, now);
+  startRollResolution(state, actor, { allowOffice: true, extra: false }, now);
   return ok();
 }
 
@@ -1445,26 +1865,7 @@ function actEscapeTicket(state, actor, now) {
   if (state.step !== 'turn' || state.currentId !== actor.id) return fail('It is not your turn.');
   if (!actor.inPrison) return fail('You are not in prison.');
   if (actor.tickets <= 0) return fail('You have no escape tickets.');
-  actor.tickets -= 1;
-  actor.inPrison = false;
-  emit(state, { type: 'prison_escape', playerId: actor.id, playerName: actor.name, via: 'ticket' }, now);
-  // Escaping triggers any escape rules (owners move; the roller may be
-  // moved or sabotaged). The prisoner is already free before moves/retreats.
-  const escRes = fireRules(state, { on: 'escape', rollerId: actor.id }, now);
-  const escPersonalEvents = [...(escRes.personalEvents || [])];
-  applyMoveEffects(state, escRes.moves, now, escPersonalEvents);
-  applyRetreatEffects(state, escRes.retreats, now, escPersonalEvents);
-  applyPersonalRuleMetaGroup(state, escPersonalEvents, now);
-  if (state.ended) return ok();
-  if (actor.finished) {
-    completeTurn(state, now);
-    return ok();
-  }
-  // Then roll immediately.
-  rollAndResolve(state, actor, { allowOffice: true, extra: true }, now);
-  if (state.ended) return ok();
-  if (state.pending && state.step === 'office') return ok();
-  completeTurn(state, now);
+  startTicketEscapeResolution(state, actor, now);
   return ok();
 }
 
@@ -1483,11 +1884,7 @@ function actOfficeChoice(state, actor, action, now) {
   if (choice === 'roll_again') {
     emit(state, { type: 'office_resolved', playerId: actor.id, playerName: actor.name, choice, tile }, now);
     state.pending = null;
-    state.step = 'turn';
-    rollAndResolve(state, actor, { allowOffice: false, extra: true }, now);
-    if (state.ended) return ok();
-    if (state.pending) return ok();
-    completeTurn(state, now);
+    startRollResolution(state, actor, { allowOffice: false, extra: true }, now);
     return ok();
   }
   if (choice === 'group_rule') {
@@ -1636,6 +2033,9 @@ export function handleAction(state, playerId, action, now = Date.now()) {
   if (type === 'build_personal_rule') {
     return fail('The personal-rule draft has already closed.');
   }
+  if (state.step === 'resolving') {
+    return fail('Rules are resolving — wait for the next turn.');
+  }
   if (state.step === 'turn') {
     if (state.currentId !== actor.id) {
       const cur = state.players[state.currentId];
@@ -1662,10 +2062,7 @@ export function handleAction(state, playerId, action, now = Date.now()) {
 function autoResolveTurn(state, now) {
   const actor = state.players[state.currentId];
   if (!actor) return;
-  rollAndResolve(state, actor, { allowOffice: true, extra: false }, now);
-  if (state.ended) return;
-  if (state.pending && state.step === 'office') return;
-  completeTurn(state, now);
+  startRollResolution(state, actor, { allowOffice: true, extra: false }, now);
 }
 
 export function onTimer(state, now = Date.now()) {
@@ -1675,6 +2072,10 @@ export function onTimer(state, now = Date.now()) {
   if (state.step === 'prep') {
     autoPickRemaining(state, now);
     startRace(state, now);
+    return;
+  }
+  if (state.step === 'resolving') {
+    advanceResolving(state, now);
     return;
   }
   if (state.step === 'turn') {
@@ -1701,18 +2102,11 @@ export function handleHostAction(state, action, now = Date.now()) {
   const type = action?.type;
   if (type === 'startRound') {
     if (state.ended) return fail('The game has ended.');
-    if (!state.awaitingNextRound || state.step !== 'wait') {
-      return fail('There is no round waiting to start.');
-    }
-    state.awaitingNextRound = false;
-    state.awaitingRound = null;
-    advanceToNextTurn(state, now);
-    return ok();
+    return fail('Rules Race advances rounds automatically.');
   }
   if (state.ended) return fail('The game has ended.');
   if (type === 'pause' || type === 'resume') {
     if (state.step === 'idle') return fail('The game has not started yet.');
-    if (state.awaitingNextRound) return fail('Waiting for the host to start the next round.');
     const t = state.timer;
     if (type === 'pause') {
       if (t.paused) return fail('The clock is already paused.');
@@ -1736,8 +2130,13 @@ export function handleHostAction(state, action, now = Date.now()) {
       startRace(state, now);
       return ok();
     }
+    if (state.step === 'resolving') {
+      drainResolving(state, now);
+      return ok();
+    }
     if (state.step === 'turn') {
       autoResolveTurn(state, now);
+      if (state.step === 'resolving') drainResolving(state, now);
       return ok();
     }
     if (state.step === 'office') {
@@ -1753,7 +2152,6 @@ export function handleHostAction(state, action, now = Date.now()) {
       finishChangeWindow(state, now);
       return ok();
     }
-    if (state.step === 'wait') return fail('The round is over — start the next round.');
     return fail('There is nothing to resolve right now.');
   }
   return fail('Unknown host action.');
@@ -1794,8 +2192,19 @@ export function excludePlayer(state, playerId, now = Date.now()) {
     if (allChangeDecided(state)) finishChangeWindow(state, now);
     return ok();
   }
-  if (state.step === 'wait') {
-    if (!activePlayers(state).length) endGame(state, now, 'all_finished');
+  if (state.step === 'resolving' && state.resolving) {
+    if (state.resolving.actorId === playerId) {
+      state.resolving = null;
+      completeTurn(state, now);
+      return ok();
+    }
+    state.resolving.queue = (state.resolving.queue || []).filter(
+      (b) => b.ownerId !== playerId && b.targetId !== playerId && b.subjectId !== playerId,
+    );
+    if (!activePlayers(state).length) {
+      state.resolving = null;
+      endGame(state, now, 'all_finished');
+    }
     return ok();
   }
   if (state.pending?.playerId === playerId) state.pending = null;
@@ -1892,6 +2301,7 @@ function endGame(state, now, reason) {
   state.endedAt = now;
   state.step = 'ended';
   state.pending = null;
+  state.resolving = null;
   state.timer = { endsAt: null, remainingMs: null, paused: false };
   state.roundMs = 0;
   state.result = computeResult(state, reason);
@@ -1912,6 +2322,53 @@ function endGame(state, now, reason) {
 // ---------------------------------------------------------------------------
 // Views (redacted, per audience)
 // ---------------------------------------------------------------------------
+
+/** Public resolving beat payload — NEVER exposes personal rule text. */
+function resolvingPublic(state) {
+  if (state.step !== 'resolving' || !state.resolving?.current) return null;
+  const res = state.resolving;
+  const cur = res.current;
+  return {
+    id: res.id,
+    beatSeq: cur.seq,
+    kind: cur.kind,
+    phase: res.phase,
+    ruleKind: cur.kind === 'meta_group' ? 'group' : cur.kind,
+    stepIndex: cur.stepIndex,
+    stepTotal: res.ruleStepTotal,
+    startedAt: res.beatStartedAt,
+    durationMs: res.beatDurationMs,
+    roll: { ...res.roll },
+    ruleText: cur.kind === 'group' || cur.kind === 'meta_group' ? cur.ruleText : null,
+    ruleCategory: cur.kind === 'group' || cur.kind === 'meta_group' ? cur.ruleCategory : null,
+    triggeredByPersonalRule: !!cur.triggeredByPersonalRule,
+    overriddenByGroup: !!cur.overriddenByGroup,
+    ownerId: cur.ownerId || null,
+    ownerName: cur.ownerName || null,
+    ownerSeat: cur.ownerSeat ?? null,
+    targetId: cur.targetId || null,
+    targetName: cur.targetName || null,
+    targetSeat: cur.targetSeat ?? null,
+    headline: cur.headline,
+    deltaLabel: cur.deltaLabel,
+    deltaTone: cur.deltaTone,
+    sweep: cur.sweep || null,
+  };
+}
+
+function resolvingForPlayer(state, playerId) {
+  const pub = resolvingPublic(state);
+  if (!pub) return null;
+  const cur = state.resolving?.current;
+  const isYourRule = cur?.kind === 'personal' && cur?.ownerId === playerId;
+  const hitsYou = cur?.targetId === playerId || cur?.victimId === playerId;
+  return {
+    ...pub,
+    isYourRule,
+    yourRuleText: isYourRule ? cur.privateRuleText : null,
+    hitsYou,
+  };
+}
 
 function groupRulePublic(state) {
   if (!state.groupRuleId) return null;
@@ -1939,7 +2396,7 @@ function publicPlayer(state, id) {
     changeDone: !!p.changeDone,
     ruleLetters: state.step === 'prep' || state.step === 'change' ? null : card?.letters ?? null,
     ruleFiredCount: p.ruleFiredCount || 0,
-    isCurrent: state.currentId === p.id && !state.ended && (state.step === 'turn' || state.step === 'office'),
+    isCurrent: state.currentId === p.id && !state.ended && (state.step === 'turn' || state.step === 'resolving' || state.step === 'office'),
     isPending: state.pending?.playerId === p.id,
   };
 }
@@ -2043,13 +2500,13 @@ function publicFeed(state) {
       lines.push({
         tone: 'round',
         tag: 'RULE CHANGE',
-        text: `Rule changes locked after Round ${ev.afterRound} — waiting for host`,
+        text: `Rule changes locked after Round ${ev.afterRound} — starting Round ${ev.raceRound}`,
       });
     } else if (ev.type === 'round_completed') {
       lines.push({
         tone: 'round',
         tag: 'ROUND COMPLETE',
-        text: `Round ${ev.round} complete (every racer took their turn) — waiting for host to start Round ${ev.nextRound}`,
+        text: `Round ${ev.round} complete — starting Round ${ev.nextRound}`,
       });
     } else if (ev.type === 'game_over') {
       lines.push({ tone: 'finish', tag: 'GAME OVER', text: `${ev.winnerName} wins Rules Race` });
@@ -2079,8 +2536,8 @@ function hostSummary(state) {
       ? 'CHOOSE PERSONAL RULES'
       : state.step === 'change'
         ? `RULE CHANGE WINDOW · ${changeDecided}/${activeCount} DECIDED`
-        : state.step === 'wait'
-          ? `ROUND ${rti.roundNumber} COMPLETE · START ROUND ${rti.nextRound}`
+        : state.step === 'resolving'
+          ? `${turnTag ? `${turnTag} · ` : ''}RESOLVING · ${cur?.name || ''}`
           : state.step === 'office'
           ? `${turnTag ? `${turnTag} · ` : ''}OFFICE CHOICE · ${state.players[state.pending?.playerId]?.name || ''}`
           : state.step === 'turn'
@@ -2109,14 +2566,14 @@ function hostSummary(state) {
       state.step === 'prep'
         ? 'Players are drafting secret personal rules — timer expiry or Force auto-picks and starts the race.'
         : state.step === 'change'
-          ? `Rule-change window (${changeDecided}/${activeCount} decided) — timer expiry or Force keeps current rules before Round ${rti.nextRound}.`
-          : state.step === 'office'
-            ? `Round ${rti.roundNumber}, Turn ${rti.turnNumber}/${rti.turnTotal}: office benefit choice — timer expiry or Force grants an escape ticket.`
-            : state.step === 'wait'
-              ? `Round ${rti.roundNumber} complete — every racer has taken their turn; start Round ${rti.nextRound} when ready.`
+          ? `Rule-change window (${changeDecided}/${activeCount} decided) — timer expiry or Force keeps current rules and starts Round ${rti.nextRound}.`
+          : state.step === 'resolving'
+            ? `Resolving ${cur?.name || 'current racer'}’s roll and rules sequentially (#1 → #n) — Force skips straight to the next turn.`
+            : state.step === 'office'
+              ? `Round ${rti.roundNumber}, Turn ${rti.turnNumber}/${rti.turnTotal}: office benefit choice — timer expiry or Force grants an escape ticket.`
               : state.step === 'turn'
                 ? `Round ${rti.roundNumber}, Turn ${rti.turnNumber}/${rti.turnTotal}: ${cur?.name || 'current racer'} rolls — timer expiry or Force auto-rolls.`
-                : 'Timer expiry or Force auto-rolls; the race ends when everyone reaches Finish.',
+                : 'Rounds advance automatically; the race ends when everyone reaches Finish.',
     stats: [
       { label: 'Track', value: `${state.trackLength} tiles` },
       ...(rti.turnTotal > 0 ? [{ label: 'Turn', value: `${rti.turnNumber}/${rti.turnTotal}` }] : []),
@@ -2187,6 +2644,7 @@ export function publicView(state, ctx = {}) {
     currentPlayerId: state.currentId,
     currentPlayerName: state.currentId ? state.players[state.currentId]?.name || null : null,
     pending,
+    resolving: resolvingPublic(state),
     groupRule: groupRulePublic(state),
     turnOrder: turnOrderPublic(state),
     finishOrder: state.finishOrder
@@ -2239,12 +2697,20 @@ export function playerView(state, playerId, ctx = {}) {
   }
 
   const ended = state.ended;
+  const isResolving = state.step === 'resolving';
   const isCurrent = state.currentId === playerId && state.step === 'turn';
   const isOffice = state.step === 'office' && state.pending?.playerId === playerId;
   const isChange = state.step === 'change';
   const canChangeRule = !ended && isChange && !actor.finished && !actor.changeDone;
   const canPickRule = !ended && state.step === 'prep' && !actor.hasPicked;
   const canBuildRule = canPickRule || canChangeRule;
+  const isNextRoller =
+    !ended &&
+    isResolving &&
+    !actor.finished &&
+    !state.resolving?.actualEscape &&
+    !state.resolving?.dieLandedOffice &&
+    nextActiveAfter(state, state.currentId) === playerId;
   const ownCard = actor.personalRuleId ? resolvePersonalRule(state, actor.personalRuleId) : null;
   const offCards = isOffice
     ? (state.pending?.options?.groupRules || [])
@@ -2289,6 +2755,7 @@ export function playerView(state, playerId, ctx = {}) {
     changeDone: !!actor.changeDone,
     changeAfterRound: state.changeAfterRound ?? null,
     isYourTurn: isCurrent,
+    isNextRoller,
     canRoll: !ended && isCurrent && !actor.finished,
     canEscape: !ended && isCurrent && actor.inPrison && actor.tickets > 0,
     canChooseOffice: !ended && isOffice,
@@ -2329,6 +2796,7 @@ export function playerView(state, playerId, ctx = {}) {
     timer: state.timer,
     durations: state.durations,
     groupRule: groupRulePublic(state),
+    resolving: resolvingForPlayer(state, playerId),
     currentPlayerId: state.currentId,
     currentPlayerName: state.currentId ? state.players[state.currentId]?.name || null : null,
     turnOrder: turnOrderPublic(state),
@@ -2338,7 +2806,7 @@ export function playerView(state, playerId, ctx = {}) {
       .map((p) => ({ id: p.id, name: p.name, place: p.finishOrder })),
     players: state.order.map((id) => {
       const row = publicPlayer(state, id);
-      return { ...row, isYou: id === playerId, isCurrent: state.currentId === id && !ended && (state.step === 'turn' || state.step === 'office') };
+      return { ...row, isYou: id === playerId, isCurrent: state.currentId === id && !ended && (state.step === 'turn' || state.step === 'resolving' || state.step === 'office') };
     }),
     lastRoll: state.lastRoll
       ? {

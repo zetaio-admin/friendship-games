@@ -120,7 +120,7 @@ export const rulesSections = ({ playersCount } = {}) => [
     html: `<ul>
       <li>Your remaining time is <b>private</b> until each lot reveal. Your budget can never go below zero — a hold longer than your remaining time is clamped to what you have left.</li>
       <li>When your budget reaches <b>0:00</b>, you can no longer bid. You still keep every gemstone you have won.</li>
-      <li>Each lot: a <b>45-second bid window</b> (host configurable up to 2 minutes) that resolves <b>immediately</b> once all bids are in, then a <b>reveal</b> (default 4 seconds), then the next lot starts automatically.</li>
+      <li>Each lot: a <b>45-second bid window</b> (host configurable up to 2 minutes) that resolves <b>immediately</b> once all bids are in, then displays the <b>lot reveal</b> while waiting for the host to press <b>Start Round</b> for the next lot.</li>
       <li>The host can <b>pause the clock</b> (active holds end at the pause moment and lock in) or <b>force-close</b> the current lot early.</li>
       <li>Losing connection mid-hold is safe: the server closes your hold automatically no later than the bid deadline.</li>
     </ul>`,
@@ -180,7 +180,7 @@ export function tvSlides() {
     {
       kicker: 'THE REVEAL',
       title: 'A blind auction, opened every few seconds',
-      html: `<p class="ta-slide-lead">Each lot runs on a short <b>bid window</b> (ten seconds by default), then a <b>reveal</b> (four seconds). The next lot starts automatically.</p>
+      html: `<p class="ta-slide-lead">Each lot runs on a <b>bid window</b>, then reveals the winner while waiting for the host to click <b>Start Round</b> for the next lot.</p>
         <div class="ta-slide-two">
           <div class="ta-slide-pill"><b>BIDDING</b><span>Green window light · holds &amp; bids hidden</span></div>
           <div class="ta-slide-pill"><b>REVEAL</b><span>Gem value, bids &amp; clocks revealed</span></div>

@@ -26,7 +26,7 @@ function mulberry32(a) {
 function setup(n = 8, options = {}, seed = 0xc0ffee) {
   const state = createGame({
     players: makePlayers(n),
-    options: { trackLength: 10, turnSeconds: 30, prepSeconds: 60, ...options },
+    options: { trackLength: 10, turnSeconds: 30, prepSeconds: 60, paced: false, ...options },
     now: 1000,
     rng: mulberry32(seed),
   });
@@ -330,10 +330,10 @@ test('personal rules: own-roll bonus fires, text stays private, owner gets a not
   assert.equal(notice.text, card.text);
 });
 
-test('"anyone rolls" personal rules move their owner even on another player\'s turn, in registration order', () => {
+test('"anyone rolls" personal rules move their owner even on another player\'s turn, in seat order (#1 → #n)', () => {
   const s = setup(8);
   beginRound1(s, 2000);
-  // Registration order: p2 first, then p1; both have p_any1_move.
+  // Pick order p2 then p1, while seats are p1=#2, p2=#3 → fires #1→#n (p1 then p2).
   setHand(s, 'p0', ['p_own3_move', 'p_own3_move', 'p_own3_move', 'p_own3_move']);
   setHand(s, 'p1', ['p_any1_move', 'p_own3_move', 'p_own3_move', 'p_own3_move']);
   setHand(s, 'p2', ['p_any1_move', 'p_own3_move', 'p_own3_move', 'p_own3_move']);
@@ -343,8 +343,6 @@ test('"anyone rolls" personal rules move their owner even on another player\'s t
   for (const id of ['p0', 'p3', 'p4', 'p5', 'p6', 'p7']) {
     assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: 'p_own3_move' }, 3002).ok, true);
   }
-  // Turn order by letters: p_any1_move has 26 letters; p_own3_move has 19 — wait
-  // p_own3_move is shorter, so p0 starts. Force the roller to be p0 regardless.
   assert.equal(s.currentId, 'p0');
   s.diceQueue = ['1'];
   assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
@@ -352,7 +350,7 @@ test('"anyone rolls" personal rules move their owner even on another player\'s t
   assert.equal(s.players.p1.pos, 1, 'p1 moved on p0\'s roll');
   assert.equal(s.players.p2.pos, 1, 'p2 moved on p0\'s roll');
   const fired = s.events.filter((e) => e.type === 'rule_fired' && e.kind === 'personal');
-  assert.deepEqual(fired.map((e) => e.ownerId), ['p2', 'p1'], 'personal rules fire in registration order');
+  assert.deepEqual(fired.map((e) => e.ownerId), ['p1', 'p2'], 'personal rules fire in #1 → #n seat order');
 });
 
 test('group rule: set at an office, public everywhere, fires for the roller on every turn', () => {
@@ -922,19 +920,19 @@ function rollHoldTurn(s, now) {
 }
 
 /** Play one complete round of `activeCount` holding turns; returns next now. */
-function playFullRound(s, activeCount, now, { expectWait = true } = {}) {
+function playFullRound(s, activeCount, now, { expectTurn = true } = {}) {
   let t = now;
   for (let i = 0; i < activeCount; i++) {
     rollHoldTurn(s, (t += 10));
   }
-  if (expectWait) {
-    assert.equal(s.step, 'wait');
-    assert.equal(s.awaitingNextRound, true);
+  if (expectTurn) {
+    assert.equal(s.step, 'turn');
+    assert.equal(s.awaitingNextRound, false);
   }
   return t;
 }
 
-test('host-gated rounds: a full round waits for the host to press Start Round; actions and endRound wait', () => {
+test('continuous rounds: completing a full round advances straight into the next round without a host wait gate', () => {
   const s = setup(8);
   startRace(s, {});
   assert.equal(s.step, 'turn');
@@ -946,48 +944,35 @@ test('host-gated rounds: a full round waits for the host to press Start Round; a
   assert.equal(s.awaitingNextRound, false);
   assert.equal(s.currentId, 'p7');
   rollHoldTurn(s, (now += 10));
-  // Round 1 complete → host gate
-  assert.equal(s.step, 'wait');
-  assert.equal(s.awaitingNextRound, true);
-  assert.equal(s.awaitingRound, 2);
-  assert.equal(s.raceRound, 2);
-  assert.equal(s.timer.endsAt, null);
-  assert.equal(s.round, 8, 'turn counter stops at the last turn of the round');
-  const pub = publicView(s, { phase: 'playing' });
-  assert.equal(pub.awaitingNextRound, true);
-  assert.equal(pub.awaitingRound, 2);
-  assert.equal(pub.step, 'wait');
-  assert.equal(pub.raceRound, 2);
-  const pv = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
-  assert.equal(pv.awaitingNextRound, true);
-  assert.equal(pv.awaitingRound, 2);
-  // Nobody can roll / choose while waiting; endRound and pause are rejected.
-  assert.equal(act(s, 'p0', { type: 'roll' }, now).ok, false);
-  assert.equal(act(s, 'p7', { type: 'roll' }, now).ok, false);
-  assert.equal(handleHostAction(s, { type: 'endRound' }, now).ok, false);
-  assert.equal(handleHostAction(s, { type: 'pause' }, now).ok, false);
-  assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+  // Round 1 complete → immediately starts Round 2 at p0 (no host gate!)
   assert.equal(s.step, 'turn');
   assert.equal(s.awaitingNextRound, false);
   assert.equal(s.awaitingRound, null);
+  assert.equal(s.raceRound, 2);
   assert.equal(s.currentId, 'p0', 'next round continues after the last actor (wraps to the first active)');
-  assert.equal(s.round, 9, 'turn counter advances again');
+  assert.equal(s.round, 9, 'turn counter advances directly into Round 2');
   assert.ok(s.timer.endsAt > now);
-  assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, false, 'no round waiting now');
+  const pub = publicView(s, { phase: 'playing' });
+  assert.equal(pub.awaitingNextRound, false);
+  assert.equal(pub.step, 'turn');
+  assert.equal(pub.raceRound, 2);
+  const pv = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
+  assert.equal(pv.awaitingNextRound, false);
+  assert.equal(pv.you.canRoll, true);
+  assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, false, 'Rules Race advances rounds automatically');
 });
 
 test('rule change window opens after round 3 (every 3 complete rounds); fresh secret hands; public views stay redacted', () => {
   const s = setup(8);
   startRace(s, {});
   let now = 6000;
-  // Rounds 1 and 2: full rounds, host starts each next round.
+  // Rounds 1 and 2 flow directly into the next round.
   for (let r = 1; r <= 2; r++) {
     now = playFullRound(s, 8, now);
-    assert.equal(s.awaitingRound, r + 1);
-    assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
+    assert.equal(s.raceRound, r + 1);
   }
-  // Round 3: after the last turn the rule-change window opens instead of a host gate.
-  now = playFullRound(s, 8, now, { expectWait: false });
+  // Round 3: after the last turn the rule-change window opens.
+  now = playFullRound(s, 8, now, { expectTurn: false });
   assert.equal(s.step, 'change');
   assert.equal(s.raceRound, 3);
   assert.equal(s.changeAfterRound, 3);
@@ -1027,7 +1012,7 @@ test('rule change window opens after round 3 (every 3 complete rounds); fresh se
   const other = playerView(s, 'p1', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
   const otherJson = JSON.stringify(other);
   for (const c of mine.you.hand) {
-    if (s.players.p1.hand.includes(c.id)) continue; // p1 may hold the same card in their own hand
+    if (s.players.p1.hand.includes(c.id)) continue;
     assert.equal(otherJson.includes(c.text), false, 'another phone never sees p0\'s hand');
   }
   // Prep-only action names do not work during the change window.
@@ -1035,21 +1020,19 @@ test('rule change window opens after round 3 (every 3 complete rounds); fresh se
   assert.equal(act(s, 'p0', { type: 'roll' }, now).ok, false);
 });
 
-test('change window: swap or keep secretly, waits for every active player, then host starts next round; turn order stays fixed', () => {
+test('change window: swap or keep secretly, waits for every active player, then starts Round 4 automatically; turn order stays fixed', () => {
   const s = setup(8);
   startRace(s, {});
   let now = 6000;
   for (let r = 1; r <= 2; r++) {
     now = playFullRound(s, 8, now);
-    assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
   }
-  now = playFullRound(s, 8, now, { expectWait: false });
+  now = playFullRound(s, 8, now, { expectTurn: false });
   assert.equal(s.step, 'change');
   const turnOrderBefore = s.turnOrder.slice();
   const orderLettersBefore = turnOrderPublicLetters(s);
   const p0 = s.players.p0;
   const p1 = s.players.p1;
-  const oldP0 = p0.personalRuleId;
   const oldP1 = p1.personalRuleId;
   const newP0 = p0.hand[2];
   // p0 swaps; p1 keeps; nobody else has decided yet → window stays open.
@@ -1066,15 +1049,13 @@ test('change window: swap or keep secretly, waits for every active player, then 
   assert.equal(mine.you.changeDone, true);
   assert.equal(mine.you.personalRule.id, newP0);
   assert.ok((mine.notices || []).some((n) => n.type === 'rule_changed' && n.text === personalRule(newP0).text));
-  // Private notice only for p0; other phones don't see p0's new rule.
   const other = playerView(s, 'p2', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
   assert.equal(JSON.stringify(other).includes(personalRule(newP0).text), false);
-  // p1 keeps their rule.
   assert.equal(act(s, 'p1', { type: 'keep_personal_rule' }, (now += 10)).ok, true);
   assert.equal(p1.personalRuleId, oldP1);
   assert.equal(p1.changeDone, true);
   assert.equal(s.step, 'change');
-  // Everyone else swaps or keeps; last decision closes the window into the host gate.
+  // Everyone else swaps or keeps; last decision resumes Round 4 directly.
   for (const id of s.order.slice(2)) {
     const p = s.players[id];
     if (id === 'p7') {
@@ -1083,34 +1064,21 @@ test('change window: swap or keep secretly, waits for every active player, then 
       assert.equal(act(s, id, { type: 'keep_personal_rule' }, (now += 10)).ok, true);
     }
   }
-  assert.equal(s.step, 'wait');
-  assert.equal(s.awaitingNextRound, true);
-  assert.equal(s.awaitingRound, 4);
-  assert.equal(s.raceRound, 4);
-  assert.equal(s.changeAfterRound, null);
-  assert.equal(s.timer.endsAt, null);
-  // Turn order is unchanged even if the new rule has a different letter count.
-  assert.deepEqual(s.turnOrder, turnOrderBefore);
-  assert.deepEqual(turnOrderPublicLetters(s), orderLettersBefore);
-  const pub = publicView(s, { phase: 'playing' });
-  assert.equal(pub.step, 'wait');
-  assert.equal(pub.awaitingNextRound, true);
-  assert.equal(pub.awaitingRound, 4);
-  // Host starts Round 4; turns resume with p0.
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
   assert.equal(s.step, 'turn');
+  assert.equal(s.awaitingNextRound, false);
   assert.equal(s.currentId, 'p0');
   assert.equal(s.raceRound, 4);
   assert.equal(s.round, 25);
-  // New rule is live: p0 swapped to p_own3_move-ish card; verify ruleOrder unchanged.
+  assert.equal(s.changeAfterRound, null);
+  assert.deepEqual(s.turnOrder, turnOrderBefore);
+  assert.deepEqual(turnOrderPublicLetters(s), orderLettersBefore);
   assert.deepEqual(s.ruleOrder, ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
   // Next window only after Round 6 (not after 4 or 5).
   for (let r = 4; r <= 5; r++) {
     now = playFullRound(s, 8, now);
-    assert.equal(s.awaitingRound, r + 1);
-    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+    assert.equal(s.raceRound, r + 1);
   }
-  now = playFullRound(s, 8, now, { expectWait: false });
+  now = playFullRound(s, 8, now, { expectTurn: false });
   assert.equal(s.step, 'change');
   assert.equal(s.changeAfterRound, 6);
   assert.equal(s.raceRound, 6);
@@ -1120,27 +1088,24 @@ function turnOrderPublicLetters(s) {
   return publicView(s, { phase: 'playing' }).turnOrder.map((t) => t.letters);
 }
 
-test('change window: timer expiry and host force keep current rules for undecided players and go to the host gate', () => {
+test('change window: timer expiry and host force keep current rules for undecided players and resume Round 4 directly', () => {
   // Timer expiry
   {
     const s = setup(8);
     startRace(s, {});
     let now = 6000;
-    for (let r = 1; r <= 2; r++) {
-      now = playFullRound(s, 8, now);
-      assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
-    }
-    now = playFullRound(s, 8, now, { expectWait: false });
+    for (let r = 1; r <= 2; r++) now = playFullRound(s, 8, now);
+    now = playFullRound(s, 8, now, { expectTurn: false });
     assert.equal(s.step, 'change');
     const p0 = s.players.p0;
     const oldP1 = s.players.p1.personalRuleId;
     const newP0 = p0.hand[0];
     assert.equal(act(s, 'p0', { type: 'change_personal_rule', ruleId: newP0 }, (now += 10)).ok, true);
     onTimer(s, s.timer.endsAt + 100);
-    assert.equal(s.step, 'wait');
-    assert.equal(s.awaitingNextRound, true);
-    assert.equal(s.awaitingRound, 4);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.awaitingNextRound, false);
     assert.equal(s.raceRound, 4);
+    assert.equal(s.currentId, 'p0');
     assert.equal(p0.personalRuleId, newP0, 'already-decided swap is kept');
     assert.equal(s.players.p1.personalRuleId, oldP1, 'undecided player keeps current rule');
     assert.ok(s.order.every((id) => s.players[id].hand.length === 0));
@@ -1151,21 +1116,15 @@ test('change window: timer expiry and host force keep current rules for undecide
     const s = setup(8);
     startRace(s, {});
     let now = 6000;
-    for (let r = 1; r <= 2; r++) {
-      now = playFullRound(s, 8, now);
-      assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
-    }
-    now = playFullRound(s, 8, now, { expectWait: false });
+    for (let r = 1; r <= 2; r++) now = playFullRound(s, 8, now);
+    now = playFullRound(s, 8, now, { expectTurn: false });
     assert.equal(s.step, 'change');
     const oldP2 = s.players.p2.personalRuleId;
     assert.equal(handleHostAction(s, { type: 'endRound' }, (now += 10)).ok, true);
-    assert.equal(s.step, 'wait');
-    assert.equal(s.awaitingNextRound, true);
-    assert.equal(s.awaitingRound, 4);
-    assert.equal(s.players.p2.personalRuleId, oldP2);
-    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
     assert.equal(s.step, 'turn');
     assert.equal(s.awaitingNextRound, false);
+    assert.equal(s.raceRound, 4);
+    assert.equal(s.players.p2.personalRuleId, oldP2);
   }
 });
 
@@ -1181,16 +1140,14 @@ test('rule change windows skip finished players and handle exclusion mid-window'
   assert.equal(s.players.p0.finished, true);
   assert.equal(s.step, 'turn');
   assert.equal(s.currentId, 'p1');
-  // Round 1 ends once the remaining 7 active players roll.
+  // Round 1 ends once the remaining 7 active players roll → directly into Round 2.
   for (let i = 0; i < 7; i++) rollHoldTurn(s, (now += 10));
-  assert.equal(s.step, 'wait');
-  assert.equal(s.awaitingRound, 2);
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.raceRound, 2);
   // Rounds 2 and 3: 7 active rolls each; round 3 completion opens the window.
   now = playFullRound(s, 7, now);
-  assert.equal(s.awaitingRound, 3);
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
-  now = playFullRound(s, 7, now, { expectWait: false });
+  assert.equal(s.raceRound, 3);
+  now = playFullRound(s, 7, now, { expectTurn: false });
   assert.equal(s.step, 'change');
   assert.equal(s.changeAfterRound, 3);
   // Finished p0 sits out (no hand, cannot act); active players get hands.
@@ -1202,29 +1159,28 @@ test('rule change windows skip finished players and handle exclusion mid-window'
   assert.equal(p0v.you.canChangeRule, false);
   assert.equal(p0v.you.changeDone, true);
   const activeIds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'];
-  // Exclude p7 (undecided); decide p1..p6; last decision closes the window.
+  // Exclude p7 (undecided); decide p1..p6; last decision closes the window straight into Round 4.
   for (const id of activeIds.slice(0, 6)) {
     assert.equal(act(s, id, { type: 'keep_personal_rule' }, now).ok, true);
   }
   assert.equal(s.step, 'change');
   assert.equal(excludePlayer(s, 'p7', now).ok, true);
-  assert.equal(s.step, 'wait', 'excluding the last undecided player closes the window');
-  assert.equal(s.awaitingRound, 4);
+  assert.equal(s.step, 'turn', 'excluding the last undecided player closes the window directly into Round 4');
+  assert.equal(s.raceRound, 4);
   assert.equal(s.turnOrder.includes('p7'), false);
 });
 
-test('excludePlayer during the between-rounds host gate keeps the gate intact', () => {
+test('excludePlayer at the start of a new round preserves active turn flow', () => {
   const s = setup(8);
   startRace(s, {});
   let now = 6000;
   for (let i = 0; i < 8; i++) rollHoldTurn(s, (now += 10));
-  assert.equal(s.step, 'wait');
-  assert.equal(excludePlayer(s, 'p3', now).ok, true);
-  assert.equal(s.step, 'wait');
-  assert.equal(s.awaitingRound, 2);
-  assert.equal(s.turnOrder.includes('p3'), false);
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
   assert.equal(s.step, 'turn');
+  assert.equal(s.raceRound, 2);
+  assert.equal(excludePlayer(s, 'p3', now).ok, true);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.raceRound, 2);
+  assert.equal(s.turnOrder.includes('p3'), false);
   assert.equal(s.currentId, 'p0');
 });
 
@@ -1719,9 +1675,8 @@ test('change-window build: swaps the secret rule, clears the hand, marks changeD
   let now = 6000;
   for (let r = 1; r <= 2; r++) {
     now = playFullRound(s, 8, now);
-    assert.equal(handleHostAction(s, { type: 'startRound' }, now).ok, true);
   }
-  now = playFullRound(s, 8, now, { expectWait: false });
+  now = playFullRound(s, 8, now, { expectTurn: false });
   assert.equal(s.step, 'change');
   const p0 = s.players.p0;
   const oldRuleId = p0.personalRuleId;
@@ -1810,9 +1765,8 @@ test('change-window build: swaps the secret rule, clears the hand, marks changeD
   for (const id of s.order.slice(2)) {
     assert.equal(act(s, id, { type: 'keep_personal_rule' }, (now += 10)).ok, true);
   }
-  assert.equal(s.step, 'wait');
-  assert.equal(s.awaitingNextRound, true);
-  assert.equal(s.awaitingRound, 4);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.awaitingNextRound, false);
   assert.equal(s.raceRound, 4);
   // Turn order and its public letters stay fixed (change windows never reorder).
   assert.deepEqual(s.turnOrder, oldTurnOrder);
@@ -1822,9 +1776,7 @@ test('change-window build: swaps the secret rule, clears the hand, marks changeD
   const clone = JSON.parse(JSON.stringify(s));
   assert.equal(resolvePersonalRule(clone, rule.id).text, rule.text);
 
-  // Host starts round 4; the swapped built rule is live and fires on p0's roll.
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
-  assert.equal(s.step, 'turn');
+  // Round 4 starts automatically; the swapped built rule is live and fires on p0's roll.
   assert.equal(s.currentId, 'p0');
   s.diceQueue = ['1'];
   assert.equal(act(s, 'p0', { type: 'roll' }, (now += 10)).ok, true);
@@ -1835,11 +1787,6 @@ test('change-window build: swaps the secret rule, clears the hand, marks changeD
   const wrongStep = act(s, cur.id, { type: 'build_personal_rule', trigger, effect }, (now += 10));
   assert.equal(wrongStep.ok, false);
   assert.equal(wrongStep.error, 'The personal-rule draft has already closed.');
-  // And outside the window later on too.
-  s.step = 'wait';
-  const closed = act(s, 'p0', { type: 'build_personal_rule', trigger, effect }, (now += 10));
-  assert.equal(closed.ok, false);
-  assert.equal(typeof closed.error, 'string');
 });
 
 test('office group-rule build: custom group rule set with ruleText/built, applies on rolls; invalid rejected without consuming the choice', () => {
@@ -3108,13 +3055,9 @@ test('skip_turn: a skipped turn is consumed at turn start, counts as acted, keep
   assert.ok(pub.host.feed.some((l) => l.tag === 'SABOTAGE' && l.text.includes(p0.name)));
   let mine = playerView(s, 'p0', { phase: 'playing', drawn: true, drawnCount: 8, totalPlayers: 8 });
   assert.equal(mine.you.skipTurns, 1);
-  // Rest of round 1: p1..p7 hold their turns → host gate (p0 already acted).
+  // Rest of round 1: p1..p7 hold their turns → Round 2 starts automatically and p0 is skipped!
   now = playFullRound(s, 7, now);
-  assert.equal(s.awaitingRound, 2);
   assert.equal(s.raceRound, 2);
-  assert.equal(p0.skipTurns, 1, 'skip charge is only consumed when the turn comes around');
-  // Host starts round 2: p0 is skipped automatically and p1 starts instead.
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
   assert.equal(s.step, 'turn');
   assert.equal(s.currentId, 'p1');
   assert.equal(p0.skipTurns, 0);
@@ -3137,16 +3080,12 @@ test('skip_turn: a skipped turn is consumed at turn start, counts as acted, keep
   // Feed reports the skipped turn while it is fresh.
   pub = publicView(s, { phase: 'playing' });
   assert.ok(pub.host.feed.some((l) => l.tag === 'SKIP' && l.text.includes(p0.name)));
-  // p1..p7 act; p0 is already counted as acted → round 2 completes at p7 into the host gate.
+  // p1..p7 act; p0 is already counted as acted → Round 2 completes at p7 straight into Round 3 at p0.
   now = playFullRound(s, 7, now);
-  assert.equal(s.step, 'wait');
-  assert.equal(s.awaitingRound, 3);
+  assert.equal(s.step, 'turn');
   assert.equal(s.raceRound, 3);
   assert.equal(s.roundActed.length, 0);
-  // Round 3 starts normally at p0 (the skip charge is spent).
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
   assert.equal(s.currentId, 'p0');
-  assert.equal(s.step, 'turn');
   assert.ok(s.timer.endsAt > now);
   pub = publicView(s, { phase: 'playing' });
   assert.equal(pub.players.find((p) => p.id === 'p0').skipTurns, 0);
@@ -3176,22 +3115,19 @@ test('skip_turn: a built skip-2 rule skips two turns and a skip-completed round 
   assert.equal(setEv.kind, 'personal');
   assert.equal(JSON.stringify(s.events).includes(rule.text), false);
   assert.equal(JSON.stringify(s.events).includes(rule.id), false);
-  // Rest of round 1 → host gate.
+  // Rest of round 1 → automatically enters Round 2 and skips p0 (first skip).
   now = playFullRound(s, 7, now);
-  assert.equal(s.awaitingRound, 2);
-  // Round 2: first skipped turn.
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+  assert.equal(s.raceRound, 2);
   assert.equal(s.currentId, 'p1');
   assert.equal(p0.skipTurns, 1);
   assert.deepEqual(s.roundActed, ['p0']);
+  // Rest of round 2 → automatically enters Round 3 and skips p0 (second skip).
   now = playFullRound(s, 7, now);
-  assert.equal(s.awaitingRound, 3);
   assert.equal(s.raceRound, 3);
-  // Round 3: second skipped turn → p1..p7 act → round 3 completes → rule change window.
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
   assert.equal(s.currentId, 'p1');
   assert.equal(p0.skipTurns, 0);
-  now = playFullRound(s, 7, now, { expectWait: false });
+  // Rest of round 3 → opens the rule-change window!
+  now = playFullRound(s, 7, now, { expectTurn: false });
   assert.equal(s.step, 'change', 'a skip that completes round 3 opens the rule-change window');
   assert.equal(s.changeAfterRound, 3);
   assert.equal(s.raceRound, 3);
@@ -3199,18 +3135,14 @@ test('skip_turn: a built skip-2 rule skips two turns and a skip-completed round 
   assert.equal(s.timer.endsAt, now + s.durations.change);
   assert.equal(p0.changeDone, false);
   assert.equal(p0.hand.length, 4);
-  // Everyone keeps; the window closes to the round-4 host gate.
+  // Everyone keeps; the window closes straight into Round 4 at p0!
   for (const id of s.order) {
     assert.equal(act(s, id, { type: 'keep_personal_rule' }, (now += 10)).ok, true);
   }
-  assert.equal(s.step, 'wait');
-  assert.equal(s.awaitingRound, 4);
+  assert.equal(s.step, 'turn');
   assert.equal(s.raceRound, 4);
   assert.equal(s.changeAfterRound, null);
-  // Host starts round 4: p0 finally takes a normal turn.
-  assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
   assert.equal(s.currentId, 'p0');
-  assert.equal(s.step, 'turn');
   assert.ok(s.timer.endsAt > now);
   const skipped = s.events.filter((e) => e.type === 'turn_skipped' && e.playerId === 'p0');
   assert.equal(skipped.length, 2);
@@ -3219,20 +3151,19 @@ test('skip_turn: a built skip-2 rule skips two turns and a skip-completed round 
   assert.equal(s.events.filter((e) => e.type === 'roll' && e.playerId === 'p0').length, 1, 'p0 did not roll in rounds 2 or 3');
 });
 
-test('skip_turn: skipping the last unacted racer (or every racer) completes the round into the host gate', () => {
+test('skip_turn: skipping the last unacted racer (or every racer) completes the round straight into the next round', () => {
   // The last unacted racer is skipped as the previous turn completes.
   {
     const s = setup(8, { trackLength: 14 });
     startRace(s, rulesMap({}));
     let now = 6000;
     s.players.p7.skipTurns = 1;
-    // p0..p6 hold; p7's turn is skipped immediately after p6 completes, closing round 1.
+    // p0..p6 hold; p7's turn is skipped immediately after p6 completes, closing round 1 into Round 2.
     now = playFullRound(s, 7, now);
-    assert.equal(s.awaitingRound, 2);
-    assert.equal(s.awaitingNextRound, true);
     assert.equal(s.raceRound, 2);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.currentId, 'p0');
     assert.equal(s.players.p7.skipTurns, 0);
-    assert.equal(s.timer.endsAt, null);
     const skipped = s.events.filter((e) => e.type === 'turn_skipped').at(-1);
     assert.equal(skipped.playerId, 'p7');
     assert.equal(skipped.raceRound, 1);
@@ -3241,16 +3172,13 @@ test('skip_turn: skipping the last unacted racer (or every racer) completes the 
     assert.equal(doneEv.round, 1);
     assert.equal(doneEv.nextRound, 2);
     // Round 2: p7's skip is spent → takes a normal turn after p6.
-    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
-    assert.equal(s.step, 'turn');
-    assert.equal(s.currentId, 'p0');
     for (let i = 0; i < 7; i++) rollHoldTurn(s, (now += 10)); // p0..p6
     assert.equal(s.step, 'turn');
     assert.equal(s.currentId, 'p7', 'p7 rolls normally now that the skip is spent');
     assert.ok(s.timer.endsAt > now);
     rollHoldTurn(s, (now += 10));
-    assert.equal(s.step, 'wait');
-    assert.equal(s.awaitingRound, 3);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.raceRound, 3);
   }
 
   // Consecutive skips at the end of a round are consumed in one turn advance.
@@ -3261,8 +3189,8 @@ test('skip_turn: skipping the last unacted racer (or every racer) completes the 
     s.players.p6.skipTurns = 1;
     s.players.p7.skipTurns = 1;
     for (let i = 0; i < 6; i++) rollHoldTurn(s, (now += 10)); // p0..p5
-    assert.equal(s.step, 'wait');
-    assert.equal(s.awaitingRound, 2);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.raceRound, 2);
     const skipped = s.events.filter((e) => e.type === 'turn_skipped');
     assert.deepEqual(skipped.map((e) => e.playerId), ['p6', 'p7']);
     assert.equal(s.players.p6.skipTurns, 0);
@@ -3270,20 +3198,17 @@ test('skip_turn: skipping the last unacted racer (or every racer) completes the 
     assert.equal(s.events.some((e) => e.type === 'turn_started' && e.raceRound === 1 && (e.playerId === 'p6' || e.playerId === 'p7')), false);
   }
 
-  // Every active racer has a pending skip: one Start Round skips all of them and returns to the host gate.
+  // Every active racer has a pending skip: Round 2 skips everyone and flows straight into Round 3.
   {
     const s = setup(8, { trackLength: 14 });
     startRace(s, rulesMap({}));
     let now = 6000;
-    now = playFullRound(s, 8, now);
-    assert.equal(s.step, 'wait');
+    for (let i = 0; i < 7; i++) rollHoldTurn(s, (now += 10)); // p0..p6
     for (const id of s.order) s.players[id].skipTurns = 1;
-    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
-    assert.equal(s.step, 'wait', 'a fully skipped round completes straight into the next host gate');
-    assert.equal(s.awaitingNextRound, true);
-    assert.equal(s.awaitingRound, 3);
+    rollHoldTurn(s, (now += 10)); // p7 finishes Round 1 → Round 2 skips all 8 → Round 3 starts at p0
+    assert.equal(s.step, 'turn', 'a fully skipped round flows straight into Round 3');
     assert.equal(s.raceRound, 3);
-    assert.equal(s.timer.endsAt, null);
+    assert.equal(s.currentId, 'p0');
     assert.equal(s.roundActed.length, 0);
     const skipped = s.events.filter((e) => e.type === 'turn_skipped');
     assert.deepEqual(skipped.map((e) => e.playerId), ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
@@ -3373,11 +3298,9 @@ test('skip_turn: stacks additively (cap 6), group skip exposes source fields, fi
     rollHoldTurn(s, (now += 10)); // p4
     rollHoldTurn(s, (now += 10)); // p5
     rollHoldTurn(s, (now += 10)); // p6
-    assert.equal(s.step, 'wait');
-    assert.equal(s.awaitingRound, 2);
-    // Round 2: p0 is skipped, p1 starts; finished p3 and excluded p7 are simply absent.
-    assert.equal(handleHostAction(s, { type: 'startRound' }, (now += 10)).ok, true);
+    // Round 2 starts automatically: p0 is skipped, p1 starts; finished p3 and excluded p7 are simply absent.
     assert.equal(s.step, 'turn');
+    assert.equal(s.raceRound, 2);
     assert.equal(s.currentId, 'p1');
     assert.equal(s.players.p0.skipTurns, 0);
     assert.deepEqual(s.roundActed, ['p0']);
@@ -3389,8 +3312,8 @@ test('skip_turn: stacks additively (cap 6), group skip exposes source fields, fi
     rollHoldTurn(s, (now += 10)); // p4 (p3 finished)
     rollHoldTurn(s, (now += 10)); // p5
     rollHoldTurn(s, (now += 10)); // p6
-    assert.equal(s.step, 'wait');
-    assert.equal(s.awaitingRound, 3);
+    assert.equal(s.step, 'turn');
+    assert.equal(s.raceRound, 3);
     assert.equal(s.events.some((e) => e.type === 'turn_skipped' && e.playerId === 'p3'), false);
     assert.equal(s.events.some((e) => e.type === 'turn_skipped' && e.playerId === 'p7'), false);
     assert.equal(s.events.some((e) => e.type === 'turn_started' && e.raceRound === 2 && (e.playerId === 'p3' || e.playerId === 'p7')), false);
@@ -4015,4 +3938,153 @@ test('meta group rules (on:"personal_rule"): curated and built counter-rules rea
     const badAction = buildGroupRule({ on: 'personal_rule', who: 'any', action: 'fly' }, { type: 'move', n: 1 });
     assert.equal(badAction.ok, false);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Paced sequential resolution (Beat 0 bold roll → Group #1→#n → Personal #1→#n → Meta Group)
+// ---------------------------------------------------------------------------
+
+test('paced sequential resolution: bold roll beat → Group sweep #1→#n → Personal #1→#n (with conflict override) → unlocks next roller', () => {
+  const s = setup(4, { trackLength: 14, paced: true });
+  beginRound1(s, 2000);
+  // Assign seats #1..#4 (p0=#1, p1=#2, p2=#3, p3=#4).
+  // Group rule: when anyone rolls 2, everyone else loses 1 ticket (multi-player sweep #2 → #3 → #4).
+  // Personal rules on rolling 2:
+  //   - p2 (#3): "When anyone rolls 2, gain 1 ticket." → CONFLICTS with Group ticket loss on p2 → OVERRIDDEN!
+  //   - p3 (#4): "When anyone rolls 2, move +1." → does NOT conflict with ticket loss → APPLIES!
+  //   - p1 (#2): "When anyone rolls 2, move +1." → fires BEFORE p2 and p3 because #2 < #3 < #4!
+  const rules = {
+    p0: 'p_own3_move',
+    p1: 'p_any2_move',
+    p2: 'p_own3_move',
+    p3: 'p_any2_move',
+  };
+  for (const id of s.order) {
+    setHand(s, id, [rules[id], ...s.players[id].hand.filter((x) => x !== rules[id])].slice(0, 4));
+  }
+  // Pick out of seat order (p3, p2, p1, p0) to prove #1 → #n seat order rules over pick order!
+  for (const id of ['p3', 'p2', 'p1', 'p0']) {
+    assert.equal(act(s, id, { type: 'choose_personal_rule', ruleId: rules[id] }, 3000).ok, true);
+  }
+  // Give p2 (#3) a personal rule watching anyone rolling 2 → gain 1 ticket (conflicts with group ticket loss!).
+  installCustomPersonalRule(s, 'p2', { on: 'roll', who: 'any', faces: [2] }, { type: 'ticket', n: 1 });
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, 'p0');
+  s.groupRuleId = 'g_any2_others_lose1';
+  s.players.p1.tickets = 1;
+  s.players.p2.tickets = 2;
+  s.players.p3.tickets = 1;
+
+  // p0 rolls 2 at t=6000 → enters Beat 0 (bold roll reveal).
+  const nextId = s.turnOrder[1];
+  s.diceQueue = ['2'];
+  assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+  assert.equal(s.step, 'resolving');
+  assert.equal(s.players.p0.pos, 2, 'die movement applied on Beat 0');
+  // Next roller CANNOT roll yet while rules are resolving!
+  assert.equal(act(s, nextId, { type: 'roll' }, 6100).ok, false);
+  const nextView0 = playerView(s, nextId, { phase: 'playing', drawn: true, drawnCount: 4, totalPlayers: 4 });
+  assert.equal(nextView0.you.canRoll, false, 'next roller Roll button is hard-hidden during resolving');
+  assert.equal(nextView0.you.isNextRoller, true, 'next roller sees quiet "You roll next" badge');
+  const tv0 = publicView(s, { phase: 'playing' });
+  assert.equal(tv0.step, 'resolving');
+  assert.equal(tv0.resolving.kind, 'roll');
+  assert.equal(tv0.resolving.roll.face, '2');
+  assert.equal(tv0.resolving.roll.from, 0);
+  assert.equal(tv0.resolving.roll.to, 2);
+  assert.equal(tv0.resolving.stepIndex, 0);
+  assert.equal(tv0.resolving.stepTotal, 6, '3 group sweep beats (#2,#3,#4) + 3 personal beats (#2,#3,#4)');
+
+  // Step through Beats 1..3: Group Rule sweeps #2 (p1) → #3 (p2) → #4 (p3)
+  const expectedSweepOrder = ['p1', 'p2', 'p3'];
+  for (let i = 0; i < expectedSweepOrder.length; i++) {
+    onTimer(s, s.timer.endsAt);
+    assert.equal(s.step, 'resolving');
+    const tv = publicView(s, { phase: 'playing' });
+    assert.equal(tv.resolving.kind, 'group');
+    assert.equal(tv.resolving.stepIndex, i + 1);
+    assert.equal(tv.resolving.targetId, expectedSweepOrder[i]);
+    assert.equal(tv.resolving.roll.face, '2', 'recent roll stays pinned on every beat');
+    assert.ok(tv.resolving.sweep && tv.resolving.sweep.index === i);
+    // Still locked for next roller!
+    assert.equal(act(s, nextId, { type: 'roll' }, s.timer.endsAt - 10).ok, false);
+  }
+  assert.equal(s.players.p1.tickets, 0);
+  assert.equal(s.players.p2.tickets, 1);
+  assert.equal(s.players.p3.tickets, 0);
+
+  // Beat 4: Personal Rule #2 (p1 moves +1) — secret text NEVER in TV publicView!
+  onTimer(s, s.timer.endsAt);
+  let tv = publicView(s, { phase: 'playing' });
+  assert.equal(tv.resolving.kind, 'personal');
+  assert.equal(tv.resolving.ownerId, 'p1');
+  assert.equal(tv.resolving.overriddenByGroup, false);
+  assert.equal(tv.resolving.ruleText, null, 'TV never leaks personal rule wording');
+  assert.equal(JSON.stringify(tv).includes(personalRule('p_any2_move').text), false);
+  assert.equal(s.players.p1.pos, 1);
+  // Owner p1's private phone view knows it's their rule!
+  const p1Own = playerView(s, 'p1', { phase: 'playing', drawn: true, drawnCount: 4, totalPlayers: 4 });
+  assert.equal(p1Own.resolving.isYourRule, true);
+
+  // Beat 5: Personal Rule #3 (p2 gain ticket) — OVERRIDDEN BY GROUP RULE!
+  onTimer(s, s.timer.endsAt);
+  tv = publicView(s, { phase: 'playing' });
+  assert.equal(tv.resolving.kind, 'personal');
+  assert.equal(tv.resolving.ownerId, 'p2');
+  assert.equal(tv.resolving.overriddenByGroup, true, 'conflicting personal rule is overridden by Group rule');
+  assert.equal(tv.resolving.ruleText, null, 'overridden personal rule text stays secret on TV');
+  assert.equal(s.players.p2.tickets, 1, 'p2 did NOT regain the lost ticket');
+
+  // Beat 6: Personal Rule #4 (p3 moves +1)
+  onTimer(s, s.timer.endsAt);
+  tv = publicView(s, { phase: 'playing' });
+  assert.equal(tv.resolving.kind, 'personal');
+  assert.equal(tv.resolving.ownerId, 'p3');
+  assert.equal(tv.resolving.overriddenByGroup, false);
+  assert.equal(s.players.p3.pos, 1);
+
+  // Final beat expires → unlocks next roller into step === 'turn'!
+  onTimer(s, s.timer.endsAt);
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, nextId);
+  assert.equal(s.resolving, null);
+  const nextReady = playerView(s, nextId, { phase: 'playing', drawn: true, drawnCount: 4, totalPlayers: 4 });
+  assert.equal(nextReady.you.canRoll, true, 'next roller Roll button unlocks ONLY after all rules finish');
+});
+
+test('paced sequential resolution: Host Force flushes remaining beats immediately & meta group counter-fire runs after personal rules', () => {
+  const s = setup(4, { trackLength: 14, paced: true });
+  startRace(s, { p0: 'p_own3_move', p1: 'p_any2_move', p2: 'p_any2_move', p3: 'p_own3_move' });
+  const nextId = s.turnOrder[1];
+  // Meta group rule: whenever anyone moves forward due to a personal rule, they retreat 2.
+  s.groupRuleId = 'g_pr_move_retreat2';
+  s.players.p1.pos = 3;
+  s.players.p2.pos = 4;
+  s.diceQueue = ['2'];
+  assert.equal(act(s, 'p0', { type: 'roll' }, 6000).ok, true);
+  assert.equal(s.step, 'resolving');
+  assert.equal(s.resolving.current.kind, 'roll');
+
+  // Advance Beat 1 (p1 personal move 3→4) and Beat 2 (p2 personal move 4→5)
+  onTimer(s, s.timer.endsAt);
+  assert.equal(s.resolving.current.kind, 'personal');
+  assert.equal(s.resolving.current.ownerId, 'p1');
+  assert.equal(s.players.p1.pos, 4);
+
+  onTimer(s, s.timer.endsAt);
+  assert.equal(s.resolving.current.kind, 'personal');
+  assert.equal(s.resolving.current.ownerId, 'p2');
+  assert.equal(s.players.p2.pos, 5);
+
+  // Beat 3: Meta Group counter-fire triggers on #2 (p1) first!
+  onTimer(s, s.timer.endsAt);
+  assert.equal(s.resolving.current.kind, 'meta_group');
+  assert.equal(s.resolving.current.targetId, 'p1');
+  assert.equal(s.players.p1.pos, 2, 'meta group rule retreated p1 4 → 2');
+
+  // Host Force flushes Beat 4 (meta group on p2) and unlocks next roller cleanly!
+  assert.equal(handleHostAction(s, { type: 'endRound' }, s.timer.endsAt - 500).ok, true);
+  assert.equal(s.players.p2.pos, 3, 'meta group rule flushed on p2 too (5 → 3)');
+  assert.equal(s.step, 'turn');
+  assert.equal(s.currentId, nextId);
 });

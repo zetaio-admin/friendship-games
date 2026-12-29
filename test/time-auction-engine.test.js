@@ -312,8 +312,16 @@ test('winning a lot adds the gem value; reveal carries the token details', () =>
   const own = playerView(state, 'p1', { now: now + 10_000 });
   assert.equal(own.you.tokenValue, first.value);
   assert.equal(own.you.wonTokens[0].label, first.label);
-  // Finish the game via the remaining lots: result carries value + tokens.
-  for (let i = 0; i < 30 && !state.ended; i++) onTimer(state, state.timer.endsAt);
+  // Finish the game via the remaining lots: host starts each next lot, final reveal ends on timer.
+  let clk = now + 50_000;
+  for (let i = 0; i < 30 && !state.ended; i++) {
+    if (state.awaitingNextRound) {
+      assert.equal(handleHostAction(state, { type: 'startRound' }, (clk += 1000)).ok, true);
+    } else {
+      clk = state.timer.endsAt;
+      onTimer(state, clk);
+    }
+  }
   assert.equal(state.ended, true);
   const row = state.result.players.find((p) => p.id === 'p1');
   assert.equal(row.tokenValue, first.value);
@@ -437,9 +445,10 @@ test('bids are clamped to remaining budget and zero budget blocks bidding', () =
   assert.equal(state.players.p1.bids[0].durationMs, 1000);
   assert.equal(state.players.p1.spentMs, 1000);
 
-  // Reveal lot 1 and start lot 2 with no budget left for p1.
+  // Reveal lot 1, then host clicks Start Round 2 with no budget left for p1.
   onTimer(state, state.timer.endsAt);
-  onTimer(state, state.timer.endsAt);
+  assert.equal(state.awaitingNextRound, true);
+  assert.equal(handleHostAction(state, { type: 'startRound' }, now + 10_000).ok, true);
   assert.equal(state.step, 'bidding');
   assert.equal(state.round, 2);
   assert.equal(handleAction(state, 'p1', { type: 'hold_start' }, now + 15_000).ok, false);
@@ -489,9 +498,11 @@ test('active hold auto-closes at the bid deadline with duration capped to deadli
   assert.equal(r.bids.find((b) => b.playerId === 'p3').hasBid, false);
   // Note: p3 never touched the button; no budget deducted.
   assert.equal(state.players.p3.remainingMs, 300_000);
-  // Reveal timer is set relative to the resolution moment.
-  assert.equal(state.timer.endsAt, deadline + 20 + 4000);
-  assert.equal(state.roundMs, 4000);
+  // Intermediate lot reveal waits for host to click Start Round (no auto-advance timer).
+  assert.equal(state.awaitingNextRound, true);
+  assert.equal(state.awaitingRound, 2);
+  assert.equal(state.timer.endsAt, null);
+  assert.equal(state.roundMs, 0);
 });
 
 test('release arriving just after the deadline is capped at the deadline and resolves the lot', () => {
@@ -588,34 +599,40 @@ test('only positive bids can win', () => {
 // Lot sequencing, reveal timer & host controls
 // ---------------------------------------------------------------------------
 
-test('reveal timer starts the next lot automatically, and the final lot ends the game', () => {
+test('intermediate lot reveals wait for host startRound, and the final lot ends the game', () => {
   const { state, now } = newGame({ n: 3, options: { lots: 9 } });
   hold(state, 'p1', now + 1000, now + 2200); // 1.2s
   const deadline = state.timer.endsAt;
   onTimer(state, deadline);
   assert.equal(state.step, 'reveal');
   assert.equal(state.round, 1);
-  const revealEnds = state.timer.endsAt;
-  assert.equal(revealEnds, deadline + 4000);
-  onTimer(state, revealEnds - 1);
+  assert.equal(state.awaitingNextRound, true);
+  assert.equal(state.awaitingRound, 2);
+  assert.equal(state.timer.endsAt, null);
+  // Stale timers do not auto-advance past the host gate.
+  onTimer(state, deadline + 99_999);
   assert.equal(state.step, 'reveal');
-  onTimer(state, revealEnds);
+  const lot2Start = deadline + 4000;
+  assert.equal(handleHostAction(state, { type: 'startRound' }, lot2Start).ok, true);
   assert.equal(state.step, 'bidding');
   assert.equal(state.round, 2);
   assert.equal(state.lotIndex, 1);
-  assert.equal(state.timer.endsAt, revealEnds + DEFAULTS.bidWindowSeconds * 1000);
+  assert.equal(state.awaitingNextRound, false);
+  assert.equal(state.timer.endsAt, lot2Start + DEFAULTS.bidWindowSeconds * 1000);
   assert.equal(Object.keys(state.lotBids).length, 0);
   assert.equal(state.players.p1.holdingSince, null);
   // p1 can bid again in lot 2; bids history keeps lot 1.
-  hold(state, 'p1', revealEnds + 500, revealEnds + 1500); // 1.0s
+  hold(state, 'p1', lot2Start + 500, lot2Start + 1500); // 1.0s
   assert.equal(state.players.p1.bids.length, 2);
   assert.equal(state.players.p1.bids[1].lot, 2);
 
-  // Finish lot 2.
-  onTimer(state, state.timer.endsAt);
+  // Finish lot 2, host starts lot 3.
+  const dl2 = state.timer.endsAt;
+  onTimer(state, dl2);
   assert.equal(state.step, 'reveal');
   assert.equal(state.lastReveal.winnerId, 'p1');
-  onTimer(state, state.timer.endsAt);
+  assert.equal(state.awaitingNextRound, true);
+  assert.equal(handleHostAction(state, { type: 'startRound' }, dl2 + 2000).ok, true);
   assert.equal(state.step, 'bidding');
   assert.equal(state.round, 3);
 
@@ -627,10 +644,14 @@ test('reveal timer starts the next lot automatically, and the final lot ends the
     onTimer(state, dl);
     assert.equal(state.step, 'reveal');
     assert.equal(state.lastReveal.winnerId, 'p2');
-    onTimer(state, state.timer.endsAt);
     if (lot < 9) {
+      assert.equal(state.awaitingNextRound, true);
+      assert.equal(handleHostAction(state, { type: 'startRound' }, dl + 1000).ok, true);
       assert.equal(state.step, 'bidding');
       assert.equal(state.round, lot + 1);
+    } else {
+      assert.equal(state.awaitingNextRound, false);
+      onTimer(state, state.timer.endsAt);
     }
   }
   assert.equal(state.ended, true);
@@ -672,22 +693,28 @@ test('host pause during bidding closes active holds as bids and freezes the wind
   assert.equal(state.lastReveal.bids.find((b) => b.playerId === 'p2').durationMs, 1500);
 });
 
-test('host pause during reveal freezes the reveal timer; resume continues it', () => {
-  const { state, now } = newGame({ n: 3 });
-  hold(state, 'p1', now + 1000, now + 2000);
-  forceResolve(state, now + 2000);
+test('host pause during final reveal freezes the reveal timer; resume continues it', () => {
+  const { state, now } = newGame({ n: 3, options: { lots: 9 } });
+  let t = now;
+  // Advance to the final lot (lot 9) where reveal has a countdown timer before game end.
+  for (let lot = 1; lot < 9; lot++) {
+    forceResolve(state, (t += 1000));
+    assert.equal(handleHostAction(state, { type: 'startRound' }, (t += 500)).ok, true);
+  }
+  hold(state, 'p1', t + 500, t + 1500);
+  forceResolve(state, t + 2000);
   assert.equal(state.step, 'reveal');
+  assert.equal(state.awaitingNextRound, false);
   const revealDeadline = state.timer.endsAt;
-  assert.equal(handleHostAction(state, { type: 'pause' }, now + 3000).ok, true);
+  assert.equal(handleHostAction(state, { type: 'pause' }, t + 3000).ok, true);
   assert.equal(state.timer.paused, true);
-  assert.equal(state.timer.remainingMs, revealDeadline - (now + 3000));
-  onTimer(state, now + 99_999);
+  assert.equal(state.timer.remainingMs, revealDeadline - (t + 3000));
+  onTimer(state, t + 99_999);
   assert.equal(state.step, 'reveal');
-  assert.equal(handleHostAction(state, { type: 'resume' }, now + 4000).ok, true);
-  assert.equal(state.timer.endsAt, now + 4000 + (revealDeadline - (now + 3000)));
+  assert.equal(handleHostAction(state, { type: 'resume' }, t + 4000).ok, true);
+  assert.equal(state.timer.endsAt, t + 4000 + (revealDeadline - (t + 3000)));
   onTimer(state, state.timer.endsAt);
-  assert.equal(state.step, 'bidding');
-  assert.equal(state.round, 2);
+  assert.equal(state.ended, true);
 });
 
 test('host endRound force-closes bidding using force time and skips reveal', () => {
@@ -956,12 +983,14 @@ test('full 9-lot game via timers: token wins accumulate and payout settles', () 
     assert.equal(state.step, 'reveal');
     assert.equal(state.lastReveal.winnerId, 'p2');
     assert.equal(state.lastReveal.winningDurationMs, 2400);
-    const revealEnd = state.timer.endsAt;
-    onTimer(state, revealEnd);
     if (lot < 9) {
+      assert.equal(state.awaitingNextRound, true);
+      assert.equal(handleHostAction(state, { type: 'startRound' }, lotDeadline + 2000).ok, true);
       assert.equal(state.step, 'bidding');
       assert.equal(state.round, lot + 1);
       lotDeadline = state.timer.endsAt;
+    } else {
+      onTimer(state, state.timer.endsAt);
     }
   }
   assert.equal(state.ended, true);
@@ -1000,18 +1029,19 @@ test('2-player game: winner +4, loser -2; the higher-valued gem wins (then remai
   hold(state, 'p1', now + 500, now + 3500); // 3000
   onTimer(state, deadline);
   const v1 = state.lastReveal.token.value;
-  onTimer(state, state.timer.endsAt); // lot 2 bidding
+  assert.equal(handleHostAction(state, { type: 'startRound' }, deadline + 1000).ok, true); // lot 2 bidding
   assert.equal(state.round, 2);
   deadline = state.timer.endsAt;
   hold(state, 'p2', deadline - 5000, deadline - 4000); // 1000
   onTimer(state, deadline);
   const v2 = state.lastReveal.token.value;
-  onTimer(state, state.timer.endsAt); // lot 3 bidding
+  assert.equal(handleHostAction(state, { type: 'startRound' }, deadline + 1000).ok, true); // lot 3 bidding
   // Pass every remaining lot.
   for (let lot = 3; lot <= 9; lot++) {
     deadline = state.timer.endsAt;
     onTimer(state, deadline);
-    onTimer(state, state.timer.endsAt);
+    if (lot < 9) assert.equal(handleHostAction(state, { type: 'startRound' }, deadline + 1000).ok, true);
+    else onTimer(state, state.timer.endsAt);
   }
   assert.equal(state.ended, true);
   assert.equal(state.players.p1.tokens, 1);
