@@ -160,7 +160,6 @@ function buildSkeleton() {
       <button type="button" data-theme-toggle title="Toggle light / dark mode (T)" aria-label="Toggle light or dark mode">${themeIconFor()}</button>
       <button type="button" data-tv-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">${TV_ICONS.soundOn}</button>
       <button type="button" data-tv-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen"${embedded ? ' hidden' : ''}>${TV_ICONS.fullscreen}</button>
-      <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">${TV_ICONS.reconnect}</span></button>
       <button type="button" data-tv-btn="leave" class="tv-close-btn" title="Change session" aria-label="Leave this session" hidden>${TV_ICONS.close}</button>
     </div>
     <div class="tv-sound-hint" id="tv-sound-hint">${TV_ICONS.soundOn}<span>Click anywhere to switch sound on</span></div>`;

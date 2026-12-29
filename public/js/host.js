@@ -227,7 +227,7 @@ function wireSocket() {
       if (socket && socket.connected) return;
       offlineNotified = true;
       setConnState('offline');
-      if (screen === 'dashboard') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
+      if (screen === 'dashboard') toast('Connection lost — reconnecting…', 'error');
     }, OFFLINE_GRACE_MS);
   });
   socket.on('connect_error', () => {
@@ -677,7 +677,6 @@ function renderDashboard() {
               : ''
           }
           <button class="btn ghost small theme-btn-dash" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode">${themeIconFor()}</button>
-          <button class="btn ghost small conn-btn" data-fg-reconnect type="button" title="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span> <span class="conn-label">Reconnect</span></button>
           <button class="btn ghost small" id="end-session-btn" ${g && !g.ended ? 'disabled title="Finish the active game first"' : ''}>End session</button>
         </div>
       </header>
@@ -735,7 +734,6 @@ function renderFinalView(p) {
         <div class="d-top-actions">
           <span class="pill gold">Final standings</span>
           <button class="btn ghost small theme-btn-dash" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle light or dark mode">${themeIconFor()}</button>
-          <button class="btn ghost small conn-btn" data-fg-reconnect type="button" title="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span> <span class="conn-label">Reconnect</span></button>
           <button class="btn ghost small" id="reopen-session-btn">↩ Return to lobby</button>
           <button class="btn danger small" id="close-session-btn">Close session</button>
         </div>

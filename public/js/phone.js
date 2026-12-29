@@ -133,7 +133,6 @@ function toast(message, kind = 'info') {
 boot();
 
 async function boot() {
-  ensureReconnectButton();
   ensureThemeButton();
   base = await detectBase();
   socket = makeSocket(base, 'player');
@@ -254,7 +253,7 @@ function wireSocket() {
       if (socket && socket.connected) return;
       offlineNotified = true;
       setConnState('offline');
-      if (screenKey !== 'landing') toast('Connection lost — reconnecting… Tap Reconnect if it doesn’t return.', 'error');
+      if (screenKey !== 'landing') toast('Connection lost — reconnecting…', 'error');
     }, OFFLINE_GRACE_MS);
   });
   if (socket.io && typeof socket.io.on === 'function') {
