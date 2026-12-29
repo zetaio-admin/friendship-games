@@ -1,0 +1,60 @@
+name: Security & SAST CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly automated dependency & SAST sweep (Mondays 06:00 UTC)
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  sast-and-tests:
+    name: Node SAST, npm audit & Security Test Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci
+
+      - name: Software Composition Analysis (npm audit)
+        run: npm audit --audit-level=high
+
+      - name: Static Application Security Testing (Whisoo SAST + Controls)
+        run: npm run security:scan
+
+      - name: Full Automated Test Suite (Unit + Security + Protocol)
+        run: npm test
+
+  semgrep:
+    name: Semgrep SAST (OWASP Top 10 + JS + Secrets)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep SAST scan
+        run: >-
+          semgrep scan
+          --config p/javascript
+          --config p/owasp-top-ten
+          --config p/secrets
+          --exclude public/vendor
+          --error
+          src public

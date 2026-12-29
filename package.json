@@ -8,6 +8,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test",
+    "security:scan": "node scripts/security-scan.mjs",
     "icons": "node scripts/gen-icons.mjs",
     "qa": "node scripts/qa-smoke.mjs",
     "qa:remove-one": "node scripts/qa-remove-one.mjs",

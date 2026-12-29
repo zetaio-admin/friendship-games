@@ -1,0 +1,91 @@
+{
+  "tool": "Whisoo SAST + SCA Security Scanner",
+  "scannedAt": "2026-12-29T17:02:57.019Z",
+  "nodeVersion": "v24.19.0",
+  "git": {
+    "commit": "6bbb3cc",
+    "branch": "main"
+  },
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "controlsPassed": 8,
+    "controlsTotal": 8,
+    "securityTestsPassed": 13,
+    "securityTestsFailed": 0
+  },
+  "sast": {
+    "filesScanned": 94,
+    "linesScanned": 61027,
+    "rulesEvaluated": 7,
+    "findings": []
+  },
+  "controls": [
+    {
+      "id": "CTRL-HSTS",
+      "name": "HSTS header enforced (Strict-Transport-Security)",
+      "pass": true
+    },
+    {
+      "id": "CTRL-NOSNIFF",
+      "name": "X-Content-Type-Options: nosniff enforced",
+      "pass": true
+    },
+    {
+      "id": "CTRL-REFERRER",
+      "name": "Referrer-Policy header enforced",
+      "pass": true
+    },
+    {
+      "id": "CTRL-CSP",
+      "name": "Content-Security-Policy enforced on all routes",
+      "pass": true
+    },
+    {
+      "id": "CTRL-ADMIN-FRAME",
+      "name": "Admin console locked with frame-ancestors 'none'",
+      "pass": true
+    },
+    {
+      "id": "CTRL-ZOOM-GCM",
+      "name": "Zoom x-zoom-app-context decrypted via AES-256-GCM",
+      "pass": true
+    },
+    {
+      "id": "CTRL-ZOOM-HMAC",
+      "name": "Zoom webhook verified via timingSafeEqual HMAC-SHA256",
+      "pass": true
+    },
+    {
+      "id": "CTRL-NO-XPOWERED",
+      "name": "x-powered-by header disabled",
+      "pass": true
+    }
+  ],
+  "npmAudit": {
+    "status": "ok",
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 119,
+      "dev": 8,
+      "optional": 0,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 126
+    }
+  },
+  "securityTests": {
+    "status": "pass",
+    "passed": 13,
+    "failed": 0
+  }
+}

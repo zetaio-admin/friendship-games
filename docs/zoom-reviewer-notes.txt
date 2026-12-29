@@ -1,0 +1,16 @@
+WHISOO FOR ZOOM - REVIEWER TEST GUIDE
+
+OVERVIEW: Live multiplayer strategy and deduction games inside Zoom. One host runs a shared TV stage while guests play privately in Zoom or on phones. Guests need no account or payment.
+
+TEST CREDENTIALS: Reusable Reviewer Host Key: 9d29b917-f590-4a06-b392-26189f617fd2 (no login required; free Host Passes are also available at whisoo.com).
+
+TESTING STEPS (~2 MIN):
+1. Install via OAuth (redirects to play.whisoo.com/embed/zoom?installed=1).
+2. Start a Zoom meeting and open Apps -> Whisoo.
+3. Click "Host a Game", paste the Host Key above, enter any Host/Session name, and click "Create session".
+4. In the top banner, click "Invite All" (sendAppInvitationToAllParticipants) and "Share TV Stage to Call" (startCollaborate / shareApp).
+5. Switch between the "Host", "TV", and "Play" tabs to confirm persistent live connections.
+6. Join with 2+ players: accept the invite from a 2nd Zoom account (auto-detects room & display name) OR open play.whisoo.com/play in 2 tabs/phones with the 6-character room code.
+7. On Host, pick "Remove One" (2+ players), click "Start Remove One", and play a live round. Test Support link (openUrl) and the 7-language switcher.
+
+PRIVACY & DEAUTH: Zero Zoom OAuth tokens, profiles, emails, recordings, or chat logs stored. Only a non-reversible SHA-256 meetingUUID hash is stored temporarily (deleted on close or after 6h). Deauth webhook: play.whisoo.com/api/embed/zoom/webhook (HMAC-SHA256). Docs: whisoo.com/docs/zoom | Privacy: whisoo.com/privacy | Support: hello@whisoo.com (5-day SLA).

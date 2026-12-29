@@ -89,6 +89,7 @@ export class SqliteStore {
       'INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
     );
     this.stmtDel = this.db.prepare('DELETE FROM kv WHERE key = ?');
+    this.stmtGetMany = this.db.prepare('SELECT key, value FROM kv WHERE key IN (SELECT value FROM json_each(?))');
     this.stmtListAll = this.db.prepare('SELECT key, value FROM kv');
     this.stmtListRange = this.db.prepare('SELECT key, value FROM kv WHERE key >= ? AND key < ?');
   }
@@ -116,9 +117,7 @@ export class SqliteStore {
     const found = new Map();
     for (let i = 0; i < keys.length; i += 200) {
       const chunk = keys.slice(i, i + 200).map(String);
-      const placeholders = chunk.map(() => '?').join(',');
-      const stmt = this.db.prepare(`SELECT key, value FROM kv WHERE key IN (${placeholders})`);
-      const rows = stmt.all(...chunk);
+      const rows = this.stmtGetMany.all(JSON.stringify(chunk));
       for (const row of rows) {
         try {
           found.set(row.key, JSON.parse(row.value));
