@@ -72,16 +72,28 @@ export async function exchangeSlackOAuthCode({ code, redirectUri, clientId, clie
  * Parses `/whisoo <text>` into a typed intent:
  *  - "" / "help" -> launcher
  *  - "games" / "list" -> games catalog
- *  - "ABCD" / "join ABCD" -> live room invite card
+ *  - "ABCD" / "*ABCD*" / "`ABCD`" / "join ABCD" / "https://.../play?code=ABCD" -> live room invite card
  */
 export function parseSlashCommand(text) {
-  const clean = String(text || '').trim();
-  if (!clean || /^help$/i.test(clean)) return { intent: 'launcher' };
-  if (/^(games|list|catalog)$/i.test(clean)) return { intent: 'games' };
+  const clean = String(text || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  if (!clean || /^[*_`~#\s]*help[*_`~#\s]*$/i.test(clean)) return { intent: 'launcher' };
+  if (/^[*_`~#\s]*(games|list|catalog)[*_`~#\s]*$/i.test(clean)) return { intent: 'games' };
 
-  const joinMatch = clean.match(/^(?:join|share|room)?\s*([A-Za-z0-9]{4,6})$/i);
-  if (joinMatch) {
-    return { intent: 'room', code: joinMatch[1].toUpperCase() };
+  // Support pasting a full Whisoo join/TV link (Slack wraps URLs in <https://...>)
+  const urlCodeMatch = clean.match(/[?&]code=([A-Za-z0-9]{4,6})\b/i);
+  if (urlCodeMatch) {
+    return { intent: 'room', code: urlCodeMatch[1].toUpperCase() };
+  }
+
+  // Strip optional leading keyword ("join", "share", "room", "code") and Slack rich-text formatting (*bold*, `code`, #tag, quotes)
+  const stripped = clean
+    .replace(/^(?:join|share|room|code)\b[:\s-]*/i, '')
+    .replace(/^[\s*_`~"'#\[\]()<>.,!:]+|[\s*_`~"'#\[\]()<>.,!:]+$/g, '');
+
+  if (/^[A-Za-z0-9]{4,6}$/.test(stripped)) {
+    return { intent: 'room', code: stripped.toUpperCase() };
   }
   return { intent: 'launcher', unknownArg: clean.slice(0, 40) };
 }

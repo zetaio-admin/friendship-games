@@ -53,12 +53,16 @@ test('verifySlackSignature enforces valid HMAC and ±5-minute replay window', ()
   assert.equal(verifySlackSignature(body, String(staleTs), staleSig, SIGNING_SECRET, { nowSec: now }), false);
 });
 
-test('parseSlashCommand resolves launcher, games, and room codes', () => {
+test('parseSlashCommand resolves launcher, games, and room codes (including Slack bold/backticks/URLs)', () => {
   assert.deepEqual(parseSlashCommand(''), { intent: 'launcher' });
   assert.deepEqual(parseSlashCommand('help'), { intent: 'launcher' });
   assert.deepEqual(parseSlashCommand('games'), { intent: 'games' });
   assert.deepEqual(parseSlashCommand('abcd'), { intent: 'room', code: 'ABCD' });
-  assert.deepEqual(parseSlashCommand('join xy78'), { intent: 'room', code: 'XY78' });
+  assert.deepEqual(parseSlashCommand('*GPMU*'), { intent: 'room', code: 'GPMU' });
+  assert.deepEqual(parseSlashCommand('`gpmu`'), { intent: 'room', code: 'GPMU' });
+  assert.deepEqual(parseSlashCommand('join *xy78*'), { intent: 'room', code: 'XY78' });
+  assert.deepEqual(parseSlashCommand('room: #GPMU'), { intent: 'room', code: 'GPMU' });
+  assert.deepEqual(parseSlashCommand('<https://staging.whisoo.com/play?code=GPMU>'), { intent: 'room', code: 'GPMU' });
   assert.equal(parseSlashCommand('something random').intent, 'launcher');
 });
 
