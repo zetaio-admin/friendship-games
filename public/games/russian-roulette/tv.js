@@ -1,71 +1,66 @@
-// Russian Roulette — TV screen UI ("ON-AIR STUDIO").
-// Public info only: precision SVG revolver cylinder (60–80% center stage),
-// live odds readout, current shooter spotlight, seated player strip with
-// unmistakably faint eliminated players, right-side Public Info Log grouped by
-// round (latest first), faint anonymous toast for secret peeks, and
-// action-first dramatic elimination reveals.
+// Russian Roulette (Cylinder Strategy) — TV Broadcast Stage
+// Circular seated player avatars around a central rotating revolver cylinder
+// with chambers A..M, live open/secret modification telemetry, and dramatic
+// Host-clicked clockwise firing with metallic click & gunshot Web Audio Foley.
 import { tvSlides, publicEventMeta } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
 
 let root = null;
-let ctx = null;
 let sound = null;
 let stageEl = null;
 let revealEl = null;
 let rulesEl = null;
-let hintsEl = null;
 let hintEl = null;
 let cornerEl = null;
 
 let payload = null;
 let skew = 0;
-let prevPhase = null;
+let phase = null;
 let sceneName = 'none';
-let showingResult = false;
-let eventsInit = false;
-let lastEventId = 0;
 let prevDrawn = new Set();
 
+let eventsInit = false;
+let lastEventId = 0;
 let queue = [];
 let queueRunning = false;
+let showingResult = false;
 let waitResolve = null;
-const hintTimers = new Set();
 
-let activeFx = null; // { kind: 'click'|'bang'|'spin'|'pass', headline, sub, chamberIndex }
 let rulesOpen = false;
 let rulesIndex = 0;
+
 let lastTickSec = null;
-let timeUpKey = '';
 let tickTimer = null;
 let keyHandler = null;
 let unlockHandler = null;
 
-// ---------------------------------------------------------------------------
-// Lifecycle
-// ---------------------------------------------------------------------------
+const AVATAR_TONES = ['#E6A83A', '#3B82F6', '#2FB37E', '#E03C31', '#A855F7', '#F97316', '#14B8A6', '#EC4899', '#84CC16', '#6366F1', '#F59E0B', '#06B6D4'];
+
+function initialsOf(name) {
+  const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 function mount(el, c) {
   root = el;
-  ctx = c;
   sound = c.sound;
   resetAll();
   root.innerHTML = `
     <div class="rr-tv-stage" id="rr-tv-stage"></div>
-    <div class="rr-tv-reveal" id="rr-tv-reveal" aria-live="polite"></div>
-    <div class="rr-tv-rules" id="rr-tv-rules"></div>
-    <div class="rr-tv-hints" id="rr-tv-hints" aria-live="polite"></div>
+    <div class="tv-reveal rr-tv-reveal" id="rr-tv-reveal" aria-live="polite"></div>
+    <div class="tv-rules-overlay rr-tv-rules" id="rr-tv-rules"></div>
     <div class="tv-corner">
       <button type="button" data-rr-btn="sound" title="Mute / unmute (M)" aria-label="Mute or unmute sound">🔊</button>
       <button type="button" data-rr-btn="rules" title="How to play (R)" aria-label="Show how to play">?</button>
       <button type="button" data-rr-btn="fullscreen" title="Fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
-      <button type="button" data-fg-reconnect title="Reconnect and load the latest state" aria-label="Reconnect and load the latest state"><span class="conn-ico" aria-hidden="true">↻</span></button>
     </div>
     <div class="tv-sound-hint" id="rr-sound-hint">🔊 Click anywhere to switch sound on</div>`;
   stageEl = root.querySelector('#rr-tv-stage');
   revealEl = root.querySelector('#rr-tv-reveal');
   rulesEl = root.querySelector('#rr-tv-rules');
-  hintsEl = root.querySelector('#rr-tv-hints');
   hintEl = root.querySelector('#rr-sound-hint');
   cornerEl = root.querySelector('.tv-corner');
 
@@ -94,38 +89,32 @@ function mount(el, c) {
   window.addEventListener('pointerdown', unlockHandler);
   window.addEventListener('keydown', unlockHandler);
   if (sound?.ctx) {
-    sound.unlock?.();
+    sound.unlock();
     if (hintEl) hintEl.classList.add('hidden');
   }
 }
 
 function resetAll() {
-  cancelReveal();
-  for (const t of hintTimers) clearTimeout(t);
-  hintTimers.clear();
   payload = null;
   skew = 0;
-  prevPhase = null;
+  phase = null;
   sceneName = 'none';
-  showingResult = false;
+  prevDrawn = new Set();
   eventsInit = false;
   lastEventId = 0;
-  prevDrawn = new Set();
   queue = [];
   queueRunning = false;
-  activeFx = null;
+  showingResult = false;
+  waitResolve = null;
   rulesOpen = false;
   rulesIndex = 0;
   lastTickSec = null;
-  timeUpKey = '';
 }
 
 function unmount() {
+  cancelReveal();
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = null;
-  cancelReveal();
-  for (const t of hintTimers) clearTimeout(t);
-  hintTimers.clear();
   if (keyHandler) window.removeEventListener('keydown', keyHandler);
   if (unlockHandler) {
     window.removeEventListener('pointerdown', unlockHandler);
@@ -133,15 +122,13 @@ function unmount() {
   }
   keyHandler = null;
   unlockHandler = null;
-  sound?.scene?.('none');
+  if (sound) sound.scene('none');
   root = null;
   stageEl = null;
   revealEl = null;
   rulesEl = null;
-  hintsEl = null;
   hintEl = null;
   cornerEl = null;
-  ctx = null;
   sound = null;
   payload = null;
 }
@@ -150,6 +137,365 @@ function swapScene(name) {
   if (sceneName === name) return;
   sceneName = name;
   sound?.scene?.(name);
+}
+
+function update(p) {
+  if (!root) return;
+  payload = p;
+  skew = p.serverNow - Date.now();
+  const room = p.room;
+  const view = p.view;
+  if (!room || !view) return;
+
+  if (room.phase === 'dealing') {
+    handleDealing(room);
+    return;
+  }
+
+  const events = view.events || [];
+  if (phase !== 'playing' && phase !== 'ended') {
+    const fromDeal = phase === 'dealing';
+    hideReveal();
+    cancelReveal();
+    queue = [];
+    queueRunning = false;
+    showingResult = false;
+    closeRules();
+    phase = room.phase;
+    eventsInit = true;
+    lastEventId = fromDeal ? 0 : events.reduce((m, e) => Math.max(m, e.id), 0);
+    if (!fromDeal && view.phase === 'ended') {
+      showResult(false);
+    } else {
+      swapScene(view.step === 'firing' ? 'tension' : 'game');
+      renderDashboard();
+    }
+  } else {
+    phase = room.phase;
+  }
+
+  if (!eventsInit) {
+    eventsInit = true;
+    lastEventId = 0;
+  }
+  const fresh = events.filter((e) => e.id > lastEventId);
+  if (fresh.length) {
+    lastEventId = Math.max(...fresh.map((e) => e.id));
+    queue.push(...fresh);
+  }
+  if (!queueRunning && !showingResult) renderDashboard();
+  if (queue.length && !queueRunning) {
+    processQueue();
+  } else if (room.phase === 'ended' && !queueRunning && !showingResult) {
+    showResult(true);
+  }
+}
+
+function handleDealing(room) {
+  const drawnNames = new Set(room.players.filter((x) => x.drawn).map((x) => x.name));
+  if (phase !== 'dealing') {
+    hideReveal();
+    cancelReveal();
+    queue = [];
+    queueRunning = false;
+    showingResult = false;
+    closeRules();
+    eventsInit = false;
+    lastEventId = 0;
+    phase = 'dealing';
+    prevDrawn = new Set();
+    swapScene('deal');
+    sound?.playAlert?.();
+    renderDealing(room, new Set());
+    prevDrawn = drawnNames;
+    return;
+  }
+  const newly = new Set([...drawnNames].filter((n) => !prevDrawn.has(n)));
+  for (const _ of newly) sound?.playDraw?.();
+  if (drawnNames.size === room.players.length && prevDrawn.size < room.players.length) sound?.playAllDrawn?.();
+  prevDrawn = drawnNames;
+  renderDealing(room, newly);
+}
+
+function renderDealing(room, newly) {
+  if (!stageEl) return;
+  const players = room.players || [];
+  const drawn = players.filter((p) => p.drawn).length;
+  const total = players.length;
+  const all = total > 0 && drawn === total;
+  const waitingOn = players.filter((p) => !p.drawn).map((p) => p.name);
+  stageEl.innerHTML = `
+    <div class="rr-tv-deal">
+      <header class="rr-deal-head">
+        <div class="rr-eyebrow">RUSSIAN ROULETTE · THE DRAW</div>
+        <h1 class="rr-deal-title">DRAW YOUR <em>SEAT NUMBER</em></h1>
+        <p class="rr-deal-sub">Tap the card on your phone to draw Seat #1–#${total}. Chamber A starts aimed at #1, B at #2, clockwise around the gun.</p>
+      </header>
+      <div class="rr-deal-grid">
+        ${players
+          .map(
+            (p) => `
+          <div class="rr-dcard ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
+            <div class="rr-dcard-face">${p.drawn ? '★' : '?'}</div>
+            <div class="rr-dcard-name">${esc(p.name)}</div>
+            <div class="rr-dcard-st">${p.drawn ? 'SEATED' : 'DRAWING…'}</div>
+          </div>`,
+          )
+          .join('')}
+      </div>
+      <div class="rr-deal-foot ${all ? 'all' : ''}">
+        <b>${drawn} / ${total}</b>
+        <span>${all ? 'ALL SEATS DRAWN — WAITING FOR HOST TO LOAD ROUND 1' : `WAITING FOR: ${esc(waitingOn.join(' · '))}`}</span>
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Circular Table + Central Revolver SVG Renderer
+// ---------------------------------------------------------------------------
+
+function buildCircularArenaHTML(v) {
+  const players = (v.players || []).filter((p) => !p.excluded);
+  const n = players.length;
+  const cyl = v.cylinder;
+  const m = cyl?.total || 0;
+  const rotOffset = cyl?.publicRotationOffset || 0;
+  const stepAngle = m > 0 ? 360 / m : 60;
+  const cylinderDeg = rotOffset * stepAngle;
+
+  // Map each player's round shot result if already fired this round
+  const shotByPlayer = new Map();
+  for (const r of cyl?.firingResults || []) {
+    shotByPlayer.set(r.playerId, r);
+  }
+
+  // Compute seat angle for every player (clockwise starting at 12 o'clock = -90deg)
+  const seatAngleMap = new Map();
+  players.forEach((p, i) => {
+    const deg = (i / Math.max(1, n)) * 360;
+    seatAngleMap.set(p.id, deg);
+  });
+
+  // Determine which seat the central revolver muzzle is currently pointing toward
+  let muzzleDeg = 0;
+  let muzzleActive = false;
+  if (v.step === 'firing' && cyl?.nextTarget) {
+    muzzleDeg = seatAngleMap.get(cyl.nextTarget.id) ?? 0;
+    muzzleActive = true;
+  } else if (v.step === 'modify' && v.currentPlayer) {
+    muzzleDeg = seatAngleMap.get(v.currentPlayer.id) ?? 0;
+    muzzleActive = true;
+  }
+
+  // Render SVG cylinder chambers A..M rotated by cylinderDeg
+  const chamberRadius = m >= 9 ? 54 : 50;
+  const chamberDotR = m >= 10 ? 11 : m >= 7 ? 13 : 15;
+  const chamberNodes = (cyl?.chambers || [])
+    .map((ch, idx) => {
+      // Chamber i sits at angle (idx / M) * 360 - 90deg inside the rotating cylinder group
+      const rad = ((idx / Math.max(1, m)) * 360 - 90) * (Math.PI / 180);
+      const cx = 100 + Math.cos(rad) * chamberRadius;
+      const cy = 100 + Math.sin(rad) * chamberRadius;
+      const st = ch.fired ? `fired-${ch.outcome}` : ch.publicState ? `known-${ch.publicState}` : 'unknown';
+      const fill =
+        st === 'fired-live' || st === 'known-live'
+          ? '#E03C31'
+          : st === 'fired-blank' || st === 'known-blank'
+            ? '#2FB37E'
+            : '#1F1C19';
+      const stroke =
+        st === 'fired-live' || st === 'known-live'
+          ? '#FF7B72'
+          : st === 'fired-blank' || st === 'known-blank'
+            ? '#6EE7B7'
+            : 'rgba(244,239,228,0.34)';
+      // Counter-rotate letter so A, B, C... stay upright!
+      return `
+        <g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) rotate(${(-cylinderDeg).toFixed(1)})">
+          <circle r="${chamberDotR}" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+          <text y="1" text-anchor="middle" dominant-baseline="central" fill="#F4EFE4" font-family="IBM Plex Mono, monospace" font-weight="700" font-size="${m >= 10 ? 10 : 12}">${esc(ch.label)}</text>
+        </g>`;
+    })
+    .join('');
+
+  // Render seated player avatars around the outer ring (radius ~42% of arena container)
+  const seatCards = players
+    .map((p, i) => {
+      const deg = (i / Math.max(1, n)) * 360;
+      const rad = (deg - 90) * (Math.PI / 180);
+      const xPct = 50 + Math.cos(rad) * 41.5;
+      const yPct = 50 + Math.sin(rad) * 41.5;
+      const shot = shotByPlayer.get(p.id) || null;
+      const color = AVATAR_TONES[(p.number - 1) % AVATAR_TONES.length];
+      const classes = [
+        'rr-seat-node',
+        p.alive ? 'is-alive' : 'is-dead',
+        p.isCurrentTurn ? 'is-turn' : '',
+        p.isFiringTarget ? 'is-target' : '',
+        shot ? `shot-${shot.outcome}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const chBadge = p.pointedChamberLabel
+        ? `<span class="rr-seat-ch" title="Chamber currently aligned">${esc(p.pointedChamberLabel)}</span>`
+        : '';
+      const statusTag = p.isFiringTarget
+        ? '<span class="rr-seat-tag is-aim">AIMING</span>'
+        : p.isCurrentTurn
+          ? '<span class="rr-seat-tag is-turn">TURN</span>'
+          : shot
+            ? shot.outcome === 'live'
+              ? `<span class="rr-seat-tag is-bang">BANG · ${esc(shot.chamberLabel)}</span>`
+              : `<span class="rr-seat-tag is-safe">CLICK · ${esc(shot.chamberLabel)}</span>`
+            : !p.alive
+              ? `<span class="rr-seat-tag is-out">OUT R${p.deathRound ?? ''}</span>`
+              : '';
+      return `
+        <div class="${classes}" style="left:${xPct.toFixed(2)}%;top:${yPct.toFixed(2)}%">
+          <div class="rr-avatar" style="--av:${color}">
+            <span class="rr-av-init">${p.alive ? esc(initialsOf(p.name)) : '✕'}</span>
+            <span class="rr-av-num">#${p.number}</span>
+            ${chBadge}
+          </div>
+          <div class="rr-seat-name">${esc(p.name)}</div>
+          ${statusTag}
+        </div>`;
+    })
+    .join('');
+
+  return `
+    <div class="rr-arena ${v.step === 'firing' ? 'is-firing' : ''}">
+      <div class="rr-table-ring" aria-hidden="true"></div>
+      <div class="rr-gun-hub">
+        <svg class="rr-gun-svg" viewBox="0 0 200 200" aria-label="Revolver cylinder with ${m} chambers">
+          <defs>
+            <radialGradient id="rrSteel" cx="50%" cy="45%" r="55%">
+              <stop offset="0%" stop-color="#35312C" />
+              <stop offset="100%" stop-color="#141210" />
+            </radialGradient>
+          </defs>
+          <!-- Rotating barrel / muzzle pointer aimed at active seat -->
+          <g class="rr-muzzle-grp ${muzzleActive ? 'is-on' : ''}" style="transform: rotate(${muzzleDeg.toFixed(1)}deg); transform-origin: 100px 100px;">
+            <rect x="95" y="4" width="10" height="32" rx="3" fill="${v.step === 'firing' ? '#E03C31' : '#E6A83A'}" />
+            <polygon points="100,0 92,11 108,11" fill="${v.step === 'firing' ? '#FF6B63' : '#F6C76B'}" />
+          </g>
+          <!-- Revolver cylinder body -->
+          <circle cx="100" cy="100" r="76" fill="url(#rrSteel)" stroke="rgba(230,168,58,0.45)" stroke-width="2.5" />
+          <g class="rr-cyl-wheel" style="transform: rotate(${cylinderDeg.toFixed(1)}deg); transform-origin: 100px 100px;">
+            ${chamberNodes}
+          </g>
+          <!-- Center axle -->
+          <circle cx="100" cy="100" r="17" fill="#0C0B0A" stroke="#E6A83A" stroke-width="2" />
+          <text x="100" y="96" text-anchor="middle" fill="#E6A83A" font-family="IBM Plex Mono, monospace" font-weight="700" font-size="11">${cyl?.bulletsLoaded ?? 0}🔫</text>
+          <text x="100" y="109" text-anchor="middle" fill="#B7AEA0" font-family="IBM Plex Mono, monospace" font-weight="600" font-size="8">${m} CH</text>
+        </svg>
+        ${
+          v.step === 'modify' && cyl?.secretChangesCount > 0
+            ? `<div class="rr-secret-pill">${cyl.secretChangesCount} secret move${cyl.secretChangesCount === 1 ? '' : 's'} hidden</div>`
+            : v.step === 'firing'
+              ? `<div class="rr-secret-pill is-fire">TRUE ALIGNMENT LOCKED</div>`
+              : ''
+        }
+      </div>
+      ${seatCards}
+    </div>`;
+}
+
+function renderDashboard() {
+  if (!stageEl || !payload) return;
+  const v = payload.view;
+  if (!v || v.phase === 'dealing' || v.phase === 'ended') return;
+  const cyl = v.cylinder;
+  const t = v.timer || {};
+  const passLabel =
+    v.step === 'firing'
+      ? `FIRING CLOCKWISE (${(cyl?.firingIndex ?? 0) + 1}/${cyl?.firingTotal ?? 0})`
+      : v.step === 'round_end'
+        ? `ROUND ${v.round} COMPLETE`
+        : v.pass === 2
+          ? `PASS 2 · #N → #1 (TURN ${v.turnNumber}/${v.turnTotal})`
+          : `PASS 1 · #1 → #N (TURN ${v.turnNumber}/${v.turnTotal})`;
+
+  let headline = '';
+  if (v.step === 'modify' && v.currentPlayer) {
+    headline = `#${v.currentPlayer.number} ${v.currentPlayer.name}’S TURN — PEEK, ROTATE, OR MOVE BULLET`;
+  } else if (v.step === 'firing' && cyl?.nextTarget) {
+    headline = `HOST: CLICK TO FIRE AT #${cyl.nextTarget.number} ${cyl.nextTarget.name}`;
+  } else if (v.step === 'round_end') {
+    headline = `ROUND ${v.round} OVER — WAITING FOR HOST TO LOAD ROUND ${v.nextRound}`;
+  }
+
+  const recentFeed = (v.events || [])
+    .slice(-10)
+    .reverse()
+    .map((ev) => {
+      const m = publicEventMeta(ev);
+      if (!m) return '';
+      return `<div class="rr-feed-row tone-${esc(m.tone)}">
+        <span class="rr-feed-badge">${esc(m.badge)}</span>
+        <div class="rr-feed-txt"><b>${esc(m.title)}</b><span>${esc(m.sub)}</span></div>
+      </div>`;
+    })
+    .filter(Boolean)
+    .join('');
+
+  stageEl.innerHTML = `
+    <div class="rr-tv-dash ${v.step === 'firing' ? 'is-firing' : ''}">
+      <header class="rr-tv-top">
+        <div class="rr-tv-brand">
+          <span class="rr-tv-mark" aria-hidden="true">◎</span>
+          <div>
+            <div class="rr-tv-title">RUSSIAN ROULETTE</div>
+            <div class="rr-tv-sub">ROUND ${v.round} · ${cyl?.bulletsLoaded ?? 0} BULLET${cyl?.bulletsLoaded === 1 ? '' : 'S'} IN ${cyl?.total ?? 0} CHAMBERS</div>
+          </div>
+        </div>
+        <div class="rr-tv-phase-pill">${esc(passLabel)}</div>
+        <div class="rr-tv-timer ${t.paused ? 'paused' : ''} ${v.step !== 'modify' ? 'waiting' : ''}">
+          <div class="time" ${timerAttrs(t, v.roundMs, skew)}>--:--</div>
+          <div class="lbl">${v.step === 'firing' ? 'HOST FIRE' : v.step === 'round_end' ? 'RELOAD' : t.paused ? 'PAUSED' : 'TURN LEFT'}</div>
+        </div>
+      </header>
+      <div class="rr-tv-banner ${v.step === 'firing' ? 'is-fire' : ''}">
+        <span class="rr-bn-kicker">ON STAGE</span>
+        <b>${esc(headline)}</b>
+      </div>
+      <div class="rr-tv-body">
+        <section class="rr-tv-arena-wrap">${buildCircularArenaHTML(v)}</section>
+        <aside class="rr-tv-rail">
+          <div class="rr-rail-box">
+            <div class="rr-rail-head"><h3>TABLE LOG</h3><span>Open &amp; Firing</span></div>
+            <div class="rr-feed">${recentFeed || '<div class="rr-feed-empty">Round started — waiting for Seat #1…</div>'}</div>
+          </div>
+          <div class="rr-rail-legend">
+            <div><i class="dot live"></i><span>Openly known LIVE / Fired BANG</span></div>
+            <div><i class="dot blank"></i><span>Openly known BLANK / Safe CLICK</span></div>
+            <div><i class="dot unk"></i><span>Unknown / Secretly modified</span></div>
+          </div>
+        </aside>
+      </div>
+    </div>`;
+  tickCountdowns(stageEl, skew);
+}
+
+// ---------------------------------------------------------------------------
+// Reveal Queue & Sound Effects
+// ---------------------------------------------------------------------------
+
+function showReveal(html, { tone = '', fx = '' } = {}) {
+  if (!revealEl) return;
+  revealEl.className = 'tv-reveal rr-tv-reveal';
+  if (tone) revealEl.dataset.tone = tone;
+  else delete revealEl.dataset.tone;
+  void revealEl.offsetWidth;
+  revealEl.className = `tv-reveal rr-tv-reveal show${fx === 'shake' ? ' is-shake' : ''}`;
+  revealEl.innerHTML = `<div class="rv-wrap">${html}<div class="rv-skip">Tap or press Space to continue</div></div>`;
+}
+
+function hideReveal() {
+  if (!revealEl) return;
+  revealEl.className = 'tv-reveal rr-tv-reveal';
+  delete revealEl.dataset.tone;
+  revealEl.innerHTML = '';
 }
 
 function wait(ms) {
@@ -169,119 +515,6 @@ function cancelReveal() {
   waitResolve = null;
 }
 
-function showReveal(html, { tone = '', fx = '' } = {}) {
-  if (!revealEl) return;
-  revealEl.className = 'rr-tv-reveal';
-  if (tone) revealEl.dataset.tone = tone;
-  else delete revealEl.dataset.tone;
-  void revealEl.offsetWidth;
-  revealEl.className = `rr-tv-reveal show${fx === 'shake' ? ' is-shake' : ''}`;
-  revealEl.innerHTML = `<div class="rv-wrap">${html}<div class="rv-skip">Click or press Space to continue</div></div>`;
-}
-
-function hideReveal() {
-  if (!revealEl) return;
-  revealEl.className = 'rr-tv-reveal';
-  revealEl.innerHTML = '';
-  delete revealEl.dataset.tone;
-  showingResult = false;
-}
-
-function showHint(text) {
-  if (!hintsEl) return;
-  const el = document.createElement('div');
-  el.className = 'rr-tv-hint';
-  el.innerHTML = `<span class="rr-tv-hint-dot" aria-hidden="true"></span><span>${esc(text)}</span>`;
-  hintsEl.appendChild(el);
-  while (hintsEl.children.length > 3) hintsEl.firstChild.remove();
-  const t = setTimeout(() => {
-    hintTimers.delete(t);
-    el.classList.add('out');
-    const t2 = setTimeout(() => {
-      hintTimers.delete(t2);
-      el.remove();
-    }, 320);
-    hintTimers.add(t2);
-  }, 3600);
-  hintTimers.add(t);
-}
-
-// ---------------------------------------------------------------------------
-// State Updates & Event Queue
-// ---------------------------------------------------------------------------
-
-function update(p) {
-  if (!root) return;
-  payload = p;
-  skew = p.serverNow - Date.now();
-  const room = p.room;
-  const view = p.view;
-  if (!room || !view) return;
-
-  if (view.phase === 'dealing') {
-    if (prevPhase !== 'dealing') {
-      cancelReveal();
-      queue = [];
-      queueRunning = false;
-      activeFx = null;
-      hideReveal();
-      closeRules();
-      swapScene('deal');
-      eventsInit = false;
-      lastEventId = 0;
-      prevDrawn = new Set();
-      prevPhase = 'dealing';
-      sound?.playAlert?.();
-      handleDealing(room, new Set());
-      return;
-    }
-    handleDealing(room, null);
-    return;
-  }
-
-  if (prevPhase === 'dealing') {
-    eventsInit = true;
-    lastEventId = 0;
-  }
-  if (!eventsInit) {
-    eventsInit = true;
-    const events = view.events || [];
-    lastEventId = events.reduce((m, e) => Math.max(m, e.id), 0);
-  }
-  prevPhase = view.phase;
-
-  const events = view.events || [];
-  const fresh = events.filter((e) => e.id > lastEventId);
-  if (fresh.length) {
-    lastEventId = Math.max(...fresh.map((e) => e.id));
-    for (const ev of fresh) {
-      if (ev.type === 'secret_action') {
-        showHint('Secret chamber check performed');
-        if (typeof sound?.playWhisperPing === 'function') sound.playWhisperPing();
-        else sound?.playTick?.();
-      } else {
-        queue.push(ev);
-      }
-    }
-    if (queue.length && !queueRunning) processQueue();
-  }
-
-  if (queueRunning) {
-    // Keep dashboard fresh behind any in-flight action animation.
-    if (!showingResult && view.phase !== 'dealing') renderDashboard(view);
-    return;
-  }
-
-  if (view.phase === 'ended' || view.ended) {
-    if (!showingResult) showResult(true);
-    return;
-  }
-
-  if (showingResult) hideReveal();
-  swapScene('game');
-  renderDashboard(view);
-}
-
 async function processQueue() {
   if (queueRunning) return;
   queueRunning = true;
@@ -292,586 +525,126 @@ async function processQueue() {
       await handleEvent(ev);
     }
   } catch (err) {
-    console.error('[rr-tv] reveal error', err);
+    console.error('[russian-roulette tv] reveal failed', err);
   } finally {
     queueRunning = false;
-    activeFx = null;
   }
   if (!root || !payload) return;
-  const view = payload.view;
-  if (!view) return;
-  if (view.phase === 'ended' || view.ended) {
+  if (payload.room?.phase === 'ended') {
     if (!showingResult) showResult(true);
   } else {
     hideReveal();
-    swapScene('game');
-    renderDashboard(view);
+    renderDashboard();
+    swapScene(payload.view?.step === 'firing' ? 'tension' : 'game');
   }
 }
 
 async function handleEvent(ev) {
-  if (!ev || !payload?.view) return;
-  lastTickSec = null;
-  const view = payload.view;
-
   if (ev.type === 'round_started') {
-    activeFx = null;
-    hideReveal();
-    renderDashboard(view);
-    sound?.playRoundStart?.();
+    sound?.playCylinderSpin?.();
     showReveal(
       bigReveal({
         tone: 'spot',
-        kicker: `RUSSIAN ROULETTE · ROUND ${ev.round}`,
-        tag: `${ev.bullets} LIVE / ${ev.chambers}`,
-        title: `ROUND ${ev.round}`,
-        sub: `${ev.bullets} live round${ev.bullets === 1 ? '' : 's'} loaded into ${ev.chambers} chambers (${ev.oddsPercent ?? Math.round((ev.bullets / Math.max(1, ev.chambers)) * 100)}% odds). #${ev.starterNumber} ${ev.starterName} opens.`,
+        kicker: `ROUND ${ev.round} · CYLINDER LOADED`,
+        title: `${ev.bullets} BULLET${ev.bullets === 1 ? '' : 'S'} IN ${ev.chambers} CHAMBERS`,
+        sub: `Chamber A points at #1, B at #2… Take turns #1→#${ev.chambers} and back #${ev.chambers}→#1!`,
+        foot: '1 Free Open Move + 1 Free Secret Move each round',
       }),
       { tone: 'spot' },
     );
-    await wait(1650);
-    hideReveal();
+    await wait(1900);
     return;
   }
-
-  if (ev.type === 'shot_blank') {
-    // Action first: animate the dry click right on the cylinder.
-    activeFx = {
-      kind: 'click',
-      headline: `CLICK · #${ev.actorNumber} ${ev.actorName} SURVIVED`,
-      sub: `Blank chamber · +1 Nerve (${ev.nerve} total)`,
-      chamberIndex: ev.chamberIndex,
-    };
-    renderDashboard(view);
-    if (typeof sound?.playDryClick === 'function') sound.playDryClick();
-    else {
-      sound?.playClick?.();
-      sound?.playStinger?.(true);
-    }
-    await wait(650);
-    activeFx = null;
-    renderDashboard(view);
+  if (ev.type === 'open_rotate') {
+    sound?.playCylinderSpin?.();
+    renderDashboard();
+    await wait(700);
     return;
   }
-
-  if (ev.type === 'shot_live') {
-    // Action first: show muzzle flash & crimson recoil on the cylinder BEFORE the big card!
-    activeFx = {
-      kind: 'bang',
-      headline: `BANG! · #${ev.actorNumber} ${ev.actorName} HIT A LIVE ROUND`,
-      sub: `Eliminated in Round ${ev.round}`,
-      chamberIndex: ev.chamberIndex,
-    };
-    renderDashboard(view);
-    if (typeof sound?.playGunshot === 'function') sound.playGunshot();
-    else sound?.playDeath?.('shot');
-    await wait(850);
-
-    // Drama second: full-screen elimination card.
-    activeFx = null;
-    sound?.playElimination?.('shot');
+  if (ev.type === 'open_move_bullet') {
+    sound?.playGunPass?.();
+    renderDashboard();
+    await wait(700);
+    return;
+  }
+  if (ev.type === 'open_peek') {
+    sound?.playCardFlip?.();
+    const resTxt = (ev.results || []).map((r) => `Chamber ${r.label}: ${r.state.toUpperCase()}`).join('  ·  ');
+    showReveal(
+      bigReveal({
+        tone: 'sky',
+        kicker: `OPEN PEEK · #${ev.actorNumber} ${ev.actorName}`,
+        title: resTxt,
+        sub: 'Announced openly to the entire table.',
+      }),
+      { tone: 'sky' },
+    );
+    await wait(1700);
+    return;
+  }
+  if (ev.type === 'extra_open_bought') {
+    sound?.playSelect?.();
+    renderDashboard();
+    return;
+  }
+  if (ev.type === 'secret_move') {
+    sound?.playSelect?.();
+    renderDashboard();
+    await wait(450);
+    return;
+  }
+  if (ev.type === 'firing_started') {
+    swapScene('tension');
+    sound?.playCylinderSpin?.();
     showReveal(
       bigReveal({
         tone: 'flame',
-        fx: 'shake',
-        kicker: `ROUND ${ev.round} · LIVE ROUND`,
-        tag: `${ev.aliveRemaining} ALIVE`,
-        title: 'BANG!',
-        number: `#${ev.actorNumber}`,
-        name: ev.actorName,
-        sub:
-          ev.aliveRemaining <= 1
-            ? 'Eliminated — only one survivor remains!'
-            : `Eliminated from the table · ${ev.aliveRemaining} survivors remain.`,
+        kicker: `ROUND ${ev.round} · MODIFICATIONS LOCKED`,
+        title: 'FIRING SEQUENCE',
+        sub: `Host clicks to fire clockwise starting with #${ev.firstTargetNumber} ${ev.firstTargetName}.`,
+        foot: 'True cylinder alignment is now revealed on screen!',
+      }),
+      { tone: 'flame' },
+    );
+    await wait(2200);
+    return;
+  }
+  if (ev.type === 'shot_blank') {
+    sound?.playDryClick?.();
+    renderDashboard();
+    showReveal(
+      bigReveal({
+        tone: 'mint',
+        kicker: `CHAMBER ${ev.chamberLabel} · #${ev.actorNumber} ${ev.actorName}`,
+        title: 'CLICK — SAFE!',
+        sub: `Chamber ${ev.chamberLabel} was BLANK. #${ev.actorNumber} ${ev.actorName} survives!`,
+      }),
+      { tone: 'mint' },
+    );
+    await wait(1600);
+    return;
+  }
+  if (ev.type === 'shot_live') {
+    sound?.playGunshot?.();
+    renderDashboard();
+    showReveal(
+      bigReveal({
+        tone: 'flame',
+        kicker: `CHAMBER ${ev.chamberLabel} · #${ev.actorNumber} ${ev.actorName}`,
+        title: 'BANG! ELIMINATED',
+        sub: `Chamber ${ev.chamberLabel} held a LIVE bullet. ${ev.aliveRemaining} survivor${ev.aliveRemaining === 1 ? '' : 's'} remain.`,
       }),
       { tone: 'flame', fx: 'shake' },
     );
-    await wait(2600);
-    hideReveal();
-    renderDashboard(payload.view);
+    await wait(2400);
     return;
   }
-
-  if (ev.type === 'cylinder_spun') {
-    activeFx = {
-      kind: 'spin',
-      headline: `CYLINDER SPUN · #${ev.actorNumber} ${ev.actorName}`,
-      sub: `${ev.remainingBullets} live in ${ev.remainingChambers} remaining chambers reshuffled`,
-      chamberIndex: null,
-    };
-    renderDashboard(view);
-    if (typeof sound?.playCylinderSpin === 'function') sound.playCylinderSpin();
-    else sound?.playCardFlip?.();
-    await wait(850);
-    activeFx = null;
-    renderDashboard(payload.view);
-    return;
-  }
-
-  if (ev.type === 'gun_passed') {
-    activeFx = {
-      kind: 'pass',
-      headline: `REVOLVER PASSED · #${ev.fromNumber} ${ev.fromName} → #${ev.toNumber} ${ev.toName}`,
-      sub: 'Loaded chamber handed clockwise without firing',
-      chamberIndex: null,
-    };
-    renderDashboard(view);
-    if (typeof sound?.playGunPass === 'function') sound.playGunPass();
-    else sound?.playAlert?.();
-    await wait(900);
-    activeFx = null;
-    renderDashboard(payload.view);
-    return;
-  }
-
   if (ev.type === 'round_ended') {
-    activeFx = null;
-    sound?.playStageSlam?.();
-    showReveal(
-      bigReveal({
-        tone: 'spot',
-        kicker: 'ALL LIVE ROUNDS SPENT',
-        tag: `${ev.survivors} SURVIVORS`,
-        title: `ROUND ${ev.round} OVER`,
-        sub: `${ev.survivors} players advance to Round ${ev.nextRound} (${ev.nextBullets} live in ${ev.survivors} chambers).`,
-        foot: 'Host: click Start Next Round when the table is ready.',
-      }),
-      { tone: 'spot' },
-    );
-    await wait(2200);
-    hideReveal();
-    renderDashboard(payload.view);
+    sound?.playCheckpoint?.();
+    renderDashboard();
     return;
   }
-
-  if (ev.type === 'game_over') {
-    if (!showingResult) showResult(true);
-  }
 }
-
-// ---------------------------------------------------------------------------
-// Stage 1: The Draw (private seat numbers — never exposed on TV yet)
-// ---------------------------------------------------------------------------
-
-function handleDealing(room, newlyArg) {
-  const players = room.players || [];
-  const drawnNames = new Set(players.filter((x) => x.drawn).map((x) => x.name));
-  let newly = newlyArg;
-  if (newly == null) {
-    newly = new Set([...drawnNames].filter((n) => !prevDrawn.has(n)));
-    for (const _ of newly) sound?.playDraw?.();
-    if (players.length > 0 && drawnNames.size === players.length && prevDrawn.size < players.length) {
-      sound?.playAllDrawn?.();
-    }
-  }
-  prevDrawn = drawnNames;
-  renderDealing(room, newly);
-  prevPhase = 'dealing';
-}
-
-function playerGridCols(n) {
-  const count = Math.max(1, Number(n) || 1);
-  if (count <= 4) return count;
-  if (count <= 6) return 3;
-  if (count <= 8) return 4;
-  if (count <= 12) return 4;
-  return Math.max(4, Math.ceil(Math.sqrt(count * 1.5)));
-}
-
-function gridSizeClass(n) {
-  if (n > 16) return 'dense';
-  if (n > 8) return 'compact';
-  return 'normal';
-}
-
-function renderDealing(room, newly) {
-  if (!stageEl) return;
-  const players = room.players || [];
-  const drawn = players.filter((p) => p.drawn).length;
-  const total = players.length;
-  const all = total > 0 && drawn === total;
-  const waitingOn = players.filter((p) => !p.drawn).map((p) => p.name);
-  const cols = playerGridCols(total);
-  const size = gridSizeClass(total);
-  const bullets = payload?.view?.initialBullets ?? Math.max(1, Math.round(total / 3));
-
-  stageEl.innerHTML = `
-    <div class="rr-tv-deal">
-      <header class="rr-tv-deal-head">
-        <div class="rr-deal-bug">
-          <span class="rr-deal-chip">STAGE 1 OF 3</span>
-          <span class="rr-deal-chip alt">SEAT DRAW · ${bullets} LIVE IN ${total}</span>
-        </div>
-        <h1 class="rr-deal-title">TAKE YOUR <em>SEAT</em></h1>
-        <p class="rr-deal-sub">Tap your phone to draw a private seat number (<b>1–${total}</b>). Seats set the clockwise firing order around the cylinder.</p>
-      </header>
-      <div class="rr-tv-deal-grid size-${size}" style="--cols:${cols}">
-        ${players
-          .map(
-            (p) => `
-          <div class="rr-dt-card ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="rr-dt-coin"><span>${p.drawn ? '✓' : '?'}</span></div>
-            <div class="rr-dt-name">${esc(p.name)}</div>
-            <div class="rr-dt-status">${p.drawn ? 'SEATED' : 'DRAWING…'}</div>
-          </div>`,
-          )
-          .join('')}
-      </div>
-      <div class="rr-tv-deal-foot ${all ? 'all' : ''}">
-        <b>${drawn} / ${total}</b>
-        <span>${all ? 'ALL SEATED — WAITING FOR THE HOST TO LOAD ROUND 1' : `STILL TO DRAW: ${esc(waitingOn.join(' · ')) || '…'}`}</span>
-      </div>
-    </div>`;
-}
-
-// ---------------------------------------------------------------------------
-// Stage 2: Live Dashboard — Precision Revolver Cylinder + Seated Strip + Log
-// ---------------------------------------------------------------------------
-
-function cylinderSVG(cyl, fx) {
-  if (!cyl || !cyl.total) {
-    return `<div class="rr-cyl-empty">Loading cylinder…</div>`;
-  }
-  const n = cyl.total;
-  const cx = 180;
-  const cy = 180;
-  const drumR = 144;
-  const orbitR = 92;
-  const chamberR = Math.max(10, Math.min(27, ((Math.PI * orbitR) / n) * 0.72));
-
-  // Rotate drum so the active chamber (or just-fired chamber during FX) sits at 12 o'clock.
-  let focusIdx = cyl.currentIndex != null ? cyl.currentIndex : Math.max(0, cyl.fired - 1);
-  if (fx && Number.isInteger(fx.chamberIndex)) focusIdx = fx.chamberIndex;
-  const stepDeg = 360 / n;
-  const drumAngle = -(focusIdx * stepDeg);
-
-  // Decorative outer flutes between chambers
-  const flutes = [];
-  for (let i = 0; i < n; i++) {
-    const a = (((i + 0.5) * stepDeg - 90) * Math.PI) / 180;
-    const fxX = cx + Math.cos(a) * (drumR + 4);
-    const fxY = cy + Math.sin(a) * (drumR + 4);
-    const fr = Math.max(7, Math.min(18, chamberR * 0.62));
-    flutes.push(`<circle cx="${fxX.toFixed(1)}" cy="${fxY.toFixed(1)}" r="${fr.toFixed(1)}" fill="#0C0B0A"/>`);
-  }
-
-  const chambersHtml = cyl.chambers
-    .map((ch) => {
-      const a = ((ch.index * stepDeg - 90) * Math.PI) / 180;
-      const x = cx + Math.cos(a) * orbitR;
-      const y = cy + Math.sin(a) * orbitR;
-      const isHighlight = fx && Number.isInteger(fx.chamberIndex) ? ch.index === fx.chamberIndex : ch.isCurrent;
-      let fill = '#0B0A09';
-      let stroke = 'rgba(244,239,228,0.28)';
-      let strokeW = 2.2;
-      let inner = '';
-
-      if (ch.state === 'fired-blank') {
-        fill = 'rgba(47,179,126,0.16)';
-        stroke = '#2FB37E';
-        inner = `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(chamberR * 0.34).toFixed(1)}" fill="none" stroke="#2FB37E" stroke-width="2" opacity="0.85"/>`;
-      } else if (ch.state === 'fired-live') {
-        fill = 'rgba(224,60,49,0.26)';
-        stroke = '#E03C31';
-        const d = chamberR * 0.38;
-        inner = `<path d="M${(x - d).toFixed(1)} ${(y - d).toFixed(1)}L${(x + d).toFixed(1)} ${(y + d).toFixed(1)}M${(x + d).toFixed(1)} ${(y - d).toFixed(1)}L${(x - d).toFixed(1)} ${(y + d).toFixed(1)}" stroke="#FFABA5" stroke-width="2.6" stroke-linecap="round"/>`;
-      } else if (isHighlight) {
-        fill = '#181410';
-        stroke = '#E6A83A';
-        strokeW = 3.2;
-        inner = `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(chamberR * 0.42).toFixed(1)}" fill="rgba(230,168,58,0.22)" stroke="#E6A83A" stroke-width="1.6"/>
-                 <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(2.5, chamberR * 0.14).toFixed(1)}" fill="#E6A83A"/>`;
-      } else {
-        inner = `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(chamberR * 0.32).toFixed(1)}" fill="#191613" stroke="rgba(244,239,228,0.12)" stroke-width="1"/>`;
-      }
-
-      const ringClass = isHighlight ? 'rr-ch is-active' : `rr-ch state-${ch.state}`;
-      return `<g class="${ringClass}">
-        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${chamberR.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}"/>
-        ${inner}
-      </g>`;
-    })
-    .join('');
-
-  const fxClass = fx ? `fx-${fx.kind}` : '';
-  const centerMain =
-    fx?.kind === 'bang'
-      ? 'BANG'
-      : fx?.kind === 'click'
-        ? 'CLICK'
-        : fx?.kind === 'spin'
-          ? 'SPIN'
-          : cyl.remaining > 0
-            ? `${cyl.oddsPercent}%`
-            : 'DONE';
-  const centerSub =
-    fx?.kind === 'bang'
-      ? 'LIVE'
-      : fx?.kind === 'click'
-        ? 'SAFE'
-        : fx?.kind === 'spin'
-          ? 'SHUFFLED'
-          : cyl.remaining > 0
-            ? 'LIVE ODDS'
-            : 'RELOAD';
-
-  return `<div class="rr-cyl-wrap ${fxClass}">
-    <svg class="rr-cyl-svg" viewBox="0 0 360 360" role="img" aria-label="Revolver cylinder: ${cyl.remainingBullets} live in ${cyl.remaining} remaining chambers">
-      <defs>
-        <radialGradient id="rr-drum-grad" cx="42%" cy="35%" r="65%">
-          <stop offset="0%" stop-color="#2A2520"/>
-          <stop offset="68%" stop-color="#171513"/>
-          <stop offset="100%" stop-color="#0E0D0C"/>
-        </radialGradient>
-        <radialGradient id="rr-axle-grad" cx="40%" cy="35%" r="65%">
-          <stop offset="0%" stop-color="#25211D"/>
-          <stop offset="100%" stop-color="#110F0D"/>
-        </radialGradient>
-      </defs>
-
-      <!-- Outer studio calibration ring -->
-      <circle cx="${cx}" cy="${cy}" r="168" fill="none" stroke="rgba(244,239,228,0.08)" stroke-width="1.2" stroke-dasharray="4 6"/>
-
-      <!-- Stationary 12 o'clock firing-pin pointer -->
-      <g class="rr-firing-pin">
-        <path d="M168 6 L192 6 L180 28 Z" fill="${fx?.kind === 'bang' ? '#E03C31' : fx?.kind === 'click' ? '#2FB37E' : '#E6A83A'}"/>
-        <rect x="174" y="2" width="12" height="4" rx="1.5" fill="#F4EFE4" opacity="0.65"/>
-      </g>
-
-      <!-- Rotating cylinder drum -->
-      <g class="rr-cyl-drum" style="transform: rotate(${drumAngle.toFixed(2)}deg); transform-origin: ${cx}px ${cy}px;">
-        <circle cx="${cx}" cy="${cy}" r="${drumR}" fill="url(#rr-drum-grad)" stroke="rgba(244,239,228,0.22)" stroke-width="2.5"/>
-        <circle cx="${cx}" cy="${cy}" r="${drumR - 8}" fill="none" stroke="rgba(230,168,58,0.16)" stroke-width="1"/>
-        ${flutes.join('')}
-        ${chambersHtml}
-        <!-- Center ratchet hub -->
-        <circle cx="${cx}" cy="${cy}" r="42" fill="url(#rr-axle-grad)" stroke="rgba(230,168,58,0.38)" stroke-width="1.8"/>
-        <circle cx="${cx}" cy="${cy}" r="35" fill="none" stroke="rgba(244,239,228,0.12)" stroke-width="1" stroke-dasharray="3 4"/>
-      </g>
-
-      <!-- Stationary center HUD readout -->
-      <g class="rr-cyl-hud">
-        <text x="${cx}" y="${cy - 1}" text-anchor="middle" class="rr-hud-val ${fx?.kind === 'bang' ? 'danger' : fx?.kind === 'click' ? 'safe' : ''}">${esc(centerMain)}</text>
-        <text x="${cx}" y="${cy + 16}" text-anchor="middle" class="rr-hud-sub">${esc(centerSub)}</text>
-      </g>
-    </svg>
-  </div>`;
-}
-
-function spotlightHTML(v) {
-  const cyl = v.cylinder;
-  const cur = v.currentPlayer;
-  const paused = !!v.timer?.paused;
-
-  if (activeFx) {
-    return `<div class="rr-spotlight fx-${esc(activeFx.kind)}" role="status">
-      <div class="rr-spot-left">
-        <span class="rr-spot-badge">${activeFx.kind === 'bang' ? 'LIVE ROUND' : activeFx.kind === 'click' ? 'BLANK' : activeFx.kind === 'spin' ? 'SPUN' : 'PASSED'}</span>
-        <div class="rr-spot-copy">
-          <b>${esc(activeFx.headline)}</b>
-          <span>${esc(activeFx.sub)}</span>
-        </div>
-      </div>
-      ${cyl ? `<div class="rr-odds-pill"><b>${cyl.remainingBullets}</b> LIVE IN <b>${cyl.remaining}</b> · ${cyl.oddsPercent}%</div>` : ''}
-    </div>`;
-  }
-
-  if (v.step === 'round_end' || v.awaitingNextRound) {
-    const sum = v.lastRoundSummary;
-    const nextRd = v.nextRound || v.round + 1;
-    return `<div class="rr-spotlight is-reload" role="status">
-      <div class="rr-spot-left">
-        <span class="rr-spot-badge">RELOAD</span>
-        <div class="rr-spot-copy">
-          <b>ROUND ${v.round} COMPLETE · ${v.aliveCount} SURVIVORS ADVANCE</b>
-          <span>Waiting for Host to load Round ${nextRd}${sum ? ` (${sum.nextBullets} live in ${sum.survivors} chambers)` : ''}</span>
-        </div>
-      </div>
-      <div class="rr-odds-pill reload">HOST TO START RD ${nextRd}</div>
-    </div>`;
-  }
-
-  if (paused) {
-    return `<div class="rr-spotlight is-paused" role="status">
-      <div class="rr-spot-left">
-        <span class="rr-spot-badge">PAUSED</span>
-        <div class="rr-spot-copy">
-          <b>CLOCK PAUSED${cur ? ` · #${cur.number} ${esc(cur.name)}` : ''}</b>
-          <span>Waiting for the Host to resume the round.</span>
-        </div>
-      </div>
-      ${cyl ? `<div class="rr-odds-pill"><b>${cyl.remainingBullets}</b> LIVE IN <b>${cyl.remaining}</b> · ${cyl.oddsPercent}%</div>` : ''}
-    </div>`;
-  }
-
-  return `<div class="rr-spotlight is-live" role="status">
-    <div class="rr-spot-left">
-      <span class="rr-spot-badge">ON TRIGGER</span>
-      <div class="rr-spot-copy">
-        <b>${cur ? `#${cur.number} ${esc(cur.name)}` : 'Preparing turn…'}</b>
-        <span>${v.options?.tactics === 1 ? 'Pull Trigger — or spend 1× Peek, Spin, or Pass' : 'Classic mode — Pull Trigger on your phone'}</span>
-      </div>
-    </div>
-    ${cyl ? `<div class="rr-odds-pill ${cyl.oddsPercent >= 50 ? 'hot' : ''}"><b>${cyl.remainingBullets}</b> LIVE IN <b>${cyl.remaining}</b> · ${cyl.oddsPercent}%</div>` : ''}
-  </div>`;
-}
-
-function seatedStripHTML(v) {
-  const players = v.players || [];
-  const dense = players.length > 10;
-  return `<div class="rr-roster-wrap">
-    <div class="rr-roster-label">
-      <span>CLOCKWISE TABLE ORDER · ${v.aliveCount} OF ${v.totalPlayers} ALIVE</span>
-      <span>⚡ NERVE = BLANKS SURVIVED</span>
-    </div>
-    <div class="rr-roster-grid ${dense ? 'dense' : ''}">
-      ${players
-        .map((p) => {
-          const dead = !p.alive || p.excluded;
-          const cls = `rr-seat ${p.isCurrent ? 'is-current' : ''} ${dead ? 'is-dead' : 'is-alive'}`;
-          const badge = dead
-            ? `<span class="rr-seat-status dead">${p.excluded ? 'REMOVED' : `OUT R${p.deathRound ?? '—'}`}</span>`
-            : p.isCurrent
-              ? `<span class="rr-seat-status live">TRIGGER</span>`
-              : `<span class="rr-seat-nerve" title="Nerve points">⚡${p.nerve || 0}</span>`;
-          return `<div class="${cls}">
-            <span class="rr-seat-num">#${p.number}</span>
-            <span class="rr-seat-name">${esc(p.name)}</span>
-            ${badge}
-          </div>`;
-        })
-        .join('')}
-    </div>
-  </div>`;
-}
-
-function publicLogHTML(events) {
-  const items = (events || [])
-    .map((ev) => ({ ev, info: publicEventMeta(ev) }))
-    .filter((x) => x.info)
-    .reverse();
-
-  if (!items.length) {
-    return `<div class="rr-log-empty">Table events appear here live.</div>`;
-  }
-
-  // Group by round, latest round first.
-  const groups = new Map();
-  for (const item of items) {
-    const rd = item.ev.round || 1;
-    if (!groups.has(rd)) groups.set(rd, []);
-    groups.get(rd).push(item);
-  }
-  const rounds = [...groups.keys()].sort((a, b) => b - a);
-
-  return `<div class="rr-log-groups">${rounds
-    .map((rd) => {
-      const rows = groups
-        .get(rd)
-        .map(
-          ({ info }) => `<div class="rr-log-row tone-${esc(info.tone)}">
-            <span class="rr-log-badge">${esc(info.badge)}</span>
-            <div class="rr-log-copy">
-              <b>${esc(info.title)}</b>
-              <span>${esc(info.sub)}</span>
-            </div>
-          </div>`,
-        )
-        .join('');
-      return `<div class="rr-log-group">
-        <div class="rr-log-rd">ROUND ${rd}</div>
-        ${rows}
-      </div>`;
-    })
-    .join('')}</div>`;
-}
-
-function renderDashboard(v) {
-  if (!stageEl) return;
-  const paused = !!v.timer?.paused;
-  const waitingHost = v.step === 'round_end' || v.awaitingNextRound;
-  const cyl = v.cylinder;
-  const timerLabel = paused ? 'PAUSED' : waitingHost ? 'HOST NEXT' : 'TURN CLOCK';
-  const modeSub =
-    v.options?.tactics === 1
-      ? 'TACTICAL · 1× PEEK · 1× SPIN · 1× PASS'
-      : 'CLASSIC · PULL TRIGGER ONLY';
-
-  stageEl.innerHTML = `<div class="rr-tv-dash">
-    <header class="rr-tv-top">
-      <div class="rr-tv-brand">
-        <span class="rr-tv-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="24" height="24">
-            <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/>
-            <circle cx="12" cy="6.2" r="2" fill="currentColor"/>
-            <circle cx="17" cy="9.2" r="2" fill="currentColor"/>
-            <circle cx="17" cy="14.8" r="2" fill="currentColor"/>
-            <circle cx="12" cy="17.8" r="2" fill="currentColor"/>
-            <circle cx="7" cy="14.8" r="2" fill="currentColor"/>
-            <circle cx="7" cy="9.2" r="2" fill="currentColor"/>
-          </svg>
-        </span>
-        <div>
-          <div class="rr-tv-title">Russian Roulette</div>
-          <div class="rr-tv-sub">${modeSub}</div>
-        </div>
-      </div>
-      <div class="rr-tv-round">
-        <span class="lbl">ROUND</span>
-        <span class="num">${v.round}</span>
-        <span class="rr-tv-stepchip ${waitingHost ? 'step-reload' : 'step-live'}">${waitingHost ? 'RELOAD' : 'ON AIR'}</span>
-      </div>
-      <div class="rr-tv-clock ${paused ? 'paused' : ''}">
-        <div class="rr-tv-ring" data-ring="1" ${timerAttrs(v.timer, v.roundMs, skew)}>--:--</div>
-        <div class="rr-tv-clock-lbl">${timerLabel}</div>
-      </div>
-    </header>
-
-    <div class="rr-tv-main">
-      <section class="rr-tv-center">
-        ${spotlightHTML(v)}
-        <div class="rr-cyl-stage">
-          ${cylinderSVG(cyl, activeFx)}
-          ${
-            cyl
-              ? `<div class="rr-cyl-legend">
-                  <span><i class="dot rem"></i>Unfired (${cyl.remaining})</span>
-                  <span><i class="dot blk"></i>Blank (${cyl.fired - cyl.bulletsFired})</span>
-                  <span><i class="dot liv"></i>Live fired (${cyl.bulletsFired}/${cyl.bulletsLoaded})</span>
-                </div>`
-              : ''
-          }
-        </div>
-        ${seatedStripHTML(v)}
-      </section>
-
-      <aside class="rr-tv-rail">
-        <div class="rr-rail-stats">
-          <div class="rr-stat"><span>ALIVE</span><b>${v.aliveCount}<small>/${v.totalPlayers}</small></b></div>
-          <div class="rr-stat danger"><span>LIVE LEFT</span><b>${cyl ? cyl.remainingBullets : 0}</b></div>
-          <div class="rr-stat"><span>CHAMBERS</span><b>${cyl ? cyl.remaining : 0}<small>/${cyl ? cyl.total : 0}</small></b></div>
-        </div>
-        <section class="rr-rail-log">
-          <div class="rr-rail-head">
-            <h3>Public Info Log</h3>
-            <span>LATEST FIRST</span>
-          </div>
-          ${publicLogHTML(v.events)}
-        </section>
-      </aside>
-    </div>
-
-    <footer class="rr-tv-foot">
-      <span class="rr-tv-foot-dot" aria-hidden="true"></span>
-      <span class="rr-tv-foot-text">Eyes up on the TV cylinder · Secret peeks stay on your phone · Auto-pull at 0:00</span>
-      <span class="rr-tv-foot-right">${v.aliveCount} alive · Round ${v.round}</span>
-    </footer>
-  </div>`;
-}
-
-// ---------------------------------------------------------------------------
-// Stage 3: Final Result
-// ---------------------------------------------------------------------------
 
 function showResult(withSound) {
   if (!revealEl || !payload) return;
@@ -879,44 +652,32 @@ function showResult(withSound) {
   if (!res) return;
   showingResult = true;
   swapScene('result');
-  revealEl.className = 'rr-tv-reveal show result';
+  cancelReveal();
+  revealEl.className = 'tv-reveal rr-tv-reveal show result';
   delete revealEl.dataset.tone;
-  revealEl.innerHTML = resultHTML(res);
-  if (withSound) sound?.playWin?.();
-}
-
-function resultHTML(res) {
-  const many = res.players.length > 10;
-  const rows = res.players
+  const rows = (res.players || [])
     .map(
-      (p) => `<div class="rr-tvr-row ${p.rank === 1 ? 'champ' : ''} ${!p.alive ? 'dead' : ''}">
-        <span class="rk">${p.rank}</span>
-        <span class="who">
-          <b>#${p.number} ${esc(p.name)}</b>
-          <small>${esc(p.detail || '')}</small>
-        </span>
-        <span class="nerve">⚡${p.nerve ?? 0}</span>
+      (p) => `<div class="rr-end-row ${p.rank === 1 ? 'champ' : ''}">
+        <span class="rk">#${p.rank}</span>
+        <span class="who"><b>#${p.number} ${esc(p.name)}</b><small>${esc(p.detail)}</small></span>
         <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>
       </div>`,
     )
     .join('');
-
-  return `<div class="rr-tv-result-wrap">
-    ${confetti(44)}
+  revealEl.innerHTML = `<div class="rr-tv-result-wrap">
+    ${confetti(42)}
     <div class="rr-tv-result">
-      <header class="rr-tvr-head">
-        <div class="eyebrow">RUSSIAN ROULETTE · GAME OVER · ${res.round} ROUND${res.round === 1 ? '' : 'S'}</div>
-        <h1>${esc(res.winnerName)} survives!</h1>
-        <p>${esc(res.subline || '')}</p>
-      </header>
-      <div class="rr-tvr-grid ${many ? 'many' : ''}">${rows}</div>
-      <footer class="rr-tvr-foot">Host: return everyone to the waiting room when ready.</footer>
+      <div class="rr-eyebrow">RUSSIAN ROULETTE · FINAL SETTLEMENT</div>
+      <h1>${esc(res.headline)}</h1>
+      <p>${esc(res.subline)} · All Open &amp; Secret move costs deducted.</p>
+      <div class="rr-end-list">${rows}</div>
     </div>
   </div>`;
+  if (withSound) sound?.playWin?.();
 }
 
 // ---------------------------------------------------------------------------
-// Rules Overlay & Keyboard
+// Rules Overlay, Keyboard & Ticker
 // ---------------------------------------------------------------------------
 
 function openRules() {
@@ -926,7 +687,6 @@ function openRules() {
   rulesEl.classList.add('show');
   renderRulesOverlay();
 }
-
 function closeRules() {
   if (!rulesOpen) return;
   rulesOpen = false;
@@ -935,90 +695,56 @@ function closeRules() {
     rulesEl.innerHTML = '';
   }
 }
-
 function toggleRules() {
   if (rulesOpen) closeRules();
   else openRules();
 }
-
 function renderRulesOverlay() {
-  if (!rulesEl || !payload) return;
+  if (!rulesEl) return;
   const slides = tvSlides();
-  const len = slides.length;
-  rulesIndex = ((rulesIndex % len) + len) % len;
+  rulesIndex = ((rulesIndex % slides.length) + slides.length) % slides.length;
   const s = slides[rulesIndex];
-  rulesEl.innerHTML = `<div class="rr-rvt">
-    <div class="rr-rvt-top">
-      <div>
-        <div class="slide-kicker">${esc(s.kicker)}</div>
-        <h2 class="slide-title">${esc(s.title)}</h2>
-      </div>
-      <div class="rr-rvt-nav"><span>${rulesIndex + 1} / ${len}</span><span class="rr-rvt-keys">← → change slide · Esc close</span></div>
+  rulesEl.innerHTML = `<div class="rvt">
+    <div class="rvt-top">
+      <div><div class="slide-kicker">${esc(s.kicker)}</div><h2 class="slide-title">${esc(s.title)}</h2></div>
+      <div class="rvt-nav"><span>${rulesIndex + 1} / ${slides.length}</span><span class="rvt-keys">← → change · Esc close</span></div>
     </div>
-    <div class="rr-rvt-body slide-body"><div class="slide-inner">${s.html}</div></div>
-    <div class="slide-dots">${slides.map((_, i) => `<span class="${i === rulesIndex ? 'on' : ''}"></span>`).join('')}</div>
+    <div class="rvt-body slide-body"><div class="slide-inner">${s.html}</div></div>
   </div>`;
 }
-
 function onKey(e) {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-  const k = e.key;
-  if (k === 'm' || k === 'M') {
-    toggleMute();
-    return;
-  }
-  if (k === 'f' || k === 'F') {
-    toggleFullscreen();
-    return;
-  }
-  if (k === 'r' || k === 'R') {
-    toggleRules();
-    return;
-  }
+  if (e.key === 'm' || e.key === 'M') return toggleMute();
+  if (e.key === 'f' || e.key === 'F') return toggleFullscreen();
+  if (e.key === 'r' || e.key === 'R') return toggleRules();
   if (rulesOpen) {
-    if (k === 'ArrowRight' || k === ' ') {
-      e.preventDefault();
-      rulesIndex++;
-      renderRulesOverlay();
-    } else if (k === 'ArrowLeft') {
-      e.preventDefault();
-      rulesIndex--;
-      renderRulesOverlay();
-    } else if (k === 'Escape') {
-      closeRules();
-    }
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); rulesIndex++; renderRulesOverlay(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); rulesIndex--; renderRulesOverlay(); }
+    else if (e.key === 'Escape') closeRules();
     return;
   }
-  if (k === ' ' && waitResolve) {
+  if ((e.key === ' ' || e.key === 'Enter') && waitResolve) {
     e.preventDefault();
     waitResolve();
   }
 }
-
 function toggleMute() {
   if (!sound) return;
   const muted = sound.toggleMute();
   const btn = cornerEl?.querySelector('[data-rr-btn="sound"]');
   if (btn) btn.textContent = muted ? '🔇' : '🔊';
 }
-
 function toggleFullscreen() {
   try {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
     else document.exitFullscreen?.();
   } catch {}
 }
-
-// ---------------------------------------------------------------------------
-// Ticker
-// ---------------------------------------------------------------------------
-
 function tick() {
   if (!root) return;
   if (stageEl) tickCountdowns(stageEl, skew);
-
   const v = payload?.view;
-  if (!v || v.phase !== 'playing' || showingResult || rulesOpen) {
+  if (!v || v.phase !== 'playing' || v.step !== 'modify' || showingResult || queueRunning) {
     lastTickSec = null;
     return;
   }
@@ -1027,22 +753,10 @@ function tick() {
     lastTickSec = null;
     return;
   }
-  const rem = t.endsAt - (Date.now() + skew);
-  const sec = Math.ceil(rem / 1000);
-  if (v.step === 'turn' && sec <= 5 && sec > 0) {
-    if (sec !== lastTickSec) {
-      lastTickSec = sec;
-      sound?.playTick?.(sec);
-    }
-  } else {
-    lastTickSec = null;
-  }
-  if (v.step === 'turn' && rem <= 0) {
-    const key = `${v.round}:${v.turnSeq}`;
-    if (timeUpKey !== key) {
-      timeUpKey = key;
-      sound?.playTimeUp?.();
-    }
+  const sec = Math.ceil((t.endsAt - (Date.now() + skew)) / 1000);
+  if (sec <= 5 && sec > 0 && sec !== lastTickSec) {
+    lastTickSec = sec;
+    sound?.playTick?.(sec);
   }
 }
 
@@ -1050,8 +764,4 @@ export function waitingSlides() {
   return tvSlides();
 }
 
-export function briefingSlides() {
-  return tvSlides();
-}
-
-export default { mount, update, unmount, waitingSlides, briefingSlides };
+export default { mount, update, unmount, waitingSlides };

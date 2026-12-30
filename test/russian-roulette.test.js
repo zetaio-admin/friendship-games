@@ -4,7 +4,12 @@ import assert from 'node:assert/strict';
 import engine, {
   MIN_PLAYERS,
   MAX_PLAYERS,
+  EXTRA_OPEN_COST,
+  EXTRA_SECRET_COST,
   bulletCountFor,
+  chamberLabel,
+  chamberForSeat,
+  seatForChamber,
   payoutFor,
   meta,
   createGame,
@@ -31,381 +36,314 @@ function makeRng(seed = 123456789) {
   };
 }
 
-function makePlayers(n) {
+function makePlayers(n, sessionPoints = 0) {
   return Array.from({ length: n }, (_, i) => ({
     id: `p${i + 1}`,
     name: `Player ${i + 1}`,
+    sessionPoints,
   }));
 }
 
 // ---------------------------------------------------------------------------
-// 1. Metadata & Bullet Scaling
+// 1. Metadata, Player Bounds (3–12) & Bullet Scaling (≤5 → 1, 6+ → 2)
 // ---------------------------------------------------------------------------
 
-test('meta contract and tournament batching config', () => {
-  assert.equal(MIN_PLAYERS, 6);
-  assert.equal(MAX_PLAYERS, Infinity);
+test('meta contract supports 3–12 players and tournament batching', () => {
+  assert.equal(MIN_PLAYERS, 3);
+  assert.equal(MAX_PLAYERS, 12);
+  assert.equal(EXTRA_OPEN_COST, 1);
+  assert.equal(EXTRA_SECRET_COST, 2);
   assert.equal(meta.id, 'russian-roulette');
-  assert.equal(meta.minPlayers, 6);
-  assert.equal(meta.maxPlayers, null);
-  assert.equal(meta.playersLabel, '6+ players');
+  assert.equal(meta.minPlayers, 3);
+  assert.equal(meta.maxPlayers, 12);
+  assert.equal(meta.playersLabel, '3–12 players');
   assert.deepEqual(meta.tournament, {
-    idealBatchSize: 8,
-    maxBatchSize: 10,
-    minBatchSize: 6,
+    idealBatchSize: 6,
+    maxBatchSize: 8,
+    minBatchSize: 3,
   });
-
-  const optKeys = meta.optionDefs.map((o) => o.key);
-  assert.deepEqual(optKeys, ['turnSeconds', 'tactics']);
-  const turnOpt = meta.optionDefs.find((o) => o.key === 'turnSeconds');
-  assert.equal(turnOpt.default, 25);
-  assert.deepEqual(
-    turnOpt.choices.map((c) => c.value),
-    [15, 25, 35, 45],
-  );
-  const tacOpt = meta.optionDefs.find((o) => o.key === 'tactics');
-  assert.equal(tacOpt.default, 1);
-  assert.deepEqual(
-    tacOpt.choices.map((c) => c.value),
-    [1, 0],
-  );
   assert.equal(engine.meta.id, 'russian-roulette');
 });
 
-test('bulletCountFor scales ~33% across 2..20 players', () => {
-  const expected = {
-    2: 1,
-    3: 1,
-    4: 1,
-    5: 2,
-    6: 2,
-    7: 2,
-    8: 3,
-    9: 3,
-    10: 3,
-    11: 4,
-    12: 4,
-    13: 4,
-    14: 5,
-    15: 5,
-    16: 5,
-    17: 6,
-    18: 6,
-    19: 6,
-    20: 7,
-  };
-  for (const [nStr, bullets] of Object.entries(expected)) {
-    const n = Number(nStr);
-    assert.equal(bulletCountFor(n), bullets, `bulletCountFor(${n}) should be ${bullets}`);
-    assert.ok(bullets >= 1 && bullets < n, `bulletCountFor(${n}) leaves at least one survivor`);
+test('bulletCountFor: 3–5 alive loads 1 bullet; 6–12 alive loads 2 bullets', () => {
+  assert.equal(bulletCountFor(1), 0);
+  assert.equal(bulletCountFor(2), 1);
+  assert.equal(bulletCountFor(3), 1);
+  assert.equal(bulletCountFor(4), 1);
+  assert.equal(bulletCountFor(5), 1);
+  for (let n = 6; n <= 12; n++) {
+    assert.equal(bulletCountFor(n), 2, `bulletCountFor(${n}) must be 2`);
   }
 });
 
-test('createGame enforces MIN_PLAYERS = 6', () => {
-  assert.throws(() => createGame({ players: makePlayers(5) }), /at least 6/i);
-  const st = createGame({ players: makePlayers(6), rng: makeRng(1) });
-  assert.equal(st.order.length, 6);
-  const nums = st.order.map((id) => st.players[id].number);
-  assert.deepEqual(nums, [1, 2, 3, 4, 5, 6]);
-});
+test('createGame enforces MIN_PLAYERS = 3 and MAX_PLAYERS = 12', () => {
+  assert.throws(() => createGame({ players: makePlayers(2) }), /at least 3/i);
+  assert.throws(() => createGame({ players: makePlayers(13) }), /at most 12/i);
 
-// ---------------------------------------------------------------------------
-// 2. Dealing & Strict Redaction (no leaked chambers or peek info)
-// ---------------------------------------------------------------------------
-
-test('dealing phase & active views never leak unfired chambers or secret peeks', () => {
-  const st = createGame({ players: makePlayers(6), now: 1000, rng: makeRng(42) });
-
-  // Dealing phase: publicView does not leak seat numbers; playerView only shows when drawn
-  const pubDeal = publicView(st, { phase: 'dealing', drawnCount: 2, totalPlayers: 6 });
-  assert.equal(pubDeal.phase, 'dealing');
-  assert.equal(pubDeal.players.length, 0);
-  assert.equal(pubDeal.cylinder, null);
-  assert.ok(pubDeal.host && pubDeal.host.hint);
-
-  const pvNotDrawn = playerView(st, 'p1', { phase: 'dealing', drawn: false });
-  assert.equal(pvNotDrawn.you, null);
-  const pvDrawn = playerView(st, 'p1', { phase: 'dealing', drawn: true });
-  assert.equal(pvDrawn.you.number, st.players.p1.number);
-
-  // Start Round 1
-  beginRound1(st, 2000);
-  assert.equal(st.round, 1);
-  assert.equal(st.step, 'turn');
-  assert.equal(st.cylinder.length, 6);
-  assert.equal(st.bulletsLoaded, 2);
-
-  const pub = publicView(st);
-  assert.equal(pub.cylinder.total, 6);
-  assert.equal(pub.cylinder.remaining, 6);
-  assert.equal(pub.cylinder.remainingBullets, 2);
-  assert.equal(pub.cylinder.oddsPercent, 33);
-  for (const ch of pub.cylinder.chambers) {
-    assert.equal(ch.state, 'remaining');
+  for (const n of [3, 5, 6, 12]) {
+    const st = createGame({ players: makePlayers(n), rng: makeRng(n) });
+    assert.equal(st.order.length, n);
+    assert.deepEqual(
+      st.order.map((id) => st.players[id].number),
+      Array.from({ length: n }, (_, i) => i + 1),
+    );
   }
-  assert.equal(pub.cylinder.chambers.filter((c) => c.isCurrent).length, 1);
-
-  // Ensure raw cylinder or 'live'/'blank' strings never appear in serialized publicView
-  const pubJson = JSON.stringify(pub);
-  assert.ok(!pubJson.includes('"live"'), 'publicView must not contain raw live values');
-  assert.ok(!pubJson.includes('"blank"'), 'publicView must not contain raw blank values');
-  assert.ok(!pubJson.includes('usedPeek'), 'publicView must not leak usedPeek');
-
-  // Peek privacy: actor sees peekResult, no other player or publicView sees it
-  const actorId = st.currentPlayerId;
-  const otherId = st.order.find((id) => id !== actorId);
-  const res = handleAction(st, actorId, { type: 'peek' }, 2500);
-  assert.equal(res.ok, true);
-  assert.ok(res.chamber === 'live' || res.chamber === 'blank');
-
-  const actorView = playerView(st, actorId);
-  const otherView = playerView(st, otherId);
-  const pubAfterPeek = publicView(st);
-
-  assert.equal(actorView.you.peekResult, st.cylinder[0]);
-  assert.equal(actorView.you.usedPeek, true);
-  assert.equal(actorView.you.canPeek, false);
-  assert.equal(otherView.you.peekResult, null);
-
-  // Faint public event must NOT reveal actorId, actorName, or chamber result
-  const secretEv = pubAfterPeek.events.find((e) => e.type === 'secret_action');
-  assert.ok(secretEv, 'secret_action event emitted');
-  assert.equal(secretEv.actorId, undefined);
-  assert.equal(secretEv.actorName, undefined);
-  assert.equal(secretEv.chamber, undefined);
-  assert.ok(!JSON.stringify(pubAfterPeek).includes('usedPeek'));
-
-  // Cannot peek twice
-  const peek2 = handleAction(st, actorId, { type: 'peek' }, 2600);
-  assert.equal(peek2.ok, false);
 });
 
 // ---------------------------------------------------------------------------
-// 3. Pull Blank, Pull Live, Round End, Host StartRound & Seat Rotation
+// 2. Chamber Labels, Alignment & Snake Turn Order (#1 → #N → #1)
 // ---------------------------------------------------------------------------
 
-test('pull blank awards +1 nerve; pull live eliminates and ends round when bullets spent', () => {
-  const st = createGame({ players: makePlayers(6), now: 1000, rng: makeRng(7) });
+test('initial alignment maps A→#1..M→#M and snake order runs #1→#N then #N→#1', () => {
+  const st = createGame({ players: makePlayers(4), now: 1000, rng: makeRng(42) });
   beginRound1(st, 2000);
 
-  // Deterministically control cylinder for exact assertion: [blank, live, blank, live, blank, blank]
-  st.cylinder = ['blank', 'live', 'blank', 'live', 'blank', 'blank'];
-  st.bulletsLoaded = 2;
-  st.bulletsFired = 0;
+  assert.equal(st.step, 'modify');
+  assert.equal(st.chambers.length, 4);
+  assert.equal(st.bulletsLoaded, 1);
 
-  const seat1 = st.order[0];
-  const seat2 = st.order[1];
-  const seat3 = st.order[2];
-  const seat4 = st.order[3];
-  assert.equal(st.currentPlayerId, seat1);
+  // Check initial alignment: A->seat0, B->seat1, C->seat2, D->seat3
+  for (let i = 0; i < 4; i++) {
+    assert.equal(chamberLabel(chamberForSeat(i, 0, 4)), chamberLabel(i));
+    assert.equal(seatForChamber(i, 0, 4), i);
+  }
+  // Rotating 1 step CW shifts Chamber A (0) to seat 1, and Chamber D (3) to seat 0
+  assert.equal(seatForChamber(0, 1, 4), 1);
+  assert.equal(chamberForSeat(0, 1, 4), 3);
 
-  // Shot 1: blank -> seat1 +1 nerve, advances to seat2
-  const r1 = handleAction(st, seat1, { type: 'pull' }, 3000);
-  assert.equal(r1.ok, true);
-  assert.equal(r1.outcome, 'blank');
-  assert.equal(st.players[seat1].nerve, 1);
-  assert.equal(st.players[seat1].alive, true);
-  assert.equal(st.currentPlayerId, seat2);
+  // Verify exact snake turn schedule: [#1, #2, #3, #4, #4, #3, #2, #1]
+  const expectedOrder = [...st.order, ...st.order.slice().reverse()];
+  assert.deepEqual(
+    st.turnSchedule.map((s) => s.playerId),
+    expectedOrder,
+  );
+  assert.deepEqual(
+    st.turnSchedule.map((s) => s.pass),
+    [1, 1, 1, 1, 2, 2, 2, 2],
+  );
 
-  // Wrong player cannot pull
-  const wrong = handleAction(st, seat1, { type: 'pull' }, 3100);
-  assert.equal(wrong.ok, false);
+  // Pass through all 8 turns -> automatically enters firing phase!
+  for (let i = 0; i < expectedOrder.length; i++) {
+    assert.equal(st.currentPlayerId, expectedOrder[i]);
+    const res = handleAction(st, expectedOrder[i], { type: 'end_turn' }, 3000 + i * 100);
+    assert.equal(res.ok, true);
+  }
+  assert.equal(st.step, 'firing');
+  assert.equal(st.firingIndex, 0);
+});
 
-  // Shot 2: live -> seat2 eliminated, round continues (1 bullet left), advances to seat3
-  const r2 = handleAction(st, seat2, { type: 'pull' }, 4000);
-  assert.equal(r2.ok, true);
-  assert.equal(r2.outcome, 'live');
-  assert.equal(st.players[seat2].alive, false);
-  assert.equal(st.players[seat2].deathRound, 1);
-  assert.equal(st.players[seat2].eliminatedOrder, 1);
-  assert.equal(st.step, 'turn');
-  assert.equal(st.currentPlayerId, seat3);
+// ---------------------------------------------------------------------------
+// 3. Peek Count Enforcement (2 for 6+ alive, 1 for ≤5) & Zero-Leak Redaction
+// ---------------------------------------------------------------------------
 
-  // Shot 3: blank -> seat3 +1 nerve, advances to seat4
-  const r3 = handleAction(st, seat3, { type: 'pull' }, 5000);
-  assert.equal(r3.ok, true);
-  assert.equal(r3.outcome, 'blank');
-  assert.equal(st.players[seat3].nerve, 1);
-  assert.equal(st.currentPlayerId, seat4);
+test('peek requires 2 distinct chambers for 6+ players and 1 chamber for <=5; secret peek never leaks', () => {
+  // 6 players -> 2 bullets -> MUST pick 2 distinct chambers
+  const st6 = createGame({ players: makePlayers(6), now: 1000, rng: makeRng(77) });
+  beginRound1(st6, 2000);
+  st6.chambers = ['live', 'blank', 'blank', 'live', 'blank', 'blank'];
+  const p1 = st6.currentPlayerId;
+  const p2 = st6.order[1];
 
-  // Shot 4: live -> seat4 eliminated, all 2 bullets fired -> round ends awaiting host!
-  const r4 = handleAction(st, seat4, { type: 'pull' }, 6000);
-  assert.equal(r4.ok, true);
-  assert.equal(r4.outcome, 'live');
-  assert.equal(st.players[seat4].alive, false);
-  assert.equal(st.players[seat4].eliminatedOrder, 2);
+  // Reject 1 chamber or duplicate chamber when 2 bullets loaded
+  assert.equal(handleAction(st6, p1, { type: 'peek', visibility: 'secret', chambers: [0] }, 2100).ok, false);
+  assert.equal(handleAction(st6, p1, { type: 'peek', visibility: 'secret', chambers: [0, 0] }, 2100).ok, false);
+
+  // Secret peek of A (0) and B (1) succeeds
+  const sp = handleAction(st6, p1, { type: 'peek', visibility: 'secret', chambers: ['A', 'B'] }, 2200);
+  assert.equal(sp.ok, true);
+  assert.deepEqual(sp.results, [
+    { index: 0, label: 'A', state: 'live' },
+    { index: 1, label: 'B', state: 'blank' },
+  ]);
+
+  // Verify strict zero-leak redaction in publicView and other playerView
+  const pub = publicView(st6);
+  const pvActor = playerView(st6, p1);
+  const pvOther = playerView(st6, p2);
+
+  assert.equal(pub.cylinder.chambers[0].publicState, null);
+  assert.equal(pub.cylinder.chambers[1].publicState, null);
+  assert.ok(!JSON.stringify(pub).includes('"live"'), 'publicView must not leak secret live chamber');
+  assert.ok(!JSON.stringify(pub).includes('"blank"'), 'publicView must not leak secret blank chamber');
+  assert.equal(pvActor.you.secretLog.length, 1);
+  assert.match(pvActor.you.secretLog[0].text, /A: LIVE/);
+  assert.equal(pvOther.you.secretLog.length, 0);
+
+  // Open peek reveals publicly
+  const op = handleAction(st6, p1, { type: 'peek', visibility: 'open', chambers: [3, 4] }, 2300);
+  assert.equal(op.ok, true);
+  const pub2 = publicView(st6);
+  assert.equal(pub2.cylinder.chambers[3].publicState, 'live');
+  assert.equal(pub2.cylinder.chambers[4].publicState, 'blank');
+
+  // 4 players -> 1 bullet -> MUST pick exactly 1 chamber
+  const st4 = createGame({ players: makePlayers(4), now: 1000, rng: makeRng(88) });
+  beginRound1(st4, 2000);
+  const a1 = st4.currentPlayerId;
+  assert.equal(handleAction(st4, a1, { type: 'peek', visibility: 'open', chambers: [0, 1] }, 2100).ok, false);
+  assert.equal(handleAction(st4, a1, { type: 'peek', visibility: 'open', chambers: [2] }, 2200).ok, true);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Open & Secret Rotate + Move Bullet + Silent Extra Secret Purchase & Settlement
+// ---------------------------------------------------------------------------
+
+test('open vs secret rotate/move_bullet, silent 2-pt extra secret buy, and deferred end-of-game deduction', () => {
+  const st = createGame({ players: makePlayers(3, 5), now: 1000, rng: makeRng(19) });
+  beginRound1(st, 2000);
+  // Deterministic 3-chamber cylinder: [live (A), blank (B), blank (C)]
+  st.chambers = ['live', 'blank', 'blank'];
+  const p1 = st.order[0];
+  const p2 = st.order[1];
+  const p3 = st.order[2];
+
+  // p1 uses free OPEN move to shift bullet A → B (right)
+  const mvOpen = handleAction(st, p1, { type: 'move_bullet', visibility: 'open', chamber: 'A', direction: 'right' }, 2100);
+  assert.equal(mvOpen.ok, true);
+  assert.equal(mvOpen.moved, true);
+  assert.deepEqual(st.chambers, ['blank', 'live', 'blank']);
+  assert.equal(publicView(st).cylinder.chambers[1].publicState, 'live');
+
+  // p1 uses free SECRET move to rotate 1 step CW (so true rotationOffset=1, publicRotationOffset stays 0!)
+  const rotSec = handleAction(st, p1, { type: 'rotate', visibility: 'secret', direction: 'cw' }, 2200);
+  assert.equal(rotSec.ok, true);
+  assert.equal(st.rotationOffset, 1);
+  assert.equal(st.publicRotationOffset, 0, 'secret rotate must not change publicRotationOffset during modify');
+  assert.equal(st.players[p1].secretMovesLeft, 0);
+
+  // p1 buys an EXTRA OPEN move (1 pt) -> announced publicly!
+  const buyOpen = handleAction(st, p1, { type: 'buy_extra_open' }, 2300);
+  assert.equal(buyOpen.ok, true);
+  assert.equal(st.players[p1].openMovesLeft, 1);
+  assert.ok(st.events.some((e) => e.type === 'extra_open_bought' && e.actorId === p1));
+
+  // Snapshot publicView BEFORE p1 silently buys an EXTRA SECRET move (2 pts)
+  const eventsBeforeSecretBuy = st.events.length;
+  const pubBeforeSecretBuy = JSON.stringify(publicView(st));
+  const otherBeforeSecretBuy = JSON.stringify(playerView(st, p2));
+
+  const buySecret = handleAction(st, p1, { type: 'buy_extra_secret' }, 2400);
+  assert.equal(buySecret.ok, true);
+  assert.equal(buySecret.silent, true);
+  assert.equal(st.players[p1].secretMovesLeft, 1);
+  assert.equal(st.players[p1].spentPoints, 3); // 1 open + 2 secret
+
+  // CRITICAL: ZERO events added and ZERO diff in publicView or p2's view!
+  assert.equal(st.events.length, eventsBeforeSecretBuy, 'buy_extra_secret must emit NO public event');
+  assert.equal(JSON.stringify(publicView(st)), pubBeforeSecretBuy, 'buy_extra_secret must NOT alter publicView');
+  assert.equal(JSON.stringify(playerView(st, p2)), otherBeforeSecretBuy, 'buy_extra_secret must NOT alter rival view');
+
+  // p1 uses bought SECRET move to move bullet B → C (right)
+  const mvSec = handleAction(st, p1, { type: 'move_bullet', visibility: 'secret', chamber: 'B', direction: 'right' }, 2500);
+  assert.equal(mvSec.ok, true);
+  assert.equal(mvSec.moved, true);
+  assert.deepEqual(st.chambers, ['blank', 'blank', 'live']);
+
+  // End all 6 snake turns so firing starts (with true rotationOffset = 1, Chamber C=2 points at seat (2+1)%3 = 0 -> p1!)
+  for (let i = 0; i < 6; i++) {
+    assert.equal(handleAction(st, st.currentPlayerId, { type: 'end_turn' }, 2600 + i * 50).ok, true);
+  }
+  assert.equal(st.step, 'firing');
+  assert.equal(st.publicRotationOffset, 1, 'firing reveals true rotation alignment');
+
+  // Host fires clockwise #1 (p1), #2 (p2), #3 (p3)
+  // Seat 0 (p1) gets chamber (0 - 1 + 3) % 3 = 2 (C) = LIVE -> p1 eliminated!
+  const shot1 = handleHostAction(st, { type: 'fireNext' }, 3000);
+  assert.equal(shot1.ok, true);
+  assert.equal(shot1.chamberLabel, 'C');
+  assert.equal(shot1.outcome, 'live');
+  assert.equal(st.players[p1].alive, false);
+
+  // Seat 1 (p2) gets chamber (1 - 1) % 3 = 0 (A) = BLANK
+  const shot2 = handleHostAction(st, { type: 'fireNext' }, 3100);
+  assert.equal(shot2.ok, true);
+  assert.equal(shot2.chamberLabel, 'A');
+  assert.equal(shot2.outcome, 'blank');
+
+  // Seat 2 (p3) gets chamber (2 - 1) % 3 = 1 (B) = BLANK -> Round 1 ends with 2 survivors!
+  const shot3 = handleHostAction(st, { type: 'fireNext' }, 3200);
+  assert.equal(shot3.ok, true);
+  assert.equal(shot3.chamberLabel, 'B');
+  assert.equal(shot3.outcome, 'blank');
   assert.equal(st.step, 'round_end');
   assert.equal(st.awaitingNextRound, true);
-  assert.equal(st.awaitingRound, 2);
-  assert.equal(st.timer.endsAt, null);
 
-  // Player actions rejected during round_end
-  assert.equal(handleAction(st, seat1, { type: 'pull' }, 6500).ok, false);
-
-  // Host triggers startRound -> Round 2 loads 4 chambers with 1 live bullet, starter rotates clockwise past Seat #1!
-  const hr = handleHostAction(st, { type: 'startRound' }, 7000);
-  assert.equal(hr.ok, true);
-  assert.equal(st.round, 2);
-  assert.equal(st.step, 'turn');
-  assert.equal(st.awaitingNextRound, false);
-  assert.equal(st.cylinder.length, 4);
+  // Round 2: 2 survivors -> 2 chambers, 1 live bullet -> play to game end
+  assert.equal(handleHostAction(st, { type: 'startRound' }, 4000).ok, true);
+  assert.equal(st.chambers.length, 2);
   assert.equal(st.bulletsLoaded, 1);
-  // Seat #2 died in round 1, so next alive clockwise after Seat #1 is Seat #3!
-  assert.equal(st.currentPlayerId, seat3);
+  // Skip 4 snake turns (2 survivors × 2 passes)
+  for (let i = 0; i < 4; i++) {
+    handleAction(st, st.currentPlayerId, { type: 'end_turn' }, 4100 + i * 50);
+  }
+  assert.equal(st.step, 'firing');
+  handleHostAction(st, { type: 'fireNext' }, 4500);
+  handleHostAction(st, { type: 'fireNext' }, 4600);
+
+  assert.equal(isEnded(st), true);
+  // Verify deferred settlement: p1 finished 3rd/3 (last = -2 payout) MINUS 3 spent points = -5!
+  const p1Res = st.result.players.find((r) => r.id === p1);
+  assert.equal(p1Res.rank, 3);
+  assert.equal(p1Res.payout, payoutFor(3, 3)); // -2
+  assert.equal(p1Res.spentPoints, 3);
+  assert.equal(p1Res.spentOpenPoints, 1);
+  assert.equal(p1Res.spentSecretPoints, 2);
+  assert.equal(p1Res.points, -5);
+  assert.equal(st.result.points[p1], -5);
 });
 
-// ---------------------------------------------------------------------------
-// 4. Peek + Pass Combo, Spin Shuffle, and Classic Mode
-// ---------------------------------------------------------------------------
-
-test('peek + pass hands loaded chamber clockwise and clears peek; spin preserves bullet count', () => {
-  const st = createGame({ players: makePlayers(6), now: 1000, rng: makeRng(99) });
-  beginRound1(st, 2000);
-  st.cylinder = ['live', 'blank', 'blank', 'live', 'blank', 'blank'];
-  st.bulletsLoaded = 2;
-
-  const pA = st.order[0];
-  const pB = st.order[1];
-
-  // pA peeks and sees LIVE
-  const pk = handleAction(st, pA, { type: 'peek' }, 2500);
-  assert.equal(pk.ok, true);
-  assert.equal(pk.chamber, 'live');
-  assert.equal(playerView(st, pA).you.peekResult, 'live');
-
-  // pA passes to pB
-  const ps = handleAction(st, pA, { type: 'pass' }, 3000);
-  assert.equal(ps.ok, true);
-  assert.equal(ps.passedToId, pB);
-  assert.equal(st.currentPlayerId, pB);
-  assert.equal(st.chamberIndex, 0, 'pass does not advance chamber');
-  assert.equal(st.players[pA].usedPass, true);
-  assert.equal(playerView(st, pB).you.peekResult, null, 'receiver does not see previous peek');
-  assert.equal(st.timer.endsAt, 3000 + st.options.turnMs);
-
-  // pB spins the remaining chambers
-  const sp = handleAction(st, pB, { type: 'spin' }, 3500);
-  assert.equal(sp.ok, true);
-  assert.equal(st.currentPlayerId, pB, 'spin does not end turn');
-  assert.equal(st.players[pB].usedSpin, true);
-  assert.equal(st.cylinder.filter((c) => c === 'live').length, 2, 'bullet count preserved after spin');
-  assert.equal(st.cylinder.length, 6);
-
-  // pB cannot spin again
-  assert.equal(handleAction(st, pB, { type: 'spin' }, 3600).ok, false);
-
-  // describePlayerAction formatting
-  assert.match(describePlayerAction(st, pA, { type: 'peek' }, pk).text, /peeked/i);
-  assert.match(describePlayerAction(st, pA, { type: 'pass' }, ps).text, /passed/i);
-  assert.match(describePlayerAction(st, pB, { type: 'spin' }, sp).text, /spun/i);
-});
-
-test('classic mode (tactics: 0) disables peek, spin, and pass', () => {
-  const st = createGame({ players: makePlayers(6), options: { tactics: 0 }, now: 1000, rng: makeRng(5) });
+test('cannot buy extra moves without enough cumulative game points', () => {
+  const st = createGame({ players: makePlayers(4, 1), now: 1000, rng: makeRng(5) });
   beginRound1(st, 2000);
   const actor = st.currentPlayerId;
-  const pv = playerView(st, actor);
-  assert.equal(pv.you.canPull, true);
-  assert.equal(pv.you.canPeek, false);
-  assert.equal(pv.you.canSpin, false);
-  assert.equal(pv.you.canPass, false);
-
-  assert.equal(handleAction(st, actor, { type: 'peek' }, 2100).ok, false);
-  assert.equal(handleAction(st, actor, { type: 'spin' }, 2100).ok, false);
-  assert.equal(handleAction(st, actor, { type: 'pass' }, 2100).ok, false);
-  assert.equal(handleAction(st, actor, { type: 'pull' }, 2200).ok, true);
+  // 1 point available: cannot buy 2-pt extra secret move
+  assert.equal(handleAction(st, actor, { type: 'buy_extra_secret' }, 2100).ok, false);
+  // Can buy 1-pt extra open move
+  assert.equal(handleAction(st, actor, { type: 'buy_extra_open' }, 2200).ok, true);
+  // 0 points remaining: cannot buy another open move
+  assert.equal(handleAction(st, actor, { type: 'buy_extra_open' }, 2300).ok, false);
 });
 
 // ---------------------------------------------------------------------------
-// 5. Timeout Auto-Pull, Pause/Resume, and Host Force (endRound)
+// 5. Timers, Pause/Resume & Mid-Game Exclusion
 // ---------------------------------------------------------------------------
 
-test('onTimer auto-pulls on deadline; pause freezes clock; host endRound forces pull or advances round', () => {
-  const st = createGame({ players: makePlayers(6), options: { turnSeconds: 15 }, now: 1000, rng: makeRng(11) });
+test('onTimer skips expired turn; pause freezes timer; excludePlayer skips & ends when 1 survivor left', () => {
+  const st = createGame({ players: makePlayers(3), options: { turnSeconds: 20 }, now: 1000, rng: makeRng(11) });
   beginRound1(st, 2000);
-  st.cylinder = ['blank', 'blank', 'live', 'live', 'blank', 'blank'];
-  const firstActor = st.currentPlayerId;
+  const first = st.currentPlayerId;
+  const second = st.order[1];
 
-  // Pause at t=10000 (7s remaining)
+  // Pause at t=10000 (12s remaining)
   assert.equal(handleHostAction(st, { type: 'pause' }, 10000).ok, true);
   assert.equal(st.timer.paused, true);
-  assert.equal(st.timer.remainingMs, 7000);
-  // Actions blocked while paused
-  assert.equal(handleAction(st, firstActor, { type: 'pull' }, 11000).ok, false);
-  // onTimer does nothing while paused
+  assert.equal(handleAction(st, first, { type: 'end_turn' }, 11000).ok, false);
   onTimer(st, 99999);
-  assert.equal(st.chamberIndex, 0);
+  assert.equal(st.currentPlayerId, first);
 
-  // Resume at t=20000 -> deadline becomes 27000
+  // Resume at t=20000 -> expires at 32000 -> auto-skips to second
   assert.equal(handleHostAction(st, { type: 'resume' }, 20000).ok, true);
-  assert.equal(st.timer.endsAt, 27000);
+  onTimer(st, 32000);
+  assert.equal(st.currentPlayerId, second);
 
-  // Timeout fires at t=27000 -> auto-pulls blank for firstActor
-  onTimer(st, 27000);
-  assert.equal(st.chamberIndex, 1);
-  assert.equal(st.players[firstActor].nerve, 1);
-  const autoEv = st.events.find((e) => e.type === 'shot_blank');
-  assert.equal(autoEv.auto, true);
-
-  // Host force (endRound) during turn auto-pulls next chamber
-  assert.equal(handleHostAction(st, { type: 'endRound' }, 28000).ok, true);
-  assert.equal(st.chamberIndex, 2);
-
-  // Pull both live rounds to reach round_end, then host endRound advances to Round 2
-  handleHostAction(st, { type: 'endRound' }, 29000);
-  handleHostAction(st, { type: 'endRound' }, 30000);
-  assert.equal(st.step, 'round_end');
-  assert.equal(st.awaitingNextRound, true);
-  assert.equal(handleHostAction(st, { type: 'endRound' }, 31000).ok, true);
-  assert.equal(st.round, 2);
-  assert.equal(st.step, 'turn');
-});
-
-// ---------------------------------------------------------------------------
-// 6. Mid-game excludePlayer (turn handoff, bullet recalibration, win trigger)
-// ---------------------------------------------------------------------------
-
-test('excludePlayer advances turn, recalibrates excess bullets, and ends game when <= 1 alive', () => {
-  const st = createGame({ players: makePlayers(6), now: 1000, rng: makeRng(21) });
-  beginRound1(st, 2000);
-  st.cylinder = ['live', 'live', 'blank', 'blank', 'blank', 'blank'];
-  st.bulletsLoaded = 2;
-
-  // Exclude current actor -> turn advances to next alive
-  const cur = st.currentPlayerId;
-  const next = st.order[1];
-  assert.equal(excludePlayer(st, cur, 2500).ok, true);
-  assert.equal(st.players[cur].excluded, true);
-  assert.equal(st.players[cur].alive, false);
-  assert.equal(st.currentPlayerId, next);
-
-  // Exclude 3 more players so only 2 alive remain -> unfired bullets (2) must recalibrate to <= 1 (alive - 1)!
-  assert.equal(excludePlayer(st, st.order[2], 2600).ok, true);
-  assert.equal(excludePlayer(st, st.order[3], 2700).ok, true);
-  assert.equal(excludePlayer(st, st.order[4], 2800).ok, true);
-
-  const aliveNow = st.order.filter((id) => st.players[id].alive && !st.players[id].excluded);
-  assert.equal(aliveNow.length, 2);
-  const unfiredLive = st.cylinder.slice(st.chamberIndex).filter((c) => c === 'live').length;
-  assert.ok(unfiredLive <= aliveNow.length - 1, `unfired live (${unfiredLive}) must be <= ${aliveNow.length - 1}`);
+  // Exclude second -> advances turn; exclude first -> only 1 survivor left -> game ends
+  assert.equal(excludePlayer(st, second, 33000).ok, true);
   assert.equal(st.ended, false);
-
-  // Exclude 1 more alive player -> only 1 survivor left -> game ends immediately!
-  assert.equal(excludePlayer(st, aliveNow[0], 2900).ok, true);
+  assert.equal(excludePlayer(st, first, 34000).ok, true);
   assert.equal(isEnded(st), true);
-  assert.equal(st.result.winnerId, aliveNow[1]);
-  assert.equal(st.result.points[cur], 0, 'excluded players get 0 points');
+  assert.equal(st.result.winnerId, st.order[2]);
+  assert.equal(st.result.points[second], 0);
 });
 
 // ---------------------------------------------------------------------------
-// 7. Full Bot-Driven Games (6, 8, 9, 12 players) + Payouts + JSON Round-Trip
+// 6. Full Bot-Driven Games Across 3, 5, 6, 8, and 12 Players + JSON Round-Trip
 // ---------------------------------------------------------------------------
 
-function runFullBotGame(playerCount, { tactics = 1, seed = 101, jsonRoundTripEveryTurn = false } = {}) {
+function runFullBotGame(playerCount, { seed = 101, jsonRoundTrip = false } = {}) {
   const rng = makeRng(seed);
   let state = createGame({
-    players: makePlayers(playerCount),
-    options: { turnSeconds: 25, tactics },
+    players: makePlayers(playerCount, 3),
+    options: { turnSeconds: 35 },
     now: 1000,
     rng,
   });
@@ -413,111 +351,72 @@ function runFullBotGame(playerCount, { tactics = 1, seed = 101, jsonRoundTripEve
   beginRound1(state, now);
 
   let steps = 0;
-  while (!isEnded(state) && steps < 500) {
+  while (!isEnded(state) && steps < 800) {
     steps += 1;
-    now += 1000;
-
-    if (jsonRoundTripEveryTurn) {
-      state = JSON.parse(JSON.stringify(state));
-    }
+    now += 500;
+    if (jsonRoundTrip) state = JSON.parse(JSON.stringify(state));
 
     const pub = publicView(state);
     assert.ok(pub.host && typeof pub.host.stepLabel === 'string');
     assert.ok(Array.isArray(pub.host.stats) && pub.host.stats.length >= 3);
-    assert.ok(Array.isArray(pub.host.feed) && pub.host.feed.length >= 1);
-    assert.ok(Array.isArray(pub.host.roster) && pub.host.roster.length === playerCount);
 
+    if (state.step === 'firing') {
+      assert.ok(pub.host.primaryAction?.type === 'fireNext');
+      const r = handleHostAction(state, { type: 'fireNext' }, now);
+      assert.equal(r.ok, true);
+      continue;
+    }
     if (state.awaitingNextRound) {
-      const hr = handleHostAction(state, { type: 'startRound' }, now);
-      assert.equal(hr.ok, true);
+      const r = handleHostAction(state, { type: 'startRound' }, now);
+      assert.equal(r.ok, true);
       continue;
     }
 
     const curId = state.currentPlayerId;
-    assert.ok(curId, 'currentPlayerId must be set during turn');
+    assert.ok(curId, 'currentPlayerId must be set during modify');
     const pv = playerView(state, curId);
     const proposed = bot.actions(pv, { rng });
-    assert.ok(Array.isArray(proposed) && proposed.length >= 1, 'bot must propose an action on its turn');
-    const act = proposed[0];
-    assert.ok(typeof bot.describe(act, pv) === 'string' && bot.describe(act, pv).length > 0);
-    const res = handleAction(state, curId, act, now);
-    assert.equal(res.ok, true, `bot action ${act.type} failed: ${res.error}`);
+    assert.ok(Array.isArray(proposed) && proposed.length >= 1, 'bot must propose an action');
+    for (const act of proposed) {
+      assert.ok(typeof bot.describe(act, pv) === 'string');
+      const res = handleAction(state, curId, act, now);
+      assert.equal(res.ok, true, `bot action ${act.type} failed: ${res.error}`);
+      if (state.currentPlayerId !== curId || state.step !== 'modify') break;
+    }
   }
 
-  assert.equal(isEnded(state), true, `game with ${playerCount} players must complete`);
-  const res = state.result;
-  assert.ok(res);
-  assert.equal(res.winner, 'champion');
-  assert.ok(res.winnerLabel.includes(res.winnerName));
-  assert.ok(res.headline.length > 0);
-  assert.ok(res.subline.length > 0);
-  assert.equal(res.players.length, playerCount);
-
-  // Exactly 1 survivor ranked 1st
-  assert.equal(res.players[0].rank, 1);
-  assert.equal(res.players[0].alive, true);
-  assert.equal(res.players.filter((p) => p.alive).length, 1);
-
-  // Verify exact game-night payouts: 1st +4, 2nd +2, 3rd +1, second-last -1, last -2, others 0
-  for (const p of res.players) {
-    const expectedPts = payoutFor(p.rank, playerCount);
-    assert.equal(p.points, expectedPts, `rank ${p.rank}/${playerCount} payout mismatch`);
-    assert.equal(res.points[p.id], expectedPts);
-    assert.equal(typeof p.score, 'number');
-    assert.equal(typeof p.detail, 'string');
-  }
-  assert.equal(res.players[0].points, 4);
-  assert.equal(res.players[1].points, 2);
-  assert.equal(res.players[2].points, 1);
-  assert.equal(res.players[playerCount - 2].points, -1);
-  assert.equal(res.players[playerCount - 1].points, -2);
-
+  assert.equal(isEnded(state), true, `${playerCount}-player bot game must finish cleanly`);
+  assert.equal(state.result.players.filter((p) => p.alive).length, 1);
+  assert.equal(state.result.players[0].rank, 1);
+  assert.equal(state.result.players[0].alive, true);
   return state;
 }
 
-for (const count of [6, 8, 9, 12]) {
-  test(`full bot-driven tactical game completes cleanly for ${count} players`, () => {
-    runFullBotGame(count, { tactics: 1, seed: 1000 + count * 37, jsonRoundTripEveryTurn: count === 8 });
+for (const count of [3, 5, 6, 8, 12]) {
+  test(`full bot-driven Cylinder Strategy game completes cleanly for ${count} players`, () => {
+    runFullBotGame(count, { seed: 2000 + count * 31, jsonRoundTrip: count === 6 });
   });
 }
 
-test('full bot-driven classic mode game completes cleanly for 6 players', () => {
-  runFullBotGame(6, { tactics: 0, seed: 777 });
-});
+// ---------------------------------------------------------------------------
+// 7. Content & Action Descriptor Helpers
+// ---------------------------------------------------------------------------
 
-test('JSON round-trip serialization preserves deterministic progression', () => {
-  const s1 = createGame({ players: makePlayers(8), now: 1000, rng: makeRng(2026) });
-  const s2 = createGame({ players: makePlayers(8), now: 1000, rng: makeRng(2026) });
-  beginRound1(s1, 2000);
-  beginRound1(s2, 2000);
-
-  let a = s1;
-  let b = JSON.parse(JSON.stringify(s2));
-  let now = 3000;
-
-  for (let i = 0; i < 40 && !isEnded(a); i++) {
-    now += 500;
-    if (a.awaitingNextRound) {
-      handleHostAction(a, { type: 'startRound' }, now);
-      handleHostAction(b, { type: 'startRound' }, now);
-    } else {
-      const act = i === 1 ? { type: 'spin' } : { type: 'pull' };
-      handleAction(a, a.currentPlayerId, act, now);
-      handleAction(b, b.currentPlayerId, act, now);
-    }
-    b = JSON.parse(JSON.stringify(b));
-    assert.deepEqual(b.cylinder, a.cylinder);
-    assert.equal(b.currentPlayerId, a.currentPlayerId);
-    assert.equal(b.round, a.round);
-    assert.equal(b.step, a.step);
-  }
-});
-
-test('content helpers produce valid slides, rules, tips, and event metadata', () => {
+test('content helpers & describePlayerAction produce clean output', () => {
   const slides = tvSlides();
-  assert.ok(slides.length >= 4);
-  assert.ok(renderRulesHTML({ playersCount: 8 }).includes('3 live rounds'));
-  assert.ok(renderTipsHTML().includes('Peek'));
-  assert.equal(publicEventMeta({ type: 'secret_action', text: 'Someone secretly checked the chamber…' }).badge, 'PEEK');
-  assert.equal(publicEventMeta({ type: 'shot_live', actorNumber: 2, actorName: 'Bob', aliveRemaining: 5 }).badge, 'BANG');
+  assert.ok(slides.length >= 3);
+  assert.ok(renderRulesHTML({ playersCount: 6 }).includes('2 live bullets'));
+  assert.ok(renderRulesHTML({ playersCount: 4 }).includes('1 live bullet'));
+  assert.ok(renderTipsHTML().includes('Secret Move'));
+
+  assert.equal(publicEventMeta({ type: 'open_peek', actorNumber: 1, actorName: 'A', results: [{ label: 'A', state: 'live' }] }).badge, 'OPEN PEEK');
+  assert.equal(publicEventMeta({ type: 'secret_move', actorNumber: 2, actorName: 'B' }).badge, 'SECRET');
+  assert.equal(publicEventMeta({ type: 'shot_live', actorNumber: 3, actorName: 'C', chamberLabel: 'D', aliveRemaining: 4 }).badge, 'BANG!');
+  assert.equal(publicEventMeta({ type: 'shot_blank', actorNumber: 4, actorName: 'D', chamberLabel: 'E' }).badge, 'CLICK');
+
+  const st = createGame({ players: makePlayers(4), rng: makeRng(3) });
+  beginRound1(st, 1000);
+  const actor = st.currentPlayerId;
+  assert.match(describePlayerAction(st, actor, { type: 'rotate', visibility: 'secret', direction: 'cw' }).text, /SECRET.*rotated/i);
+  assert.match(describePlayerAction(st, actor, { type: 'buy_extra_secret' }).text, /secretly bought/i);
 });

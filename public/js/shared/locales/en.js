@@ -96,8 +96,8 @@ export default {
     },
     'russian-roulette': {
       title: 'Russian Roulette',
-      tagline: 'One cylinder. Live rounds inside. Pull, peek, spin, or pass.',
-      description: 'High-tension elimination table with ~33% live rounds and once-per-game Peek, Spin, and Pass tokens.',
+      tagline: 'Peek, rotate, or move bullets openly or in secret — then fire clockwise around the table.',
+      description: 'Strategic cylinder deduction for 3–12 players seated around a central revolver with Open & Secret moves and Host-clicked clockwise firing.',
     },
     'equation-high-low': {
       title: 'Equation High-Low',

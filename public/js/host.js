@@ -1363,9 +1363,11 @@ function renderGenericLivePanel(p, g) {
         <div class="live-stats">${stats}</div>
         <div class="live-controls">
           ${
-            awaiting
-              ? `<button class="btn primary big" id="start-round-btn">▶ Start Round ${nextRound}</button>`
-              : `<button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
+            g.host.primaryAction
+              ? `<button class="btn ${g.host.primaryAction.tone === 'danger' ? 'danger' : 'primary'} big" id="host-primary-act-btn" data-host-act="${esc(g.host.primaryAction.type)}">${esc(g.host.primaryAction.label)}</button>`
+              : awaiting
+                ? `<button class="btn primary big" id="start-round-btn">▶ Start Round ${nextRound}</button>`
+                : `<button class="btn ${paused ? 'primary' : 'ghost'}" id="${paused ? 'resume-btn' : 'pause-btn'}">${paused ? '▶ Resume clock' : '⏸ Pause clock'}</button>
           <button class="btn ghost" id="end-round-btn">⏭ Force this step to resolve</button>`
           }
           <button class="btn ghost" id="restart-game-btn">↻ Restart game</button>
@@ -1683,6 +1685,14 @@ function bindDashboard(p, joinUrl, tvUrl) {
   if (endRoundBtn) {
     endRoundBtn.addEventListener('click', () => {
       hostAct({ type: 'endRound' });
+    });
+  }
+
+  const primaryActBtn = document.getElementById('host-primary-act-btn');
+  if (primaryActBtn) {
+    primaryActBtn.addEventListener('click', async () => {
+      const actType = primaryActBtn.dataset.hostAct;
+      if (actType) await hostAct({ type: actType });
     });
   }
 

@@ -1,4 +1,5 @@
-// Simulated-player brain for Russian Roulette — used by Admin → Game tester & tests.
+// Simulated-player brain for Russian Roulette (Cylinder Strategy Edition).
+// Used by Admin → Game tester & automated tests.
 // Contract:
 //   export function actions(view, ctx) -> action | action[] | null
 //   export function describe(action, view) -> string
@@ -6,61 +7,68 @@
 export function actions(view, ctx = {}) {
   const rng = typeof ctx.rng === 'function' ? ctx.rng : Math.random;
   const you = view?.you;
-  if (!view || !you || view.ended) return [];
-  if (view.step !== 'turn' || !you.isCurrentTurn || !you.alive || you.excluded) return [];
+  const cyl = view?.cylinder;
+  if (!view || !you || !cyl || view.ended) return [];
+  if (view.step !== 'modify' || !you.isCurrentTurn || !you.alive || you.excluded) return [];
   if (view.timer?.paused) return [];
 
-  // 1. If we just peeked this chamber, act on the secret knowledge!
-  if (you.peekResult === 'live') {
-    if (you.canPass) return [{ type: 'pass' }];
-    if (you.canSpin) return [{ type: 'spin' }];
-    return [{ type: 'pull' }];
-  }
-  if (you.peekResult === 'blank') {
-    return [{ type: 'pull' }];
+  // Already acted on this turn → end turn cleanly!
+  if (you.hasActedThisTurn) {
+    return [{ type: 'end_turn' }];
   }
 
-  // 2. Check if the revolver was just passed directly to us (strong danger cue!).
-  const events = Array.isArray(view.events) ? view.events : [];
-  const latest = events.length ? events[events.length - 1] : null;
-  const passedToUs = latest && latest.type === 'gun_passed' && latest.toId === you.id;
+  const m = cyl.total || 3;
+  const peekCount = cyl.peekCount || 1;
+  const me = (view.players || []).find((p) => p.id === you.id);
+  const myChIdx = me?.pointedChamberLabel ? me.pointedChamberLabel.charCodeAt(0) - 65 : 0;
 
-  if (passedToUs) {
-    if (you.canSpin && rng() < 0.72) return [{ type: 'spin' }];
-    if (you.canPeek && rng() < 0.5) return [{ type: 'peek' }];
-    if (you.canPass && rng() < 0.45) return [{ type: 'pass' }];
+  // Choose visibility based on remaining free moves
+  let visibility = null;
+  if (you.secretMovesLeft > 0 && you.openMovesLeft > 0) {
+    visibility = rng() < 0.55 ? 'secret' : 'open';
+  } else if (you.secretMovesLeft > 0) {
+    visibility = 'secret';
+  } else if (you.openMovesLeft > 0) {
+    visibility = 'open';
+  } else {
+    return [{ type: 'end_turn' }];
   }
 
-  // 3. Otherwise weigh live cylinder odds for tactical token usage.
-  const cyl = view.cylinder;
-  const odds = cyl && cyl.remaining > 0 ? cyl.remainingBullets / cyl.remaining : 0.33;
-
-  if (you.canPeek) {
-    const peekChance = odds >= 0.45 ? 0.42 : 0.16;
-    if (rng() < peekChance) return [{ type: 'peek' }];
+  // If we know our currently aligned chamber is publicly LIVE, rotate or shift it away!
+  const myCh = cyl.chambers?.[myChIdx];
+  if (myCh?.publicState === 'live') {
+    if (rng() < 0.55) {
+      return [{ type: 'rotate', visibility, direction: rng() < 0.5 ? 'cw' : 'ccw' }];
+    }
+    return [{ type: 'move_bullet', visibility, chamber: myChIdx, direction: rng() < 0.5 ? 'left' : 'right' }];
   }
 
-  if (you.canPass && odds >= 0.5 && rng() < 0.28) {
-    return [{ type: 'pass' }];
+  const roll = rng();
+  if (roll < 0.45) {
+    // Peek our own aligned chamber (and a neighbor if 2 bullets are loaded)
+    const picks = [myChIdx];
+    if (peekCount === 2) {
+      const other = (myChIdx + 1 + Math.floor(rng() * Math.max(1, m - 1))) % m;
+      picks.push(other === myChIdx ? (myChIdx + 1) % m : other);
+    }
+    return [{ type: 'peek', visibility, chambers: picks }];
   }
-
-  if (you.canSpin && odds >= 0.5 && rng() < 0.18) {
-    return [{ type: 'spin' }];
+  if (roll < 0.78) {
+    return [{ type: 'rotate', visibility, direction: rng() < 0.5 ? 'cw' : 'ccw' }];
   }
-
-  // 4. Default: pull the trigger!
-  return [{ type: 'pull' }];
+  const targetCh = Math.floor(rng() * m);
+  return [{ type: 'move_bullet', visibility, chamber: targetCh, direction: rng() < 0.5 ? 'left' : 'right' }];
 }
 
-export function describe(action, view) {
+export function describe(action) {
   if (!action) return '';
-  if (action.type === 'pull') return 'pulled the trigger';
-  if (action.type === 'peek') return 'secretly peeked the chamber';
-  if (action.type === 'spin') return 'spun the cylinder';
-  if (action.type === 'pass') {
-    const target = view?.you?.passTarget?.name;
-    return target ? `passed the revolver to ${target}` : 'passed the revolver';
-  }
+  const vis = action.visibility === 'secret' ? 'secretly' : 'openly';
+  if (action.type === 'peek') return `${vis} peeked chambers`;
+  if (action.type === 'rotate') return `${vis} rotated cylinder ${action.direction}`;
+  if (action.type === 'move_bullet') return `${vis} moved a bullet ${action.direction}`;
+  if (action.type === 'buy_extra_open') return 'bought an extra open move';
+  if (action.type === 'buy_extra_secret') return 'secretly bought an extra secret move';
+  if (action.type === 'end_turn' || action.type === 'pass_turn') return 'ended turn';
   return action.type || '';
 }
 

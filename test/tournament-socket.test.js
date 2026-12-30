@@ -259,7 +259,7 @@ test('12-player Russian Roulette tournament runs Semifinals (2×6, 2 live bullet
       const tvLive = await tv.waitFor((s) => s.game?.view?.cylinder?.total === 6);
       assert.equal(tvLive.game.view.cylinder.bulletsLoaded, 2, '6-player heat loads 2 live bullets (~33%)');
 
-      for (let safety = 0; safety < 60; safety++) {
+      for (let safety = 0; safety < 100; safety++) {
         const cur = host.state;
         if (cur.game?.ended) return cur;
         if (cur.game?.awaitingNextRound) {

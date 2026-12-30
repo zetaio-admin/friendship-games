@@ -2122,7 +2122,15 @@ export function createAppServer(options = {}) {
     if (Array.isArray(session.usedWords?.[gameId]) && session.usedWords[gameId].length) {
       createOptions.usedWords = session.usedWords[gameId];
     }
-    const state = await mod.createGame({ players: members.map((u) => ({ id: u.id, name: u.name })), options: createOptions, now });
+    const state = await mod.createGame({
+      players: members.map((u) => ({
+        id: u.id,
+        name: u.name,
+        sessionPoints: sessionScoreFor(session, u.id),
+      })),
+      options: createOptions,
+      now,
+    });
     const code = await newRoomCode();
     const room = {
       code,
@@ -2457,7 +2465,7 @@ export function createAppServer(options = {}) {
       return ok();
     }
 
-    if (type === 'pause' || type === 'resume' || type === 'endRound' || type === 'startRound') {
+    if (type === 'pause' || type === 'resume' || type === 'endRound' || type === 'startRound' || type === 'fireNext') {
       const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
       if (!room) return fail('No game is running.');
       if (room.phase !== 'playing') return fail('The game is not running.');
@@ -2467,6 +2475,7 @@ export function createAppServer(options = {}) {
       const afterRound = room.gameState?.round ?? 0;
       if (type === 'pause') recordHostAction(room, 'paused the clock');
       else if (type === 'resume') recordHostAction(room, 'resumed the clock');
+      else if (type === 'fireNext') recordHostAction(room, 'pulled the trigger on the next seat', 'round');
       else if (type === 'startRound') recordHostAction(room, `started Round ${afterRound || beforeRound + 1}`, 'round');
       else if (type === 'endRound') {
         if (afterRound > beforeRound) recordHostAction(room, `started Round ${afterRound}`, 'round');

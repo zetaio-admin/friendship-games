@@ -476,23 +476,23 @@ const GAME_SCHEMATICS = {
   'russian-roulette': {
     code: 'CH 02',
     defaultTitle: 'Russian Roulette',
-    marketingTagline: 'One live round in three. Peek secretly, pass the gun, or pull the trigger.',
+    marketingTagline: 'Peek, rotate, or slide bullets openly or in secret — then fire clockwise around the circle.',
     marketingDesc:
-      'Pure living-room nerve. A chamber spins with 33% live rounds. Pull the trigger to score Nerve points, or spend your one-time Peek, Pass, and Spin tactics to bluff a friend into taking the live shot. Large groups play in tournament heats.',
-    defaultPlayers: '6+ · High nerve',
-    defaultDuration: '10–25 min',
+      'Strategic cylinder deduction for 3–12 players seated around a central revolver. Every survivor gets a chamber (A–N). Take turns #1→#N and back #N→#1 using Open and Secret moves — or silently buy extra secret moves with game points — before the Host fires clockwise.',
+    defaultPlayers: '3–12 · Cylinder strategy',
+    defaultDuration: '15–30 min',
     isBig: true,
-    tvCopy: 'Spinning chamber display, live odds, player spotlight, faint eliminated seats, and round action log.',
-    phoneCopy: 'Giant Pull Trigger button, private 1× Chamber Peek, 1× Pass the Gun betrayal, and 1× Spin.',
+    tvCopy: 'Circular seated table around a central rotating revolver, chamber alignment A–N, public table log, and clockwise Host firing.',
+    phoneCopy: 'Open vs. Secret Peek, Rotate, and Move Bullet controls, silent extra-move buys, and a private anti-peep secret notebook.',
     tvHtml: `
-      <div class="sch-row is-alert"><span>Chamber Odds</span><strong>2 LIVE / 6 CHAMBERS</strong></div>
-      <div class="sch-row is-brass"><span>Holding Gun</span><strong>SEAT #4 · MAYA</strong></div>
-      <div class="sch-row"><span>Last Turn</span><strong>CLICK · +1 NERVE</strong></div>
+      <div class="sch-row is-alert"><span>Chambers A–F</span><strong>2 LIVE / 6 SEATS</strong></div>
+      <div class="sch-row is-brass"><span>Snake Turn</span><strong>PASS 2 · SEAT #4 MAYA</strong></div>
+      <div class="sch-row"><span>Last Move</span><strong>SECRET MOVE · HIDDEN</strong></div>
     `,
     phoneHtml: `
-      <div class="sch-row is-alert"><span>Private Peek</span><strong>LIVE ROUND NEXT</strong></div>
-      <div class="sch-row"><span>Tactics Left</span><strong>PASS 1× · SPIN 1×</strong></div>
-      <div class="sch-btn-mock is-alert">Pass Gun / Pull Trigger</div>
+      <div class="sch-row is-alert"><span>Secret Peek</span><strong>CH B: LIVE · CH E: BLANK</strong></div>
+      <div class="sch-row"><span>Moves Left</span><strong>OPEN 1 · SECRET 1</strong></div>
+      <div class="sch-btn-mock is-alert">Rotate ↻ / Move Bullet</div>
     `,
   },
   virus: {

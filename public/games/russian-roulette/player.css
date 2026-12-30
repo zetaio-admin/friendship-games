@@ -1,6 +1,6 @@
 /* ==========================================================================
-   RUSSIAN ROULETTE — phone UI ("ON-AIR STUDIO")
-   Minimal, ADHD-clean, anti-peeping. High-contrast matte obsidian hardware.
+   RUSSIAN ROULETTE (CYLINDER STRATEGY) — Phone UI
+   High-contrast matte studio hardware with anti-peeping secret notebook.
    ========================================================================== */
 
 .rr-player { min-height: 100dvh; }
@@ -58,7 +58,7 @@
 .rr-step {
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   padding: 3px 8px;
   border-radius: 5px;
@@ -66,15 +66,15 @@
   color: var(--chalk);
   white-space: nowrap;
 }
-.rr-step.step-turn { background: var(--crimson); color: var(--chalk); border-color: transparent; }
+.rr-step.step-turn { background: var(--crimson); color: #fff; border-color: transparent; }
 .rr-step.step-reload { background: var(--brass); color: var(--on-gold); border-color: transparent; }
 .rr-step.step-dead { background: rgba(224, 60, 49, 0.18); color: var(--danger-text); border-color: var(--line-flame); }
 .rr-step.step-deal { background: rgba(230, 168, 58, 0.14); color: var(--brass); border-color: var(--line-spot); }
 .rr-step.step-ended { background: var(--chalk); color: var(--on-paper); border-color: transparent; }
 
 .rr-icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   touch-action: manipulation;
   border-radius: 8px;
   border: 1px solid var(--hairline-strong);
@@ -92,7 +92,7 @@
 .rr-clock { text-align: right; line-height: 1; margin-left: 2px; }
 .rr-clock-time {
   font-family: var(--font-mono);
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--brass);
   font-variant-numeric: tabular-nums;
@@ -101,8 +101,8 @@
 .rr-clock-label { font-size: 8px; font-weight: 800; letter-spacing: 0.16em; color: var(--tungsten); margin-top: 2px; }
 .rr-clock.paused .rr-clock-time { opacity: 0.65; }
 
-.rr-steps .steps { font-size: 13px; }
-.rr-steps .steps li { font-size: 9.5px; letter-spacing: 0.08em; padding: 4px 3px; gap: 3px; }
+.rr-steps .steps { font-size: 12px; }
+.rr-steps .steps li { font-size: 9px; letter-spacing: 0.08em; padding: 4px 3px; gap: 3px; }
 .rr-steps .steps li i { width: 1.5em; height: 1.5em; }
 
 .rr-banner.paused {
@@ -126,20 +126,19 @@
 
 .rr-main {
   flex: 1;
-  padding: 14px 14px calc(28px + var(--safe-b));
+  padding: 12px 14px calc(28px + var(--safe-b));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
-/* --- Personal Status & Token Strip --------------------------------------- */
+/* --- Personal Status Strip ----------------------------------------------- */
 
 .rr-me-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(76px, 1.3fr);
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: 10px;
   background: var(--deck);
   border: 1px solid var(--hairline);
@@ -147,131 +146,410 @@
 .rr-me-cell {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
   line-height: 1;
 }
 .rr-me-cell span {
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   color: var(--tungsten);
 }
 .rr-me-cell b {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 20px;
+  font-size: 18px;
   color: var(--chalk);
 }
-.rr-me-tokens {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.rr-tok {
+.rr-me-cell b.rr-ch-val { color: var(--brass); }
+.rr-me-cell b.is-gold { color: var(--brass); }
+.rr-me-cell b.is-sky { color: var(--sky); }
+.rr-me-cell b.is-dim { color: var(--dim); }
+.rr-me-pts b small {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
+  color: var(--danger-text);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 4px 7px;
-  border-radius: 5px;
-  border: 1px solid var(--line-spot);
-  background: rgba(230, 168, 58, 0.12);
-  color: var(--brass);
-}
-.rr-tok.used {
-  border-color: var(--hairline);
-  background: var(--obsidian);
-  color: var(--dim);
-  text-decoration: line-through;
 }
 
-/* --- Live Odds Bar ------------------------------------------------------- */
+/* --- Cylinder Summary Bar ------------------------------------------------ */
 
 .rr-odds-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 11px 13px;
+  gap: 8px;
+  padding: 9px 12px;
   border-radius: 10px;
   background: var(--deck);
   border: 1px solid var(--hairline-strong);
 }
 .rr-odds-bar.hot {
   border-color: var(--line-flame);
-  background: rgba(224, 60, 49, 0.12);
+  background: rgba(224, 60, 49, 0.1);
 }
 .rr-odds-main {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 6px;
+  min-width: 0;
 }
 .rr-odds-main b {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 24px;
+  font-size: 20px;
   color: var(--crimson);
   line-height: 1;
+  white-space: nowrap;
 }
 .rr-odds-main span {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--tungsten);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .rr-odds-pct {
   font-family: var(--font-mono);
   font-weight: 800;
-  font-size: 15px;
-  padding: 4px 9px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 4px 8px;
   border-radius: 6px;
   background: var(--obsidian);
   border: 1px solid var(--hairline-strong);
   color: var(--brass);
-  font-variant-numeric: tabular-nums;
-}
-.rr-odds-bar.hot .rr-odds-pct {
-  border-color: var(--line-flame);
-  color: var(--danger-text);
+  white-space: nowrap;
 }
 
-/* --- Private Peek Card (with tap-to-hide privacy shield) ----------------- */
+/* --- Turn Panel (Visibility, Buy Extra, Action Tabs) --------------------- */
 
-.rr-peek-card {
-  width: 100%;
-  text-align: left;
-  padding: 13px 14px;
-  border-radius: 11px;
-  border: 1.5px solid var(--line-spot);
-  background: var(--deck);
-  color: var(--chalk);
-  cursor: pointer;
-  touch-action: manipulation;
+.rr-turn-panel,
+.rr-wait-panel,
+.rr-dead-panel,
+.rr-fire-panel {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 10px;
 }
-.rr-peek-card.is-live {
-  border-color: var(--crimson);
-  background: rgba(224, 60, 49, 0.18);
+
+.rr-turn-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: rgba(230, 168, 58, 0.12);
+  border: 1px solid var(--line-spot);
 }
-.rr-peek-card.is-blank {
-  border-color: var(--mint);
-  background: rgba(47, 179, 126, 0.16);
+.rr-turn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brass);
+  flex: none;
 }
-.rr-peek-card.is-shielded {
-  border-color: var(--line-spot);
+.rr-turn-banner b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--chalk);
+}
+.rr-turn-banner span:last-child {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--brass);
+}
+
+/* Visibility Switch */
+.rr-vis-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rr-vis-btn {
+  padding: 10px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--hairline-strong);
+  background: var(--deck);
+  color: var(--chalk);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s, background 0.15s;
+}
+.rr-vis-btn b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+.rr-vis-btn span {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--tungsten);
+}
+.rr-vis-btn.is-open.is-active {
+  border-color: var(--brass);
+  background: rgba(230, 168, 58, 0.16);
+}
+.rr-vis-btn.is-open.is-active b { color: var(--brass); }
+.rr-vis-btn.is-secret.is-active {
+  border-color: var(--sky);
+  background: rgba(82, 168, 255, 0.16);
+}
+.rr-vis-btn.is-secret.is-active b { color: var(--sky); }
+
+/* Buy Extra Move Row */
+.rr-buy-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rr-buy-btn {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px dashed var(--hairline-strong);
   background: var(--obsidian);
+  color: var(--chalk);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.rr-peek-top {
+.rr-buy-btn b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+}
+.rr-buy-btn span {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--tungsten);
+  text-align: center;
+}
+.rr-buy-btn.is-open:not(:disabled) { border-color: var(--line-spot); }
+.rr-buy-btn.is-open:not(:disabled) b { color: var(--brass); }
+.rr-buy-btn.is-secret:not(:disabled) { border-color: rgba(82, 168, 255, 0.45); }
+.rr-buy-btn.is-secret:not(:disabled) b { color: var(--sky); }
+.rr-buy-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* Action Tabs */
+.rr-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.rr-tab-btn {
+  min-height: 40px;
+  padding: 6px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--deck);
+  color: var(--tungsten);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rr-tab-btn.is-active {
+  background: var(--deck-lift);
+  border-color: var(--chalk);
+  color: var(--chalk);
+}
+
+.rr-empty-credit {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(224, 60, 49, 0.12);
+  border: 1px solid var(--line-flame);
+  color: var(--danger-text);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+/* Action Body */
+.rr-act-panel {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--deck);
+  border: 1px solid var(--hairline-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rr-act-prompt {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: var(--tungsten);
+}
+.rr-act-prompt b { color: var(--chalk); }
+
+/* Chamber Picker Grid */
+.rr-ch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 7px;
+}
+.rr-ch-btn {
+  min-height: 58px;
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1.5px solid var(--hairline-strong);
+  background: var(--obsidian);
+  color: var(--chalk);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rr-ch-btn b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 21px;
+  line-height: 1;
+}
+.rr-ch-btn em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.rr-ch-btn .tag-seat { color: var(--tungsten); }
+.rr-ch-btn .tag-live { color: var(--crimson); }
+.rr-ch-btn .tag-blank { color: var(--mint); }
+.rr-ch-btn.known-live { border-color: rgba(224, 60, 49, 0.55); }
+.rr-ch-btn.known-blank { border-color: rgba(47, 179, 126, 0.5); }
+.rr-ch-btn.is-selected {
+  border-color: var(--brass);
+  background: rgba(230, 168, 58, 0.22);
+  box-shadow: 0 0 0 2px rgba(230, 168, 58, 0.35);
+}
+.rr-ch-btn.is-selected b { color: var(--brass); }
+
+/* Execute & Direction Buttons */
+.rr-exec-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 10px;
+  border: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rr-exec-btn.is-open { background: var(--brass); color: var(--on-gold); }
+.rr-exec-btn.is-secret { background: var(--sky); color: #071320; }
+.rr-exec-btn:disabled { opacity: 0.4; cursor: default; }
+
+.rr-dir-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rr-dir-btn {
+  min-height: 76px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--hairline-strong);
+  background: var(--obsidian);
+  color: var(--chalk);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rr-dir-btn.is-open:not(:disabled) { border-color: var(--brass); }
+.rr-dir-btn.is-secret:not(:disabled) { border-color: var(--sky); }
+.rr-dir-btn:active:not(:disabled) { transform: translateY(1px); }
+.rr-dir-btn:disabled { opacity: 0.38; cursor: default; }
+.rr-dir-ico { font-size: 20px; line-height: 1; }
+.rr-dir-btn.is-open .rr-dir-ico { color: var(--brass); }
+.rr-dir-btn.is-secret .rr-dir-ico { color: var(--sky); }
+.rr-dir-btn b {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+.rr-dir-btn span:last-child {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--tungsten);
+}
+
+/* End Turn Button */
+.rr-end-turn-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1.5px solid var(--hairline-strong);
+  background: var(--deck-lift);
+  color: var(--chalk);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rr-end-turn-btn.is-primary {
+  background: var(--mint);
+  color: #061A12;
+  border-color: transparent;
+}
+.rr-end-turn-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* --- Private Secret Notebook --------------------------------------------- */
+
+.rr-notebook {
+  border-radius: 11px;
+  border: 1.5px solid rgba(82, 168, 255, 0.42);
+  background: var(--deck);
+  overflow: hidden;
+}
+.rr-notebook.is-shielded { background: var(--obsidian); }
+.rr-notebook-head {
+  width: 100%;
+  border: 0;
+  background: rgba(82, 168, 255, 0.1);
+  color: var(--chalk);
+  padding: 9px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: left;
 }
 .rr-shutter-tag {
   font-family: var(--font-mono);
@@ -284,158 +562,129 @@
   background: rgba(230, 168, 58, 0.16);
   color: var(--brass);
   border: 1px solid var(--line-spot);
+  white-space: nowrap;
 }
-.rr-peek-val {
+.rr-notebook-masked {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--tungsten);
+  text-align: center;
+}
+.rr-note-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rr-note-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--chalk);
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--obsidian);
+  border-left: 3px solid var(--sky);
+}
+.rr-note-row.is-live { border-left-color: var(--crimson); }
+.rr-note-row.is-blank { border-left-color: var(--mint); }
+.rr-note-row.is-gold { border-left-color: var(--brass); }
+.rr-note-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--sky);
+  white-space: nowrap;
+}
+.rr-note-row.is-live .rr-note-badge { color: var(--crimson); }
+.rr-note-row.is-blank .rr-note-badge { color: var(--mint); }
+.rr-note-row.is-gold .rr-note-badge { color: var(--brass); }
+
+/* --- Firing Panel -------------------------------------------------------- */
+
+.rr-fire-hero {
+  padding: 20px 16px;
+  border-radius: 12px;
+  background: var(--deck);
+  border: 1.5px solid var(--line-flame);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rr-fire-hero.is-me {
+  background: rgba(224, 60, 49, 0.18);
+  border-color: var(--crimson);
+  box-shadow: 0 0 24px rgba(224, 60, 49, 0.25);
+}
+.rr-fire-hero h2 {
+  margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 32px;
-  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--chalk);
   line-height: 1;
 }
-.rr-peek-card.is-live .rr-peek-val { color: var(--crimson); }
-.rr-peek-card.is-blank .rr-peek-val { color: var(--mint); }
-.rr-peek-masked {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--chalk);
-  padding: 4px 0;
-}
-.rr-peek-card p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--tungsten);
-}
+.rr-fire-hero p { margin: 0; font-size: 13px; color: var(--tungsten); }
 
-/* --- Giant PULL TRIGGER Hardware Button ---------------------------------- */
-
-.rr-turn-panel {
+.rr-shot-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
 }
-.rr-pull-btn {
-  position: relative;
-  width: 100%;
-  min-height: 192px;
-  border-radius: 14px;
-  border: 2px solid var(--crimson);
-  background: linear-gradient(180deg, #251311 0%, #150C0B 100%);
-  color: var(--chalk);
-  display: flex;
-  flex-direction: column;
+.rr-shot-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 22px 18px 26px;
-  cursor: pointer;
-  touch-action: manipulation;
-  box-shadow:
-    0 6px 0 #7E1D17,
-    0 18px 34px rgba(0, 0, 0, 0.55);
-  transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.15s;
-}
-.rr-pull-btn:active:not(:disabled) {
-  transform: translateY(4px);
-  box-shadow: 0 2px 0 #7E1D17, 0 8px 18px rgba(0, 0, 0, 0.45);
-}
-.rr-pull-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-  box-shadow: none;
-  transform: none;
-}
-.rr-pull-ring {
-  position: absolute;
-  inset: 9px;
+  gap: 8px;
+  padding: 9px 11px;
   border-radius: 9px;
-  border: 1px solid rgba(224, 60, 49, 0.38);
-  pointer-events: none;
+  background: var(--deck);
+  border: 1px solid var(--hairline);
 }
-.rr-pull-kicker {
+.rr-shot-row.is-live {
+  border-color: var(--line-flame);
+  background: rgba(224, 60, 49, 0.12);
+}
+.rr-shot-row.is-blank {
+  border-color: rgba(47, 179, 126, 0.45);
+}
+.rr-shot-row.is-you { box-shadow: inset 3px 0 0 var(--brass); }
+.rr-shot-ch {
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--obsidian);
   color: var(--brass);
 }
-.rr-pull-main {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: clamp(36px, 11vw, 48px);
-  line-height: 0.94;
-  letter-spacing: 0.04em;
+.rr-shot-row b {
+  font-size: 13.5px;
   color: var(--chalk);
-}
-.rr-pull-sub {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--tungsten);
-}
-
-/* --- Compact Tactical Bar (1× Peek, 1× Spin, 1× Pass) -------------------- */
-
-.rr-tactics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.rr-tac-btn {
-  touch-action: manipulation;
-  min-height: 68px;
-  padding: 10px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--line-spot);
-  background: var(--deck);
-  color: var(--chalk);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  cursor: pointer;
-}
-.rr-tac-btn b {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 19px;
-  letter-spacing: 0.04em;
-  color: var(--brass);
-  line-height: 1;
-}
-.rr-tac-btn span {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--tungsten);
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rr-tac-btn.danger { border-color: var(--line-flame); }
-.rr-tac-btn.danger b { color: var(--danger-text); }
-.rr-tac-btn:active:not(:disabled) { transform: translateY(1px); }
-.rr-tac-btn:disabled,
-.rr-tac-btn.used {
-  opacity: 0.42;
-  border-color: var(--hairline);
-  background: var(--obsidian);
-  cursor: default;
+.rr-shot-res {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
 }
-.rr-tac-btn.used b { color: var(--dim); text-decoration: line-through; }
+.rr-shot-row.is-live .rr-shot-res { color: var(--crimson); }
+.rr-shot-row.is-blank .rr-shot-res { color: var(--mint); }
 
 /* --- Waiting & Eliminated Panels ----------------------------------------- */
 
-.rr-wait-panel,
-.rr-dead-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .rr-eyes-card {
-  padding: 24px 18px;
+  padding: 22px 16px;
   border-radius: 12px;
   background: var(--deck);
   border: 1px solid var(--hairline-strong);
@@ -452,7 +701,7 @@
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 32px;
+  font-size: 30px;
   text-transform: uppercase;
   color: var(--chalk);
   line-height: 1;
@@ -470,7 +719,7 @@
   background: var(--obsidian);
   border: 1px dashed rgba(224, 60, 49, 0.35);
   text-align: center;
-  opacity: 0.72;
+  opacity: 0.78;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -496,11 +745,7 @@
   text-decoration: line-through;
   text-decoration-color: var(--crimson);
 }
-.rr-dead-card p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--tungsten);
-}
+.rr-dead-card p { margin: 0; font-size: 13px; color: var(--tungsten); }
 .rr-dead-tv { font-weight: 700; color: var(--chalk); }
 
 /* --- Dealing Screen ------------------------------------------------------ */
@@ -519,7 +764,7 @@
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 40px;
+  font-size: 38px;
   line-height: 0.95;
   text-transform: uppercase;
   color: var(--chalk);
@@ -534,7 +779,7 @@
 }
 .rr-draw-card {
   width: min(100%, 260px);
-  padding: 28px 18px;
+  padding: 26px 18px;
   border-radius: 14px;
   border: 2px solid var(--brass);
   background: var(--deck);
@@ -582,6 +827,17 @@
   font-weight: 800;
   font-size: 64px;
   line-height: 0.95;
+  color: var(--brass);
+}
+.rr-seat-ch-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(230, 168, 58, 0.16);
+  border: 1px solid var(--line-spot);
   color: var(--brass);
 }
 .rr-seat-reveal p { margin: 0; font-size: 12px; color: var(--tungsten); }
@@ -794,7 +1050,4 @@
   font-size: 12.5px;
   line-height: 1.48;
   color: var(--tungsten);
-}
-:root[data-theme='light'] .rr-pull-btn {
-  background: linear-gradient(180deg, #FFF5F4 0%, #FBEAE8 100%);
 }

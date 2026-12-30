@@ -74,8 +74,8 @@ export const GAME_FLASHCARDS = {
   'russian-roulette': [
     {
       tag: '1 · THE GOAL',
-      title: 'Survive the spinning gun',
-      body: 'Take turns pulling the trigger. About one in three chambers holds a live bullet.',
+      title: 'Outsmart the spinning gun',
+      body: 'Sit around the gun with one chamber per player. Six or more players load 2 bullets; five or fewer load 1.',
       tone: 'flame',
       scene: `
         <div class="fc-scene fc-rr-cyl">
@@ -90,41 +90,41 @@ export const GAME_FLASHCARDS = {
             <circle cx="29" cy="42" r="13" fill="#0C0B0A" stroke="#5A534A" stroke-width="2"/>
           </svg>
           <div class="fc-cyl-legend">
-            <span class="fc-dot-pill is-red">● 2 LIVE ROUNDS</span>
-            <span class="fc-dot-pill">○ 4 EMPTY SLOTS</span>
+            <span class="fc-dot-pill is-red">● 6+ ALIVE: 2 BULLETS</span>
+            <span class="fc-dot-pill">○ ≤5 ALIVE: 1 BULLET</span>
           </div>
         </div>`,
     },
     {
       tag: '2 · WHAT YOU DO',
-      title: 'Pull on your turn',
-      body: 'Tap Pull Trigger on your phone. Click means you live (+1 point). Bang means you are out.',
+      title: 'Peek, rotate, or move bullets',
+      body: 'Take turns from #1 to #N and back. Use 1 Open move and 1 Secret move to peek, rotate, or slide a bullet.',
       tone: 'spot',
       scene: `
-        <div class="fc-scene fc-rr-pull">
-          <div class="fc-mock-btn is-crimson">PULL TRIGGER</div>
-          <div class="fc-split-outcomes">
-            <span class="fc-pill is-mint">CLICK · SAFE +1</span>
-            <span class="fc-pill is-flame">BANG · OUT</span>
-          </div>
+        <div class="fc-scene fc-trio">
+          <div class="fc-token-card is-sky"><b>PEEK</b><span>Check 1–2 slots</span><em>OPEN/SECRET</em></div>
+          <div class="fc-token-card is-spot"><b>ROTATE</b><span>Spin 1 step</span><em>CW / CCW</em></div>
+          <div class="fc-token-card is-mint"><b>SHIFT</b><span>Slide 1 bullet</span><em>LEFT / RIGHT</em></div>
         </div>`,
     },
     {
       tag: '3 · THE TWIST',
-      title: 'Three tricks to save yourself',
-      body: 'Once per game, you can Peek at the next shot, Spin the gun, or Pass it to a friend.',
+      title: 'Buy extra moves in secret',
+      body: 'Spend 1 point for an extra Open move, or 2 points for a silent Secret move. Costs come off at the end.',
       tone: 'sky',
       scene: `
-        <div class="fc-scene fc-trio">
-          <div class="fc-token-card is-sky"><b>PEEK</b><span>See next shot</span><em>1×</em></div>
-          <div class="fc-token-card is-spot"><b>SPIN</b><span>Shuffle bullets</span><em>1×</em></div>
-          <div class="fc-token-card is-mint"><b>PASS</b><span>Skip your turn</span><em>1×</em></div>
+        <div class="fc-scene fc-rr-pull">
+          <div class="fc-split-outcomes">
+            <span class="fc-pill is-mint">+1 OPEN · 1 PT (PUBLIC)</span>
+            <span class="fc-pill is-flame">+1 SECRET · 2 PTS (SILENT)</span>
+          </div>
+          <div class="fc-caption-pill">SNAKE ORDER: #1 → #N → #1</div>
         </div>`,
     },
     {
       tag: '4 · HOW YOU WIN',
-      title: 'Be the last one standing',
-      body: 'Outlast everyone else at the table. The last player alive wins the game.',
+      title: 'Survive clockwise firing',
+      body: 'When turns end, the Host fires clockwise from #1 to #N. Dodge live bullets and be the last player standing.',
       tone: 'mint',
       scene: `
         <div class="fc-scene fc-ring">

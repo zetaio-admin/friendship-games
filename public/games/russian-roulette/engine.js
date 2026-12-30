@@ -1,42 +1,47 @@
-// Russian Roulette — pure rules engine (no I/O, deterministic given inputs).
-// Designed for 6+ players on phones + a shared TV screen (no upper limit).
+// Russian Roulette — Cylinder Strategy Engine (no I/O, deterministic given inputs).
+// Playable by 3–12 players around a circular seated revolver table on phones + TV.
 //
-// Core loop:
-//   1. DEALING: each player privately draws a seat number 1..N (sets clockwise
-//      seating order around the table and final tiebreak).
-//   2. ROUND START: a fresh revolver cylinder is loaded with `alive.length`
-//      chambers and `bulletCountFor(alive.length)` live rounds (~33%), shuffled
-//      secretly server-side. Starting seat rotates clockwise each round so
-//      Seat #1 does not always shoot first.
-//   3. TURN (current alive actor):
-//      - pull: fire the current chamber. Blank → survive (+1 Nerve Point),
-//        pass clockwise. Live → BANG! Immediate elimination.
-//      - peek (1×/game, Tactical mode): privately inspect the current chamber
-//        ('live' | 'blank'). Emits only a faint anonymous public event.
-//      - spin (1×/game, Tactical mode): shuffle all remaining unfired chambers
-//        in place. Clears any active peek; does not end the turn.
-//      - pass (1×/game, Tactical mode): hand the loaded revolver immediately
-//        to the next alive player clockwise without firing.
-//   4. ROUND END / GAME END:
-//      - If <= 1 alive player remains after any shot → game ends immediately.
-//      - Else if all live bullets in this round's cylinder have been fired
-//        (or all chambers fired) → round ends (`step: 'round_end'`,
-//        `awaitingNextRound: true`) and waits for the Host to start the next
-//        round.
-//   5. RANKING & PAYOUT:
-//      - Alive survivor(s) 1st, then eliminated players in reverse elimination
-//        order → Nerve Points descending → lower seat number ascending.
-//      - Game-night payout: 1st +4, 2nd +2, 3rd +1, second-last −1, last −2.
+// Core rules:
+//   • Draw: players privately draw turn/seat order #1..#N.
+//   • Cylinder & Bullets (each round):
+//       - Chambers = M (number of surviving players), labeled A..alphabetical M.
+//       - Bullet count: 6+ alive → 2 live bullets (2 die); <= 5 alive → 1 live bullet (1 dies).
+//       - Start of each round: Chamber A points at alive seat 1, Chamber B at seat 2, ..., M at seat M.
+//   • Snake-Order Modification Phase (#1 → #N, then #N → #1):
+//       - Alive players take turns in draw order #1..#N, then immediately reverse #N..#1.
+//       - Each round, every alive player gets 1 free OPEN move + 1 free SECRET move.
+//       - Players may purchase extra moves on their turn from their cumulative game-night points:
+//           * Extra OPEN move: 1 point (announced publicly to the table)
+//           * Extra SECRET move: 2 points (NEVER announced; invisible to other players)
+//         All spent points are deducted ONLY at end-of-game settlement so nobody can spot
+//         who bought secret moves mid-game.
+//       - Move types (each playable Open or Secret):
+//           1) PEEK: inspect 2 chambers when 2 bullets are loaded, or 1 chamber when 1 bullet is loaded.
+//              Open peek reveals contents publicly; Secret peek shows ONLY on actor's phone.
+//           2) ROTATE: rotate the cylinder 1 step clockwise ('cw') or anticlockwise ('ccw').
+//              Open rotate spins visibly on TV; Secret rotate shifts true alignment silently.
+//           3) MOVE BULLET: attempt to shift a live bullet 1 chamber left ('left'/ccw) or right ('right'/cw)
+//              from a chosen chamber. Open move announces result; Secret move updates silently & logs privately.
+//   • Clockwise Host-Clicked Firing Phase (#1 → #N):
+//       - After Pass 1 & Pass 2 complete, the Host clicks to fire clockwise from alive seat #1 to #N.
+//       - Each shot reveals the true chamber letter aligned with that seat:
+//           * BLANK → Click! Player survives (+1 survival point).
+//           * LIVE → BANG! Player is eliminated.
+//       - Survivors continue to the next round with a smaller cylinder until 1 survivor remains.
+//   • Ranking & Settlement:
+//       - Survivors first, then eliminated players in reverse elimination order → survival clicks → lower draw.
+//       - Payout: 1st +4, 2nd +2, 3rd +1, second-last −1, last −2, MINUS all open/secret move points spent.
 
-export const MIN_PLAYERS = 6;
-export const MAX_PLAYERS = Infinity;
+export const MIN_PLAYERS = 3;
+export const MAX_PLAYERS = 12;
 
-export const TURN_SECONDS_CHOICES = Object.freeze([15, 25, 35, 45]);
-export const TACTICS_CHOICES = Object.freeze([0, 1]);
+export const EXTRA_OPEN_COST = 1;
+export const EXTRA_SECRET_COST = 2;
+
+export const TURN_SECONDS_CHOICES = Object.freeze([20, 35, 45, 60]);
 
 export const DEFAULTS = Object.freeze({
-  turnSeconds: 25,
-  tactics: 1,
+  turnSeconds: 35,
 });
 
 export const POINTS_PAYOUT = Object.freeze({
@@ -47,11 +52,16 @@ export const POINTS_PAYOUT = Object.freeze({
   last: -2,
 });
 
-/** Live bullet scaling (~33% of active players, always >= 1). */
-export function bulletCountFor(playerCount) {
-  const n = Number(playerCount);
-  if (!Number.isFinite(n) || n <= 0) return 1;
-  return Math.max(1, Math.round(n / 3));
+export function chamberLabel(index) {
+  const i = Math.max(0, Math.min(25, Math.trunc(Number(index) || 0)));
+  return String.fromCharCode(65 + i); // A..Z
+}
+
+/** Exact bullet scaling: 6+ alive → 2 bullets; 2–5 alive → 1 bullet. */
+export function bulletCountFor(aliveCount) {
+  const n = Number(aliveCount);
+  if (!Number.isFinite(n) || n <= 1) return 0;
+  return n >= 6 ? 2 : 1;
 }
 
 export function payoutFor(rank, totalPlayers) {
@@ -70,40 +80,30 @@ const fail = (error) => ({ ok: false, error });
 export const meta = {
   id: 'russian-roulette',
   title: 'Russian Roulette',
-  tagline: 'One cylinder. Live rounds inside. Pull, peek, spin, or pass.',
+  tagline: 'Peek, rotate, or move bullets openly or in secret — then fire clockwise around the table.',
   description:
-    'A high-tension elimination table for 6+ players. Each round loads a revolver cylinder with one chamber per survivor and ~33% live rounds. Survive blank pulls for Nerve Points, spend your once-per-game Peek, Spin, and Pass tokens wisely, and be the last player standing.',
+    'A strategic cylinder game for 3–12 players seated around a central revolver. Each round loads one chamber per survivor (2 bullets for 6+, 1 bullet for 5 or fewer). Take turns #1→#N and back #N→#1 modifying or peeking the chambers openly or in secret before the Host fires clockwise.',
   minPlayers: MIN_PLAYERS,
-  maxPlayers: null,
-  playersLabel: '6+ players',
-  durationLabel: '10–25 min',
+  maxPlayers: MAX_PLAYERS,
+  playersLabel: '3–12 players',
+  durationLabel: '15–30 min',
   accent: '#E03C31',
   tournament: {
-    idealBatchSize: 8,
-    maxBatchSize: 10,
-    minBatchSize: 6,
+    idealBatchSize: 6,
+    maxBatchSize: 8,
+    minBatchSize: 3,
   },
   optionDefs: [
     {
       key: 'turnSeconds',
-      label: 'Turn timer',
+      label: 'Turn timer (per move)',
       type: 'select',
       default: DEFAULTS.turnSeconds,
       choices: [
-        { value: 15, label: '15 seconds (blitz)' },
-        { value: 25, label: '25 seconds (standard)' },
-        { value: 35, label: '35 seconds' },
-        { value: 45, label: '45 seconds (tactical)' },
-      ],
-    },
-    {
-      key: 'tactics',
-      label: 'Mode',
-      type: 'select',
-      default: DEFAULTS.tactics,
-      choices: [
-        { value: 1, label: 'Tactical (1× Peek, 1× Pass, 1× Spin)' },
-        { value: 0, label: 'Classic (Pull only)' },
+        { value: 20, label: '20 seconds (blitz)' },
+        { value: 35, label: '35 seconds (default)' },
+        { value: 45, label: '45 seconds' },
+        { value: 60, label: '60 seconds (deep strategy)' },
       ],
     },
   ],
@@ -114,25 +114,16 @@ export const meta = {
 // ---------------------------------------------------------------------------
 
 function normalizeOptions(options = {}) {
-  const pick = (value, choices, fallback) => {
-    const n = Number(value);
-    return choices.includes(n) ? n : fallback;
-  };
-  const turnSeconds = pick(options.turnSeconds, TURN_SECONDS_CHOICES, DEFAULTS.turnSeconds);
-  const tactics = pick(options.tactics, TACTICS_CHOICES, DEFAULTS.tactics);
-  return {
-    turnSeconds,
-    turnMs: turnSeconds * 1000,
-    tactics,
-  };
+  const n = Number(options.turnSeconds);
+  const turnSeconds = TURN_SECONDS_CHOICES.includes(n) ? n : DEFAULTS.turnSeconds;
+  return { turnSeconds, turnMs: turnSeconds * 1000 };
 }
 
 function nextRandom(state, explicitRng) {
   if (typeof explicitRng === 'function') return explicitRng();
-  // Mulberry32 step persisted as a plain 32-bit unsigned integer on state.
   let t = (state.rngSeed = ((state.rngSeed >>> 0) + 0x6d2b79f5) >>> 0);
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  t = Math.imul(t ^ (t >>> 15), 1 | t);
+  t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
@@ -148,7 +139,7 @@ function shuffle(arr, rng = Math.random) {
 function pushEvent(state, ev, ts = Date.now()) {
   const e = { id: ++state.seq, ts, ...ev };
   state.events.push(e);
-  if (state.events.length > 320) state.events.splice(0, state.events.length - 320);
+  if (state.events.length > 360) state.events.splice(0, state.events.length - 360);
   return e;
 }
 
@@ -164,32 +155,35 @@ function alivePlayers(state) {
   return allPlayers(state).filter((p) => p.alive && !p.excluded);
 }
 
-function nextAliveAfter(state, fromId) {
-  const alive = alivePlayers(state);
-  if (!alive.length) return null;
-  const from = state.players?.[fromId];
-  if (!from) return alive[0];
-  const higher = alive.find((p) => p.number > from.number);
-  return higher || alive[0];
+function modWrap(val, m) {
+  return ((val % m) + m) % m;
 }
 
-function countRemainingBullets(state) {
-  if (!Array.isArray(state.cylinder)) return 0;
-  let count = 0;
-  for (let i = state.chamberIndex; i < state.cylinder.length; i++) {
-    if (state.cylinder[i] === 'live') count += 1;
-  }
-  return count;
+/**
+ * Given `aliveSeats` of length M and `rotationOffset`:
+ * At offset 0, Chamber A (0) points at seat 0, B (1) at seat 1, ..., M-1 at seat M-1.
+ * Rotating 1 step CW (`rotationOffset + 1`) shifts Chamber A to seat 1, B to seat 2, etc.
+ * Therefore the chamber currently pointing at `seatIdx` is `(seatIdx - rotationOffset) mod M`.
+ */
+export function chamberForSeat(seatIdx, rotationOffset, chamberCount) {
+  if (!chamberCount || chamberCount <= 0) return 0;
+  return modWrap(seatIdx - rotationOffset, chamberCount);
 }
 
-function remainingChambersCount(state) {
-  if (!Array.isArray(state.cylinder)) return 0;
-  return Math.max(0, state.cylinder.length - state.chamberIndex);
+/** Which alive seat index is currently pointed at by `chamberIdx`. */
+export function seatForChamber(chamberIdx, rotationOffset, chamberCount) {
+  if (!chamberCount || chamberCount <= 0) return 0;
+  return modWrap(chamberIdx + rotationOffset, chamberCount);
 }
 
-function oddsPercentOf(remainingBullets, remainingChambers) {
-  if (!remainingChambers || remainingChambers <= 0) return 0;
-  return Math.round((remainingBullets / remainingChambers) * 100);
+function availableGamePoints(player) {
+  return Math.max(0, (player.startingSessionPoints || 0) - (player.spentPoints || 0));
+}
+
+function appendSecretNote(player, entry) {
+  if (!Array.isArray(player.secretLog)) player.secretLog = [];
+  player.secretLog.push(entry);
+  if (player.secretLog.length > 40) player.secretLog.splice(0, player.secretLog.length - 40);
 }
 
 // ---------------------------------------------------------------------------
@@ -200,6 +194,9 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   const n = players.length;
   if (!Number.isInteger(n) || n < MIN_PLAYERS) {
     throw new Error(`Player count must be at least ${MIN_PLAYERS}.`);
+  }
+  if (n > MAX_PLAYERS) {
+    throw new Error(`Russian Roulette supports at most ${MAX_PLAYERS} players per table.`);
   }
   const opts = normalizeOptions(options);
   const seatNumbers = shuffle(
@@ -215,29 +212,36 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     endedAt: null,
     ended: false,
     round: 0,
-    step: 'idle', // idle | turn | round_end | ended
+    step: 'idle', // idle | modify | firing | round_end | ended
     roundMs: opts.turnMs,
     rngSeed,
     options: {
       turnSeconds: opts.turnSeconds,
       turnMs: opts.turnMs,
-      tactics: opts.tactics,
     },
     durations: { turn: opts.turnMs },
     timer: { endsAt: null, remainingMs: null, paused: false },
     order: [],
     players: {},
-    cylinder: [],
-    cylinderFired: [],
-    cylinderShots: [],
-    chamberIndex: 0,
+    // Per-round cylinder state
+    roundSeats: [], // ordered alive playerIds for this round (length M)
+    chambers: [], // length M: 'live' | 'blank' (TRUE server-side chamber contents)
+    publicKnownChambers: [], // length M: null | 'live' | 'blank' | 'uncertain' (ONLY from OPEN actions)
+    rotationOffset: 0, // TRUE clockwise rotation steps (0..M-1)
+    publicRotationOffset: 0, // Displayed clockwise rotation from OPEN spins only (syncs to true on firing)
+    secretChangesCount: 0, // Count of secret modifications this round (never reveals type)
     bulletsLoaded: 0,
     bulletsFired: 0,
-    lastRoundStarterNumber: null,
+    // Snake turn schedule (#1→#N then #N→#1)
+    turnSchedule: [], // [{ playerId, pass: 1 | 2 }]
+    turnCursor: 0,
     currentPlayerId: null,
+    currentTurnActed: false,
     turnSeq: 0,
-    turnPeek: null,
-    turnPeeked: false,
+    // Firing phase (#1 → #N at host click)
+    firingIndex: 0,
+    firingResults: [], // [{ seatIdx, playerId, playerName, playerNumber, chamberIdx, chamberLabel, outcome }]
+    // Elimination & history
     eliminatedSeq: 0,
     roundDeaths: [],
     lastRoundSummary: null,
@@ -250,24 +254,30 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
   };
 
   players.forEach((pl, i) => {
+    const startPts = Number.isFinite(Number(pl.sessionPoints)) ? Math.max(0, Math.trunc(Number(pl.sessionPoints))) : 0;
     state.players[pl.id] = {
       id: pl.id,
       name: pl.name,
-      number: seatNumbers[i],
+      number: seatNumbers[i], // 1..N clockwise seat order
       alive: true,
       excluded: false,
       deathRound: null,
       eliminatedOrder: null,
-      nerve: 0,
-      blanksSurvived: 0,
-      shotsTaken: 0,
-      usedPeek: false,
-      usedSpin: false,
-      usedPass: false,
+      survivals: 0, // blank shots survived
+      startingSessionPoints: startPts, // cumulative points entering this game
+      spentPoints: 0, // total spent across open + secret extra moves (deducted at game end)
+      spentOpenPoints: 0,
+      spentSecretPoints: 0,
+      // Per-round move allowances (reset every round)
+      openMovesLeft: 0,
+      secretMovesLeft: 0,
+      extraOpenBought: 0,
+      extraSecretBought: 0,
+      // Private actor-only notebook (never exposed publicly)
+      secretLog: [],
     };
   });
 
-  // Sort seating order clockwise by drawn seat number (1..N).
   state.order = Object.values(state.players)
     .sort((a, b) => a.number - b.number)
     .map((p) => p.id);
@@ -276,7 +286,7 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
 }
 
 // ---------------------------------------------------------------------------
-// Round & Turn Lifecycle
+// Round Lifecycle
 // ---------------------------------------------------------------------------
 
 function startRound(state, roundNum, now, explicitRng) {
@@ -286,38 +296,47 @@ function startRound(state, roundNum, now, explicitRng) {
     return;
   }
 
-  const chambers = alive.length;
-  const bullets = Math.min(chambers - 1, bulletCountFor(chambers));
-  const raw = [
-    ...Array(bullets).fill('live'),
-    ...Array(chambers - bullets).fill('blank'),
-  ];
-  const cylinder = shuffle(raw, () => nextRandom(state, explicitRng));
+  const m = alive.length;
+  const bullets = Math.min(m - 1, bulletCountFor(m));
+  const raw = [...Array(bullets).fill('live'), ...Array(m - bullets).fill('blank')];
+  const chambers = shuffle(raw, () => nextRandom(state, explicitRng));
+  const roundSeats = alive.map((p) => p.id);
 
-  // Rotate starting seat clockwise each new round so Seat #1 doesn't always go first.
-  let starter;
-  if (roundNum === 1 || state.lastRoundStarterNumber == null) {
-    starter = alive[0];
-  } else {
-    starter = alive.find((p) => p.number > state.lastRoundStarterNumber) || alive[0];
+  // Snake turn order: Pass 1 (#1 → #N) then Pass 2 (#N → #1)
+  const pass1 = roundSeats.map((playerId) => ({ playerId, pass: 1 }));
+  const pass2 = roundSeats
+    .slice()
+    .reverse()
+    .map((playerId) => ({ playerId, pass: 2 }));
+
+  for (const p of alive) {
+    p.openMovesLeft = 1;
+    p.secretMovesLeft = 1;
+    p.extraOpenBought = 0;
+    p.extraSecretBought = 0;
+    p.secretLog = [];
   }
-  state.lastRoundStarterNumber = starter.number;
 
   state.round = roundNum;
-  state.step = 'turn';
+  state.step = 'modify';
   state.awaitingNextRound = false;
   state.awaitingRound = null;
-  state.cylinder = cylinder;
-  state.cylinderFired = Array(chambers).fill(null);
-  state.cylinderShots = Array(chambers).fill(null);
-  state.chamberIndex = 0;
+  state.roundSeats = roundSeats;
+  state.chambers = chambers;
+  state.publicKnownChambers = Array(m).fill(null);
+  state.rotationOffset = 0;
+  state.publicRotationOffset = 0;
+  state.secretChangesCount = 0;
   state.bulletsLoaded = bullets;
   state.bulletsFired = 0;
-  state.roundDeaths = [];
-  state.currentPlayerId = starter.id;
+  state.turnSchedule = [...pass1, ...pass2];
+  state.turnCursor = 0;
+  state.currentPlayerId = state.turnSchedule[0]?.playerId || null;
+  state.currentTurnActed = false;
   state.turnSeq = (state.turnSeq || 0) + 1;
-  state.turnPeek = null;
-  state.turnPeeked = false;
+  state.firingIndex = 0;
+  state.firingResults = [];
+  state.roundDeaths = [];
   state.roundMs = state.options.turnMs;
   state.timer = {
     endsAt: now + state.options.turnMs,
@@ -330,13 +349,13 @@ function startRound(state, roundNum, now, explicitRng) {
     {
       type: 'round_started',
       round: roundNum,
-      chambers,
+      chambers: m,
       bullets,
-      aliveCount: alive.length,
-      starterId: starter.id,
-      starterName: starter.name,
-      starterNumber: starter.number,
-      oddsPercent: oddsPercentOf(bullets, chambers),
+      aliveCount: m,
+      peekCount: bullets,
+      starterId: roundSeats[0],
+      starterName: state.players[roundSeats[0]].name,
+      starterNumber: state.players[roundSeats[0]].number,
     },
     now,
   );
@@ -349,16 +368,27 @@ export function beginRound1(state, now = Date.now(), explicitRng) {
   startRound(state, 1, now, explicitRng);
 }
 
-function advanceTurn(state, fromId, now) {
-  const next = nextAliveAfter(state, fromId);
-  if (!next) {
-    endGame(state, now);
+function advanceModifyTurn(state, now) {
+  state.turnCursor += 1;
+  // Skip any player who was excluded mid-round
+  while (
+    state.turnCursor < state.turnSchedule.length &&
+    (!state.players[state.turnSchedule[state.turnCursor].playerId] ||
+      !state.players[state.turnSchedule[state.turnCursor].playerId].alive ||
+      state.players[state.turnSchedule[state.turnCursor].playerId].excluded)
+  ) {
+    state.turnCursor += 1;
+  }
+
+  if (state.turnCursor >= state.turnSchedule.length) {
+    enterFiringPhase(state, now);
     return;
   }
-  state.currentPlayerId = next.id;
+
+  const nextSlot = state.turnSchedule[state.turnCursor];
+  state.currentPlayerId = nextSlot.playerId;
+  state.currentTurnActed = false;
   state.turnSeq = (state.turnSeq || 0) + 1;
-  state.turnPeek = null;
-  state.turnPeeked = false;
   state.roundMs = state.options.turnMs;
   state.timer = {
     endsAt: now + state.options.turnMs,
@@ -367,26 +397,140 @@ function advanceTurn(state, fromId, now) {
   };
 }
 
-function finishRound(state, now) {
-  const alive = alivePlayers(state);
-  if (alive.length <= 1) {
-    endGame(state, now);
-    return;
-  }
-
-  state.step = 'round_end';
-  state.awaitingNextRound = true;
-  state.awaitingRound = state.round + 1;
+function enterFiringPhase(state, now) {
+  state.step = 'firing';
   state.currentPlayerId = null;
-  state.turnPeek = null;
-  state.turnPeeked = false;
+  state.currentTurnActed = false;
+  state.firingIndex = 0;
+  state.firingResults = [];
+  // Reveal the true cylinder alignment as the revolver locks in for firing!
+  state.publicRotationOffset = state.rotationOffset;
   state.timer = { endsAt: null, remainingMs: null, paused: false };
   state.roundMs = 0;
 
+  const firstSeatId = state.roundSeats[0];
+  const firstPlayer = state.players[firstSeatId];
+  pushEvent(
+    state,
+    {
+      type: 'firing_started',
+      round: state.round,
+      chambers: state.chambers.length,
+      bullets: state.bulletsLoaded,
+      rotationOffset: state.rotationOffset,
+      firstTargetId: firstSeatId || null,
+      firstTargetName: firstPlayer?.name || '',
+      firstTargetNumber: firstPlayer?.number || 1,
+    },
+    now,
+  );
+}
+
+function executeNextHostShot(state, now) {
+  if (state.step !== 'firing') return fail('The revolver is not in the firing phase.');
+  const m = state.roundSeats.length;
+  // Advance past any excluded seat
+  while (
+    state.firingIndex < m &&
+    (!state.players[state.roundSeats[state.firingIndex]] || state.players[state.roundSeats[state.firingIndex]].excluded)
+  ) {
+    state.firingIndex += 1;
+  }
+  if (state.firingIndex >= m) {
+    finishRound(state, now);
+    return ok({ roundEnded: true });
+  }
+
+  const seatIdx = state.firingIndex;
+  const targetId = state.roundSeats[seatIdx];
+  const target = state.players[targetId];
+  const chIdx = chamberForSeat(seatIdx, state.rotationOffset, m);
+  const label = chamberLabel(chIdx);
+  const outcome = state.chambers[chIdx];
+  state.publicKnownChambers[chIdx] = outcome;
+
+  const shotRec = {
+    seatIdx,
+    playerId: target.id,
+    playerName: target.name,
+    playerNumber: target.number,
+    chamberIdx: chIdx,
+    chamberLabel: label,
+    outcome,
+  };
+  state.firingResults.push(shotRec);
+  state.firingIndex += 1;
+
+  if (outcome === 'blank') {
+    target.survivals += 1;
+    pushEvent(
+      state,
+      {
+        type: 'shot_blank',
+        round: state.round,
+        seatIdx,
+        chamberIdx: chIdx,
+        chamberLabel: label,
+        actorId: target.id,
+        actorName: target.name,
+        actorNumber: target.number,
+        survivals: target.survivals,
+      },
+      now,
+    );
+  } else {
+    target.alive = false;
+    target.deathRound = state.round;
+    target.eliminatedOrder = ++state.eliminatedSeq;
+    state.bulletsFired += 1;
+    state.roundDeaths.push({ id: target.id, name: target.name, number: target.number, chamberLabel: label });
+    const aliveAfter = alivePlayers(state);
+    pushEvent(
+      state,
+      {
+        type: 'shot_live',
+        round: state.round,
+        seatIdx,
+        chamberIdx: chIdx,
+        chamberLabel: label,
+        actorId: target.id,
+        actorName: target.name,
+        actorNumber: target.number,
+        aliveRemaining: aliveAfter.length,
+      },
+      now,
+    );
+  }
+
+  // Check if firing is complete (all seats #1..#N fired)
+  let nextIdx = state.firingIndex;
+  while (
+    nextIdx < m &&
+    (!state.players[state.roundSeats[nextIdx]] || state.players[state.roundSeats[nextIdx]].excluded)
+  ) {
+    nextIdx += 1;
+  }
+  state.firingIndex = nextIdx;
+
+  if (state.firingIndex >= m) {
+    finishRound(state, now);
+  }
+
+  return ok({
+    outcome,
+    chamberIdx: chIdx,
+    chamberLabel: label,
+    targetId: target.id,
+    targetName: target.name,
+    targetNumber: target.number,
+  });
+}
+
+function finishRound(state, now) {
+  const alive = alivePlayers(state);
   const summary = {
     round: state.round,
-    chambersTotal: state.cylinder.length,
-    chambersFired: state.chamberIndex,
+    chambersTotal: state.chambers.length,
     bulletsLoaded: state.bulletsLoaded,
     bulletsFired: state.bulletsFired,
     eliminated: state.roundDeaths.map((d) => ({ ...d })),
@@ -397,252 +541,383 @@ function finishRound(state, now) {
   state.lastRoundSummary = summary;
   state.rounds.push(summary);
 
-  pushEvent(state, { type: 'round_ended', ...summary }, now);
-}
-
-function executePull(state, actor, now, { auto = false } = {}) {
-  const idx = state.chamberIndex;
-  const outcome = state.cylinder[idx];
-  state.cylinderFired[idx] = outcome;
-  state.cylinderShots[idx] = {
-    index: idx,
-    outcome,
-    playerId: actor.id,
-    playerName: actor.name,
-    number: actor.number,
-    auto: !!auto,
-  };
-  state.chamberIndex = idx + 1;
-  state.turnPeek = null;
-  state.turnPeeked = false;
-  actor.shotsTaken += 1;
-
-  if (outcome === 'blank') {
-    actor.nerve += 1;
-    actor.blanksSurvived += 1;
-    const remChambers = remainingChambersCount(state);
-    const remBullets = countRemainingBullets(state);
-
-    pushEvent(
-      state,
-      {
-        type: 'shot_blank',
-        round: state.round,
-        chamberIndex: idx,
-        totalChambers: state.cylinder.length,
-        remainingChambers: remChambers,
-        remainingBullets: remBullets,
-        oddsPercent: oddsPercentOf(remBullets, remChambers),
-        actorId: actor.id,
-        actorName: actor.name,
-        actorNumber: actor.number,
-        nerve: actor.nerve,
-        auto: !!auto,
-      },
-      now,
-    );
-
-    if (remBullets <= 0 || state.chamberIndex >= state.cylinder.length) {
-      finishRound(state, now);
-    } else {
-      advanceTurn(state, actor.id, now);
-    }
-
-    return ok({ outcome: 'blank', chamberIndex: idx, alive: true, nerve: actor.nerve, auto: !!auto });
-  }
-
-  // LIVE ROUND — BANG!
-  actor.alive = false;
-  actor.deathRound = state.round;
-  actor.eliminatedOrder = ++state.eliminatedSeq;
-  state.bulletsFired += 1;
-  state.roundDeaths.push({ id: actor.id, name: actor.name, number: actor.number });
-
-  const aliveAfter = alivePlayers(state);
-  const remChambers = remainingChambersCount(state);
-  const remBullets = countRemainingBullets(state);
-
-  pushEvent(
-    state,
-    {
-      type: 'shot_live',
-      round: state.round,
-      chamberIndex: idx,
-      totalChambers: state.cylinder.length,
-      remainingChambers: remChambers,
-      remainingBullets: remBullets,
-      oddsPercent: oddsPercentOf(remBullets, remChambers),
-      actorId: actor.id,
-      actorName: actor.name,
-      actorNumber: actor.number,
-      aliveRemaining: aliveAfter.length,
-      auto: !!auto,
-    },
-    now,
-  );
-
-  if (aliveAfter.length <= 1) {
+  if (alive.length <= 1) {
     endGame(state, now);
-  } else if (remBullets <= 0 || state.chamberIndex >= state.cylinder.length) {
-    finishRound(state, now);
-  } else {
-    advanceTurn(state, actor.id, now);
+    return;
   }
 
-  return ok({ outcome: 'live', chamberIndex: idx, alive: false, nerve: actor.nerve, auto: !!auto });
-}
-
-// ---------------------------------------------------------------------------
-// Scoring & Final Result
-// ---------------------------------------------------------------------------
-
-function comparePlayersForRank(a, b) {
-  // 1. Alive survivors beat eliminated players.
-  if (a.alive !== b.alive) return a.alive ? -1 : 1;
-  // 2. Eliminated players ranked in reverse elimination order (later death = higher rank).
-  if (!a.alive && !b.alive) {
-    const oa = a.eliminatedOrder ?? 0;
-    const ob = b.eliminatedOrder ?? 0;
-    if (ob !== oa) return ob - oa;
-  }
-  // 3. Tiebreak: Nerve points descending.
-  if (b.nerve !== a.nerve) return b.nerve - a.nerve;
-  // 4. Final tiebreak: lower seat draw ascending.
-  return a.number - b.number;
-}
-
-export function computeResult(state) {
-  const nonExcluded = activePlayers(state).sort(comparePlayersForRank);
-  const excluded = allPlayers(state)
-    .filter((p) => p.excluded)
-    .sort((a, b) => a.number - b.number);
-
-  const n = nonExcluded.length;
-  const points = {};
-  const players = [];
-
-  nonExcluded.forEach((p, idx) => {
-    const rank = idx + 1;
-    const pts = payoutFor(rank, n);
-    points[p.id] = pts;
-    const nerveTxt = `${p.nerve} nerve`;
-    const statusTxt = p.alive
-      ? `Last standing · ${nerveTxt}`
-      : `Eliminated Rd ${p.deathRound ?? '—'} · ${nerveTxt}`;
-    players.push({
-      id: p.id,
-      name: p.name,
-      number: p.number,
-      alive: p.alive,
-      excluded: false,
-      deathRound: p.deathRound,
-      eliminatedOrder: p.eliminatedOrder,
-      nerve: p.nerve,
-      rank,
-      score: p.nerve,
-      points: pts,
-      detail: statusTxt,
-      team: rank === 1 ? 'champion' : null,
-    });
-  });
-
-  excluded.forEach((p, idx) => {
-    points[p.id] = 0;
-    players.push({
-      id: p.id,
-      name: p.name,
-      number: p.number,
-      alive: false,
-      excluded: true,
-      deathRound: p.deathRound,
-      eliminatedOrder: p.eliminatedOrder,
-      nerve: p.nerve,
-      rank: n + idx + 1,
-      score: p.nerve,
-      points: 0,
-      detail: 'Removed from game',
-      team: null,
-    });
-  });
-
-  const top = players[0] || { id: null, name: 'Nobody', number: 0, nerve: 0, alive: false };
-  const reason = top.alive ? 'last_standing' : 'highest_nerve';
-
-  return {
-    winner: 'champion',
-    winnerId: top.id,
-    winnerName: top.name,
-    winnerLabel: `${top.name} wins Russian Roulette`,
-    headline: `${top.name.toUpperCase()} SURVIVES`,
-    subline: top.alive
-      ? `Last player standing after ${state.round} round${state.round === 1 ? '' : 's'} · ${top.nerve} Nerve Point${top.nerve === 1 ? '' : 's'}`
-      : `Top survivor after ${state.round} round${state.round === 1 ? '' : 's'}`,
-    reason,
-    round: state.round,
-    totalRounds: state.round,
-    players,
-    points,
-  };
-}
-
-function endGame(state, now) {
-  if (state.ended) return;
-  state.ended = true;
-  state.endedAt = now;
-  state.step = 'ended';
-  state.awaitingNextRound = false;
-  state.awaitingRound = null;
+  state.step = 'round_end';
+  state.awaitingNextRound = true;
+  state.awaitingRound = state.round + 1;
   state.currentPlayerId = null;
-  state.turnPeek = null;
-  state.turnPeeked = false;
   state.timer = { endsAt: null, remainingMs: null, paused: false };
   state.roundMs = 0;
 
-  state.result = computeResult(state);
-
-  pushEvent(
-    state,
-    {
-      type: 'game_over',
-      round: state.round,
-      winnerId: state.result.winnerId,
-      winnerName: state.result.winnerName,
-      nerve: state.result.players[0]?.nerve ?? 0,
-    },
-    now,
-  );
+  pushEvent(state, { type: 'round_ended', ...summary }, now);
 }
 
 // ---------------------------------------------------------------------------
-// Timers & Host Actions
+// Player Actions (Modification Phase)
+// ---------------------------------------------------------------------------
+
+function consumeMoveCredit(actor, visibility) {
+  if (visibility === 'open') {
+    if (actor.openMovesLeft <= 0) return fail('You have no open moves left. Buy an extra open move (1 pt) or use a secret move.');
+    actor.openMovesLeft -= 1;
+    return ok();
+  }
+  if (visibility === 'secret') {
+    if (actor.secretMovesLeft <= 0) return fail('You have no secret moves left. Buy an extra secret move (2 pts) or use an open move.');
+    actor.secretMovesLeft -= 1;
+    return ok();
+  }
+  return fail('Visibility must be "open" or "secret".');
+}
+
+export function handleAction(state, playerId, action, now = Date.now()) {
+  if (state.ended) return fail('The game has ended.');
+  if (state.step !== 'modify') return fail('You can only make modifications during the turn phase.');
+  if (state.timer?.paused) return fail('The game is paused.');
+  if (playerId !== state.currentPlayerId) return fail('Wait for your turn.');
+
+  const actor = state.players[playerId];
+  if (!actor || !actor.alive || actor.excluded) return fail('You are no longer active in this game.');
+  if (!action || typeof action !== 'object') return fail('Invalid action.');
+
+  const m = state.chambers.length;
+  const type = String(action.type || '').trim();
+
+  // ---- Buy Extra Open Move (1 pt — publicly announced) ---------------------
+  if (type === 'buy_extra_open') {
+    const avail = availableGamePoints(actor);
+    if (avail < EXTRA_OPEN_COST) {
+      return fail(`You need at least ${EXTRA_OPEN_COST} cumulative game point to buy an extra open move.`);
+    }
+    actor.spentPoints += EXTRA_OPEN_COST;
+    actor.spentOpenPoints += EXTRA_OPEN_COST;
+    actor.extraOpenBought += 1;
+    actor.openMovesLeft += 1;
+    pushEvent(
+      state,
+      {
+        type: 'extra_open_bought',
+        round: state.round,
+        actorId: actor.id,
+        actorName: actor.name,
+        actorNumber: actor.number,
+        cost: EXTRA_OPEN_COST,
+      },
+      now,
+    );
+    return ok({ openMovesLeft: actor.openMovesLeft, cost: EXTRA_OPEN_COST });
+  }
+
+  // ---- Buy Extra Secret Move (2 pts — NEVER announced publicly!) -----------
+  if (type === 'buy_extra_secret') {
+    const avail = availableGamePoints(actor);
+    if (avail < EXTRA_SECRET_COST) {
+      return fail(`You need at least ${EXTRA_SECRET_COST} cumulative game points to buy an extra secret move.`);
+    }
+    actor.spentPoints += EXTRA_SECRET_COST;
+    actor.spentSecretPoints += EXTRA_SECRET_COST;
+    actor.extraSecretBought += 1;
+    actor.secretMovesLeft += 1;
+    appendSecretNote(actor, {
+      id: ++state.seq,
+      round: state.round,
+      kind: 'purchase',
+      text: `Secretly bought +1 secret move (${EXTRA_SECRET_COST} pts deducted at game end).`,
+    });
+    // Intentionally emits NO public event so other players never know!
+    return ok({ secretMovesLeft: actor.secretMovesLeft, cost: EXTRA_SECRET_COST, silent: true });
+  }
+
+  // ---- End Turn / Skip Turn ------------------------------------------------
+  if (type === 'end_turn' || type === 'pass_turn') {
+    const skipped = !state.currentTurnActed;
+    if (skipped) {
+      pushEvent(
+        state,
+        {
+          type: 'turn_skipped',
+          round: state.round,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorNumber: actor.number,
+        },
+        now,
+      );
+    }
+    advanceModifyTurn(state, now);
+    return ok({ endedTurn: true, skipped });
+  }
+
+  const visibility = action.visibility === 'secret' ? 'secret' : action.visibility === 'open' ? 'open' : '';
+  if (!visibility) return fail('Choose Open or Secret for this move.');
+
+  // ---- 1. PEEK CHAMBERS (1 chamber if 1 bullet; 2 chambers if 2 bullets) ---
+  if (type === 'peek') {
+    const required = state.bulletsLoaded; // 2 for 6+ alive, 1 for <= 5 alive
+    const rawList = Array.isArray(action.chambers)
+      ? action.chambers
+      : action.chamber != null
+        ? [action.chamber]
+        : [];
+    const parsed = rawList.map((v) => {
+      if (typeof v === 'string' && /^[A-Za-z]$/.test(v.trim())) {
+        return v.trim().toUpperCase().charCodeAt(0) - 65;
+      }
+      return Math.trunc(Number(v));
+    });
+    const unique = [...new Set(parsed)];
+    if (unique.length !== required || unique.some((idx) => !Number.isInteger(idx) || idx < 0 || idx >= m)) {
+      return fail(
+        required === 2
+          ? `Select exactly 2 different chambers (A–${chamberLabel(m - 1)}) to peek.`
+          : `Select 1 chamber (A–${chamberLabel(m - 1)}) to peek.`,
+      );
+    }
+    const credit = consumeMoveCredit(actor, visibility);
+    if (!credit.ok) return credit;
+
+    const results = unique.map((idx) => ({
+      index: idx,
+      label: chamberLabel(idx),
+      state: state.chambers[idx], // 'live' | 'blank'
+    }));
+
+    state.currentTurnActed = true;
+
+    if (visibility === 'open') {
+      for (const r of results) state.publicKnownChambers[r.index] = r.state;
+      pushEvent(
+        state,
+        {
+          type: 'open_peek',
+          round: state.round,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorNumber: actor.number,
+          results,
+        },
+        now,
+      );
+    } else {
+      state.secretChangesCount += 1;
+      const summaryTxt = results.map((r) => `${r.label}: ${r.state.toUpperCase()}`).join(' · ');
+      appendSecretNote(actor, {
+        id: ++state.seq,
+        round: state.round,
+        kind: 'peek',
+        results,
+        text: `Secretly peeked ${summaryTxt}`,
+      });
+      pushEvent(
+        state,
+        {
+          type: 'secret_move',
+          round: state.round,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorNumber: actor.number,
+        },
+        now,
+      );
+    }
+    return ok({ action: 'peek', visibility, results });
+  }
+
+  // ---- 2. ROTATE CYLINDER (1 spin CW or CCW) -------------------------------
+  if (type === 'rotate') {
+    const dir = action.direction === 'cw' || action.direction === 'right'
+      ? 'cw'
+      : action.direction === 'ccw' || action.direction === 'left'
+        ? 'ccw'
+        : '';
+    if (!dir) return fail('Choose clockwise (cw) or anticlockwise (ccw) rotation.');
+    const credit = consumeMoveCredit(actor, visibility);
+    if (!credit.ok) return credit;
+
+    const delta = dir === 'cw' ? 1 : -1;
+    state.rotationOffset = modWrap(state.rotationOffset + delta, m);
+    state.currentTurnActed = true;
+
+    if (visibility === 'open') {
+      state.publicRotationOffset = modWrap(state.publicRotationOffset + delta, m);
+      pushEvent(
+        state,
+        {
+          type: 'open_rotate',
+          round: state.round,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorNumber: actor.number,
+          direction: dir,
+          publicRotationOffset: state.publicRotationOffset,
+        },
+        now,
+      );
+    } else {
+      state.secretChangesCount += 1;
+      appendSecretNote(actor, {
+        id: ++state.seq,
+        round: state.round,
+        kind: 'rotate',
+        direction: dir,
+        text: `Secretly rotated cylinder 1 step ${dir === 'cw' ? 'clockwise ↻' : 'anticlockwise ↺'}`,
+      });
+      pushEvent(
+        state,
+        {
+          type: 'secret_move',
+          round: state.round,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorNumber: actor.number,
+        },
+        now,
+      );
+    }
+    return ok({ action: 'rotate', visibility, direction: dir });
+  }
+
+  // ---- 3. MOVE 1 BULLET (1 chamber left/ccw or right/cw) -------------------
+  if (type === 'move_bullet') {
+    const rawCh = action.chamber;
+    const fromIdx =
+      typeof rawCh === 'string' && /^[A-Za-z]$/.test(rawCh.trim())
+        ? rawCh.trim().toUpperCase().charCodeAt(0) - 65
+        : Math.trunc(Number(rawCh));
+    const dir = action.direction === 'right' || action.direction === 'cw'
+      ? 'right'
+      : action.direction === 'left' || action.direction === 'ccw'
+        ? 'left'
+        : '';
+    if (!Number.isInteger(fromIdx) || fromIdx < 0 || fromIdx >= m) {
+      return fail(`Choose a valid chamber (A–${chamberLabel(m - 1)}).`);
+    }
+    if (!dir) return fail('Choose left or right direction.');
+    const credit = consumeMoveCredit(actor, visibility);
+    if (!credit.ok) return credit;
+
+    const toIdx = modWrap(fromIdx + (dir === 'right' ? 1 : -1), m);
+    let moved = false;
+    if (state.chambers[fromIdx] === 'live' && state.chambers[toIdx] === 'blank') {
+      state.chambers[fromIdx] = 'blank';
+      state.chambers[toIdx] = 'live';
+      moved = true;
+    }
+    state.currentTurnActed = true;
+
+    const fromLbl = chamberLabel(fromIdx);
+    const toLbl = chamberLabel(toIdx);
+
+    if (visibility === 'open') {
+      if (moved) {
+        state.publicKnownChambers[fromIdx] = 'blank';
+        state.publicKnownChambers[toIdx] = 'live';
+      } else {
+        // Publicly clear stale certainty if needed without leaking hidden bullet
+        if (state.publicKnownChambers[fromIdx] === 'live' && state.chambers[fromIdx] !== 'live') {
+          state.publicKnownChambers[fromIdx] = null;
+        }
+      }
+      pushEvent(
+        state,
+        {
+          type: 'open_move_bullet',
+          round: state.round,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorNumber: actor.number,
+          fromIdx,
+          toIdx,
+          fromLabel: fromLbl,
+          toLabel: toLbl,
+          direction: dir,
+          moved,
+        },
+        now,
+      );
+    } else {
+      state.secretChangesCount += 1;
+      appendSecretNote(actor, {
+        id: ++state.seq,
+        round: state.round,
+        kind: 'move_bullet',
+        fromLabel: fromLbl,
+        toLabel: toLbl,
+        direction: dir,
+        moved,
+        text: moved
+          ? `Secretly moved a bullet: ${fromLbl} → ${toLbl} ✓`
+          : `Secretly tried ${fromLbl} → ${toLbl} (no bullet moved)`,
+      });
+      pushEvent(
+        state,
+        {
+          type: 'secret_move',
+          round: state.round,
+          actorId: actor.id,
+          actorName: actor.name,
+          actorNumber: actor.number,
+        },
+        now,
+      );
+    }
+    return ok({ action: 'move_bullet', visibility, fromLabel: fromLbl, toLabel: toLbl, direction: dir, moved });
+  }
+
+  return fail('Unknown action.');
+}
+
+// ---------------------------------------------------------------------------
+// Host Actions, Timers & Exclusion
 // ---------------------------------------------------------------------------
 
 export function onTimer(state, now = Date.now()) {
-  if (state.ended) return;
+  if (state.ended || state.step !== 'modify') return;
   const t = state.timer;
   if (!t || t.paused || !t.endsAt || now < t.endsAt) return;
-  if (state.step === 'turn') {
-    const actor = state.players?.[state.currentPlayerId];
-    if (actor && actor.alive && !actor.excluded) {
-      executePull(state, actor, now, { auto: true });
-    }
+  // Turn timer expired → end/skip current player's turn so the table never stalls
+  if (!state.currentTurnActed && state.currentPlayerId && state.players[state.currentPlayerId]) {
+    const p = state.players[state.currentPlayerId];
+    pushEvent(
+      state,
+      {
+        type: 'turn_skipped',
+        round: state.round,
+        actorId: p.id,
+        actorName: p.name,
+        actorNumber: p.number,
+        timeout: true,
+      },
+      now,
+    );
   }
+  advanceModifyTurn(state, now);
 }
 
-export function handleHostAction(state, action, now = Date.now(), ctx = {}) {
+export function handleHostAction(state, action, now = Date.now()) {
   const type = action?.type;
+  if (state.ended) return fail('The game has ended.');
+
+  if (type === 'fireNext') {
+    if (state.step !== 'firing') return fail('The revolver is not ready to fire yet.');
+    return executeNextHostShot(state, now);
+  }
+
   if (type === 'startRound') {
-    if (state.ended) return fail('The game has ended.');
+    if (state.step === 'firing') return executeNextHostShot(state, now);
     if (state.step !== 'round_end' || !state.awaitingNextRound) {
-      return fail('There is no round waiting to start.');
+      return fail('No round is waiting to start.');
     }
-    startRound(state, state.round + 1, now, ctx?.rng);
+    startRound(state, state.awaitingRound || state.round + 1, now);
     return ok();
   }
+
   if (type === 'pause' || type === 'resume') {
-    if (state.ended) return fail('The game has ended.');
-    if (state.round < 1 || state.step === 'idle') return fail('The game has not started yet.');
-    if (state.awaitingNextRound) return fail('Waiting for the host to start the next round.');
+    if (state.step !== 'modify') return fail('There is no running turn clock right now.');
     const t = state.timer;
     if (type === 'pause') {
       if (t.paused) return fail('The clock is already paused.');
@@ -658,617 +933,473 @@ export function handleHostAction(state, action, now = Date.now(), ctx = {}) {
     }
     return ok();
   }
+
   if (type === 'endRound') {
-    if (state.ended) return fail('The game has ended.');
-    if (state.step === 'turn') {
-      const actor = state.players?.[state.currentPlayerId];
-      if (!actor || !actor.alive || actor.excluded) return fail('No active shooter.');
-      return executePull(state, actor, now, { auto: true });
-    }
-    if (state.step === 'round_end' || state.awaitingNextRound) {
-      startRound(state, state.round + 1, now, ctx?.rng);
+    if (state.step === 'modify') {
+      advanceModifyTurn(state, now);
       return ok();
     }
-    return fail('The game has not started yet.');
+    if (state.step === 'firing') {
+      return executeNextHostShot(state, now);
+    }
+    if (state.step === 'round_end' && state.awaitingNextRound) {
+      startRound(state, state.awaitingRound || state.round + 1, now);
+      return ok();
+    }
+    return fail('Nothing to advance right now.');
   }
+
   return fail('Unknown host action.');
 }
 
-// ---------------------------------------------------------------------------
-// Player Actions
-// ---------------------------------------------------------------------------
-
-export function handleAction(state, playerId, action, now = Date.now(), ctx = {}) {
-  if (!action || typeof action !== 'object') return fail('Invalid action.');
-  if (state.ended) return fail('The game has ended.');
-  const actor = state.players?.[playerId];
-  if (!actor || actor.excluded) return fail('Unknown player.');
-  if (state.step === 'idle') return fail('Wait for Round 1 to start.');
-  if (state.step === 'round_end') return fail('Round complete — wait for the host to load the next round.');
-  if (state.step !== 'turn') return fail('It is not a turn right now.');
-  if (state.timer?.paused) return fail('The clock is paused.');
-  if (!actor.alive) return fail('You have been eliminated.');
-  if (state.currentPlayerId !== playerId) return fail('It is not your turn.');
-
-  const type = action.type;
-
-  if (type === 'pull') {
-    return executePull(state, actor, now, { auto: false });
-  }
-
-  if (type === 'peek') {
-    if (state.options.tactics !== 1) return fail('Tactical actions are disabled in Classic mode.');
-    if (actor.usedPeek) return fail('You already used your Peek token this game.');
-    if (state.turnPeeked) return fail('You already peeked this turn.');
-    actor.usedPeek = true;
-    state.turnPeeked = true;
-    const chamber = state.cylinder[state.chamberIndex];
-    state.turnPeek = {
-      playerId: actor.id,
-      chamber,
-      chamberIndex: state.chamberIndex,
-    };
-    pushEvent(
-      state,
-      {
-        type: 'secret_action',
-        round: state.round,
-        text: 'Someone secretly checked the chamber…',
-      },
-      now,
-    );
-    return ok({ peeked: true, chamber });
-  }
-
-  if (type === 'spin') {
-    if (state.options.tactics !== 1) return fail('Tactical actions are disabled in Classic mode.');
-    if (actor.usedSpin) return fail('You already used your Spin token this game.');
-    actor.usedSpin = true;
-    const remainingSlice = state.cylinder.slice(state.chamberIndex);
-    const shuffled = shuffle(remainingSlice, () => nextRandom(state, ctx?.rng));
-    for (let i = 0; i < shuffled.length; i++) {
-      state.cylinder[state.chamberIndex + i] = shuffled[i];
-    }
-    state.turnPeek = null;
-    state.turnPeeked = false;
-    const remChambers = remainingChambersCount(state);
-    const remBullets = countRemainingBullets(state);
-    pushEvent(
-      state,
-      {
-        type: 'cylinder_spun',
-        round: state.round,
-        actorId: actor.id,
-        actorName: actor.name,
-        actorNumber: actor.number,
-        remainingChambers: remChambers,
-        remainingBullets: remBullets,
-        oddsPercent: oddsPercentOf(remBullets, remChambers),
-      },
-      now,
-    );
-    return ok({ spun: true });
-  }
-
-  if (type === 'pass') {
-    if (state.options.tactics !== 1) return fail('Tactical actions are disabled in Classic mode.');
-    if (actor.usedPass) return fail('You already used your Pass token this game.');
-    const alive = alivePlayers(state);
-    if (alive.length < 2) return fail('No one left to pass the revolver to.');
-    const next = nextAliveAfter(state, actor.id);
-    if (!next || next.id === actor.id) return fail('No one left to pass the revolver to.');
-    actor.usedPass = true;
-    state.turnPeek = null;
-    state.turnPeeked = false;
-    state.currentPlayerId = next.id;
-    state.turnSeq = (state.turnSeq || 0) + 1;
-    state.roundMs = state.options.turnMs;
-    state.timer = {
-      endsAt: now + state.options.turnMs,
-      remainingMs: null,
-      paused: false,
-    };
-    pushEvent(
-      state,
-      {
-        type: 'gun_passed',
-        round: state.round,
-        fromId: actor.id,
-        fromName: actor.name,
-        fromNumber: actor.number,
-        toId: next.id,
-        toName: next.name,
-        toNumber: next.number,
-      },
-      now,
-    );
-    return ok({ passedToId: next.id, passedToName: next.name, passedToNumber: next.number });
-  }
-
-  return fail('Unknown action.');
-}
-
-// ---------------------------------------------------------------------------
-// Mid-game Exclusion
-// ---------------------------------------------------------------------------
-
 export function excludePlayer(state, playerId, now = Date.now()) {
   if (state.ended) return fail('The game has ended.');
-  const target = state.players?.[playerId];
-  if (!target || target.excluded) return ok();
-  const nonExcluded = activePlayers(state);
-  if (nonExcluded.length <= 1) return fail('Cannot exclude the last remaining player.');
-
-  const wasAlive = target.alive;
-  const wasCurrent = state.currentPlayerId === playerId;
-
-  target.excluded = true;
-  if (wasAlive) {
-    target.alive = false;
-    target.deathRound = state.round || null;
-    if (target.eliminatedOrder == null) target.eliminatedOrder = ++state.eliminatedSeq;
+  const p = state.players?.[playerId];
+  if (!p || p.excluded) return ok();
+  p.excluded = true;
+  if (p.alive) {
+    p.alive = false;
+    p.deathRound = state.round || 1;
+    p.eliminatedOrder = ++state.eliminatedSeq;
   }
-
-  if (state.turnPeek && state.turnPeek.playerId === playerId) {
-    state.turnPeek = null;
-    state.turnPeeked = false;
-  }
-
   pushEvent(
     state,
     {
       type: 'player_excluded',
       round: state.round,
-      actorId: target.id,
-      actorName: target.name,
-      actorNumber: target.number,
+      actorId: p.id,
+      actorName: p.name,
+      actorNumber: p.number,
     },
     now,
   );
 
   const alive = alivePlayers(state);
-  if (state.round >= 1 && alive.length <= 1) {
+  if (alive.length <= 1) {
     endGame(state, now);
     return ok();
   }
 
-  if (state.step === 'turn') {
-    // Recalibrate remaining live bullets so unfired bullets never exceed (alive - 1).
-    const maxAllowed = Math.max(0, alive.length - 1);
-    const unfiredLive = [];
-    for (let i = state.chamberIndex; i < state.cylinder.length; i++) {
-      if (state.cylinder[i] === 'live') unfiredLive.push(i);
-    }
-    while (unfiredLive.length > maxAllowed) {
-      const idx = unfiredLive.pop();
-      state.cylinder[idx] = 'blank';
-      state.bulletsLoaded = Math.max(state.bulletsFired, state.bulletsLoaded - 1);
-      if (state.turnPeek && state.turnPeek.chamberIndex === idx) {
-        state.turnPeek.chamber = 'blank';
-      }
-    }
-
-    const remBullets = countRemainingBullets(state);
-    if (remBullets <= 0) {
-      finishRound(state, now);
-      return ok();
-    }
-
-    if (wasCurrent) {
-      advanceTurn(state, target.id, now);
-    }
+  if (state.step === 'modify' && state.currentPlayerId === playerId) {
+    advanceModifyTurn(state, now);
   }
-
   return ok();
 }
 
 // ---------------------------------------------------------------------------
-// Views (strictly redacted per audience — never leaks unfired chambers)
+// Scoring & End Game (All Open & Secret Move Costs Settled Here!)
 // ---------------------------------------------------------------------------
 
-function publicCylinder(state) {
-  const total = state.cylinder.length;
-  const fired = state.chamberIndex;
-  const remaining = remainingChambersCount(state);
-  const remainingBullets = countRemainingBullets(state);
-  return {
-    total,
-    fired,
-    remaining,
-    bulletsLoaded: state.bulletsLoaded,
-    bulletsFired: state.bulletsFired,
-    remainingBullets,
-    oddsPercent: oddsPercentOf(remainingBullets, remaining),
-    currentIndex: state.step === 'turn' ? state.chamberIndex : null,
-    chambers: state.cylinderFired.map((outcome, index) => {
-      const shot = state.cylinderShots?.[index] || null;
-      return {
-        index,
-        state: outcome === 'live' ? 'fired-live' : outcome === 'blank' ? 'fired-blank' : 'remaining',
-        isCurrent: state.step === 'turn' && index === state.chamberIndex,
-        playerId: shot ? shot.playerId : null,
-        playerName: shot ? shot.playerName : null,
-        playerNumber: shot ? shot.number : null,
-      };
-    }),
-  };
+function comparePlayersForRank(a, b) {
+  if (a.alive !== b.alive) return a.alive ? -1 : 1;
+  if (!a.alive && !b.alive) {
+    const oa = a.eliminatedOrder ?? 0;
+    const ob = b.eliminatedOrder ?? 0;
+    if (ob !== oa) return ob - oa;
+  }
+  if (b.survivals !== a.survivals) return b.survivals - a.survivals;
+  return a.number - b.number;
 }
 
-function publicPlayersList(state) {
-  return allPlayers(state).map((p) => ({
-    id: p.id,
-    name: p.name,
-    number: p.number,
-    alive: p.alive,
-    excluded: !!p.excluded,
-    deathRound: p.deathRound,
-    eliminatedOrder: p.eliminatedOrder,
-    nerve: p.nerve,
-    shotsTaken: p.shotsTaken,
-    isCurrent: !state.ended && state.step === 'turn' && state.currentPlayerId === p.id,
-    usedSpin: !!p.usedSpin,
-    usedPass: !!p.usedPass,
-    // NOTE: usedPeek is intentionally omitted from public views so secret peeks stay secret.
-  }));
-}
+export function computeResult(state) {
+  const nonExcluded = activePlayers(state).sort(comparePlayersForRank);
+  const excluded = allPlayers(state)
+    .filter((p) => p.excluded)
+    .sort((a, b) => a.number - b.number);
 
-function publicStandings(state) {
-  return activePlayers(state)
-    .sort(comparePlayersForRank)
-    .map((p, i) => ({
-      rank: i + 1,
+  const n = nonExcluded.length;
+  const points = {};
+  const players = [];
+
+  nonExcluded.forEach((p, idx) => {
+    const rank = idx + 1;
+    const payout = payoutFor(rank, n);
+    const spent = p.spentPoints || 0;
+    const delta = payout - spent;
+    points[p.id] = delta;
+    const statusTxt = p.alive ? 'Last standing' : `Eliminated Rd ${p.deathRound ?? '—'}`;
+    const spendTxt = spent > 0 ? ` · −${spent} pts spent (${p.spentOpenPoints} open, ${p.spentSecretPoints} secret)` : '';
+    players.push({
       id: p.id,
       name: p.name,
       number: p.number,
       alive: p.alive,
+      excluded: false,
       deathRound: p.deathRound,
-      nerve: p.nerve,
-    }));
-}
-
-function currentPlayerSummary(state) {
-  if (state.ended || state.step !== 'turn' || !state.currentPlayerId) return null;
-  const p = state.players?.[state.currentPlayerId];
-  if (!p) return null;
-  return { id: p.id, name: p.name, number: p.number, nerve: p.nerve };
-}
-
-function stepLabel(state) {
-  if (state.ended) return 'GAME OVER';
-  if (state.step === 'round_end') return 'ROUND COMPLETE';
-  if (state.step === 'turn') return 'ON THE TRIGGER';
-  return 'GET READY';
-}
-
-function hostFeed(state) {
-  const lines = [];
-  for (const ev of state.events.slice().reverse()) {
-    if (ev.type === 'shot_live') {
-      lines.push({
-        tone: 'flame',
-        text: `Rd ${ev.round}: #${ev.actorNumber} ${ev.actorName} pulled a LIVE round — eliminated (${ev.aliveRemaining} alive)`,
-      });
-    } else if (ev.type === 'shot_blank') {
-      lines.push({
-        tone: 'mint',
-        text: `Rd ${ev.round}: #${ev.actorNumber} ${ev.actorName} survived a click (+1 nerve → ${ev.nerve})`,
-      });
-    } else if (ev.type === 'gun_passed') {
-      lines.push({
-        tone: 'gold',
-        text: `Rd ${ev.round}: #${ev.fromNumber} ${ev.fromName} passed the revolver to #${ev.toNumber} ${ev.toName}`,
-      });
-    } else if (ev.type === 'cylinder_spun') {
-      lines.push({
-        tone: 'round',
-        text: `Rd ${ev.round}: #${ev.actorNumber} ${ev.actorName} spun the cylinder`,
-      });
-    } else if (ev.type === 'secret_action') {
-      lines.push({
-        tone: 'round',
-        text: `Rd ${ev.round}: Someone secretly checked the chamber…`,
-      });
-    } else if (ev.type === 'round_ended') {
-      lines.push({
-        tone: 'gold',
-        text: `Round ${ev.round} complete — ${ev.survivors} survivor${ev.survivors === 1 ? '' : 's'} advance`,
-      });
-    } else if (ev.type === 'round_started') {
-      lines.push({
-        tone: 'round',
-        text: `Round ${ev.round} loaded — ${ev.bullets} live in ${ev.chambers} chambers`,
-      });
-    } else if (ev.type === 'player_excluded') {
-      lines.push({
-        tone: 'flame',
-        text: `#${ev.actorNumber} ${ev.actorName} was removed from the table`,
-      });
-    }
-    if (lines.length >= 6) break;
-  }
-  if (!lines.length) {
-    lines.push({
-      tone: 'round',
-      text: state.round < 1 ? 'Waiting for the host to begin Round 1.' : 'Russian Roulette in progress.',
+      eliminatedOrder: p.eliminatedOrder,
+      survivals: p.survivals,
+      spentPoints: spent,
+      spentOpenPoints: p.spentOpenPoints || 0,
+      spentSecretPoints: p.spentSecretPoints || 0,
+      payout,
+      rank,
+      score: p.survivals,
+      points: delta,
+      detail: `${statusTxt}${spendTxt}`,
+      team: rank === 1 ? 'champion' : null,
     });
-  }
-  return lines;
-}
+  });
 
-function hostSummary(state) {
-  const alive = alivePlayers(state);
-  const active = activePlayers(state);
-  const cur = currentPlayerSummary(state);
-  const remChambers = remainingChambersCount(state);
-  const remBullets = countRemainingBullets(state);
-  const odds = oddsPercentOf(remBullets, remChambers);
+  excluded.forEach((p, idx) => {
+    points[p.id] = 0;
+    players.push({
+      id: p.id,
+      name: p.name,
+      number: p.number,
+      alive: false,
+      excluded: true,
+      deathRound: p.deathRound,
+      eliminatedOrder: p.eliminatedOrder,
+      survivals: p.survivals,
+      spentPoints: p.spentPoints || 0,
+      payout: 0,
+      rank: n + idx + 1,
+      score: 0,
+      points: 0,
+      detail: 'Removed from game',
+      team: null,
+    });
+  });
 
-  let label = stepLabel(state);
-  if (!state.ended && state.step === 'turn' && cur) {
-    label = `RD ${state.round} · #${cur.number} ${cur.name.toUpperCase()}`;
-  } else if (!state.ended && state.step === 'round_end') {
-    label = `ROUND ${state.round} COMPLETE`;
-  }
-
-  let hint = 'Players pull the trigger on their phone when it is their turn.';
-  if (state.ended) {
-    hint = 'Game over — final standings and payouts are on the TV.';
-  } else if (state.awaitingNextRound) {
-    hint = `Round ${state.awaitingRound ?? state.round + 1} is ready — press Start next round when the room is ready.`;
-  } else if (state.step === 'turn' && cur) {
-    hint = `#${cur.number} ${cur.name} holds the revolver (${remBullets} live in ${remChambers} chambers · ${odds}%). Force pulls the trigger now.`;
-  } else if (state.round < 1) {
-    hint = 'Everyone taps the card on their phone to draw their seat number. Once all players have drawn, begin Round 1.';
-  }
-
-  const ranked = active.sort(comparePlayersForRank);
-
+  const top = players[0] || { id: null, name: 'Nobody', number: 0, alive: false };
   return {
-    stepLabel: label,
-    hint,
-    stats: [
-      { label: 'Round', value: `${Math.max(1, state.round)}` },
-      { label: 'Alive', value: `${alive.length} / ${active.length}` },
-      {
-        label: 'Cylinder',
-        value: state.step === 'turn' ? `${remBullets} live / ${remChambers} left (${odds}%)` : 'Reloading',
-      },
-      {
-        label: 'Shooter',
-        value: cur ? `#${cur.number} ${cur.name}` : state.awaitingNextRound ? 'Waiting for host' : '—',
-      },
-    ],
-    feed: hostFeed(state),
-    roster: ranked.map((p, i) => ({
-      rank: i + 1,
-      name: `#${p.number} ${p.name}`,
-      right: p.alive ? `${p.nerve} nerve` : `OUT R${p.deathRound ?? '—'}`,
-      sub: p.alive
-        ? state.currentPlayerId === p.id
-          ? 'Holding the revolver'
-          : 'Alive'
-        : `Eliminated · ${p.nerve} nerve`,
-      dead: !p.alive,
-    })),
+    winner: 'champion',
+    winnerId: top.id,
+    winnerName: top.name,
+    winnerLabel: `${top.name} wins Russian Roulette`,
+    headline: `${top.name.toUpperCase()} SURVIVES`,
+    subline: top.alive
+      ? `Last player standing after ${state.round} round${state.round === 1 ? '' : 's'}`
+      : `Top survivor after ${state.round} round${state.round === 1 ? '' : 's'}`,
+    reason: top.alive ? 'last_standing' : 'highest_survival',
+    round: state.round,
+    totalRounds: state.round,
+    players,
+    points,
   };
 }
 
-/** Public view — safe for TV and all clients. Never contains unfired cylinder slots or peek results. */
-export function publicView(state, ctx = {}) {
-  const active = activePlayers(state);
+function endGame(state, now) {
+  if (state.ended) return;
+  state.ended = true;
+  state.endedAt = now;
+  state.step = 'ended';
+  state.awaitingNextRound = false;
+  state.awaitingRound = null;
+  state.currentPlayerId = null;
+  state.timer = { endsAt: null, remainingMs: null, paused: false };
+  state.roundMs = 0;
+  state.result = computeResult(state);
+  pushEvent(
+    state,
+    {
+      type: 'game_over',
+      round: state.round,
+      winnerId: state.result.winnerId,
+      winnerName: state.result.winnerName,
+    },
+    now,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Views (Strictly Redacted — Zero Secret Leaks!)
+// ---------------------------------------------------------------------------
+
+function buildPublicCylinder(state) {
+  const m = state.chambers.length;
+  if (!m) return null;
+  const isFiringOrDone = state.step === 'firing' || state.step === 'round_end' || state.step === 'ended';
+  const shownRot = isFiringOrDone ? state.rotationOffset : state.publicRotationOffset;
+  const firedByChamber = new Map();
+  for (const r of state.firingResults || []) {
+    firedByChamber.set(r.chamberIdx, r);
+  }
+  const chambers = Array.from({ length: m }, (_, i) => {
+    const fired = firedByChamber.get(i) || null;
+    const known = state.publicKnownChambers[i] || null;
+    const alignedSeatIdx = seatForChamber(i, shownRot, m);
+    const alignedPlayerId = state.roundSeats[alignedSeatIdx] || null;
+    const alignedPlayer = alignedPlayerId ? state.players[alignedPlayerId] : null;
+    return {
+      index: i,
+      label: chamberLabel(i),
+      // Never expose raw state unless fired or openly peeked/moved!
+      publicState: fired ? fired.outcome : known,
+      fired: !!fired,
+      outcome: fired ? fired.outcome : null,
+      alignedSeatIdx,
+      alignedPlayerNumber: alignedPlayer?.number ?? null,
+      alignedPlayerName: alignedPlayer?.name ?? null,
+    };
+  });
+
+  const nextTargetId = state.step === 'firing' ? state.roundSeats[state.firingIndex] || null : null;
+  const nextTarget = nextTargetId ? state.players[nextTargetId] : null;
+
+  return {
+    total: m,
+    bulletsLoaded: state.bulletsLoaded,
+    bulletsFired: state.bulletsFired,
+    peekCount: state.bulletsLoaded,
+    publicRotationOffset: shownRot,
+    hasSecretChanges: state.secretChangesCount > 0,
+    secretChangesCount: state.secretChangesCount,
+    firingIndex: state.firingIndex,
+    firingTotal: m,
+    nextTarget: nextTarget
+      ? { id: nextTarget.id, name: nextTarget.name, number: nextTarget.number, seatIdx: state.firingIndex }
+      : null,
+    chambers,
+    firingResults: (state.firingResults || []).map((r) => ({ ...r })),
+  };
+}
+
+function publicPlayersList(state) {
+  return allPlayers(state).map((p) => {
+    const roundSeatIdx = state.roundSeats.indexOf(p.id);
+    const shownRot = state.step === 'firing' || state.step === 'round_end' || state.step === 'ended'
+      ? state.rotationOffset
+      : state.publicRotationOffset;
+    const pointedChamberIdx =
+      roundSeatIdx >= 0 && state.chambers.length
+        ? chamberForSeat(roundSeatIdx, shownRot, state.chambers.length)
+        : null;
+    return {
+      id: p.id,
+      name: p.name,
+      number: p.number,
+      alive: p.alive,
+      excluded: p.excluded,
+      deathRound: p.deathRound,
+      survivals: p.survivals,
+      isCurrentTurn: state.step === 'modify' && state.currentPlayerId === p.id,
+      isFiringTarget: state.step === 'firing' && state.roundSeats[state.firingIndex] === p.id,
+      roundSeatIdx: roundSeatIdx >= 0 ? roundSeatIdx : null,
+      pointedChamberLabel: pointedChamberIdx != null ? chamberLabel(pointedChamberIdx) : null,
+      // Deliberately omit spentPoints / secretMovesLeft / extraSecretBought!
+      extraOpenBought: p.extraOpenBought || 0,
+    };
+  });
+}
+
+function hostSummary(state) {
+  const m = state.chambers.length;
   const alive = alivePlayers(state);
+  const slot = state.step === 'modify' ? state.turnSchedule[state.turnCursor] : null;
+  const curPlayer = state.currentPlayerId ? state.players[state.currentPlayerId] : null;
+  const fireTargetId = state.step === 'firing' ? state.roundSeats[state.firingIndex] : null;
+  const fireTarget = fireTargetId ? state.players[fireTargetId] : null;
+
+  let stepLabel = 'GET READY';
+  let hint = '';
+  let primaryAction = null;
+
+  if (state.ended) {
+    stepLabel = 'GAME OVER';
+    hint = 'Game over — return everyone to the lobby when ready.';
+  } else if (state.step === 'modify') {
+    const passTxt = slot?.pass === 2 ? 'PASS 2 (#N → #1)' : 'PASS 1 (#1 → #N)';
+    stepLabel = `ROUND ${state.round} · ${passTxt}`;
+    hint = curPlayer
+      ? `#${curPlayer.number} ${curPlayer.name} is making a move (turn ${state.turnCursor + 1}/${state.turnSchedule.length}).`
+      : 'Players are modifying the cylinder.';
+  } else if (state.step === 'firing') {
+    stepLabel = `ROUND ${state.round} · FIRING (${state.firingIndex + 1}/${m})`;
+    hint = fireTarget
+      ? `Click to fire the chamber currently aligned with #${fireTarget.number} ${fireTarget.name}.`
+      : 'Firing sequence in progress.';
+    if (fireTarget) {
+      primaryAction = {
+        type: 'fireNext',
+        label: `🔫 Fire at #${fireTarget.number} ${fireTarget.name} (${state.firingIndex + 1}/${m})`,
+        tone: 'danger',
+      };
+    }
+  } else if (state.step === 'round_end') {
+    stepLabel = `ROUND ${state.round} COMPLETE`;
+    hint = `${alive.length} survivors advance. Click Start Round ${state.awaitingRound} to reload (${bulletCountFor(alive.length)} bullet${bulletCountFor(alive.length) === 1 ? '' : 's'}).`;
+  }
+
+  const stats = [
+    { label: 'Alive', value: `${alive.length} / ${activePlayers(state).length}` },
+    { label: 'Chambers', value: `${m} (${state.bulletsLoaded} live)` },
+    {
+      label: state.step === 'firing' ? 'Shots fired' : 'Turn',
+      value:
+        state.step === 'firing'
+          ? `${state.firingIndex} / ${m}`
+          : state.step === 'modify'
+            ? `${state.turnCursor + 1} / ${state.turnSchedule.length}`
+            : 'Done',
+    },
+    {
+      label: state.step === 'firing' ? 'Next target' : 'Active seat',
+      value:
+        state.step === 'firing' && fireTarget
+          ? `#${fireTarget.number} ${fireTarget.name}`
+          : curPlayer
+            ? `#${curPlayer.number} ${curPlayer.name}`
+            : '—',
+    },
+  ];
+
+  const feed = [];
+  for (const ev of (state.events || []).slice(-10).reverse()) {
+    if (ev.type === 'open_peek') {
+      const txt = (ev.results || []).map((r) => `${r.label}=${r.state.toUpperCase()}`).join(', ');
+      feed.push({ tone: 'gold', text: `#${ev.actorNumber} ${ev.actorName} OPENLY peeked ${txt}` });
+    } else if (ev.type === 'open_rotate') {
+      feed.push({ tone: 'round', text: `#${ev.actorNumber} ${ev.actorName} OPENLY rotated 1 step ${ev.direction === 'cw' ? 'clockwise ↻' : 'anticlockwise ↺'}` });
+    } else if (ev.type === 'open_move_bullet') {
+      feed.push({ tone: 'round', text: `#${ev.actorNumber} ${ev.actorName} OPENLY shifted ${ev.fromLabel} → ${ev.toLabel} (${ev.moved ? 'bullet moved' : 'no bullet moved'})` });
+    } else if (ev.type === 'secret_move') {
+      feed.push({ tone: '', text: `#${ev.actorNumber} ${ev.actorName} performed a SECRET move` });
+    } else if (ev.type === 'extra_open_bought') {
+      feed.push({ tone: 'gold', text: `#${ev.actorNumber} ${ev.actorName} bought an extra OPEN move (−${ev.cost} pt at end)` });
+    } else if (ev.type === 'shot_live') {
+      feed.push({ tone: 'death', text: `BANG! Chamber ${ev.chamberLabel} eliminated #${ev.actorNumber} ${ev.actorName}` });
+    } else if (ev.type === 'shot_blank') {
+      feed.push({ tone: 'round', text: `CLICK — Chamber ${ev.chamberLabel} spared #${ev.actorNumber} ${ev.actorName}` });
+    } else if (ev.type === 'firing_started') {
+      feed.push({ tone: 'death', text: `Modifications locked! Host fires clockwise from #1 → #${m}.` });
+    }
+  }
+
+  return {
+    stepLabel,
+    hint,
+    primaryAction,
+    stats,
+    feed,
+    roster: activePlayers(state)
+      .sort(comparePlayersForRank)
+      .map((p, i) => ({
+        rank: i + 1,
+        name: `#${p.number} ${p.name}`,
+        sub: p.alive ? `${p.survivals} blank${p.survivals === 1 ? '' : 's'} survived` : `Eliminated Rd ${p.deathRound ?? '—'}`,
+        right: p.alive ? 'ALIVE' : 'OUT',
+      })),
+  };
+}
+
+export function publicView(state, ctx = {}) {
+  if (ctx.phase === 'dealing' || state.round === 0) {
+    return {
+      phase: 'dealing',
+      totalPlayers: ctx.totalPlayers ?? state.order.length,
+      drawnCount: ctx.drawnCount ?? 0,
+      players: [],
+      cylinder: null,
+      host: {
+        hint: `Everyone taps their phone to draw Seat #1–#${state.order.length}. Chamber A starts aimed at #1, B at #2, etc. Begin Round 1 once all draw.`,
+      },
+    };
+  }
+
+  const slot = state.step === 'modify' ? state.turnSchedule[state.turnCursor] : null;
+  const cur = state.currentPlayerId ? state.players[state.currentPlayerId] : null;
+  return {
+    phase: state.ended ? 'ended' : 'playing',
+    ended: state.ended,
+    round: state.round,
+    step: state.step,
+    pass: slot?.pass ?? null,
+    turnNumber: state.step === 'modify' ? state.turnCursor + 1 : 0,
+    turnTotal: state.turnSchedule.length,
+    currentTurnActed: !!state.currentTurnActed,
+    currentPlayer: cur ? { id: cur.id, name: cur.name, number: cur.number } : null,
+    awaitingNextRound: !!state.awaitingNextRound,
+    nextRound: state.awaitingRound ?? null,
+    roundMs: state.roundMs,
+    timer: state.timer,
+    cylinder: buildPublicCylinder(state),
+    players: publicPlayersList(state),
+    lastRoundSummary: state.lastRoundSummary,
+    events: state.events,
+    host: hostSummary(state),
+    result: state.ended ? state.result : null,
+  };
+}
+
+export function playerView(state, playerId, ctx = {}) {
+  const actor = state.players[playerId];
+  if (!actor) return null;
 
   if (ctx.phase === 'dealing' || state.round === 0) {
     return {
       phase: 'dealing',
-      ended: false,
-      round: 0,
-      awaitingNextRound: false,
-      nextRound: null,
-      step: 'idle',
-      stepLabel: 'GET READY',
-      roundMs: state.options.turnMs,
-      timer: state.timer,
-      durations: state.durations,
-      options: {
-        turnSeconds: state.options.turnSeconds,
-        tactics: state.options.tactics,
-      },
-      drawnCount: ctx.drawnCount ?? 0,
-      totalPlayers: ctx.totalPlayers ?? active.length,
-      aliveCount: alive.length,
-      initialBullets: bulletCountFor(alive.length),
-      cylinder: null,
-      currentPlayer: null,
-      players: [],
-      standings: [],
-      lastRoundSummary: null,
-      events: [],
-      host: {
-        stepLabel: 'SEAT DRAW',
-        hint: 'Everyone taps the card on their phone to draw their seat number. Once every phone has drawn, begin Round 1.',
-        stats: [
-          { label: 'Players', value: `${active.length}` },
-          { label: 'Round 1 bullets', value: `${bulletCountFor(alive.length)} live / ${alive.length}` },
-        ],
-        feed: [{ tone: 'round', text: 'Waiting for all players to draw their seat number.' }],
-        roster: [],
-      },
-      result: null,
-    };
-  }
-
-  const ended = state.ended;
-  return {
-    phase: ended ? 'ended' : 'playing',
-    ended,
-    round: state.round,
-    awaitingNextRound: !!state.awaitingNextRound,
-    nextRound: state.awaitingRound ?? null,
-    step: state.step,
-    stepLabel: stepLabel(state),
-    roundMs: state.roundMs,
-    timer: state.timer,
-    durations: state.durations,
-    options: {
-      turnSeconds: state.options.turnSeconds,
-      tactics: state.options.tactics,
-    },
-    totalPlayers: active.length,
-    aliveCount: alive.length,
-    turnSeq: state.turnSeq,
-    cylinder: publicCylinder(state),
-    currentPlayer: currentPlayerSummary(state),
-    players: publicPlayersList(state),
-    standings: publicStandings(state),
-    lastRoundSummary: state.lastRoundSummary,
-    events: state.events,
-    host: hostSummary(state),
-    result: ended ? state.result : null,
-  };
-}
-
-/** Private view for one player. Never exposes unfired chambers except this player's own active peek. */
-export function playerView(state, playerId, ctx = {}) {
-  const actor = state.players?.[playerId];
-  if (!actor) return null;
-  const active = activePlayers(state);
-  const alive = alivePlayers(state);
-
-  if (ctx.phase === 'dealing' || state.round === 0) {
-    const view = {
-      phase: 'dealing',
-      ended: false,
-      round: 0,
-      awaitingNextRound: false,
-      nextRound: null,
-      step: 'idle',
-      stepLabel: 'GET READY',
-      roundMs: state.options.turnMs,
-      timer: state.timer,
-      durations: state.durations,
-      options: {
-        turnSeconds: state.options.turnSeconds,
-        tactics: state.options.tactics,
-      },
+      totalPlayers: ctx.totalPlayers ?? state.order.length,
       drawn: !!ctx.drawn,
       drawnCount: ctx.drawnCount ?? 0,
-      totalPlayers: ctx.totalPlayers ?? active.length,
-      aliveCount: alive.length,
-      initialBullets: bulletCountFor(alive.length),
-      you: null,
+      you: ctx.drawn
+        ? {
+            id: actor.id,
+            name: actor.name,
+            number: actor.number,
+            startingChamber: chamberLabel(actor.number - 1),
+          }
+        : null,
     };
-    if (ctx.drawn) {
-      view.you = {
-        id: actor.id,
-        name: actor.name,
-        number: actor.number,
-        alive: actor.alive,
-        excluded: !!actor.excluded,
-        nerve: actor.nerve,
-        usedPeek: actor.usedPeek,
-        usedSpin: actor.usedSpin,
-        usedPass: actor.usedPass,
-      };
-    }
-    return view;
   }
 
-  const ended = state.ended;
-  const isCurrentTurn =
-    !ended &&
-    state.step === 'turn' &&
-    state.currentPlayerId === playerId &&
-    actor.alive &&
-    !actor.excluded;
-  const paused = !!state.timer?.paused;
-  const tacticsOn = state.options.tactics === 1;
-  const nextTarget = isCurrentTurn && alive.length >= 2 ? nextAliveAfter(state, actor.id) : null;
-
-  const peekResult =
-    isCurrentTurn &&
-    state.turnPeek &&
-    state.turnPeek.playerId === playerId &&
-    state.turnPeek.chamberIndex === state.chamberIndex
-      ? state.turnPeek.chamber
-      : null;
-
-  const you = {
-    id: actor.id,
-    name: actor.name,
-    number: actor.number,
-    alive: actor.alive,
-    excluded: !!actor.excluded,
-    deathRound: actor.deathRound,
-    nerve: actor.nerve,
-    blanksSurvived: actor.blanksSurvived,
-    shotsTaken: actor.shotsTaken,
-    isCurrentTurn,
-    usedPeek: !!actor.usedPeek,
-    usedSpin: !!actor.usedSpin,
-    usedPass: !!actor.usedPass,
-    canPull: isCurrentTurn && !paused,
-    canPeek: isCurrentTurn && !paused && tacticsOn && !actor.usedPeek && !state.turnPeeked,
-    canSpin: isCurrentTurn && !paused && tacticsOn && !actor.usedSpin,
-    canPass: isCurrentTurn && !paused && tacticsOn && !actor.usedPass && alive.length >= 2,
-    passTarget: nextTarget ? { id: nextTarget.id, name: nextTarget.name, number: nextTarget.number } : null,
-    peekResult,
-  };
-
-  const markYou = (rows) => rows.map((r) => ({ ...r, isYou: r.id === playerId }));
+  const pub = publicView(state, ctx);
+  const isTurn = !state.ended && state.step === 'modify' && state.currentPlayerId === playerId && actor.alive && !actor.excluded;
+  const availPts = availableGamePoints(actor);
 
   return {
-    phase: ended ? 'ended' : 'playing',
-    ended,
-    round: state.round,
-    awaitingNextRound: !!state.awaitingNextRound,
-    nextRound: state.awaitingRound ?? null,
-    step: state.step,
-    stepLabel: stepLabel(state),
-    roundMs: state.roundMs,
-    timer: state.timer,
-    durations: state.durations,
-    options: {
-      turnSeconds: state.options.turnSeconds,
-      tactics: state.options.tactics,
+    ...pub,
+    you: {
+      id: actor.id,
+      name: actor.name,
+      number: actor.number,
+      alive: actor.alive,
+      excluded: actor.excluded,
+      deathRound: actor.deathRound,
+      survivals: actor.survivals,
+      isCurrentTurn: isTurn,
+      hasActedThisTurn: isTurn ? !!state.currentTurnActed : false,
+      openMovesLeft: actor.openMovesLeft,
+      secretMovesLeft: actor.secretMovesLeft,
+      extraOpenBought: actor.extraOpenBought,
+      extraSecretBought: actor.extraSecretBought,
+      availableGamePoints: availPts,
+      spentPoints: actor.spentPoints,
+      canBuyExtraOpen: isTurn && availPts >= EXTRA_OPEN_COST,
+      canBuyExtraSecret: isTurn && availPts >= EXTRA_SECRET_COST,
+      extraOpenCost: EXTRA_OPEN_COST,
+      extraSecretCost: EXTRA_SECRET_COST,
+      secretLog: (actor.secretLog || []).slice(-12),
     },
-    totalPlayers: active.length,
-    aliveCount: alive.length,
-    turnSeq: state.turnSeq,
-    cylinder: publicCylinder(state),
-    currentPlayer: currentPlayerSummary(state),
-    players: markYou(publicPlayersList(state)),
-    standings: markYou(publicStandings(state)),
-    lastRoundSummary: state.lastRoundSummary,
-    you,
-    events: state.events,
-    result: ended ? state.result : null,
   };
 }
 
-// Human-readable description of a successful player action for the privileged
-// action log (admin always; host when the admin shares the log).
-export function describePlayerAction(state, playerId, action, result = null) {
+export function describePlayerAction(state, playerId, action, result = {}) {
   const actor = state?.players?.[playerId];
   if (!actor || !action) return null;
-  const rd = state.round || 0;
-  if (action.type === 'pull') {
-    if (result?.outcome === 'live') {
-      return { kind: 'kill', text: `pulled the trigger in Round ${rd} — LIVE ROUND (eliminated)` };
+  const vis = action.visibility === 'secret' ? 'SECRET' : 'OPEN';
+  switch (action.type) {
+    case 'buy_extra_open':
+      return { kind: 'buy', text: `bought +1 extra OPEN move (${EXTRA_OPEN_COST} pt)` };
+    case 'buy_extra_secret':
+      return { kind: 'secret', text: `secretly bought +1 extra SECRET move (${EXTRA_SECRET_COST} pts)` };
+    case 'peek': {
+      const txt = (result.results || []).map((r) => `${r.label}=${r.state}`).join(', ');
+      return { kind: action.visibility === 'secret' ? 'secret' : 'peek', text: `[${vis}] peeked ${txt || 'chambers'}` };
     }
-    return { kind: 'action', text: `pulled the trigger in Round ${rd} — click (blank, +1 nerve)` };
+    case 'rotate':
+      return { kind: action.visibility === 'secret' ? 'secret' : 'rotate', text: `[${vis}] rotated cylinder 1 step ${action.direction}` };
+    case 'move_bullet':
+      return {
+        kind: action.visibility === 'secret' ? 'secret' : 'move',
+        text: `[${vis}] move bullet ${result.fromLabel || '?'} → ${result.toLabel || '?'} (${result.moved ? 'moved' : 'empty/blocked'})`,
+      };
+    case 'end_turn':
+    case 'pass_turn':
+      return { kind: 'turn', text: result.skipped ? 'passed their turn' : 'ended their turn' };
+    default:
+      return { kind: 'action', text: String(action.type || 'action') };
   }
-  if (action.type === 'peek') {
-    return { kind: 'secret', text: `secretly peeked the current chamber in Round ${rd}` };
-  }
-  if (action.type === 'spin') {
-    return { kind: 'action', text: `spun the remaining chambers in Round ${rd}` };
-  }
-  if (action.type === 'pass') {
-    const to = result?.passedToName ? `#${result.passedToNumber} ${result.passedToName}` : 'the next player';
-    return { kind: 'action', text: `passed the revolver to ${to} in Round ${rd}` };
-  }
-  return { kind: 'action', text: String(action.type || 'action') };
 }
 
 export function isEnded(state) {
@@ -1277,9 +1408,6 @@ export function isEnded(state) {
 
 export default {
   meta,
-  bulletCountFor,
-  payoutFor,
-  computeResult,
   createGame,
   beginRound1,
   handleAction,
