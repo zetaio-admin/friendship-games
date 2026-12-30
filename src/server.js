@@ -6195,6 +6195,16 @@ export function createAppServer(options = {}) {
               return;
             }
           }
+          if (freshSession.finalizedAt) {
+            // Session is already finalized: preserve historical podium standings on TV,
+            // and simply detach this player's cookie/profile so they can join a new room cleanly.
+            freshUser.sessionId = null;
+            await saveUserCached(freshUser);
+            socket.emit('player:no_session');
+            io.in(`user:${freshUser.id}`).socketsLeave(`user:${freshUser.id}`);
+            ack(ok());
+            return;
+          }
           freshSession.members = (freshSession.members || []).filter((id) => id !== freshUser.id);
           if (freshSession.scores) delete freshSession.scores[freshUser.id];
           if (freshSession.winningPhrases) delete freshSession.winningPhrases[freshUser.id];

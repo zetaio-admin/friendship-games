@@ -70,14 +70,18 @@ const embedded = isEmbedded();
 if (embedded) document.documentElement.dataset.embed = '1';
 
 const params = new URLSearchParams(location.search);
-let scannedCode = (params.get('session') || params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+let scannedCode = (params.get('code') || params.get('session') || params.get('room') || '')
+  .toUpperCase()
+  .replace(/[^A-Z0-9]/g, '')
+  .slice(0, 6);
 let landCode = scannedCode;
 landName = (params.get('name') || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
 
 function clearUrlSessionParam() {
   try {
     const u = new URL(location.href);
-    if (!u.searchParams.has('session') && !u.searchParams.has('room')) return;
+    if (!u.searchParams.has('code') && !u.searchParams.has('session') && !u.searchParams.has('room')) return;
+    u.searchParams.delete('code');
     u.searchParams.delete('session');
     u.searchParams.delete('room');
     history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
@@ -290,7 +294,7 @@ function wireSocket() {
   socket.on('player:state', (p) => onPlayerState(p));
 }
 
-function leaveToLanding(message, { keepPrefill = false } = {}) {
+function leaveToLanding(message, { keepPrefill = false, reconnect = true } = {}) {
   try {
     teardownGameUi();
   } catch {}
@@ -304,7 +308,7 @@ function leaveToLanding(message, { keepPrefill = false } = {}) {
   landError = message || '';
   resetRev();
   renderLanding();
-  reconnectSocket(false);
+  if (reconnect) reconnectSocket(false);
 }
 
 function reconnectSocket(showToast = true) {
@@ -326,12 +330,13 @@ function onPlayerState(p) {
     scannedCode = '';
     clearUrlSessionParam();
   } else if (scannedCode && currentCode && scannedCode !== currentCode && p.mode === 'final') {
-    // Phone scanned a NEW room while cookie still points to an already-finished session:
-    // take the player straight to the Join form pre-filled with the new room + their profile.
+    // Phone opened a NEW room link/QR while cookie still points to an already-finished session:
+    // detach from the finished session and take the player straight to the Join form pre-filled.
     landCode = scannedCode;
     if (!landName && p.you?.name) landName = p.you.name;
     if (!landPhrase && p.you?.winningPhrase) landPhrase = p.you.winningPhrase;
-    leaveToLanding('', { keepPrefill: true });
+    if (socket?.connected) emitAck(socket, 'session:leave').catch(() => {});
+    leaveToLanding('', { keepPrefill: true, reconnect: false });
     return;
   }
   payload = p;
@@ -889,10 +894,19 @@ function renderFinal() {
         ${recapActionHTML}
         ${hostCtaHTML}
         <p class="final-note">Final ranking and full standings are on the TV.</p>
+        <button class="btn ghost subtle waiting-leave" id="final-join-another-btn" type="button">Join another room</button>
       </main>
     </div>`;
   syncSoundButtons();
   refreshThemeUi();
+
+  document.getElementById('final-join-another-btn')?.addEventListener('click', async () => {
+    landName = String(you.name || landName || '').trim();
+    landPhrase = String(you.winningPhrase || landPhrase || '').trim();
+    landCode = scannedCode || '';
+    if (socket?.connected) await emitAck(socket, 'session:leave').catch(() => {});
+    leaveToLanding('', { keepPrefill: true, reconnect: false });
+  });
 
   document.getElementById('podium-share-btn')?.addEventListener('click', async () => {
     const canvas = renderPodiumRecapPng({

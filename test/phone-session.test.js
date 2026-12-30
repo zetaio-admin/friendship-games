@@ -14,6 +14,8 @@ test('phone/tv/host/flashcards frontend modules have no undeclared variable bugs
   assert.equal(/\bbriefingKey\b/.test(phoneSrc), false, 'phone.js must not reference undeclared briefingKey');
   assert.match(phoneSrc, /p\.session\?\.code \|\| code/, 'renderBriefing must display session.code, not ephemeral room.code');
   assert.match(phoneSrc, /switch-room-btn/, 'phone.js must offer a 1-tap room switch when scanning a different session QR');
+  assert.match(phoneSrc, /params\.get\('code'\)/, 'phone.js must read ?code= from Slack/direct join links');
+  assert.match(phoneSrc, /final-join-another-btn/, 'renderFinal must offer a Join another room button');
   assert.match(phoneSrc, /clearAuthToken\('player'\)/, 'leaveToLanding must clear stale sessionStorage player token');
 });
 
@@ -102,6 +104,33 @@ test('phone session code stays stable across reloads and players can switch from
     assert.equal(stB.mode, 'waiting');
     assert.equal(stB.session.code, codeB);
     assert.equal(stB.you.name, 'Maya');
+
+    // Finalize Session B and verify session:leave detaches player cleanly without erasing historical podium standings
+    const sessB = await srv.data.getSessionByCode(codeB);
+    sessB.finalizedAt = Date.now();
+    await srv.data.saveSession(sessB);
+    const sFinal = ioClient(url, {
+      transports: ['websocket'],
+      reconnection: false,
+      forceNew: true,
+      auth: { role: 'player' },
+      extraHeaders: { Cookie: cookie },
+    });
+    sockets.push(sFinal);
+    const finalSt = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('timeout waiting for final state')), 4000);
+      sFinal.on('player:state', (st) => {
+        clearTimeout(t);
+        resolve(st);
+      });
+    });
+    assert.equal(finalSt.mode, 'final');
+    const leaveRes = await new Promise((resolve) => sFinal.emit('session:leave', resolve));
+    assert.equal(leaveRes.ok, true);
+    const sessBAfter = await srv.data.getSessionByCode(codeB);
+    assert.equal(sessBAfter.members.length, 1, 'finalized podium keeps historical player entry');
+    const userAfter = await srv.data.getUser(finalSt.you.id);
+    assert.equal(userAfter.sessionId, null, 'player is cleanly detached to join a new room');
   } finally {
     for (const s of sockets) {
       try {
