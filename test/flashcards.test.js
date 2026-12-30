@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { listGameMetas } from '../src/games.js';
-import { GAME_FLASHCARDS, flashcardsForGame } from '../public/js/shared/flashcards.js';
+import { GAME_FLASHCARDS, flashcardsForGame, gameExploreDetails, plainRulesHTML } from '../public/js/shared/flashcards.js';
 
 const BANNED_JARGON = [
   /\bderangement\b/i,
@@ -60,6 +60,24 @@ describe('Pre-game How It Works visual flashcards', () => {
             `${gameId}[${idx}] contains jargon matching ${rx}: "${text}"`,
           );
         }
+      }
+    }
+  });
+
+  it('provides plain-English intros, in-play notes, and detailed jargon-free full rules for every registered game', () => {
+    const games = listGameMetas();
+    for (const g of games) {
+      const details = gameExploreDetails(g.id);
+      assert.ok(details && details.intro && details.inPlay, `Missing explore details for "${g.id}"`);
+      const rulesHtml = plainRulesHTML(g.id);
+      assert.ok(rulesHtml.includes('plain-rule-sec'), `Missing plainRulesHTML sections for "${g.id}"`);
+      assert.ok(rulesHtml.length >= 400, `Full rules for "${g.id}" should be detailed (>=400 chars)`);
+      for (const rx of BANNED_JARGON) {
+        assert.doesNotMatch(
+          `${details.intro} ${details.inPlay} ${rulesHtml}`,
+          rx,
+          `Plain rules for "${g.id}" contain banned jargon ${rx}`,
+        );
       }
     }
   });

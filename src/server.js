@@ -1971,6 +1971,7 @@ export function createAppServer(options = {}) {
       return {
         ...base,
         mode: 'waiting',
+        games: listGameMetas(),
         gameSetup: mod
           ? {
               gameId,

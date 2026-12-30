@@ -8,7 +8,7 @@ import { initTooltips } from '/js/shared/tooltip.js';
 import { PhoneSound } from '/js/phone-sound.js';
 import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
 import { tGame } from '/js/shared/i18n.js';
-import { mountFlashcardDeck, flashcardsForGame } from '/js/shared/flashcards.js';
+import { mountFlashcardDeck, flashcardsForGame, gameExploreDetails, plainRulesHTML } from '/js/shared/flashcards.js';
 
 initTooltips();
 initTheme();
@@ -29,6 +29,8 @@ let gameMounted = false;
 let gameRoot = null;
 let gameKey = null;
 let briefingDeck = null;
+let exploreDeck = null;
+let exploreOverlayEl = null;
 let landError = '';
 let landName = '';
 let landPhrase = '';
@@ -294,7 +296,21 @@ function wireSocket() {
   socket.on('player:state', (p) => onPlayerState(p));
 }
 
+function closeExploreSheet() {
+  if (exploreDeck) {
+    try {
+      exploreDeck.destroy();
+    } catch {}
+    exploreDeck = null;
+  }
+  if (exploreOverlayEl) {
+    exploreOverlayEl.remove();
+    exploreOverlayEl = null;
+  }
+}
+
 function leaveToLanding(message, { keepPrefill = false, reconnect = true } = {}) {
+  closeExploreSheet();
   try {
     teardownGameUi();
   } catch {}
@@ -343,6 +359,7 @@ function onPlayerState(p) {
   clockSkew = p.serverNow - Date.now();
   const seq = ++stateSeq; // only the newest accepted state may finish an async render
   if (p.mode === 'final') {
+    closeExploreSheet();
     if (screenKey === 'game' || screenKey === 'briefing') teardownGameUi();
     screenKey = 'final';
     renderFinal();
@@ -353,13 +370,16 @@ function onPlayerState(p) {
     screenKey = 'waiting';
     renderWaiting();
   } else if (p.mode === 'spectator') {
+    closeExploreSheet();
     if (screenKey === 'game' || screenKey === 'briefing') teardownGameUi();
     screenKey = 'spectator';
     renderSpectator();
   } else if (p.room?.phase === 'briefing') {
+    closeExploreSheet();
     // Pre-game briefing gate: rules on the phone, no draw yet.
     renderBriefing(p, seq);
   } else {
+    closeExploreSheet();
     enterGameUi(p, seq);
   }
 }
@@ -451,12 +471,121 @@ function renderLanding() {
 // Session waiting room (between games)
 // ---------------------------------------------------------------------------
 
+function formatPlayersRange(g) {
+  if (!g) return '';
+  if (g.playersLabel) return g.playersLabel;
+  if (g.maxPlayers && Number.isFinite(g.maxPlayers)) return `${g.minPlayers}–${g.maxPlayers} players`;
+  return `${g.minPlayers}+ players`;
+}
+
+function openExploreSheet(game, roomPlayerCount) {
+  if (!game) return;
+  closeExploreSheet();
+  const details = gameExploreDetails(game.id);
+  const title = tGame(game.id, 'title', game.title);
+  const rangeTxt = formatPlayersRange(game);
+  const durationTxt = game.durationLabel || '15–30 min';
+  const rulesHtml = plainRulesHTML(game.id);
+  const accent = game.accent || '#E6A83A';
+  const readyNow = roomPlayerCount >= (game.minPlayers || 2);
+
+  const overlay = document.createElement('div');
+  overlay.className = 'explore-sheet-overlay';
+  overlay.id = 'explore-sheet-overlay';
+  overlay.innerHTML = `
+    <div class="explore-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)} — How to play" style="--g-accent:${esc(accent)}">
+      <header class="explore-sheet-head">
+        <div class="explore-sheet-title">
+          <span class="explore-ico"><img src="/icons/games/${esc(game.id)}.svg" alt="" width="28" height="28"></span>
+          <div>
+            <h2>${esc(title)}</h2>
+            <div class="explore-sheet-meta">
+              <span>${esc(rangeTxt)}</span>
+              <span>·</span>
+              <span>${esc(durationTxt)}</span>
+              ${readyNow ? '<span class="explore-ready-tag is-ready">Ready now</span>' : `<span class="explore-ready-tag">Needs ${esc(String(game.minPlayers))}+</span>`}
+            </div>
+          </div>
+        </div>
+        <button type="button" class="explore-close-btn" id="explore-close-btn" aria-label="Close">✕</button>
+      </header>
+      <div class="explore-sheet-body">
+        <div id="explore-deck-slot"></div>
+        ${
+          details?.inPlay
+            ? `<div class="explore-inplay-card">
+                <span class="explore-inplay-kicker">IN PLAY · TV + YOUR PHONE</span>
+                <p>${esc(details.inPlay)}</p>
+              </div>`
+            : ''
+        }
+        <div class="explore-sheet-actions">
+          ${
+            rulesHtml
+              ? `<button type="button" class="btn primary big" id="explore-toggle-rules" aria-expanded="false">Read all the rules ▾</button>`
+              : ''
+          }
+          <button type="button" class="btn big" id="explore-chars-btn" hidden>Roles &amp; characters</button>
+        </div>
+        <div class="briefing-doc explore-rules-doc" id="explore-rules-doc" hidden>${rulesHtml}</div>
+      </div>
+    </div>`;
+
+  document.body.appendChild(overlay);
+  exploreOverlayEl = overlay;
+
+  const deckSlot = overlay.querySelector('#explore-deck-slot');
+  if (deckSlot && flashcardsForGame(game.id)) {
+    exploreDeck = mountFlashcardDeck(deckSlot, game.id, { variant: 'phone' });
+  }
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target.closest('#explore-close-btn')) {
+      sound.playTap?.();
+      closeExploreSheet();
+    }
+  });
+
+  const toggleBtn = overlay.querySelector('#explore-toggle-rules');
+  const rulesDoc = overlay.querySelector('#explore-rules-doc');
+  toggleBtn?.addEventListener('click', () => {
+    sound.playTap?.();
+    const open = rulesDoc.hidden;
+    rulesDoc.hidden = !open;
+    toggleBtn.setAttribute('aria-expanded', String(open));
+    toggleBtn.textContent = open ? 'Hide full rules ▴' : 'Read all the rules ▾';
+    if (open) {
+      rulesDoc.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+
+  // Optional Roles & Characters button for games that expose it (e.g. The Virus Game)
+  const charsBtn = overlay.querySelector('#explore-chars-btn');
+  if (charsBtn && game.id === 'virus') {
+    ensureGame(game.id)
+      .then((mod) => {
+        if (!exploreOverlayEl || !charsBtn.isConnected) return;
+        if (mod && typeof mod.showCharacters === 'function') {
+          charsBtn.hidden = false;
+          charsBtn.addEventListener('click', () => {
+            sound.playTap?.();
+            mod.showCharacters({
+              roleTable: mod.roleTableForClient ? mod.roleTableForClient(Math.max(7, roomPlayerCount)) : null,
+              playersCount: Math.max(7, roomPlayerCount),
+            });
+          });
+        }
+      })
+      .catch(() => {});
+  }
+}
+
 function renderWaiting() {
   document.body.dataset.screen = 'session';
   const p = payload;
   const s = p.session;
   const you = p.you;
-  const gs = p.gameSetup;
+  const games = Array.isArray(p.games) ? p.games : [];
   const n = s.memberCount ?? (s.members || []).length;
   const savedPhrase = String(you.winningPhrase || '').trim();
   const mustSetPhrase = !savedPhrase;
@@ -466,9 +595,7 @@ function renderWaiting() {
   if ((editingPhrase || mustSetPhrase) && existingInput && document.activeElement === existingInput) {
     const sub = app.querySelector('.waiting-sub');
     if (sub) {
-      sub.textContent = gs
-        ? `Next up: ${gs.title}`
-        : 'Next game starts soon.';
+      sub.textContent = `${n} player${n === 1 ? '' : 's'} in the room · Waiting for the host to pick a game.`;
     }
     return;
   }
@@ -506,8 +633,42 @@ function renderWaiting() {
         </div>`
       : '';
 
+  const exploreCardsHTML = games.length
+    ? `<section class="explore-games" aria-label="Explore games">
+        <div class="explore-head">
+          <div>
+            <span class="explore-kicker">EXPLORE GAMES</span>
+            <h2>Browse the lineup while you wait</h2>
+          </div>
+          <span class="explore-count">${games.length} games</span>
+        </div>
+        <div class="explore-grid">
+          ${games
+            .map((g) => {
+              const details = gameExploreDetails(g.id);
+              const intro = details?.intro || tGame(g.id, 'tagline', g.tagline || '');
+              const rangeTxt = formatPlayersRange(g);
+              const readyNow = n >= (g.minPlayers || 2);
+              const accent = g.accent || '#E6A83A';
+              return `<button type="button" class="explore-game-card ${readyNow ? 'is-ready' : ''}" data-explore-game="${esc(g.id)}" style="--g-accent:${esc(accent)}">
+                <span class="explore-ico"><img src="/icons/games/${esc(g.id)}.svg" alt="" width="30" height="30"></span>
+                <div class="explore-info">
+                  <div class="explore-top-row">
+                    <b>${esc(tGame(g.id, 'title', g.title))}</b>
+                    <span class="explore-players">${esc(rangeTxt)}</span>
+                  </div>
+                  <p>${esc(intro)}</p>
+                </div>
+                <span class="explore-chev" aria-hidden="true">›</span>
+              </button>`;
+            })
+            .join('')}
+        </div>
+      </section>`
+    : '';
+
   app.innerHTML = `
-    <div class="lobby-screen waiting-room" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}" data-game="${esc(gs?.gameId || '')}">
+    <div class="lobby-screen waiting-room" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}">
       <header class="topbar">
         <div class="brand-mini">WHISOO</div>
         <div class="topbar-right"><span data-lang-slot></span>${soundToggleHTML()}<div class="room-chip" data-no-i18n>CODE <b>${esc(s.code)}</b></div></div>
@@ -517,19 +678,26 @@ function renderWaiting() {
         <div class="waiting-hero">
           <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>${p.tournament?.status === 'active' ? `${esc(p.tournament.stageLabel)} · between heats` : 'Waiting for the host'}</span>
           <h1>You’re in, ${esc(you.name)}</h1>
-          <p class="waiting-sub">${gs ? `Next up: ${esc(tGame(gs.gameId, 'title', gs.title))}` : 'Next game starts soon.'}</p>
+          <p class="waiting-sub">${n} player${n === 1 ? '' : 's'} in the room · Waiting for the host to pick a game.</p>
         </div>
         ${renderTournamentPhoneBanner(p.tournament, p.tournamentYou)}
         ${phraseCardHTML}
-        <div class="waiting-actions">
-          <button class="btn primary big" id="rules-btn" type="button" ${gs ? '' : 'hidden'}>How to play</button>
-          <button class="btn big" id="characters-btn" type="button" hidden>Roles &amp; characters</button>
-        </div>
+        ${exploreCardsHTML}
         <button class="btn ghost subtle waiting-leave" id="leave-btn" type="button">Leave session</button>
       </main>
     </div>`;
   syncSoundButtons();
   refreshThemeUi();
+
+  app.querySelectorAll('[data-explore-game]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const id = card.dataset.exploreGame;
+      const g = games.find((x) => x.id === id);
+      if (!g) return;
+      sound.playTap?.();
+      openExploreSheet(g, n);
+    });
+  });
 
   const switchBtn = document.getElementById('switch-room-btn');
   if (switchBtn) {
@@ -631,26 +799,6 @@ function renderWaiting() {
     });
   }
 
-  const rulesBtn = document.getElementById('rules-btn');
-  const charsBtn = document.getElementById('characters-btn');
-  if (gs) {
-    // The upcoming game decides what it can open: every game has rules; games
-    // with secret roles (The Virus Game) also expose a "Roles & characters" sheet.
-    ensureGame(gs.gameId)
-      .then((mod) => {
-        if (mod && typeof mod.showCharacters === 'function') charsBtn.hidden = false;
-      })
-      .catch(() => {});
-    const opts = () => ({ roleTable: null, playersCount: n });
-    rulesBtn.addEventListener('click', async () => {
-      const mod = await ensureGame(gs.gameId);
-      if (mod && typeof mod.showRules === 'function') mod.showRules(opts());
-    });
-    charsBtn.addEventListener('click', async () => {
-      const mod = await ensureGame(gs.gameId);
-      if (mod && typeof mod.showCharacters === 'function') mod.showCharacters(opts());
-    });
-  }
   document.getElementById('leave-btn').addEventListener('click', async () => {
     const res = await emitAck(socket, 'session:leave');
     if (!res.ok) {
@@ -1195,18 +1343,20 @@ async function renderBriefing(p, seq) {
     });
   }
 
-  let html = '';
-  try {
-    if (typeof mod?.briefingHTML === 'function') html = mod.briefingHTML({ playersCount }) || '';
-  } catch {
-    html = '';
+  let html = plainRulesHTML(gameId) || '';
+  if (!html) {
+    try {
+      if (typeof mod?.briefingHTML === 'function') html = mod.briefingHTML({ playersCount }) || '';
+    } catch {
+      html = '';
+    }
   }
 
   const moreSlot = document.getElementById('briefing-more-slot');
   if (briefingDeck) {
     if (moreSlot && html) {
       moreSlot.innerHTML = `
-        <button type="button" class="btn ghost briefing-full-rules-btn" id="briefing-toggle-full" aria-expanded="false">Read full rulebook ▾</button>
+        <button type="button" class="btn ghost briefing-full-rules-btn" id="briefing-toggle-full" aria-expanded="false">Read all the rules ▾</button>
         <div class="briefing-doc briefing-full-doc" id="briefing-full-doc" hidden>${html}</div>`;
       const toggleBtn = document.getElementById('briefing-toggle-full');
       const fullDoc = document.getElementById('briefing-full-doc');
@@ -1214,7 +1364,7 @@ async function renderBriefing(p, seq) {
         const open = fullDoc.hidden;
         fullDoc.hidden = !open;
         toggleBtn.setAttribute('aria-expanded', String(open));
-        toggleBtn.textContent = open ? 'Hide full rulebook ▴' : 'Read full rulebook ▾';
+        toggleBtn.textContent = open ? 'Hide full rules ▴' : 'Read all the rules ▾';
       });
     }
     return;

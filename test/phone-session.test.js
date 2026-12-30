@@ -15,6 +15,8 @@ test('phone/tv/host/flashcards frontend modules have no undeclared variable bugs
   assert.match(phoneSrc, /p\.session\?\.code \|\| code/, 'renderBriefing must display session.code, not ephemeral room.code');
   assert.match(phoneSrc, /switch-room-btn/, 'phone.js must offer a 1-tap room switch when scanning a different session QR');
   assert.match(phoneSrc, /params\.get\('code'\)/, 'phone.js must read ?code= from Slack/direct join links');
+  assert.match(phoneSrc, /data-explore-game/, 'lobby must render Explore Games cards for all games');
+  assert.match(phoneSrc, /explore-toggle-rules/, 'Explore Games preview sheet must include Read all the rules button');
   assert.match(phoneSrc, /final-join-another-btn/, 'renderFinal must offer a Join another room button');
   assert.match(phoneSrc, /clearAuthToken\('player'\)/, 'leaveToLanding must clear stale sessionStorage player token');
 });
@@ -88,6 +90,8 @@ test('phone session code stays stable across reloads and players can switch from
       assert.equal(st.mode, 'waiting');
       assert.equal(st.session.code, codeA);
       assert.equal(st.you.name, 'Maya');
+      assert.ok(Array.isArray(st.games) && st.games.length >= 8, 'waiting lobby must include full games lineup for Explore Games');
+      assert.ok(st.games.every((g) => g.id && g.title && Number.isFinite(g.minPlayers)), 'each lobby game includes id, title, minPlayers');
     }
 
     // Switching from Session A lobby directly to Session B using the same dp_user cookie succeeds cleanly

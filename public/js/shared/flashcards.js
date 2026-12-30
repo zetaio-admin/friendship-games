@@ -485,6 +485,293 @@ export function flashcardsForGame(gameId) {
   return GAME_FLASHCARDS[gameId] || null;
 }
 
+// ---------------------------------------------------------------------------
+// Short Plain-English Intros & Detailed Dumb-Simple Rulebooks for All 8 Games
+// ---------------------------------------------------------------------------
+
+export const GAME_EXPLORE_DETAILS = {
+  'remove-one': {
+    intro: 'Pick 2 number cards, reveal both, then drop 1. Lowest card nobody else kept wins!',
+    inPlay: 'On TV you see everyone’s 2 revealed cards. On your phone you pick and drop in secret.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Everyone has the exact same set of number cards (1 through 8). Each round, you want to finish with the smallest number that nobody else kept.',
+      },
+      {
+        heading: 'How Each Round Plays (Step by Step)',
+        steps: [
+          'Pick 2 cards on your phone in secret and tap Lock In.',
+          'Once everyone locks in, the TV shows both cards each player picked.',
+          'Now look at the TV and guess what others will drop! Pick 1 of your 2 cards to keep, and drop the other back to your hand.',
+          'The TV reveals everyone’s final kept card at the same time.',
+        ],
+      },
+      {
+        heading: 'The Clash Rule',
+        bullets: [
+          'If two or more players keep the same number, those matching cards cancel out and score nothing.',
+          'Whoever holds the smallest unique number left wins the round and scores 1 point.',
+          'If every single card clashes, nobody scores that round.',
+          'The card you kept is used up for the rest of the game; the card you dropped returns to your hand.',
+        ],
+      },
+      {
+        heading: 'How You Win',
+        body: 'Play 3 rounds by default. Whoever wins the most rounds takes 1st place (+4 game points, 2nd +2, 3rd +1, last −2).',
+      },
+    ],
+  },
+
+  'russian-roulette': {
+    intro: 'Sit around a spinning revolver. Peek, rotate, or move bullets openly or in secret before it fires clockwise.',
+    inPlay: 'The TV shows everyone seated around the central gun. Your phone holds your secret moves and private notebook.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Players sit in a circle (#1 to #N) around a revolver. The gun always has one chamber per living player, labeled A, B, C, and so on. Dodge live bullets and be the last player standing.',
+      },
+      {
+        heading: 'How the Gun Loads',
+        bullets: [
+          '6 or more players alive: 2 live bullets are loaded (2 people are eliminated this round).',
+          '5 or fewer players alive: 1 live bullet is loaded (1 person is eliminated this round).',
+          'At the start of each round, Chamber A points at Seat #1, Chamber B points at Seat #2, and so on around the circle.',
+        ],
+      },
+      {
+        heading: 'Step-by-Step: Modifying the Gun (#1 → #N → #1)',
+        steps: [
+          'Before any shots fire, players take turns from Seat #1 up to #N, and then immediately back down from #N to #1.',
+          'Each round, you get 1 free Open move (everyone sees what you did) and 1 free Secret move (only you see the result in your private notebook).',
+          'On your turn, pick any move: Peek (check 2 chambers when 2 bullets are loaded, or 1 chamber when 1 bullet is loaded), Rotate (spin the cylinder 1 notch left or right), or Move 1 Bullet (try sliding a bullet 1 slot left or right).',
+          'Need another move? On your turn you can buy +1 Open move for 1 game point (announced to everyone) or +1 Secret move for 2 game points (100% silent — nobody knows!). All spent points come off only at the very end of the game.',
+        ],
+      },
+      {
+        heading: 'Clockwise Firing & Winning',
+        body: 'After all turns finish, the Host starts firing. The gun rotates clockwise from #1 to #N on its own. Click means you survived! Bang means you are out. Survivors keep playing in smaller cylinders until 1 player is left (+4 points for 1st, +2 for 2nd, +1 for 3rd, minus any extra-move points spent).',
+      },
+    ],
+  },
+
+  virus: {
+    intro: 'A secret outbreak hits the room. Citizens work together to cure it while hidden Terrorists spread the infection.',
+    inPlay: 'The TV shows who is healthy, infected, or out. Your phone hides your secret role, partner, and night actions.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Every player gets a secret seat number (#1 to #N) and a secret role on their phone. Citizens try to stop the virus or catch both Terrorists. Secret Terrorists try to infect everyone without getting caught.',
+      },
+      {
+        heading: 'The Two Teams (Plus Wildcards)',
+        bullets: [
+          'Citizens (Ordinary Citizens, Researchers, Officer, Reporter, Journalist): Win by finishing 2 cure missions OR catching both Terrorists.',
+          'Terrorists (2 secret partners): Know each other. Win if all Citizens fall (or if a Terrorist survives to the end of Round 7 in an 8-player game).',
+          'Fanatic (in 9+ player games): Wants to get infected and survive on their own terms — check your phone card if you draw them!',
+        ],
+      },
+      {
+        heading: 'How Each Round Plays',
+        steps: [
+          'Talk out loud with the room! Bluff, share clues, or make deals while the round clock ticks.',
+          'On your phone, tap your secret action (for example: test yourself, give an antidote, investigate someone, run a cure mission, or spread the virus).',
+          'At the end of the round, the virus jumps 1 seat left and 1 seat right to neighbors (wrapping around from #N back to #1).',
+          'Anyone infected without an antidote is eliminated 2 rounds later. One secret Citizen holds natural Antibodies and cures the virus when passing through them!',
+        ],
+      },
+      {
+        heading: 'Secret Role Guesses & Winning',
+        body: 'Once per game, you can seal a secret guess on who holds another role. Winning team members earn game points, and players whose roles stay unguessed earn a Secret Keeper bonus!',
+      },
+    ],
+  },
+
+  'time-auction': {
+    intro: 'You start with 5 minutes on your clock. Hold your button in secret to bid seconds and buy gems!',
+    inPlay: 'The TV puts one precious gem up for auction at a time. Your phone is your private countdown clock and Hold-to-Bid button.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Your clock is your wallet. Everyone starts with 5:00 on their phone and spends real seconds to outbid everyone else for gems shown on TV.',
+      },
+      {
+        heading: 'How Each Auction Round Plays',
+        steps: [
+          'A gem appears on the TV showing how many points it is worth.',
+          'When bidding opens, press and hold the big Hold-to-Bid button on your phone for as long as you want to spend.',
+          'Watch your personal seconds drain while you hold. Let go whenever you want to stop bidding.',
+          'Nobody can see how long anyone else held until everyone lets go (or the timer runs out).',
+        ],
+      },
+      {
+        heading: 'The Big Catch',
+        bullets: [
+          'The single player who held the longest wins the gem and adds its points to their score.',
+          'Win or lose, every second you spent is gone forever! Do not burn your whole clock fighting over one small gem.',
+          'If two players tie to the exact millisecond, the gem goes unclaimed and both still lose the time they spent.',
+        ],
+      },
+      {
+        heading: 'How You Win',
+        body: 'After all gem lots are auctioned, the player with the highest total gem score wins (+4 for 1st, +2 for 2nd, +1 for 3rd).',
+      },
+    ],
+  },
+
+  'equation-high-low': {
+    intro: 'Poker meets simple math. Bet chips, then arrange your 4 number cards to hit close to 20 or close to 1.',
+    inPlay: 'The TV shows everyone’s 3 open cards and the chip pot. Your phone hides your 1 secret card and lets you bet & build your equation.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'You get 4 number cards (1 secret card only you see + 3 open cards everyone sees) and math signs (+, −, ×, ÷, and sometimes √). Bet chips like poker, then build an answer close to 20 (High) or close to 1 (Low).',
+      },
+      {
+        heading: 'How Each Hand Plays',
+        steps: [
+          'Everyone pays a small ante into the pot and gets their cards.',
+          'Betting rounds work just like poker: Check, Call, Raise, or Fold on your phone.',
+          'If everyone else folds, the last player left wins the whole pot without showing their secret card!',
+          'If 2+ players stay in, everyone privately arranges their 4 numbers + signs on their phone and chooses High (aim for 20), Low (aim for 1), or Swing (try to win BOTH!).',
+        ],
+      },
+      {
+        heading: 'Splitting the Pot & Swing',
+        bullets: [
+          'Standard math order applies (× and ÷ happen before + and −). Your phone calculates your live answer as you tap!',
+          'Closest answer to 20 wins half the pot (High). Closest answer to 1 wins the other half (Low).',
+          'Pick Swing to go for 100% of the pot — you must beat everyone on BOTH High and Low, or you win zero!',
+          'Ties break by card rank/color (Gold beats Silver beats Bronze).',
+        ],
+      },
+      {
+        heading: 'How You Win',
+        body: 'After all hands finish, the player holding the most chips wins the game (+4 for 1st, +2 for 2nd, +1 for 3rd).',
+      },
+    ],
+  },
+
+  'hidden-word': {
+    intro: 'Give clever clues until the AI meter hits 95%. Then everyone races the clock to guess your secret word!',
+    inPlay: 'The TV shows every clue and its closeness meter (0–100%). Your phone lets you type clues or submit guesses.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Players take turns from #1 to #N being the Clue-Giver. The Clue-Giver tries to reach 95% on the AI closeness meter using tricky clues, while everyone else tries to guess the secret word.',
+      },
+      {
+        heading: 'How Each Turn Plays',
+        steps: [
+          'The Clue-Giver secretly picks a hidden word on their phone.',
+          'They type one-word clues. The AI scores each clue from 0% to 100% based on how closely it connects to the secret word.',
+          'The moment a clue hits 95% or higher, a guessing timer opens! Every other player submits their guess on their phone.',
+          'Speed does not matter — every single player who submits the exact right word before time runs out scores +1 point!',
+        ],
+      },
+      {
+        heading: 'Stumping the Room & Extra Guesses',
+        bullets: [
+          'If nobody guesses the word on the 1st clue window, the Clue-Giver scores +2 points and gives another 95%+ clue.',
+          'Stump the room a 2nd time → +4 extra points! Stump them a 3rd time → +6 extra points!',
+          'Any guesser who already has at least 1 point can spend 1 point during guessing to submit 1 extra guess.',
+          'As soon as at least one person guesses right, the turn ends and the next player in order becomes the Clue-Giver.',
+        ],
+      },
+      {
+        heading: 'How You Win',
+        body: 'Every player gets the same number of turns as Clue-Giver (2–5 turns, chosen by the Host). Highest score at the end wins!',
+      },
+    ],
+  },
+
+  'rules-race': {
+    intro: 'Race across a board where players secretly write the rules. Guess rivals’ rules and override them with Group Rules!',
+    inPlay: 'The TV shows the live race board, dice rolls, and public Group Rules. Your phone holds your secret Personal Rule.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Roll a special die to move your piece from Start to Finish. The twist: every player secretly chooses a Personal Rule that triggers extra moves, swaps, or traps when certain things happen!',
+      },
+      {
+        heading: 'How Each Turn Plays',
+        steps: [
+          'Before racing, pick 1 secret Personal Rule from 4 choices on your phone. Shorter rules let you roll earlier in turn order!',
+          'On your turn, roll the die: 1, 2, 3 (move forward), Prison (go to Jail), or Escape (get out of Jail and roll again).',
+          'Watch the TV carefully after every roll: first all public Group Rules fire in order (#1 to #N), and then secret Personal Rules fire in order (#1 to #N).',
+          'Pay attention to sudden jumps or setbacks — that is how you figure out your friends’ secret rules!',
+        ],
+      },
+      {
+        heading: 'Group Rules Beat Personal Rules',
+        bullets: [
+          'Land on an Office tile to create a public Group Rule that affects the whole board.',
+          'If a Group Rule and a Personal Rule ever clash, the Group Rule always wins.',
+          'Personal rules that say "anyone" apply only to other players — never to the person who owns that rule.',
+        ],
+      },
+      {
+        heading: 'How You Win',
+        body: 'First player to reach the Finish tile takes 1st place (+4 points), followed by 2nd (+2) and 3rd (+1).',
+      },
+    ],
+  },
+
+  'gem-black-market': {
+    intro: 'Trade secret Gems and Bombs around the table, spy on what buyers want, and multiply your score with a secret partner.',
+    inPlay: 'The TV shows the open market and swap turn order. Your phone hides your Gem/Bomb card, spy clues, and secret partner.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Everyone starts with 1 hidden card — either a valuable Gem or a −6 point Bomb. Force swaps with other players so you finish holding high-value Gems and zero Bombs.',
+      },
+      {
+        heading: 'How Each Round Plays',
+        steps: [
+          'Secretly bid points on your phone to go earlier in the swap order (highest bid goes first).',
+          'On your turn, you MUST swap your card with another player, one of the market buyer slots, or the trash pile.',
+          'Swaps run once down the turn order (#1 to #N) and then once back in reverse (#N to #1).',
+          'Need inside info? Spend 1 point on your phone to spy privately on which gems pay the highest bonus this round.',
+        ],
+      },
+      {
+        heading: 'Passing Bombs & Secret Partners',
+        bullets: [
+          'Pass a Bomb onto someone else during a swap to earn +3 points right away — just hope nobody passes it back to you!',
+          'Holding a Bomb when the round closes costs you −6 points.',
+          'Every player is secretly linked to 1 partner (your phone shows who). At the end of the game, your final score multiplies with your partner’s score!',
+        ],
+      },
+      {
+        heading: 'How You Win',
+        body: 'Help your secret partner finish strong while dumping Bombs on rivals. Highest final multiplied score wins!',
+      },
+    ],
+  },
+};
+
+export function gameExploreDetails(gameId) {
+  return GAME_EXPLORE_DETAILS[gameId] || null;
+}
+
+export function plainRulesHTML(gameId) {
+  const details = GAME_EXPLORE_DETAILS[gameId];
+  if (!details || !Array.isArray(details.rules)) return '';
+  return details.rules
+    .map((sec) => {
+      let inner = '';
+      if (sec.body) inner += `<p>${esc(sec.body)}</p>`;
+      if (Array.isArray(sec.steps) && sec.steps.length) {
+        inner += `<ol>${sec.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
+      }
+      if (Array.isArray(sec.bullets) && sec.bullets.length) {
+        inner += `<ul>${sec.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`;
+      }
+      return `<section class="plain-rule-sec"><h3>${esc(sec.heading)}</h3>${inner}</section>`;
+    })
+    .join('');
+}
+
 /**
  * Mount a swipeable + keyboard/button-navigable Flashcard Deck inside `container`.
  * Supports touch swipe, pointer drag, Prev/Next buttons, clickable dots, and optional auto-advance.
