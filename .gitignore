@@ -12,3 +12,7 @@ data/
 .vercel
 .env*
 !.env.example
+.agents/skills/taste-skill/assets/
+.agents/skills/taste-skill/library/
+.agents/skills/taste-skill/scripts/
+.agents/skills/taste-skill/tools/

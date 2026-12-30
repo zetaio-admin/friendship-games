@@ -1,13 +1,18 @@
-// Whisoo ON-AIR STUDIO marketing page interactions:
-// - Broadcast nav scroll elevation + accessible mobile drawer
-// - Playable 3-Channel Dual-Screen Micro-Round Simulator (Remove One 1-Tap Bluff, Russian Roulette Peek/Pass, Night Finale)
-// - Dynamic Broadcast Program Ledger hydrated from /api/games with plain-English newbie copy + TV vs Phone schematics
-// - Live prepaid pass Gumroad checkout hydration from /api/billing/plans (+ fallback modal when disabled)
-// - Progressive 2-Step Free Trial Modal with UTM/device funnel capture
+// Whisoo ON-AIR STUDIO + STUDIO DAYLIGHT Marketing Page
+// - Translucent broadcast nav + accessible mobile drawer
+// - 10-Second Interactive Dual-Screen Stage:
+//     1) Remove One (900ms staggered flip, clash strike, score jump, Peak-End CTA)
+//     2) Russian Roulette: Cylinder Strategy (Secret Peek -> 1-step clockwise spin -> clockwise fire)
+// - Scalable Game Explorer (hydrated from /api/games, auto-search at 12+ games)
+//   + Tap-to-open 4-card swipeable visual Flashcard Sheet powered by /js/shared/flashcards.js
+// - 2-Tab Pricing Switcher hydrated from /api/billing/plans (+ staging lock & fallback modal)
+// - Calm 2-Step Free Host Pass Modal (POST /api/trial/claim, PATCH /api/leads/enrich, POST /api/trial/phone)
+// - Slim 2-Field Team/Venue Host Kit Modal (POST /api/leads/team)
 
 import { detectBase, apiGet, apiPost } from '/js/shared/conn.js';
 import { initTheme } from '/js/shared/theme.js';
 import { tGame, onLangChange } from '/js/shared/i18n.js';
+import { mountFlashcardDeck, plainRulesHTML } from '/js/shared/flashcards.js';
 
 initTheme();
 
@@ -25,610 +30,585 @@ if (APP_ORIGIN) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Broadcast Header scroll state + Accessible Mobile Drawer
+// Toast Helper
 // ---------------------------------------------------------------------------
-const siteHeader = document.getElementById('site-header');
-const menuBtn = document.getElementById('nav-menu-btn');
-const mobileDrawer = document.getElementById('mobile-drawer');
-
-function syncHeaderScroll() {
-  if (!siteHeader) return;
-  siteHeader.classList.toggle('is-scrolled', window.scrollY > 12);
+const toastHost = document.getElementById('toast-host');
+let toastTimer = null;
+function showToast(msg) {
+  if (!toastHost) return;
+  toastHost.textContent = msg;
+  toastHost.classList.add('is-visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastHost.classList.remove('is-visible'), 3000);
 }
-window.addEventListener('scroll', syncHeaderScroll, { passive: true });
-syncHeaderScroll();
 
-function setMobileDrawer(open) {
-  if (!menuBtn || !mobileDrawer) return;
+// ---------------------------------------------------------------------------
+// 1. Header Scroll Elevation & Mobile Menu
+// ---------------------------------------------------------------------------
+const header = document.getElementById('site-header');
+const menuBtn = document.getElementById('menu-toggle');
+const mobileNav = document.getElementById('mobile-nav-panel');
+
+function syncScroll() {
+  if (header) header.classList.toggle('is-scrolled', window.scrollY > 10);
+}
+window.addEventListener('scroll', syncScroll, { passive: true });
+syncScroll();
+
+function setMobileMenu(open) {
+  if (!menuBtn || !mobileNav) return;
   menuBtn.setAttribute('aria-expanded', String(open));
-  menuBtn.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
-  mobileDrawer.hidden = !open;
+  menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  mobileNav.classList.toggle('is-open', open);
+  mobileNav.setAttribute('aria-hidden', String(!open));
 }
-
 menuBtn?.addEventListener('click', () => {
-  const isOpen = menuBtn.getAttribute('aria-expanded') === 'true';
-  setMobileDrawer(!isOpen);
+  setMobileMenu(menuBtn.getAttribute('aria-expanded') !== 'true');
 });
-
-document.querySelectorAll('[data-drawer-close]').forEach((link) => {
-  link.addEventListener('click', () => setMobileDrawer(false));
+mobileNav?.querySelectorAll('a').forEach((a) => {
+  a.addEventListener('click', () => setMobileMenu(false));
 });
 
 // ---------------------------------------------------------------------------
-// 2. Playable 3-Channel Dual-Screen Micro-Round Simulator
+// 2. Emil Kowalski Clip-Path Segmented Tabs Engine
 // ---------------------------------------------------------------------------
-const simTabs = Array.from(document.querySelectorAll('[data-sim-channel]'));
-const simTvPanels = Array.from(document.querySelectorAll('[data-sim-tv]'));
-const simPhonePanels = Array.from(document.querySelectorAll('[data-sim-phone]'));
-const simViewport = document.getElementById('sim-viewport');
-const simTvProgram = document.getElementById('sim-tv-program');
-const simTvClock = document.getElementById('sim-tv-clock');
-const phoneHeaderTag = document.getElementById('phone-header-tag');
-const phoneActionCue = document.getElementById('phone-action-cue');
+function initClipTabs(root, onSelect) {
+  if (!root) return { selectByIndex: () => {}, update: () => {} };
+  const buttons = Array.from(root.querySelectorAll('.clip-tab-btn'));
+  const overlay = root.querySelector('.clip-tabs-overlay');
+  let activeIndex = Math.max(
+    0,
+    buttons.findIndex((b) => b.getAttribute('aria-selected') === 'true'),
+  );
 
-const CHANNEL_META = {
-  'remove-one': {
-    prefix: 'REMOVE ONE · ',
-    short: 'ROUND 4 / 6',
-    clock: '00:14',
-    phoneTag: 'YOUR PHONE',
-    cue: 'TAP A CARD · 1 ROUND',
-  },
-  roulette: {
-    prefix: 'RUSSIAN ROULETTE · ',
-    short: 'ROUND 3',
-    clock: '00:22',
-    phoneTag: 'YOUR PHONE · #1',
-    cue: 'PLAY YOUR TURN',
-  },
-  podium: {
-    prefix: 'NIGHT FINALE · ',
-    short: '4 GAMES PLAYED',
-    clock: 'FINALE',
-    phoneTag: 'HOST PHONE',
-    cue: 'REVEAL THE WINNER',
-  },
-};
-
-let activeChannel = 'remove-one';
-
-function selectSimChannel(channel) {
-  if (!CHANNEL_META[channel]) return;
-  activeChannel = channel;
-  simTabs.forEach((btn) => {
-    const active = btn.dataset.simChannel === channel;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
-    if (active && simViewport) simViewport.setAttribute('aria-labelledby', btn.id);
-  });
-  simTvPanels.forEach((p) => {
-    p.hidden = p.dataset.simTv !== channel;
-  });
-  simPhonePanels.forEach((p) => {
-    p.hidden = p.dataset.simPhone !== channel;
-  });
-  const meta = CHANNEL_META[channel];
-  if (simTvProgram) {
-    simTvProgram.innerHTML = `<span class="tv-prog-full">${esc(meta.prefix)}</span>${esc(meta.short)}`;
-  }
-  if (simTvClock) simTvClock.textContent = meta.clock;
-  if (phoneHeaderTag) phoneHeaderTag.textContent = meta.phoneTag;
-  if (phoneActionCue) phoneActionCue.textContent = meta.cue;
-}
-
-simTabs.forEach((btn) => {
-  btn.addEventListener('click', () => selectSimChannel(btn.dataset.simChannel));
-});
-
-// ---- Channel 01: Remove One (1-Tap Bluff, 2 Playable Branches) ----
-const rmSpeech = document.getElementById('rm-speech');
-const rmSpeaker = document.getElementById('rm-speaker');
-const rmSpeechLine = document.getElementById('rm-speech-line');
-const rmChyron = document.getElementById('rm-chyron');
-const rmPtsYou = document.getElementById('rm-pts-you');
-const rmPtsLeo = document.getElementById('rm-pts-leo');
-const rmPhonePrompt = document.getElementById('rm-phone-prompt');
-const rmPhoneHint = document.getElementById('rm-phone-hint');
-const btnRmKeep1 = document.getElementById('btn-rm-keep-1');
-const btnRmKeep4 = document.getElementById('btn-rm-keep-4');
-const btnRmReset = document.getElementById('btn-rm-reset');
-
-const rmCards = {
-  you: {
-    box: document.getElementById('rm-card-you'),
-    slot: document.getElementById('rm-slot-you'),
-    status: document.getElementById('rm-status-you'),
-  },
-  leo: {
-    box: document.getElementById('rm-card-leo'),
-    slot: document.getElementById('rm-slot-leo'),
-    status: document.getElementById('rm-status-leo'),
-  },
-  zoe: {
-    box: document.getElementById('rm-card-zoe'),
-    slot: document.getElementById('rm-slot-zoe'),
-    status: document.getElementById('rm-status-zoe'),
-  },
-  kai: {
-    box: document.getElementById('rm-card-kai'),
-    slot: document.getElementById('rm-slot-kai'),
-    status: document.getElementById('rm-status-kai'),
-  },
-};
-
-function setRmCardState(who, stateClass, slotHtml, statusText) {
-  const c = rmCards[who];
-  if (!c) return;
-  c.box?.classList.remove('is-win', 'is-tied', 'is-muted');
-  if (stateClass) c.box?.classList.add(stateClass);
-  if (c.slot) c.slot.innerHTML = slotHtml;
-  if (c.status) c.status.textContent = statusText;
-}
-
-function resetRemoveOne() {
-  rmSpeech?.classList.remove('is-reaction', 'is-alert');
-  if (rmSpeaker) rmSpeaker.textContent = 'LEO ACROSS THE COUCH';
-  if (rmSpeechLine) rmSpeechLine.textContent = '“Save yourself the trouble, I’m keeping 1.”';
-  if (rmChyron) {
-    rmChyron.classList.remove('is-alert');
-    rmChyron.textContent = 'Lowest unique card wins +2 pts. Ties cancel each other out.';
-  }
-  if (rmPtsYou) rmPtsYou.textContent = '6 pts';
-  if (rmPtsLeo) rmPtsLeo.textContent = '6 pts';
-  if (rmPhonePrompt) rmPhonePrompt.textContent = 'Pick one card to keep. Lowest unique number wins. Ties cancel out.';
-  if (rmPhoneHint) rmPhoneHint.textContent = 'Only your phone sees your pick';
-  btnRmKeep1?.classList.remove('is-selected', 'is-dimmed');
-  btnRmKeep4?.classList.remove('is-selected', 'is-dimmed');
-  if (btnRmReset) btnRmReset.hidden = true;
-
-  setRmCardState('you', '', '<span class="rm-mini-chip">1</span><span class="rm-mini-chip">4</span>', 'Picking…');
-  setRmCardState('leo', '', '<span class="rm-mini-chip">1</span><span class="rm-mini-chip">2</span>', 'Locked');
-  setRmCardState('zoe', '', '<span class="rm-mini-chip">2</span><span class="rm-mini-chip">5</span>', 'Locked');
-  setRmCardState('kai', '', '<span class="rm-mini-chip">2</span><span class="rm-mini-chip">3</span>', 'Locked');
-}
-
-function playRemoveOne(pick) {
-  btnRmKeep1?.classList.toggle('is-selected', pick === 1);
-  btnRmKeep1?.classList.toggle('is-dimmed', pick !== 1);
-  btnRmKeep4?.classList.toggle('is-selected', pick === 4);
-  btnRmKeep4?.classList.toggle('is-dimmed', pick !== 4);
-  if (btnRmReset) btnRmReset.hidden = false;
-
-  rmSpeech?.classList.add('is-reaction');
-  rmSpeech?.classList.toggle('is-alert', pick === 4);
-
-  if (pick === 1) {
-    // Branch A: You called Leo's bluff — Leo actually played 2, tying Zoe!
-    setRmCardState('you', 'is-win', '<span class="rm-big-flip">1</span>', 'WIN +2 PTS');
-    setRmCardState('leo', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
-    setRmCardState('zoe', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
-    setRmCardState('kai', 'is-muted', '<span class="rm-big-flip">3</span>', 'Safe · 0');
-    if (rmSpeaker) rmSpeaker.textContent = 'LEO · ROOM REACTION';
-    if (rmSpeechLine) rmSpeechLine.textContent = '“No way you actually called that. Who plays a 1?”';
-    if (rmChyron) {
-      rmChyron.classList.remove('is-alert');
-      rmChyron.textContent = 'You called Leo’s bluff. Lowest unique card takes Round 4 (+2 pts).';
+  function updateClip(index, instant) {
+    const btn = buttons[index];
+    if (!btn || !overlay) return;
+    const totalW = root.clientWidth;
+    if (!totalW) return;
+    const leftPct = (btn.offsetLeft / totalW) * 100;
+    const rightPct = ((totalW - (btn.offsetLeft + btn.offsetWidth)) / totalW) * 100;
+    if (instant) overlay.style.transition = 'none';
+    overlay.style.clipPath = `inset(3px ${Math.max(0.4, rightPct).toFixed(2)}% 3px ${Math.max(0.4, leftPct).toFixed(2)}% round 7px)`;
+    if (instant) {
+      overlay.getBoundingClientRect();
+      overlay.style.transition = '';
     }
-    if (rmPtsYou) rmPtsYou.textContent = '8 pts';
-    if (rmPtsLeo) rmPtsLeo.textContent = '6 pts';
-    if (rmPhonePrompt) rmPhonePrompt.textContent = 'You kept 1 and stole the round. Want to see what happens if you played safe?';
-    if (rmPhoneHint) rmPhoneHint.textContent = 'TV flipped all 4 cards live';
+  }
+
+  function select(index, fire) {
+    if (index < 0 || index >= buttons.length) return;
+    activeIndex = index;
+    buttons.forEach((b, i) => b.setAttribute('aria-selected', String(i === index)));
+    updateClip(index, false);
+    if (fire && onSelect) onSelect(buttons[index], index);
+  }
+
+  buttons.forEach((btn, idx) => {
+    btn.addEventListener('click', () => select(idx, true));
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => updateClip(activeIndex, true));
+    ro.observe(root);
+  }
+  window.addEventListener('resize', () => updateClip(activeIndex, true));
+  requestAnimationFrame(() => updateClip(activeIndex, true));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => updateClip(activeIndex, true));
+  }
+
+  return {
+    selectByIndex: (i, fire) => select(i, fire !== false),
+    update: () => updateClip(activeIndex, true),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 3. Hero 10-Second Interactive Dual-Screen Stage
+// ---------------------------------------------------------------------------
+const tvScreen = document.getElementById('tv-screen');
+const phoneDeck = document.getElementById('phone-deck');
+const stageCueText = document.getElementById('stage-cue-text');
+
+const simState = {
+  tab: 'remove-one',
+  roChoice: null,
+  rrStep: 'start',
+  timers: [],
+};
+
+function clearSimTimers() {
+  simState.timers.forEach((t) => clearTimeout(t));
+  simState.timers = [];
+}
+
+function scheduleSim(fn, ms) {
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const id = setTimeout(fn, reduced ? Math.min(ms, 40) : ms);
+  simState.timers.push(id);
+}
+
+// --- BEAT 1: REMOVE ONE ---
+function renderRemoveOne() {
+  if (!tvScreen || !phoneDeck) return;
+  clearSimTimers();
+  simState.roChoice = null;
+  if (stageCueText) stageCueText.textContent = 'Try one round. Tap a card on your phone.';
+
+  tvScreen.innerHTML =
+    '<div class="tv-topbar">' +
+      '<span class="tv-stage-label"><span class="tally-dot" aria-hidden="true"></span>ROUND 4 OF 6 · REMOVE ONE</span>' +
+      '<span class="tv-screen-tag">SHARED TV</span>' +
+    '</div>' +
+    '<div class="tv-scorebar" id="ro-scorebar">' +
+      '<div class="score-chip is-you" data-score="you"><b>You</b><span>6 pts</span></div>' +
+      '<div class="score-chip" data-score="leo"><b>Leo</b><span>6 pts</span></div>' +
+      '<div class="score-chip" data-score="kai"><b>Kai</b><span>5 pts</span></div>' +
+      '<div class="score-chip" data-score="zoe"><b>Zoe</b><span>4 pts</span></div>' +
+    '</div>' +
+    '<div class="banter-bubble" id="ro-banter">' +
+      '<span class="banter-speaker">Leo across the couch:</span>' +
+      '<p class="banter-quote">"Save yourself the trouble. I am keeping my 1."</p>' +
+    '</div>' +
+    '<div class="ro-seats" id="ro-seats">' +
+      '<div class="ro-seat" data-seat="leo"><span class="ro-seat-name">Leo</span><div class="ro-pair"><span class="ro-mini-card">1</span><span class="ro-mini-card">5</span></div><span class="ro-seat-status">2 shown</span></div>' +
+      '<div class="ro-seat" data-seat="zoe"><span class="ro-seat-name">Zoe</span><div class="ro-pair"><span class="ro-mini-card">1</span><span class="ro-mini-card">4</span></div><span class="ro-seat-status">2 shown</span></div>' +
+      '<div class="ro-seat" data-seat="kai"><span class="ro-seat-name">Kai</span><div class="ro-pair"><span class="ro-mini-card">3</span><span class="ro-mini-card">6</span></div><span class="ro-seat-status">2 shown</span></div>' +
+      '<div class="ro-seat is-you" data-seat="you"><span class="ro-seat-name">You</span><div class="ro-pair"><span class="ro-mini-card">1</span><span class="ro-mini-card">2</span></div><span class="ro-seat-status">Your pair</span></div>' +
+    '</div>' +
+    '<div class="tv-rule-bar"><strong>Rule:</strong> Lowest unique number wins. Matching numbers cancel out.</div>';
+
+  phoneDeck.innerHTML =
+    '<div class="phone-notch" aria-hidden="true"></div>' +
+    '<div class="phone-head">' +
+      '<span class="phone-label">YOUR PHONE</span>' +
+      '<span class="phone-lock-pill">Only you see this</span>' +
+    '</div>' +
+    '<p class="phone-prompt">Pick 1 card to keep. The other drops back to your hand.</p>' +
+    '<div class="phone-cards">' +
+      '<button type="button" class="chalk-card-btn is-brass-edge" data-ro-pick="2" data-sim-action="ro-keep-2">' +
+        '<span class="chalk-card-num">2</span>' +
+        '<span class="chalk-card-copy"><strong>Keep 2</strong><span>Drop 1 · dodge a clash</span></span>' +
+      '</button>' +
+      '<button type="button" class="chalk-card-btn" data-ro-pick="1" data-sim-action="ro-keep-1">' +
+        '<span class="chalk-card-num">1</span>' +
+        '<span class="chalk-card-copy"><strong>Keep 1</strong><span>Drop 2 · risk Leo\'s 1</span></span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="phone-foot-note">1 tap to reveal the table</div>';
+
+  phoneDeck.querySelectorAll('[data-ro-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => runRemoveOneReveal(Number(btn.getAttribute('data-ro-pick'))));
+  });
+}
+
+function runRemoveOneReveal(choice) {
+  if (simState.roChoice !== null) return;
+  simState.roChoice = choice;
+  clearSimTimers();
+
+  if (stageCueText) stageCueText.textContent = 'Revealing all 4 cards on TV…';
+
+  phoneDeck.innerHTML =
+    '<div class="phone-notch" aria-hidden="true"></div>' +
+    '<div class="phone-head">' +
+      '<span class="phone-label">LOCKED IN</span>' +
+      '<span class="phone-lock-pill">Look up at TV</span>' +
+    '</div>' +
+    '<div class="phone-cards is-single">' +
+      '<div class="chalk-card-btn is-brass-edge" style="pointer-events:none;justify-content:center;gap:12px">' +
+        '<span class="chalk-card-num">' + choice + '</span>' +
+        '<span class="chalk-card-copy"><strong>Kept ' + choice + '</strong><span>Flipping everyone\'s cards…</span></span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="phone-foot-note">Simultaneous TV reveal</div>';
+
+  const kept =
+    choice === 2
+      ? [
+          { id: 'leo', name: 'Leo', val: 1, cls: 'is-clash', label: 'CLASH' },
+          { id: 'zoe', name: 'Zoe', val: 1, cls: 'is-clash', label: 'CLASH' },
+          { id: 'kai', name: 'Kai', val: 3, cls: 'is-safe', label: 'SAFE' },
+          { id: 'you', name: 'You', val: 2, cls: 'is-win', label: 'WINS +2' },
+        ]
+      : [
+          { id: 'leo', name: 'Leo', val: 1, cls: 'is-clash', label: 'CLASH' },
+          { id: 'zoe', name: 'Zoe', val: 1, cls: 'is-clash', label: 'CLASH' },
+          { id: 'kai', name: 'Kai', val: 3, cls: 'is-win', label: 'WINS +3' },
+          { id: 'you', name: 'You', val: 1, cls: 'is-clash', label: 'CLASH' },
+        ];
+
+  const seatsEl = document.getElementById('ro-seats');
+  if (!seatsEl) return;
+  seatsEl.innerHTML = kept
+    .map(
+      (k) =>
+        '<div class="ro-seat' +
+        (k.id === 'you' ? ' is-you' : '') +
+        '" data-seat="' +
+        k.id +
+        '">' +
+        '<span class="ro-seat-name">' +
+        k.name +
+        '</span>' +
+        '<div class="flip-card-wrap"><div class="flip-card" data-flip="' +
+        k.id +
+        '">' +
+        '<div class="flip-face flip-back">?</div>' +
+        '<div class="flip-face flip-front ' +
+        k.cls +
+        '">' +
+        k.val +
+        '</div>' +
+        '</div></div>' +
+        '<span class="ro-seat-status">Locked</span>' +
+        '</div>',
+    )
+    .join('');
+
+  kept.forEach((k, idx) => {
+    scheduleSim(() => {
+      const card = seatsEl.querySelector('[data-flip="' + k.id + '"]');
+      if (card) card.classList.add('is-flipped');
+    }, 150 + idx * 95);
+  });
+
+  scheduleSim(() => {
+    kept.forEach((k) => {
+      const seat = seatsEl.querySelector('[data-seat="' + k.id + '"]');
+      if (!seat) return;
+      const status = seat.querySelector('.ro-seat-status');
+      if (k.cls === 'is-clash') {
+        seat.classList.add('is-clash');
+        const front = seat.querySelector('.flip-front');
+        if (front) front.classList.add('is-struck');
+      } else if (k.cls === 'is-win') {
+        seat.classList.add('is-win');
+      }
+      if (status) status.textContent = k.label;
+    });
+
+    const banter = document.getElementById('ro-banter');
+    if (choice === 2) {
+      const youChip = tvScreen.querySelector('[data-score="you"]');
+      if (youChip) {
+        youChip.querySelector('span').textContent = '8 pts ★';
+        youChip.classList.add('is-boost');
+      }
+      if (banter) {
+        banter.classList.add('is-win');
+        banter.innerHTML =
+          '<span class="banter-speaker">Leo:</span>' +
+          '<p class="banter-quote">"Wait, you dropped your 1?! Both of us clashed!"</p>';
+      }
+      if (stageCueText) stageCueText.textContent = 'You stole the lead! 6 → 8 pts.';
+      phoneDeck.innerHTML =
+        '<div class="phone-notch" aria-hidden="true"></div>' +
+        '<div class="phone-head"><span class="phone-label">ROUND WON · +2 PTS</span></div>' +
+        '<div class="phone-outcome">' +
+          '<span class="phone-outcome-badge is-win">LOWEST UNIQUE: 2</span>' +
+          '<h3>You read the room.</h3>' +
+          '<p>Leo and Zoe both kept 1 and canceled out. Your 2 took the round.</p>' +
+          '<button type="button" class="btn btn-brass btn-sm" style="width:100%" data-open-trial="sim_ro_win">Host this free with friends</button>' +
+          '<div class="phone-sub-actions">' +
+            '<button type="button" class="phone-text-btn" id="ro-try-rr">Try Russian Roulette →</button>' +
+            '<button type="button" class="phone-text-btn" id="ro-replay">Replay ↺</button>' +
+          '</div>' +
+        '</div>';
+    } else {
+      const kaiChip = tvScreen.querySelector('[data-score="kai"]');
+      if (kaiChip) {
+        kaiChip.querySelector('span').textContent = '8 pts ★';
+        kaiChip.classList.add('is-boost');
+      }
+      if (banter) {
+        banter.classList.add('is-alert');
+        banter.innerHTML =
+          '<span class="banter-speaker">Kai:</span>' +
+          '<p class="banter-quote">"Thanks for fighting over 1, everyone. Easy points."</p>';
+      }
+      if (stageCueText) stageCueText.textContent = 'Triple clash on 1. Try keeping 2!';
+      phoneDeck.innerHTML =
+        '<div class="phone-notch" aria-hidden="true"></div>' +
+        '<div class="phone-head"><span class="phone-label" style="color:#FF8E87">TRIPLE CLASH</span></div>' +
+        '<div class="phone-outcome">' +
+          '<span class="phone-outcome-badge is-loss">1 CANCELLED × 3</span>' +
+          '<h3>Triple clash on 1.</h3>' +
+          '<p>You, Leo, and Zoe canceled out. Kai walked away with the round on a 3.</p>' +
+          '<button type="button" class="btn btn-brass btn-sm" style="width:100%" id="ro-retry-two">Try keeping 2 instead</button>' +
+          '<div class="phone-sub-actions">' +
+            '<button type="button" class="phone-text-btn" id="ro-try-rr">Try Russian Roulette →</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    document.getElementById('ro-replay')?.addEventListener('click', renderRemoveOne);
+    document.getElementById('ro-retry-two')?.addEventListener('click', () => {
+      renderRemoveOne();
+      scheduleSim(() => runRemoveOneReveal(2), 90);
+    });
+    document.getElementById('ro-try-rr')?.addEventListener('click', () => heroTabsApi.selectByIndex(1, true));
+  }, 640);
+}
+
+// --- BEAT 2: RUSSIAN ROULETTE (CYLINDER STRATEGY EDITION) ---
+function renderRussianRoulette() {
+  if (!tvScreen || !phoneDeck) return;
+  clearSimTimers();
+  simState.rrStep = 'start';
+  if (stageCueText) stageCueText.textContent = 'Check your chamber secretly on your phone.';
+
+  tvScreen.innerHTML =
+    '<div class="tv-topbar">' +
+      '<span class="tv-stage-label"><span class="tally-dot" aria-hidden="true"></span>FINAL 4 · 1 LIVE BULLET LOADED</span>' +
+      '<span class="tv-secret-chyron" id="rr-secret-chyron">You used a Secret Move</span>' +
+    '</div>' +
+    '<div class="banter-bubble" id="rr-banter">' +
+      '<span class="banter-speaker">Leo (#3):</span>' +
+      '<p class="banter-quote">"I already peeked. Chamber B is empty, trust me."</p>' +
+    '</div>' +
+    '<div class="rr-arena">' +
+      '<div class="rr-seat" data-pos="top" data-rr-seat="1"><span class="rr-seat-name">#1 Maya</span><span class="rr-seat-sub">Chamber A</span></div>' +
+      '<div class="rr-seat is-you" data-pos="right" data-rr-seat="2"><span class="rr-seat-name">#2 You</span><span class="rr-seat-sub">Chamber B</span></div>' +
+      '<div class="rr-seat" data-pos="bottom" data-rr-seat="3"><span class="rr-seat-name">#3 Leo</span><span class="rr-seat-sub">Chamber C</span></div>' +
+      '<div class="rr-seat" data-pos="left" data-rr-seat="4"><span class="rr-seat-name">#4 Zoe</span><span class="rr-seat-sub">Chamber D</span></div>' +
+      '<div class="rr-cyl-wrap" id="rr-cyl-wrap">' +
+        '<svg class="rr-cyl-svg" viewBox="0 0 120 120" aria-label="4-chamber revolver cylinder">' +
+          '<circle cx="60" cy="60" r="54" fill="#181512" stroke="#574E45" stroke-width="2.5"/>' +
+          '<circle cx="60" cy="60" r="48" fill="none" stroke="rgba(230,168,58,0.28)" stroke-width="1" stroke-dasharray="4 4"/>' +
+          '<g class="rr-cyl-rotor" id="rr-rotor">' +
+            '<circle cx="60" cy="24" r="14" fill="#0C0B0A" stroke="#7A7064" stroke-width="2"/>' +
+            '<text x="60" y="28" text-anchor="middle" fill="#D7D0C3" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="700">A</text>' +
+            '<circle cx="96" cy="60" r="14" fill="#2A1210" stroke="#E03C31" stroke-width="2" class="rr-live-chamber"/>' +
+            '<text x="96" y="64" text-anchor="middle" fill="#F4EFE4" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="700">B</text>' +
+            '<circle cx="60" cy="96" r="14" fill="#0C0B0A" stroke="#7A7064" stroke-width="2"/>' +
+            '<text x="60" y="100" text-anchor="middle" fill="#D7D0C3" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="700">C</text>' +
+            '<circle cx="24" cy="60" r="14" fill="#0C0B0A" stroke="#7A7064" stroke-width="2"/>' +
+            '<text x="24" y="64" text-anchor="middle" fill="#D7D0C3" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="700">D</text>' +
+            '<circle cx="60" cy="60" r="11" fill="#26221E" stroke="#E6A83A" stroke-width="2"/>' +
+            '<circle cx="60" cy="60" r="3.5" fill="#E6A83A"/>' +
+          '</g>' +
+          '<polygon points="60,2 55,10 65,10" fill="#E6A83A"/>' +
+        '</svg>' +
+      '</div>' +
+    '</div>' +
+    '<div class="tv-rule-bar"><strong>Rule:</strong> Chambers A to D face seats #1 to #4. Secret moves stay hidden until the Host fires clockwise.</div>';
+
+  const liveCham = tvScreen.querySelector('.rr-live-chamber');
+  if (liveCham) {
+    liveCham.setAttribute('fill', '#0C0B0A');
+    liveCham.setAttribute('stroke', '#E6A83A');
+  }
+
+  phoneDeck.innerHTML =
+    '<div class="phone-notch" aria-hidden="true"></div>' +
+    '<div class="phone-head">' +
+      '<span class="phone-label">YOUR SECRET MOVE</span>' +
+      '<span class="phone-lock-pill">Hidden from TV</span>' +
+    '</div>' +
+    '<p class="phone-prompt">Check the chamber currently pointed at your seat (#2).</p>' +
+    '<div class="phone-cards is-single">' +
+      '<button type="button" class="chalk-card-btn is-brass-edge" id="rr-peek-btn" data-sim-action="rr-peek">' +
+        '<span class="chalk-card-num">B</span>' +
+        '<span class="chalk-card-copy"><strong>Peek Chamber B</strong><span>Only your phone sees inside</span></span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="phone-foot-note">1 secret move left this round</div>';
+
+  document.getElementById('rr-peek-btn')?.addEventListener('click', handleRrPeek);
+}
+
+function handleRrPeek() {
+  if (simState.rrStep !== 'start') return;
+  simState.rrStep = 'peeked';
+  if (stageCueText) stageCueText.textContent = 'Chamber B is LIVE! Spin it off your seat.';
+
+  const chyron = document.getElementById('rr-secret-chyron');
+  if (chyron) chyron.classList.add('is-shown');
+
+  const banter = document.getElementById('rr-banter');
+  if (banter) {
+    banter.classList.add('is-alert');
+    banter.innerHTML =
+      '<span class="banter-speaker">Maya (#1):</span>' +
+      '<p class="banter-quote">"Wait… why did you freeze? What did you just see?"</p>';
+  }
+
+  phoneDeck.innerHTML =
+    '<div class="phone-notch" aria-hidden="true"></div>' +
+    '<div class="phone-head">' +
+      '<span class="phone-label" style="color:#FF8E87">PRIVATE PEEK RESULT</span>' +
+      '<span class="phone-lock-pill">Only you see this</span>' +
+    '</div>' +
+    '<div class="phone-alert">' +
+      '<span class="phone-alert-tag">CHAMBER B = LIVE BULLET</span>' +
+      '<strong>Leo is lying. Chamber B is loaded.</strong>' +
+    '</div>' +
+    '<div class="phone-cards">' +
+      '<button type="button" class="chalk-card-btn is-brass-edge" data-rr-move="rotate" data-sim-action="rr-rotate">' +
+        '<span class="chalk-card-num">↻</span>' +
+        '<span class="chalk-card-copy"><strong>Rotate 1 step right</strong><span>Moves live B onto Leo (#3)</span></span>' +
+      '</button>' +
+      '<button type="button" class="chalk-card-btn is-secondary" data-rr-move="stay" data-sim-action="rr-stay">' +
+        '<span class="chalk-card-num" style="background:#3A342E;color:#F4EFE4">·</span>' +
+        '<span class="chalk-card-copy"><strong>Stay put</strong><span>Keep B on your seat</span></span>' +
+      '</button>' +
+    '</div>';
+
+  phoneDeck.querySelectorAll('[data-rr-move]').forEach((btn) => {
+    btn.addEventListener('click', () => handleRrFire(btn.getAttribute('data-rr-move')));
+  });
+}
+
+function handleRrFire(move) {
+  if (simState.rrStep === 'firing') return;
+  simState.rrStep = 'firing';
+  clearSimTimers();
+
+  const rotor = document.getElementById('rr-rotor');
+  const cylWrap = document.getElementById('rr-cyl-wrap');
+  const rotated = move === 'rotate';
+
+  if (stageCueText) {
+    stageCueText.textContent = rotated
+      ? 'Cylinder spun silently. Host firing clockwise…'
+      : 'Chamber locked. Host firing clockwise…';
+  }
+
+  phoneDeck.innerHTML =
+    '<div class="phone-notch" aria-hidden="true"></div>' +
+    '<div class="phone-head"><span class="phone-label">HOST FIRING CLOCKWISE</span></div>' +
+    '<div class="phone-cards is-single">' +
+      '<div class="chalk-card-btn is-secondary" style="pointer-events:none;justify-content:center">' +
+        '<span class="chalk-card-copy" style="text-align:center"><strong>' +
+        (rotated ? 'Silent spin locked ↻' : 'Holding position…') +
+        '</strong><span>Watch seats #1 → #4 on TV</span></span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="phone-foot-note">Listening for CLICK or BANG…</div>';
+
+  if (rotated && rotor) {
+    rotor.style.transform = 'rotate(90deg)';
+    const s1 = tvScreen.querySelector('[data-rr-seat="1"] .rr-seat-sub');
+    const s2 = tvScreen.querySelector('[data-rr-seat="2"] .rr-seat-sub');
+    const s3 = tvScreen.querySelector('[data-rr-seat="3"] .rr-seat-sub');
+    const s4 = tvScreen.querySelector('[data-rr-seat="4"] .rr-seat-sub');
+    if (s1) s1.textContent = 'Chamber D';
+    if (s2) s2.textContent = 'Chamber A';
+    if (s3) s3.textContent = 'Chamber B';
+    if (s4) s4.textContent = 'Chamber C';
+  }
+
+  const s1Box = tvScreen.querySelector('[data-rr-seat="1"]');
+  const s2Box = tvScreen.querySelector('[data-rr-seat="2"]');
+  const s3Box = tvScreen.querySelector('[data-rr-seat="3"]');
+  const banter = document.getElementById('rr-banter');
+
+  scheduleSim(() => {
+    if (s1Box) {
+      s1Box.classList.add('is-safe');
+      s1Box.querySelector('.rr-seat-sub').textContent = 'CLICK · SAFE';
+    }
+  }, 420);
+
+  if (rotated) {
+    scheduleSim(() => {
+      if (s2Box) {
+        s2Box.classList.add('is-safe');
+        s2Box.querySelector('.rr-seat-sub').textContent = 'CLICK · SAFE!';
+      }
+    }, 880);
+
+    scheduleSim(() => {
+      const liveCham = tvScreen.querySelector('.rr-live-chamber');
+      if (liveCham) {
+        liveCham.setAttribute('fill', '#E03C31');
+        liveCham.setAttribute('stroke', '#F4EFE4');
+      }
+      if (cylWrap) cylWrap.classList.add('is-bang-flash');
+      if (s3Box) {
+        s3Box.classList.add('is-bang');
+        s3Box.querySelector('.rr-seat-sub').textContent = 'BANG! OUT';
+      }
+      if (banter) {
+        banter.classList.remove('is-alert');
+        banter.classList.add('is-win');
+        banter.innerHTML =
+          '<span class="banter-speaker">Leo (#3):</span>' +
+          '<p class="banter-quote">"Hold on… when did you spin the cylinder?!"</p>';
+      }
+      if (stageCueText) stageCueText.textContent = 'CLICK! Safe. Your silent spin caught Leo.';
+      phoneDeck.innerHTML =
+        '<div class="phone-notch" aria-hidden="true"></div>' +
+        '<div class="phone-head"><span class="phone-label">YOU SURVIVED</span></div>' +
+        '<div class="phone-outcome">' +
+          '<span class="phone-outcome-badge is-win">CLICK! SAFE</span>' +
+          '<h3>You moved the bullet onto Leo.</h3>' +
+          '<p>Your silent spin shifted Chamber B right onto his seat.</p>' +
+          '<button type="button" class="btn btn-brass btn-sm" style="width:100%" data-open-trial="sim_rr_win">Host this free with friends</button>' +
+          '<div class="phone-sub-actions">' +
+            '<button type="button" class="phone-text-btn" id="rr-replay">Replay ↺</button>' +
+            '<button type="button" class="phone-text-btn" id="rr-try-ro">Try Remove One →</button>' +
+          '</div>' +
+        '</div>';
+      document.getElementById('rr-replay')?.addEventListener('click', renderRussianRoulette);
+      document.getElementById('rr-try-ro')?.addEventListener('click', () => heroTabsApi.selectByIndex(0, true));
+    }, 1340);
   } else {
-    // Branch B: You played safe with 4 — Leo wasn't bluffing!
-    setRmCardState('you', 'is-muted', '<span class="rm-big-flip">4</span>', 'Too high · 0');
-    setRmCardState('leo', 'is-win', '<span class="rm-big-flip">1</span>', 'WIN +2 PTS');
-    setRmCardState('zoe', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
-    setRmCardState('kai', 'is-tied', '<span class="rm-big-flip">2</span>', 'TIED · VOID');
-    if (rmSpeaker) rmSpeaker.textContent = 'LEO · ROOM REACTION';
-    if (rmSpeechLine) rmSpeechLine.textContent = '“Told you I wasn’t lying. Next round’s on you.”';
-    if (rmChyron) {
-      rmChyron.classList.add('is-alert');
-      rmChyron.textContent = 'Zoe and Kai tied on 2. Leo stole Round 4 with a 1.';
-    }
-    if (rmPtsYou) rmPtsYou.textContent = '6 pts';
-    if (rmPtsLeo) rmPtsLeo.textContent = '8 pts';
-    if (rmPhonePrompt) rmPhonePrompt.textContent = 'You played it safe and Leo took the lead. Tap 1 to call his bluff instead.';
-    if (rmPhoneHint) rmPhoneHint.textContent = 'Try Keep 1 to see the bluff flip';
+    scheduleSim(() => {
+      const liveCham = tvScreen.querySelector('.rr-live-chamber');
+      if (liveCham) {
+        liveCham.setAttribute('fill', '#E03C31');
+        liveCham.setAttribute('stroke', '#F4EFE4');
+      }
+      if (cylWrap) cylWrap.classList.add('is-bang-flash');
+      if (s2Box) {
+        s2Box.classList.add('is-bang');
+        s2Box.querySelector('.rr-seat-sub').textContent = 'BANG! OUT';
+      }
+      if (banter) {
+        banter.classList.add('is-alert');
+        banter.innerHTML =
+          '<span class="banter-speaker">Leo (#3):</span>' +
+          '<p class="banter-quote">"Should not have trusted me across the table."</p>';
+      }
+      if (stageCueText) stageCueText.textContent = 'BANG! Chamber B was on your seat.';
+      phoneDeck.innerHTML =
+        '<div class="phone-notch" aria-hidden="true"></div>' +
+        '<div class="phone-head"><span class="phone-label" style="color:#FF8E87">ELIMINATED</span></div>' +
+        '<div class="phone-outcome">' +
+          '<span class="phone-outcome-badge is-loss">BANG! LIVE BULLET</span>' +
+          '<h3>Leo bluffed you.</h3>' +
+          '<p>Chamber B stayed locked on your seat. Spin it clockwise next time.</p>' +
+          '<button type="button" class="btn btn-brass btn-sm" style="width:100%" id="rr-rewind-rotate">Rewind &amp; rotate right</button>' +
+          '<div class="phone-sub-actions">' +
+            '<button type="button" class="phone-text-btn" data-open-trial="sim_rr_loss">Host this free →</button>' +
+          '</div>' +
+        '</div>';
+      document.getElementById('rr-rewind-rotate')?.addEventListener('click', () => {
+        renderRussianRoulette();
+        scheduleSim(() => {
+          handleRrPeek();
+          scheduleSim(() => handleRrFire('rotate'), 240);
+        }, 80);
+      });
+    }, 920);
   }
 }
 
-btnRmKeep1?.addEventListener('click', () => playRemoveOne(1));
-btnRmKeep4?.addEventListener('click', () => playRemoveOne(4));
-btnRmReset?.addEventListener('click', resetRemoveOne);
-
-// ---- Channel 02: Russian Roulette (Peek → Pass/Spin or Direct Pull) ----
-const rrSpeech = document.getElementById('rr-speech');
-const rrSpeaker = document.getElementById('rr-speaker');
-const rrSpeechLine = document.getElementById('rr-speech-line');
-const rrCylinderWrap = document.getElementById('rr-cylinder-wrap');
-const rrOddsLabel = document.getElementById('rr-odds-label');
-const rrSeatYou = document.getElementById('rr-seat-you');
-const rrSeatYouState = document.getElementById('rr-seat-you-state');
-const rrSeatLeo = document.getElementById('rr-seat-leo');
-const rrSeatLeoState = document.getElementById('rr-seat-leo-state');
-const rrTvBadge = document.getElementById('rr-tv-badge');
-const rrBadgeKicker = document.getElementById('rr-badge-kicker');
-const rrTvOutcome = document.getElementById('rr-tv-outcome');
-const rrChyron = document.getElementById('rr-chyron');
-const rrPeekBanner = document.getElementById('rr-peek-banner');
-const rrPhonePrompt = document.getElementById('rr-phone-prompt');
-const rrPhoneHint = document.getElementById('rr-phone-hint');
-const rrStep1Actions = document.getElementById('rr-step1-actions');
-const rrStep2Actions = document.getElementById('rr-step2-actions');
-const btnRrPeek = document.getElementById('btn-rr-peek');
-const btnRrPull = document.getElementById('btn-rr-pull');
-const btnRrPass = document.getElementById('btn-rr-pass');
-const btnRrSpin = document.getElementById('btn-rr-spin');
-const btnRrReset = document.getElementById('btn-rr-reset');
-
-function resetRoulette() {
-  rrSpeech?.classList.remove('is-reaction', 'is-alert');
-  if (rrSpeaker) rrSpeaker.textContent = 'MAYA FROM THE TABLE';
-  if (rrSpeechLine) rrSpeechLine.textContent = '“Relax, it’s empty. Just pull it.”';
-  rrCylinderWrap?.classList.remove('is-bang', 'is-safe', 'is-spun');
-  if (rrOddsLabel) rrOddsLabel.textContent = '2 LIVE / 6 CHAMBERS';
-  rrSeatYou?.classList.remove('is-out', 'is-safe-win');
-  rrSeatYou?.classList.add('is-active-turn');
-  if (rrSeatYouState) rrSeatYouState.textContent = 'Holding Gun';
-  rrSeatLeo?.classList.remove('is-out', 'is-active-turn');
-  if (rrSeatLeoState) rrSeatLeoState.textContent = 'Safe · 2 pts';
-  rrTvBadge?.classList.remove('is-bang', 'is-safe');
-  if (rrBadgeKicker) rrBadgeKicker.textContent = 'CHAMBER READY';
-  if (rrTvOutcome) rrTvOutcome.textContent = 'YOUR TURN';
-  if (rrChyron) {
-    rrChyron.classList.add('is-alert');
-    rrChyron.textContent = '1 in 3 chance the next chamber is live. You still have 1 secret Peek.';
-  }
-  if (rrPeekBanner) rrPeekBanner.hidden = true;
-  if (rrPhonePrompt) {
-    rrPhonePrompt.hidden = false;
-    rrPhonePrompt.textContent = 'Your turn with the gun. Peek inside secretly, or pull the trigger.';
-  }
-  if (rrStep1Actions) rrStep1Actions.hidden = false;
-  if (rrStep2Actions) rrStep2Actions.hidden = true;
-  if (rrPhoneHint) rrPhoneHint.textContent = '1× Peek stays private on your phone';
-  if (btnRrReset) {
-    btnRrReset.hidden = true;
-    btnRrReset.textContent = 'Reset round';
-  }
-}
-
-btnRrPeek?.addEventListener('click', () => {
-  if (rrPeekBanner) rrPeekBanner.hidden = false;
-  if (rrPhonePrompt) rrPhonePrompt.hidden = true;
-  if (rrStep1Actions) rrStep1Actions.hidden = true;
-  if (rrStep2Actions) rrStep2Actions.hidden = false;
-  if (rrChyron) {
-    rrChyron.classList.remove('is-alert');
-    rrChyron.textContent = 'A player performed a secret action on their phone…';
-  }
-  if (rrPhoneHint) rrPhoneHint.textContent = 'Table only sees “secret action” on TV';
-  if (btnRrReset) {
-    btnRrReset.hidden = false;
-    btnRrReset.textContent = 'Reset round';
-  }
+const heroTabsEl = document.querySelector('[data-clip-tabs="hero"]');
+const heroTabsApi = initClipTabs(heroTabsEl, (btn) => {
+  const tab = btn.getAttribute('data-tab');
+  simState.tab = tab;
+  if (tab === 'russian-roulette') renderRussianRoulette();
+  else renderRemoveOne();
 });
-
-btnRrPass?.addEventListener('click', () => {
-  rrSpeech?.classList.add('is-reaction', 'is-alert');
-  if (rrSpeaker) rrSpeaker.textContent = 'LEO · ROOM REACTION';
-  if (rrSpeechLine) rrSpeechLine.textContent = '“Wait, why are you smiling? YOU PEEKED!”';
-  rrCylinderWrap?.classList.add('is-bang');
-  if (rrOddsLabel) rrOddsLabel.textContent = 'LIVE CHAMBER FIRED';
-  rrSeatYou?.classList.remove('is-active-turn');
-  rrSeatYou?.classList.add('is-safe-win');
-  if (rrSeatYouState) rrSeatYouState.textContent = 'Survived · +2';
-  rrSeatLeo?.classList.add('is-out');
-  if (rrSeatLeoState) rrSeatLeoState.textContent = 'BANG · OUT';
-  rrTvBadge?.classList.add('is-bang');
-  if (rrBadgeKicker) rrBadgeKicker.textContent = 'ROUND RESULT';
-  if (rrTvOutcome) rrTvOutcome.textContent = 'LEO ELIMINATED';
-  if (rrChyron) {
-    rrChyron.classList.add('is-alert');
-    rrChyron.textContent = 'Leo is out. You survived Round 3 (+2 Nerve).';
-  }
-  if (rrStep2Actions) rrStep2Actions.hidden = true;
-  if (rrPhoneHint) rrPhoneHint.textContent = 'Betrayal complete. Leo is out.';
-});
-
-btnRrSpin?.addEventListener('click', () => {
-  rrSpeech?.classList.add('is-reaction');
-  rrSpeech?.classList.remove('is-alert');
-  if (rrSpeaker) rrSpeaker.textContent = 'MAYA · ROOM REACTION';
-  if (rrSpeechLine) rrSpeechLine.textContent = '“No chance you just spun out of that alive.”';
-  rrCylinderWrap?.classList.add('is-safe', 'is-spun');
-  if (rrOddsLabel) rrOddsLabel.textContent = 'CYLINDER SPUN · EMPTY';
-  rrSeatYou?.classList.remove('is-active-turn');
-  rrSeatYou?.classList.add('is-safe-win');
-  if (rrSeatYouState) rrSeatYouState.textContent = 'SAFE · +2';
-  rrTvBadge?.classList.add('is-safe');
-  if (rrBadgeKicker) rrBadgeKicker.textContent = 'ROUND RESULT';
-  if (rrTvOutcome) rrTvOutcome.textContent = 'CLICK · SAFE';
-  if (rrChyron) {
-    rrChyron.classList.remove('is-alert');
-    rrChyron.textContent = 'Cylinder spun. Empty chamber — you survive Round 3 (+2 Nerve).';
-  }
-  if (rrStep2Actions) rrStep2Actions.hidden = true;
-  if (rrPhoneHint) rrPhoneHint.textContent = 'Empty chamber. You survived.';
-});
-
-btnRrPull?.addEventListener('click', () => {
-  rrSpeech?.classList.add('is-reaction', 'is-alert');
-  if (rrSpeaker) rrSpeaker.textContent = 'MAYA · ROOM REACTION';
-  if (rrSpeechLine) rrSpeechLine.textContent = '“Okay, I genuinely thought it was empty. Sorry.”';
-  rrCylinderWrap?.classList.add('is-bang');
-  if (rrOddsLabel) rrOddsLabel.textContent = 'LIVE CHAMBER FIRED';
-  rrSeatYou?.classList.remove('is-active-turn');
-  rrSeatYou?.classList.add('is-out');
-  if (rrSeatYouState) rrSeatYouState.textContent = 'BANG · OUT';
-  rrTvBadge?.classList.add('is-bang');
-  if (rrBadgeKicker) rrBadgeKicker.textContent = 'ROUND RESULT';
-  if (rrTvOutcome) rrTvOutcome.textContent = 'YOU ARE OUT';
-  if (rrChyron) {
-    rrChyron.classList.add('is-alert');
-    rrChyron.textContent = 'Live round! Use your 1× secret Peek next time before pulling.';
-  }
-  if (rrStep1Actions) rrStep1Actions.hidden = true;
-  if (rrPhonePrompt) rrPhonePrompt.textContent = 'You trusted Maya and hit the live chamber. Reset and try Peeking first.';
-  if (rrPhoneHint) rrPhoneHint.textContent = 'Never trust Maya on Round 3';
-  if (btnRrReset) {
-    btnRrReset.hidden = false;
-    btnRrReset.textContent = 'Try Peeking first';
-  }
-});
-
-btnRrReset?.addEventListener('click', resetRoulette);
-
-// ---- Channel 03: Night Finale (Winner's Line Reveal) ----
-const btnPodiumReveal = document.getElementById('btn-podium-reveal');
-const btnPodiumReset = document.getElementById('btn-podium-reset');
-const podiumQuoteBox = document.getElementById('podium-quote-box');
-const podiumStatusTag = document.getElementById('podium-status-tag');
-const podiumColWinner = document.getElementById('podium-col-winner');
-const podiumSpeech = document.getElementById('podium-speech');
-const podiumSpeaker = document.getElementById('podium-speaker');
-const podiumSpeechLine = document.getElementById('podium-speech-line');
-const phonePodiumHint = document.getElementById('phone-podium-hint');
-
-function setPodiumState(revealed) {
-  if (podiumQuoteBox) {
-    podiumQuoteBox.classList.toggle('is-revealed', revealed);
-    podiumQuoteBox.textContent = revealed
-      ? '“Stop trusting me just because I poured your drink.”'
-      : 'Maya’s secret victory line is sealed. Reveal it from the phone deck.';
-  }
-  if (podiumStatusTag) {
-    podiumStatusTag.textContent = revealed
-      ? '♫ VICTORY THEME PLAYING · CHAMPION CROWNED'
-      : 'NIGHT FINALE · 4 GAMES PLAYED';
-  }
-  podiumSpeech?.classList.toggle('is-reaction', revealed);
-  if (podiumSpeaker) {
-    podiumSpeaker.textContent = revealed ? 'ZOE · ROOM REACTION' : 'LEO AT THE TABLE';
-  }
-  if (podiumSpeechLine) {
-    podiumSpeechLine.textContent = revealed
-      ? '“I knew it. Rematch right now.”'
-      : '“Wait, what did Maya write two hours ago?”';
-  }
-  podiumColWinner?.classList.toggle('is-crowned', revealed);
-  if (btnPodiumReveal) {
-    btnPodiumReveal.textContent = revealed ? 'Champion Revealed on TV' : 'Reveal Tonight’s Champion';
-  }
-  if (phonePodiumHint) {
-    phonePodiumHint.textContent = revealed ? 'Maya’s victory line is live on TV' : 'Triggers the TV finale reveal';
-  }
-  if (btnPodiumReset) btnPodiumReset.hidden = !revealed;
-}
-
-btnPodiumReveal?.addEventListener('click', () => setPodiumState(true));
-btnPodiumReset?.addEventListener('click', () => setPodiumState(false));
-
-// Subtle live broadcast countdown tick on active micro-round channels
-let rmSecs = 14;
-let rrSecs = 22;
-setInterval(() => {
-  if (document.hidden || !simTvClock) return;
-  if (activeChannel === 'remove-one') {
-    rmSecs = rmSecs <= 3 ? 14 : rmSecs - 1;
-    simTvClock.textContent = `00:${String(rmSecs).padStart(2, '0')}`;
-  } else if (activeChannel === 'roulette') {
-    rrSecs = rrSecs <= 4 ? 22 : rrSecs - 1;
-    simTvClock.textContent = `00:${String(rrSecs).padStart(2, '0')}`;
-  }
-}, 1000);
+renderRemoveOne();
 
 // ---------------------------------------------------------------------------
-// 3. Dynamic Broadcast Program Ledger (Hydrated from /api/games, plain-English newbie copy)
+// 4. Scalable Game Explorer (Hydrated from /api/games + Shared flashcards.js)
 // ---------------------------------------------------------------------------
-const GAME_SCHEMATICS = {
-  'remove-one': {
-    code: 'CH 01',
-    defaultTitle: 'Remove One',
-    marketingTagline: 'Play two cards, keep one. Out-bluff the table for the lowest unique number.',
-    marketingDesc:
-      'The easiest 15-minute opener for any group. Everyone lays down two cards, talks trash across the table, then secretly keeps one. Matching numbers cancel out, so the lowest unique card takes the points.',
-    defaultPlayers: '2+ · Great opener',
-    defaultDuration: '15–30 min',
-    isBig: false,
-    tvCopy: 'Reveals every pair, strikes out tied numbers live, and crowns the lowest unique card.',
-    phoneCopy: 'Your private cards (1–8), face-down pair picker, and secret keep-one lock.',
-    tvHtml: `
-      <div class="sch-cards">
-        <div class="sch-card is-void">2</div>
-        <div class="sch-card is-void">2</div>
-        <div class="sch-card is-picked">1</div>
-        <div class="sch-card">4</div>
-      </div>
-      <div class="sch-row is-brass"><span>Lowest unique wins</span><strong>CARD 1 · +2 PTS</strong></div>
-      <div class="sch-row"><span>Round progress</span><strong>ROUND 4 / 6</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-cards">
-        <div class="sch-card is-picked">1</div>
-        <div class="sch-card">4</div>
-        <div class="sch-card">6</div>
-        <div class="sch-card is-void">8</div>
-      </div>
-      <div class="sch-btn-mock">Keep Card 1 · Return 4</div>
-    `,
-  },
-  'russian-roulette': {
-    code: 'CH 02',
-    defaultTitle: 'Russian Roulette',
-    marketingTagline: 'Peek, rotate, or slide bullets openly or in secret — then fire clockwise around the circle.',
-    marketingDesc:
-      'Strategic cylinder deduction for 3–12 players seated around a central revolver. Every survivor gets a chamber (A–N). Take turns #1→#N and back #N→#1 using Open and Secret moves — or silently buy extra secret moves with game points — before the Host fires clockwise.',
-    defaultPlayers: '3–12 · Cylinder strategy',
-    defaultDuration: '15–30 min',
-    isBig: true,
-    tvCopy: 'Circular seated table around a central rotating revolver, chamber alignment A–N, public table log, and clockwise Host firing.',
-    phoneCopy: 'Open vs. Secret Peek, Rotate, and Move Bullet controls, silent extra-move buys, and a private anti-peep secret notebook.',
-    tvHtml: `
-      <div class="sch-row is-alert"><span>Chambers A–F</span><strong>2 LIVE / 6 SEATS</strong></div>
-      <div class="sch-row is-brass"><span>Snake Turn</span><strong>PASS 2 · SEAT #4 MAYA</strong></div>
-      <div class="sch-row"><span>Last Move</span><strong>SECRET MOVE · HIDDEN</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-alert"><span>Secret Peek</span><strong>CH B: LIVE · CH E: BLANK</strong></div>
-      <div class="sch-row"><span>Moves Left</span><strong>OPEN 1 · SECRET 1</strong></div>
-      <div class="sch-btn-mock is-alert">Rotate ↻ / Move Bullet</div>
-    `,
-  },
-  virus: {
-    code: 'CH 03',
-    defaultTitle: 'The Virus Game',
-    marketingTagline: 'Hunt the hidden Terrorists before their virus wipes out the room — or bluff as one.',
-    marketingDesc:
-      'A full-table social-deduction hunt for the hidden Terrorists. Citizens whisper across the room to spot who is lying and complete the cure, while the hidden Terrorists quietly spread an infection and try to blend in.',
-    defaultPlayers: '7+ · Flagship hunt',
-    defaultDuration: '45–120 min',
-    isBig: true,
-    tvCopy: 'Public seat circle, round countdown, alive vs. infected tally, cure progress, and dawn outbreak reveals.',
-    phoneCopy: 'Your secret role (Citizen or hidden Terrorist), secret partner, and private action deck.',
-    tvHtml: `
-      <div class="sch-row is-alert"><span>Outbreak Status</span><strong>3 INFECTED · 7 ALIVE</strong></div>
-      <div class="sch-row"><span>Cure Lab Progress</span><strong>1 / 2 SAMPLES</strong></div>
-      <div class="sch-row"><span>Round 3 Clock</span><strong>04:19</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-alert"><span>Secret Role</span><strong>TERRORIST #7</strong></div>
-      <div class="sch-row"><span>Secret Partner</span><strong>#2 LEO</strong></div>
-      <div class="sch-btn-mock is-alert">Release Virus</div>
-    `,
-  },
-  'time-auction': {
-    code: 'CH 04',
-    defaultTitle: 'Time Auction',
-    marketingTagline: 'Hold your phone to bid seconds from your own private clock.',
-    marketingDesc:
-      'Every player starts with 5 minutes on their phone. Rare gemstones go up on the TV one by one. Press and hold your phone to bid in secret — the longest hold wins the gem, but every second you burn is gone for good.',
-    defaultPlayers: '2+ · Mind-game',
-    defaultDuration: '15–35 min',
-    isBig: false,
-    tvCopy: 'Current gemstone value, live silent bidding window, and dramatic reveal of who held longest.',
-    phoneCopy: 'Your private remaining minutes, full list of upcoming gems, and tactile Hold-to-Bid button.',
-    tvHtml: `
-      <div class="sch-row is-brass"><span>Lot 04 · Imperial Ruby</span><strong>18 PTS</strong></div>
-      <div class="sch-meter"><span style="width:72%"></span></div>
-      <div class="sch-row"><span>Bidding Window</span><strong>OPEN · BLIND HOLD</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-brass"><span>Your Clock Left</span><strong>04:32.80</strong></div>
-      <div class="sch-row"><span>Gems Remaining</span><strong>10 LOTS LEFT</strong></div>
-      <div class="sch-btn-mock">Hold to Bid</div>
-    `,
-  },
-  'hidden-word': {
-    code: 'CH 05',
-    defaultTitle: 'Hidden Word',
-    marketingTagline: 'Give one-word clues to an AI meter until someone cracks the secret word.',
-    marketingDesc:
-      'One player gets five secret nouns and feeds one-word clues to a live AI similarity meter on the TV. The moment a clue hits 95% closeness, the whole room races on their phones to guess the exact word first.',
-    defaultPlayers: '2+ · Word race',
-    defaultDuration: '30–60 min',
-    isBig: false,
-    tvCopy: 'Live AI closeness bar, clue history, escalating clue-giver bonuses (+2 → +4 → +6 pts), and timed guessing window.',
-    phoneCopy: 'Your private 5-word list when setting clues, or a fast answer keyboard when guessing.',
-    tvHtml: `
-      <div class="sch-row is-brass"><span>Clue #07 · “glacier”</span><strong>96.4% MATCH</strong></div>
-      <div class="sch-meter"><span style="width:96%"></span></div>
-      <div class="sch-row"><span>Guessing Race</span><strong>OPEN · 2× POINTS</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row"><span>Secret Word 2/5</span><strong>ICEBERG</strong></div>
-      <div class="sch-row is-brass"><span>Your Points</span><strong>+2 PTS</strong></div>
-      <div class="sch-btn-mock">Submit Clue / Guess</div>
-    `,
-  },
-  'rules-race': {
-    code: 'CH 06',
-    defaultTitle: 'Rules Race',
-    marketingTagline: 'Pick a secret personal rule that bends your dice rolls down the board.',
-    marketingDesc:
-      'Before racing down the TV board, everyone secretly chooses a private rule that boosts their own rolls or sabotages rivals. Land on special spaces to rewrite the public group rule or grab a jail-escape ticket.',
-    defaultPlayers: '2+ · Chaotic race',
-    defaultDuration: '20–35 min',
-    isBig: false,
-    tvCopy: 'Full racing board, live dice rolls, Prison cell status, and the active public Group Rule.',
-    phoneCopy: 'Your current tile, your secret Personal Rule card, and Escape Ticket actions.',
-    tvHtml: `
-      <div class="sch-row is-brass"><span>Public Group Rule</span><strong>ROLL 1 → JUMP +2</strong></div>
-      <div class="sch-row"><span>Race Leader</span><strong>ZOE · TILE 19</strong></div>
-      <div class="sch-row is-alert"><span>In Prison</span><strong>KAI (0 TICKETS)</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-brass"><span>Personal Rule</span><strong>SECRET BOOST</strong></div>
-      <div class="sch-row"><span>Escape Tickets</span><strong>2 HELD</strong></div>
-      <div class="sch-btn-mock">Roll Die</div>
-    `,
-  },
-  'gem-black-market': {
-    code: 'CH 07',
-    defaultTitle: 'Gem Black Market',
-    marketingTagline: 'Forced swaps, hidden bombs, and a secret ally you don’t know yet.',
-    marketingDesc:
-      'Gems and explosive bombs circulate around the table through forced swaps. Pay to spy on what the buyers want, dump a bomb for bonus points, and score big when your secret ally is revealed at the end.',
-    defaultPlayers: '8+ · Dealmaking',
-    defaultDuration: '30–45 min',
-    isBig: true,
-    tvCopy: 'Live swap turn order, sealed buyer demand slots, dumped bombs, and dramatic end-of-round scoring.',
-    phoneCopy: 'Your hidden gem or Bomb, swap target picker, spy peek button, and secret ally reveal.',
-    tvHtml: `
-      <div class="sch-row"><span>Swap Round 2</span><strong>TURN: SEAT #4</strong></div>
-      <div class="sch-row is-brass"><span>Buyer Demand</span><strong>3 SEALED SLOTS</strong></div>
-      <div class="sch-row is-alert"><span>Bomb Dump Bonus</span><strong>+3 PTS INSTANT</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-alert"><span>In Your Hand</span><strong>BOMB (−6 PTS)</strong></div>
-      <div class="sch-row"><span>Secret Ally</span><strong>REVEALED AT END</strong></div>
-      <div class="sch-btn-mock">Swap Card / Spy (−1)</div>
-    `,
-  },
-  'equation-high-low': {
-    code: 'CH 08',
-    defaultTitle: 'Equation High-Low',
-    marketingTagline: 'Build the sharpest formula. Bet High (20), Low (1), or Swing for both.',
-    marketingDesc:
-      'Math meets poker. Every player holds 1 hidden number card, 3 open cards, and math operators (+, −, ÷, plus rare × and √ draws). Bet across two streets, then arrange your formula closest to 20 (High) or 1 (Low) — or gamble on Swing to sweep the whole pot.',
-    defaultPlayers: '2+ · Math poker',
-    defaultDuration: '15–30 min',
-    isBig: false,
-    tvCopy: 'Live poker table, chip pot, every player’s open number cards and modifiers, plus full equation showdown reveals.',
-    phoneCopy: 'Your private hidden card, poker betting controls, and an interactive Formula Builder with live evaluation.',
-    tvHtml: `
-      <div class="sch-row is-brass"><span>Hand 4/6 · Pot</span><strong>42 CHIPS</strong></div>
-      <div class="sch-row"><span>High (20) · Maya</span><strong>10 × 2 + 1 − 1 = 20</strong></div>
-      <div class="sch-row"><span>Low (1) · Kai</span><strong>6 ÷ 3 − 2 + 1 = 1</strong></div>
-    `,
-    phoneHtml: `
-      <div class="sch-row is-brass"><span>Your Formula</span><strong>10 × 2 + 1 − 1 = 20</strong></div>
-      <div class="sch-row"><span>Target</span><strong>HIGH (20) · EXACT ★</strong></div>
-      <div class="sch-btn-mock">Lock In Formula</div>
-    `,
-  },
-};
-
 const DISPLAY_ORDER = [
   'remove-one',
   'russian-roulette',
@@ -640,107 +620,163 @@ const DISPLAY_ORDER = [
   'gem-black-market',
 ];
 
-let catalogGames = DISPLAY_ORDER.map((id) => {
-  const s = GAME_SCHEMATICS[id];
-  return {
-    id,
-    title: s.defaultTitle,
-    tagline: s.marketingTagline,
-    description: s.marketingDesc,
-    playersText: s.defaultPlayers,
-    durationText: s.defaultDuration,
-    isBig: s.isBig,
-    ...s,
-  };
-});
+const CURATED_GAME_META = {
+  'remove-one': {
+    name: 'Remove One',
+    pill: '2–8p · 15m',
+    meta: '2+ players (heats 2–8) · 15–30 min',
+    starter: true,
+    hasHeroDemo: true,
+    buckets: ['small', 'table', 'tournament'],
+    hook: 'Reveal two numbers, drop one in secret, and keep the lowest unique card.',
+  },
+  'russian-roulette': {
+    name: 'Russian Roulette',
+    pill: '3–12p · 20m',
+    meta: '3–12 players (heats 3–8) · 15–30 min',
+    starter: false,
+    hasHeroDemo: true,
+    buckets: ['small', 'table', 'tournament'],
+    hook: 'Secretly peek, spin, or slide live bullets around the table before firing starts.',
+  },
+  virus: {
+    name: 'The Virus Game',
+    pill: '7–12p · 45m',
+    meta: '7+ players (heats 7–12) · 45–120 min',
+    starter: false,
+    hasHeroDemo: false,
+    buckets: ['table', 'tournament'],
+    hook: 'Cure a spreading room outbreak before secret terrorists infect every seat.',
+  },
+  'time-auction': {
+    name: 'Time Auction',
+    pill: '2–40p · 20m',
+    meta: '2+ players (no cap) · 15–35 min',
+    starter: false,
+    hasHeroDemo: false,
+    buckets: ['small', 'table', 'tournament'],
+    hook: 'Hold your phone button to bid seconds from your five-minute clock for gems.',
+  },
+  'equation-high-low': {
+    name: 'Equation High-Low',
+    pill: '2–8p · 25m',
+    meta: '2+ players (heats 2–8) · 15–30 min',
+    starter: false,
+    hasHeroDemo: false,
+    buckets: ['small', 'table', 'tournament'],
+    hook: 'Bet poker chips, then arrange four cards closest to 20 or 1.',
+  },
+  'hidden-word': {
+    name: 'Hidden Word',
+    pill: '2–8p · 25m',
+    meta: '2+ players (heats 2–8) · 20–45 min',
+    starter: false,
+    hasHeroDemo: false,
+    buckets: ['small', 'table', 'tournament'],
+    hook: 'Give one-word clues until the AI meter hits 95% and opens room guessing.',
+  },
+  'rules-race': {
+    name: 'Rules Race',
+    pill: '2–8p · 25m',
+    meta: '2+ players (heats 2–8) · 20–35 min',
+    starter: false,
+    hasHeroDemo: false,
+    buckets: ['small', 'table', 'tournament'],
+    hook: 'Race across a board where every player moves by a secret rule.',
+  },
+  'gem-black-market': {
+    name: 'Gem Black Market',
+    pill: '8–12p · 35m',
+    meta: '8+ players (heats 8–12) · 30–45 min',
+    starter: false,
+    hasHeroDemo: false,
+    buckets: ['table', 'tournament'],
+    hook: 'Force card swaps around the room to dump bombs and hold top gems.',
+  },
+};
 
-const ledgerEl = document.getElementById('program-ledger');
-const dossierIcon = document.getElementById('dossier-icon');
-const dossierCode = document.getElementById('dossier-code');
-const dossierPlayers = document.getElementById('dossier-players');
-const dossierDuration = document.getElementById('dossier-duration');
-const dossierTitle = document.getElementById('dossier-title');
-const dossierDesc = document.getElementById('dossier-desc');
-const dossierTvSchematic = document.getElementById('dossier-tv-schematic');
-const dossierTvCopy = document.getElementById('dossier-tv-copy');
-const dossierPhoneSchematic = document.getElementById('dossier-phone-schematic');
-const dossierPhoneCopy = document.getElementById('dossier-phone-copy');
+let catalogGames = DISPLAY_ORDER.map((id) => ({
+  id,
+  ...CURATED_GAME_META[id],
+  icon: `/icons/games/${id}.svg`,
+}));
 
-const KNOWN_GAME_ICONS = new Set([
-  'virus',
-  'remove-one',
-  'hidden-word',
-  'rules-race',
-  'gem-black-market',
-  'time-auction',
-  'russian-roulette',
-  'equation-high-low',
-  'tournament',
-]);
+const gamesGrid = document.getElementById('games-grid');
+const tournamentNote = document.getElementById('tournament-note');
+const gamesSearchWrap = document.getElementById('games-search-wrap');
+const gamesSearchInput = document.getElementById('games-search-input');
+const gamesFilterAllBtn = document.getElementById('games-filter-all-btn');
+const gamesFilterAllGhost = document.getElementById('games-filter-all-ghost');
+let activeGameFilter = 'all';
+let activeSearchQuery = '';
 
-function gameIconUrl(id) {
-  return KNOWN_GAME_ICONS.has(id) ? `/icons/games/${id}.svg` : '/icons/whisoo-mark.svg';
-}
-
-let selectedGameId = 'remove-one';
-
-function renderDossier(gameId) {
-  const g = catalogGames.find((item) => item.id === gameId) || catalogGames[0];
-  if (!g) return;
-  selectedGameId = g.id;
-
-  if (dossierIcon) {
-    dossierIcon.innerHTML = `<img src="${esc(gameIconUrl(g.id))}" alt="" width="40" height="40">`;
-  }
-  if (dossierCode) dossierCode.textContent = g.code;
-  if (dossierPlayers) dossierPlayers.textContent = g.playersText;
-  if (dossierDuration) dossierDuration.textContent = g.durationText;
-  if (dossierTitle) dossierTitle.textContent = tGame(g.id, 'title', g.title);
-  if (dossierDesc) dossierDesc.textContent = tGame(g.id, 'description', g.description);
-  if (dossierTvSchematic) dossierTvSchematic.innerHTML = g.tvHtml;
-  if (dossierTvCopy) dossierTvCopy.textContent = g.tvCopy;
-  if (dossierPhoneSchematic) dossierPhoneSchematic.innerHTML = g.phoneHtml;
-  if (dossierPhoneCopy) dossierPhoneCopy.textContent = g.phoneCopy;
-
-  ledgerEl?.querySelectorAll('[data-game-id]').forEach((row) => {
-    const active = row.dataset.gameId === g.id;
-    row.classList.toggle('is-active', active);
-    row.setAttribute('aria-selected', String(active));
+function renderGamesGrid() {
+  if (!gamesGrid) return;
+  const q = activeSearchQuery.trim().toLowerCase();
+  const filtered = catalogGames.filter((g) => {
+    const bucketOk = activeGameFilter === 'all' || g.buckets.includes(activeGameFilter);
+    if (!bucketOk) return false;
+    if (!q) return true;
+    const label = tGame(g.id, 'title', g.name).toLowerCase();
+    return label.includes(q) || g.hook.toLowerCase().includes(q) || g.meta.toLowerCase().includes(q);
   });
-}
 
-function renderLedgerRows() {
-  if (!ledgerEl) return;
-  ledgerEl.innerHTML = catalogGames
-    .map(
-      (g, idx) => `
-      <button class="ledger-row${g.id === selectedGameId ? ' is-active' : ''}" type="button" role="option" aria-selected="${g.id === selectedGameId}" data-game-id="${esc(g.id)}">
-        <span class="ledger-ico" aria-hidden="true"><img src="${esc(gameIconUrl(g.id))}" alt="" width="30" height="30" loading="lazy"></span>
-        <div class="ledger-main">
-          <div class="ledger-title-line">
-            <span class="ledger-title"><span class="ledger-ch">${String(idx + 1).padStart(2, '0')}</span> ${esc(tGame(g.id, 'title', g.title))}</span>
-            <span class="ledger-dur">${esc(g.durationText)}</span>
-          </div>
-          <span class="ledger-hook">${esc(tGame(g.id, 'tagline', g.tagline))}</span>
-          <span class="ledger-players${g.isBig ? ' is-big' : ''}">${esc(g.playersText)}</span>
-        </div>
-      </button>`,
-    )
+  if (!filtered.length) {
+    gamesGrid.innerHTML = '<div class="games-empty-note">No games match that search. Try clearing the search filter.</div>';
+    return;
+  }
+
+  gamesGrid.innerHTML = filtered
+    .map((g) => {
+      const displayName = tGame(g.id, 'title', g.name);
+      return (
+        '<button type="button" class="game-tile" data-game-id="' +
+        esc(g.id) +
+        '" data-buckets="' +
+        esc(g.buckets.join(' ')) +
+        '">' +
+        '<div class="game-tile-top">' +
+          '<div class="game-icon-box"><img src="' +
+          esc(g.icon) +
+          '" alt="" width="30" height="30" loading="lazy" /></div>' +
+          '<span class="game-meta-pill">' +
+          esc(g.pill) +
+          '</span>' +
+        '</div>' +
+        '<h3>' +
+        esc(displayName) +
+        (g.starter ? '<span class="starter-tag">Start here</span>' : '') +
+        '</h3>' +
+        '<p class="game-hook">' +
+        esc(g.hook) +
+        '</p>' +
+        '<span class="game-tile-foot"><span>Preview 4-card rules</span><span class="game-tile-arrow" aria-hidden="true">→</span></span>' +
+        '</button>'
+      );
+    })
     .join('');
 
-  ledgerEl.querySelectorAll('[data-game-id]').forEach((row) => {
-    row.addEventListener('click', () => renderDossier(row.dataset.gameId));
+  gamesGrid.querySelectorAll('[data-game-id]').forEach((tile) => {
+    tile.addEventListener('click', () => openGameSheet(tile.getAttribute('data-game-id'), tile));
   });
 }
 
-renderLedgerRows();
-renderDossier(selectedGameId);
-
-onLangChange(() => {
-  renderLedgerRows();
-  renderDossier(selectedGameId);
+const gamesTabsEl = document.querySelector('[data-clip-tabs="games"]');
+const gamesTabsApi = initClipTabs(gamesTabsEl, (btn) => {
+  activeGameFilter = btn.getAttribute('data-filter') || 'all';
+  if (tournamentNote) tournamentNote.classList.toggle('is-visible', activeGameFilter === 'tournament');
+  renderGamesGrid();
 });
 
+gamesSearchInput?.addEventListener('input', () => {
+  activeSearchQuery = gamesSearchInput.value || '';
+  renderGamesGrid();
+});
+
+renderGamesGrid();
+onLangChange(() => renderGamesGrid());
+
+// Hydrate live game library from /api/games so future games #9..#40+ appear automatically
 async function hydrateGames() {
   try {
     const base = await detectBase();
@@ -748,85 +784,197 @@ async function hydrateGames() {
     const games = res.ok && Array.isArray(res.json?.games) ? res.json.games : null;
     if (!games || !games.length) return;
 
-    // Sort newcomers-friendly order first while automatically including any newly shipped games
     const sorted = [...games].sort((a, b) => {
       const ia = DISPLAY_ORDER.indexOf(a.id);
       const ib = DISPLAY_ORDER.indexOf(b.id);
       return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
     });
 
-    catalogGames = sorted.map((g, i) => {
-      const sch = GAME_SCHEMATICS[g.id] || {
-        code: `CH ${String(i + 1).padStart(2, '0')}`,
-        isBig: Number(g.minPlayers) >= 6,
-        tvCopy: 'Public stage clock, standings, and dramatic round reveals.',
-        phoneCopy: 'Private actions, secret hands, and real-time room sync.',
-        tvHtml: `<div class="sch-row is-brass"><span>Live TV Stage</span><strong>ACTIVE</strong></div>`,
-        phoneHtml: `<div class="sch-btn-mock">Private Controller</div>`,
-      };
+    catalogGames = sorted.map((g) => {
+      const curated = CURATED_GAME_META[g.id];
+      if (curated) {
+        return {
+          id: g.id,
+          name: g.title || curated.name,
+          pill: curated.pill,
+          meta: curated.meta,
+          starter: curated.starter,
+          hasHeroDemo: curated.hasHeroDemo,
+          buckets: curated.buckets,
+          hook: curated.hook,
+          icon: `/icons/games/${g.id}.svg`,
+        };
+      }
       const min = Number(g.minPlayers) || 2;
-      const isBig = min >= 6;
-      const playersText =
-        sch.defaultPlayers ||
-        (isBig
-          ? `${min}+ · big table`
-          : g.maxPlayers != null
-            ? `${min}–${g.maxPlayers} players`
-            : `${min}+ players`);
-
+      const max = g.maxPlayers != null ? Number(g.maxPlayers) : 12;
+      const buckets = [];
+      if (min <= 5) buckets.push('small');
+      buckets.push('table', 'tournament');
+      const dur = g.durationLabel || '20m';
       return {
-        ...sch,
         id: g.id,
-        code: `CH ${String(i + 1).padStart(2, '0')}`,
-        title: g.title || sch.defaultTitle,
-        // Prefer our plain-English marketing copy so rulebook jargon never overwrites the landing page
-        tagline: sch.marketingTagline || g.tagline || '',
-        description: sch.marketingDesc || g.description || '',
-        playersText,
-        durationText: g.durationLabel || sch.defaultDuration || '',
-        isBig,
+        name: g.title || g.id,
+        pill: `${min}–${max}p · ${dur}`,
+        meta: `${min}+ players · ${dur}`,
+        starter: false,
+        hasHeroDemo: false,
+        buckets,
+        hook: g.tagline || g.description || 'Live TV and phone mind-game for the whole room.',
+        icon: `/icons/games/${g.id}.svg`,
       };
     });
 
-    renderLedgerRows();
-    renderDossier(selectedGameId);
-    updateDynamicGameCopy(catalogGames);
-  } catch {
-    /* keep static fallback schematics */
-  }
-}
+    // Update filter tab #1 dynamically to "All (N)"
+    const allLabel = `All (${catalogGames.length})`;
+    if (gamesFilterAllBtn) gamesFilterAllBtn.textContent = allLabel;
+    if (gamesFilterAllGhost) gamesFilterAllGhost.textContent = allLabel;
+    if (gamesSearchWrap) gamesSearchWrap.hidden = catalogGames.length < 12;
 
-function updateDynamicGameCopy(list) {
-  const count = Array.isArray(list) ? list.length : 0;
-  if (!count) return;
-  document.querySelectorAll('[data-game-count-inline]').forEach((el) => {
-    el.textContent = `${count} live games`;
-  });
-  document.querySelectorAll('[data-game-count-label]').forEach((el) => {
-    el.textContent = `${count} live games & growing`;
-  });
-  document.querySelectorAll('[data-all-games-phrase]').forEach((el) => {
-    el.textContent = `all ${count} games`;
-  });
-  document.querySelectorAll('[data-all-games-cap]').forEach((el) => {
-    el.textContent = `All ${count} games included`;
-  });
-  const faqEl = document.getElementById('faq-player-counts');
-  if (faqEl) {
-    const small = list.filter((g) => !g.isBig).map((g) => `<strong>${esc(g.title)}</strong>`);
-    const big = list.filter((g) => g.isBig).map((g) => `<strong>${esc(g.title)}</strong>`);
-    const joinList = (arr) =>
-      arr.length <= 1 ? arr[0] || '' : `${arr.slice(0, -1).join(', ')}, and ${arr[arr.length - 1]}`;
-    faqEl.innerHTML = `${small.length ? `${joinList(small)} start at just <strong>2 players</strong>. ` : ''}${
-      big.length ? `${joinList(big)} are tuned for larger tables (6–8+ players). ` : ''
-    }Big groups (up to 40 players) can also play in built-in <strong>Tournament Batches</strong> (Quarterfinals to Grand Final).`;
+    renderGamesGrid();
+    requestAnimationFrame(() => gamesTabsApi.update());
+  } catch {
+    /* keep static fallback catalog */
   }
 }
 hydrateGames();
 
 // ---------------------------------------------------------------------------
-// 4. Live Prepaid Pass Checkout Hydration (/api/billing/plans)
+// 5. Game Flashcard Sheet (Desktop Modal / Apple Rubber-Band Mobile Drawer)
 // ---------------------------------------------------------------------------
+const sheetBackdrop = document.getElementById('game-sheet-backdrop');
+const gameSheet = document.getElementById('game-sheet');
+const sheetIcon = document.getElementById('sheet-game-icon');
+const sheetTitle = document.getElementById('sheet-game-title');
+const sheetMeta = document.getElementById('sheet-game-meta');
+const sheetDeckMount = document.getElementById('sheet-deck-mount');
+const sheetRulesToggle = document.getElementById('sheet-rules-toggle');
+const sheetRulesCollapse = document.getElementById('sheet-rules-collapse');
+const sheetRulesDoc = document.getElementById('sheet-rules-doc');
+const sheetTryHeroBtn = document.getElementById('sheet-try-hero-btn');
+const sheetHostBtn = document.getElementById('sheet-host-btn');
+let currentSheetGame = null;
+let lastSheetTrigger = null;
+let activeDeckInstance = null;
+
+function openGameSheet(gameId, triggerEl) {
+  const game = catalogGames.find((g) => g.id === gameId);
+  if (!game || !sheetBackdrop || !sheetDeckMount) return;
+  currentSheetGame = game;
+  lastSheetTrigger = triggerEl || document.activeElement;
+
+  const displayName = tGame(game.id, 'title', game.name);
+  if (sheetIcon) sheetIcon.innerHTML = `<img src="${esc(game.icon)}" alt="" width="30" height="30" />`;
+  if (sheetTitle) sheetTitle.textContent = displayName;
+  if (sheetMeta) sheetMeta.textContent = game.meta;
+  if (sheetTryHeroBtn) sheetTryHeroBtn.hidden = !game.hasHeroDemo;
+
+  // Reset plain rules accordion
+  if (sheetRulesToggle) sheetRulesToggle.setAttribute('aria-expanded', 'false');
+  if (sheetRulesCollapse) sheetRulesCollapse.style.maxHeight = '0px';
+  if (sheetRulesDoc) sheetRulesDoc.innerHTML = plainRulesHTML(game.id);
+
+  // Clean up previous flashcard deck and mount production swipeable deck
+  if (activeDeckInstance && typeof activeDeckInstance.destroy === 'function') {
+    activeDeckInstance.destroy();
+    activeDeckInstance = null;
+  }
+  activeDeckInstance = mountFlashcardDeck(sheetDeckMount, game.id, { variant: 'phone' });
+
+  sheetBackdrop.classList.add('is-open');
+  sheetBackdrop.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => document.getElementById('close-game-sheet')?.focus());
+}
+
+function closeGameSheet() {
+  if (!sheetBackdrop || !sheetBackdrop.classList.contains('is-open')) return;
+  sheetBackdrop.classList.remove('is-open');
+  sheetBackdrop.setAttribute('aria-hidden', 'true');
+  if (gameSheet) gameSheet.style.transform = '';
+  document.body.style.overflow = '';
+  if (activeDeckInstance && typeof activeDeckInstance.destroy === 'function') {
+    activeDeckInstance.destroy();
+    activeDeckInstance = null;
+  }
+  if (lastSheetTrigger && typeof lastSheetTrigger.focus === 'function') lastSheetTrigger.focus();
+  lastSheetTrigger = null;
+}
+
+document.getElementById('close-game-sheet')?.addEventListener('click', closeGameSheet);
+sheetBackdrop?.addEventListener('click', (e) => {
+  if (e.target === sheetBackdrop) closeGameSheet();
+});
+
+sheetRulesToggle?.addEventListener('click', () => {
+  const open = sheetRulesToggle.getAttribute('aria-expanded') === 'true';
+  sheetRulesToggle.setAttribute('aria-expanded', String(!open));
+  if (sheetRulesCollapse) {
+    sheetRulesCollapse.style.maxHeight = open ? '0px' : `${sheetRulesCollapse.scrollHeight + 24}px`;
+  }
+});
+
+sheetTryHeroBtn?.addEventListener('click', () => {
+  const id = currentSheetGame?.id;
+  closeGameSheet();
+  document.getElementById('interactive-stage')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (id === 'russian-roulette') heroTabsApi.selectByIndex(1, true);
+  else heroTabsApi.selectByIndex(0, true);
+});
+
+sheetHostBtn?.addEventListener('click', () => {
+  closeGameSheet();
+  openTrialModal(sheetHostBtn);
+});
+
+// Mobile bottom-sheet drag-to-dismiss with Apple rubber-band resistance
+const sheetHandle = document.getElementById('sheet-drag-handle');
+let sheetStartY = 0;
+let sheetDeltaY = 0;
+let sheetDragging = false;
+
+sheetHandle?.addEventListener(
+  'touchstart',
+  (e) => {
+    if (window.innerWidth > 640 || !gameSheet) return;
+    sheetStartY = e.touches[0].clientY;
+    sheetDeltaY = 0;
+    sheetDragging = true;
+    gameSheet.style.transition = 'none';
+  },
+  { passive: true },
+);
+
+sheetHandle?.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!sheetDragging || !gameSheet) return;
+    const raw = e.touches[0].clientY - sheetStartY;
+    sheetDeltaY = raw < 0 ? raw * 0.18 : raw;
+    gameSheet.style.transform = `translateY(${sheetDeltaY}px)`;
+  },
+  { passive: true },
+);
+
+sheetHandle?.addEventListener('touchend', () => {
+  if (!sheetDragging || !gameSheet) return;
+  sheetDragging = false;
+  gameSheet.style.transition = '';
+  if (sheetDeltaY > 90) closeGameSheet();
+  else gameSheet.style.transform = '';
+});
+
+// ---------------------------------------------------------------------------
+// 6. Pricing 2-Tab Switcher + Live /api/billing/plans Hydration
+// ---------------------------------------------------------------------------
+const pricingPanelHome = document.getElementById('pricing-panel-home');
+const pricingPanelTeams = document.getElementById('pricing-panel-teams');
+
+initClipTabs(document.querySelector('[data-clip-tabs="pricing"]'), (btn) => {
+  const isTeams = btn.getAttribute('data-pricing-tab') === 'teams';
+  if (pricingPanelHome) pricingPanelHome.hidden = isTeams;
+  if (pricingPanelTeams) pricingPanelTeams.hidden = !isTeams;
+});
+
 let livePlans = {};
 let pricingEnabled = false;
 let isStagingSite = /^(staging|play-staging)\./i.test(location.hostname);
@@ -842,9 +990,11 @@ async function hydratePlans() {
       if (isStagingSite) {
         const pricingSec = document.getElementById('pricing');
         if (pricingSec) pricingSec.hidden = true;
-        document.querySelectorAll('a[href="#pricing"], [data-open-trial], [data-open-team-modal], [data-capture-surface]').forEach((el) => {
-          el.hidden = true;
-        });
+        document
+          .querySelectorAll('a[href="#pricing"], [data-open-trial], [data-open-team-modal], [data-capture-surface]')
+          .forEach((el) => {
+            el.hidden = true;
+          });
       } else if (pricingEnabled) {
         document.querySelectorAll('[data-buy-plan]').forEach((el) => {
           const plan = livePlans[el.dataset.buyPlan || 'night'];
@@ -859,7 +1009,7 @@ async function hydratePlans() {
       }
     }
   } catch {
-    /* graceful fallback modal when offline or disabled */
+    /* fallback pass modal handles offline or disabled checkout */
   }
 }
 const plansReady = hydratePlans();
@@ -879,17 +1029,20 @@ const FALLBACK_LABELS = {
 };
 
 function closePassModal() {
-  if (!passModal || passModal.hidden) return;
-  passModal.hidden = true;
-  if (lastPassTrigger && typeof lastPassTrigger.focus === 'function') {
-    lastPassTrigger.focus();
-  }
+  if (!passModal || !passModal.classList.contains('is-open')) return;
+  passModal.classList.remove('is-open');
+  passModal.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+  if (lastPassTrigger && typeof lastPassTrigger.focus === 'function') lastPassTrigger.focus();
   lastPassTrigger = null;
 }
 
 document.getElementById('pass-close')?.addEventListener('click', closePassModal);
 passModal?.addEventListener('click', (e) => {
   if (e.target === passModal) closePassModal();
+});
+document.getElementById('pass-claim-free-btn')?.addEventListener('click', () => {
+  closePassModal();
 });
 
 document.addEventListener('click', async (e) => {
@@ -913,25 +1066,41 @@ document.addEventListener('click', async (e) => {
   if (passTitle) passTitle.textContent = plan ? plan.name : fb.name;
   if (passCopy) {
     passCopy.textContent =
-      'Self-serve checkout is opening soon. Already have a Whisoo host creation key? Open the Host Dashboard now to start your game night immediately.';
+      'Self-serve checkout is opening soon. Start with your Free 1st Night Pass right now, or open the Host Dashboard if you already have a key.';
   }
   if (passModal) {
-    passModal.hidden = false;
-    passModal.querySelector('.modal-surface')?.focus();
-  }
-});
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    closePassModal();
-    closeTrialModal();
-    closeTeamModal();
-    setMobileDrawer(false);
+    passModal.classList.add('is-open');
+    passModal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(() => passTitle?.focus());
   }
 });
 
 // ---------------------------------------------------------------------------
-// 5. Silent UTM / Referrer Funnel Capture + Progressive 2-Step Free Trial Modal
+// 7. FAQ Measured-Height Accordions
+// ---------------------------------------------------------------------------
+document.querySelectorAll('#faq-list .faq-item').forEach((item) => {
+  const trigger = item.querySelector('.faq-trigger');
+  const panel = item.querySelector('.faq-panel');
+  if (!trigger || !panel) return;
+  trigger.addEventListener('click', () => {
+    const isOpen = item.classList.contains('is-open');
+    document.querySelectorAll('#faq-list .faq-item.is-open').forEach((other) => {
+      if (other !== item) {
+        other.classList.remove('is-open');
+        other.querySelector('.faq-trigger')?.setAttribute('aria-expanded', 'false');
+        const op = other.querySelector('.faq-panel');
+        if (op) op.style.maxHeight = '0px';
+      }
+    });
+    item.classList.toggle('is-open', !isOpen);
+    trigger.setAttribute('aria-expanded', String(!isOpen));
+    panel.style.maxHeight = isOpen ? '0px' : `${panel.scrollHeight}px`;
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. Attribution, Visit Ping & Calm 2-Step Free Host Pass Modal (#trial-modal)
 // ---------------------------------------------------------------------------
 const UTM_STORAGE_KEY = 'whisoo_utm_v1';
 const VISIT_SENT_KEY = 'whisoo_visit_sent_v1';
@@ -966,9 +1135,7 @@ function collectDeviceHints() {
 }
 
 function captureAttribution() {
-  if (typeof window.__whisooAttr === 'function') {
-    return window.__whisooAttr();
-  }
+  if (typeof window.__whisooAttr === 'function') return window.__whisooAttr();
   let saved = {};
   try {
     saved = JSON.parse(sessionStorage.getItem(UTM_STORAGE_KEY) || '{}') || {};
@@ -989,7 +1156,6 @@ function captureAttribution() {
 }
 
 const attribution = captureAttribution();
-
 function currentAttr() {
   return typeof window.__whisooAttr === 'function' ? window.__whisooAttr() : attribution;
 }
@@ -1009,90 +1175,112 @@ function currentAttr() {
 const trialModal = document.getElementById('trial-modal');
 const trialStep1 = document.getElementById('trial-step-1');
 const trialStep2 = document.getElementById('trial-step-2');
-const trialEmailForm = document.getElementById('trial-email-form');
+const trialForm = document.getElementById('trial-email-form');
 const trialEmailInput = document.getElementById('trial-email');
 const trialWebsiteInput = document.getElementById('trial-website');
 const trialMarketingOptIn = document.getElementById('trial-marketing-optin');
-const trialError = document.getElementById('trial-error');
-const trialSubmitBtn = document.getElementById('trial-submit');
-const trialSentTitle = document.getElementById('trial-sent-title');
-const trialSentEmail = document.getElementById('trial-sent-email');
+const trialEmailError = document.getElementById('trial-email-error');
+const trialSubmitBtn = document.getElementById('trial-submit-btn');
+const trialTypoHint = document.getElementById('trial-typo-hint');
+const trialTypoSugg = document.getElementById('trial-typo-suggestion');
+const trialTypoApply = document.getElementById('trial-typo-apply');
+const trialConfirmedEmail = document.getElementById('trial-confirmed-email');
+const trialStep2Title = document.getElementById('trial-step2-title');
 const trialSentCopy = document.getElementById('trial-sent-copy');
-const trialPhoneBox = document.getElementById('trial-phone-box');
-const trialPhoneForm = document.getElementById('trial-phone-form');
-const trialPhoneInput = document.getElementById('trial-phone');
-const trialPhoneSubmitBtn = document.getElementById('trial-phone-submit');
-const trialPhoneError = document.getElementById('trial-phone-error');
-const trialPhoneOk = document.getElementById('trial-phone-ok');
-const trialEnrichBox = document.getElementById('trial-enrich-box');
-const trialEnrichOk = document.getElementById('trial-enrich-ok');
-const trialHeardDetailForm = document.getElementById('trial-heard-detail-form');
-const trialHeardDetailInput = document.getElementById('trial-heard-detail');
+const trialResendBtn = document.getElementById('trial-resend-btn');
+const trialChangeEmailBtn = document.getElementById('trial-change-email-btn');
+const trialEnrichBlock = document.getElementById('trial-enrich-block');
+const chipsSavedMsg = document.getElementById('chips-saved-msg');
+const waDetails = document.getElementById('wa-details');
+const waForm = document.getElementById('wa-form');
+const waPhone = document.getElementById('wa-phone');
+const waSubmitBtn = document.getElementById('wa-submit-btn');
+const waFeedback = document.getElementById('wa-feedback');
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const TYPO_DOMAINS = {
+  'gmial.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gamil.com': 'gmail.com',
+  'gmail.co': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'yahoo.co': 'yahoo.com',
+  'outlok.com': 'outlook.com',
+  'hotmial.com': 'hotmail.com',
+  'icloud.co': 'icloud.com',
+};
 
 let lastTrialTrigger = null;
 let currentLeadToken = '';
-let selectedLeadSegment = '';
-let selectedHeardFrom = '';
+let lastSubmittedEmail = '';
 let trialBusy = false;
-let trialPhoneBusy = false;
+let waBusy = false;
+let resendTimer = null;
 
-function resetTrialModalToStep1() {
+function setTrialError(msg) {
+  if (!trialEmailError) return;
+  if (msg) {
+    trialEmailError.textContent = msg;
+    trialEmailError.classList.add('is-visible');
+    trialEmailInput?.classList.add('is-error');
+  } else {
+    trialEmailError.classList.remove('is-visible');
+    trialEmailInput?.classList.remove('is-error');
+  }
+}
+
+function checkTypo(val) {
+  const parts = String(val || '').trim().split('@');
+  if (parts.length !== 2) return null;
+  const fixed = TYPO_DOMAINS[parts[1].toLowerCase()];
+  return fixed ? `${parts[0]}@${fixed}` : null;
+}
+
+function resetTrialToStep1(preserveEmail = false) {
   if (trialStep1) trialStep1.hidden = false;
   if (trialStep2) trialStep2.hidden = true;
-  selectedLeadSegment = '';
-  selectedHeardFrom = '';
-  document.querySelectorAll('#trial-segment-chips .enrich-chip, #trial-heard-chips .enrich-chip').forEach((c) => {
-    c.classList.remove('is-active');
-    c.setAttribute('aria-pressed', 'false');
-  });
-  if (trialHeardDetailInput) trialHeardDetailInput.value = '';
-  if (trialEnrichOk) {
-    trialEnrichOk.textContent = '';
-    trialEnrichOk.hidden = true;
+  if (!preserveEmail && trialEmailInput) trialEmailInput.value = '';
+  setTrialError('');
+  trialTypoHint?.classList.remove('is-visible');
+  chipsSavedMsg?.classList.remove('is-visible');
+  document.querySelectorAll('#host-chips .host-chip').forEach((c) => c.classList.remove('is-selected'));
+  if (waDetails) waDetails.open = false;
+  if (waForm) waForm.hidden = false;
+  if (waFeedback) {
+    waFeedback.hidden = true;
+    waFeedback.textContent = '';
+    waFeedback.classList.remove('is-error');
   }
-  if (trialError) {
-    trialError.textContent = '';
-    trialError.hidden = true;
-  }
-  if (trialPhoneError) {
-    trialPhoneError.textContent = '';
-    trialPhoneError.hidden = true;
-  }
-  if (trialPhoneOk) {
-    trialPhoneOk.textContent = '';
-    trialPhoneOk.hidden = true;
-  }
-  if (trialPhoneForm) trialPhoneForm.hidden = false;
-  if (trialPhoneBox) trialPhoneBox.hidden = false;
 }
 
 function openTrialModal(triggerEl = null) {
-  if (!trialModal) return;
+  if (!trialModal || isStagingSite) return;
   lastTrialTrigger = triggerEl || document.activeElement;
-  resetTrialModalToStep1();
-  trialModal.hidden = false;
+  resetTrialToStep1(false);
+  trialModal.classList.add('is-open');
+  trialModal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
   requestAnimationFrame(() => trialEmailInput?.focus());
 }
 
 function closeTrialModal() {
-  if (!trialModal || trialModal.hidden) return;
-  trialModal.hidden = true;
-  if (lastTrialTrigger && typeof lastTrialTrigger.focus === 'function') {
-    lastTrialTrigger.focus();
-  }
+  if (!trialModal || !trialModal.classList.contains('is-open')) return;
+  trialModal.classList.remove('is-open');
+  trialModal.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+  if (lastTrialTrigger && typeof lastTrialTrigger.focus === 'function') lastTrialTrigger.focus();
   lastTrialTrigger = null;
 }
 
 document.addEventListener('click', (e) => {
-  const openTrigger = e.target.closest?.('[data-open-trial]');
-  if (openTrigger) {
+  const openBtn = e.target.closest?.('[data-open-trial]');
+  if (openBtn) {
     e.preventDefault();
-    setMobileDrawer(false);
-    openTrialModal(openTrigger);
+    setMobileMenu(false);
+    openTrialModal(openBtn);
     return;
   }
-  const closeTrigger = e.target.closest?.('[data-trial-close]');
-  if (closeTrigger) {
+  if (e.target.closest?.('[data-close-trial]')) {
     e.preventDefault();
     closeTrialModal();
   }
@@ -1102,101 +1290,184 @@ trialModal?.addEventListener('click', (e) => {
   if (e.target === trialModal) closeTrialModal();
 });
 
-trialEmailForm?.addEventListener('submit', async (e) => {
+trialEmailInput?.addEventListener('blur', () => {
+  const val = trialEmailInput.value.trim();
+  const suggestion = checkTypo(val);
+  if (suggestion && trialTypoHint && trialTypoSugg) {
+    trialTypoSugg.textContent = suggestion;
+    trialTypoHint.classList.add('is-visible');
+  } else {
+    trialTypoHint?.classList.remove('is-visible');
+  }
+  if (val && !EMAIL_RE.test(val)) {
+    setTrialError('Enter a valid email like alex@gmail.com.');
+  } else {
+    setTrialError('');
+  }
+});
+
+trialEmailInput?.addEventListener('input', () => {
+  if (trialEmailInput.classList.contains('is-error')) setTrialError('');
+});
+
+trialTypoApply?.addEventListener('click', () => {
+  if (trialTypoSugg && trialEmailInput) {
+    trialEmailInput.value = trialTypoSugg.textContent || '';
+    trialTypoHint?.classList.remove('is-visible');
+    setTrialError('');
+    trialEmailInput.focus();
+  }
+});
+
+async function submitTrialEmail(email, isResend = false) {
+  const base = await detectBase();
+  const attr = currentAttr();
+  return apiPost(base, '/trial/claim', {
+    email,
+    website: String(trialWebsiteInput?.value || ''),
+    marketingOptIn: !!trialMarketingOptIn?.checked,
+    deviceId: getOrCreateDeviceId(),
+    deviceHints: collectDeviceHints(),
+    utmSource: attr.utmSource,
+    utmMedium: attr.utmMedium,
+    utmCampaign: attr.utmCampaign,
+    utmContent: attr.utmContent,
+    refCode: attr.refCode,
+    referrer: attr.referrer,
+    sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
+    resend: isResend,
+  });
+}
+
+trialForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (trialBusy) return;
-  const email = String(trialEmailInput?.value || '').trim();
-  if (!email) {
-    if (trialError) {
-      trialError.textContent = 'Please enter your email address.';
-      trialError.hidden = false;
-    }
+  const val = String(trialEmailInput?.value || '').trim();
+  if (!EMAIL_RE.test(val)) {
+    setTrialError('Enter a valid email like alex@gmail.com.');
     trialEmailInput?.focus();
     return;
   }
+
   trialBusy = true;
-  if (trialError) trialError.hidden = true;
+  setTrialError('');
   if (trialSubmitBtn) {
     trialSubmitBtn.disabled = true;
-    trialSubmitBtn.textContent = 'Sending pass…';
+    trialSubmitBtn.textContent = 'Sending link…';
   }
+
   try {
-    const base = await detectBase();
-    const attr = currentAttr();
-    const res = await apiPost(base, '/trial/claim', {
-      email,
-      website: String(trialWebsiteInput?.value || ''),
-      marketingOptIn: !!trialMarketingOptIn?.checked,
-      deviceId: getOrCreateDeviceId(),
-      deviceHints: collectDeviceHints(),
-      utmSource: attr.utmSource,
-      utmMedium: attr.utmMedium,
-      utmCampaign: attr.utmCampaign,
-      utmContent: attr.utmContent,
-      refCode: attr.refCode,
-      referrer: attr.referrer,
-      sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
-    });
+    const res = await submitTrialEmail(val, false);
     if (!res.ok) {
-      if (trialError) {
-        trialError.textContent = res.error || 'Could not send your Free Host Pass. Please try again.';
-        trialError.hidden = false;
-      }
+      setTrialError(res.error || 'Could not send your Free Host Pass. Please try again.');
       return;
     }
+
     currentLeadToken = res.json?.leadToken || '';
+    lastSubmittedEmail = res.json?.email || val;
     const days = res.json?.keyValidDays || 14;
     const maxP = res.json?.maxPlayers || 10;
-    if (trialSentTitle) {
-      trialSentTitle.textContent = res.json?.resent ? 'Pass re-sent — check your inbox!' : 'Check your inbox!';
+
+    if (trialStep2Title) {
+      trialStep2Title.textContent = res.json?.resent ? 'Link re-sent' : 'Check your inbox';
     }
-    if (trialSentEmail) trialSentEmail.textContent = res.json?.email || email;
-    if (trialSentCopy && res.json?.alreadySent) {
-      trialSentCopy.innerHTML = `We already sent your 1-click Free Host Pass to <strong>${esc(res.json.email || email)}</strong>. Check your inbox (and spam folder) — it’s valid for ${esc(String(days))} days (up to ${esc(String(maxP))} players).`;
-    } else if (trialSentCopy) {
-      const countText = catalogGames.length ? `all ${catalogGames.length} games` : 'all games included';
-      trialSentCopy.innerHTML = `We emailed your 1-click Free Host Pass to <strong>${esc(res.json?.email || email)}</strong>. Open it anytime in the next ${esc(String(days))} days (${esc(countText)}, up to ${esc(String(maxP))} players).`;
+    if (trialConfirmedEmail) trialConfirmedEmail.textContent = lastSubmittedEmail;
+    if (trialSentCopy) {
+      trialSentCopy.innerHTML = res.json?.alreadySent
+        ? `We already sent your 1-click host link to <strong style="color:var(--chalk)">${esc(lastSubmittedEmail)}</strong>. Check Promotions or Spam — it stays valid for ${esc(String(days))} days (up to ${esc(String(maxP))} players).`
+        : `We sent your 1-click host link to <strong style="color:var(--chalk)">${esc(lastSubmittedEmail)}</strong>. Check Promotions or Spam if it takes more than a minute.`;
     }
-    if (trialEnrichBox) trialEnrichBox.hidden = !currentLeadToken;
-    if (trialPhoneBox) {
-      trialPhoneBox.hidden = !currentLeadToken || !!res.json?.hasPhone;
-    }
+    if (trialEnrichBlock) trialEnrichBlock.hidden = !currentLeadToken;
+    if (waDetails) waDetails.hidden = !currentLeadToken || !!res.json?.hasPhone;
+
     if (trialStep1) trialStep1.hidden = true;
     if (trialStep2) trialStep2.hidden = false;
-    requestAnimationFrame(() => {
-      if (trialPhoneBox && !trialPhoneBox.hidden) trialPhoneInput?.focus();
-      else document.getElementById('trial-done-btn')?.focus();
-    });
+    // Calm confirmation: focus lands on Step-2 heading, NEVER on the phone input
+    requestAnimationFrame(() => trialStep2Title?.focus());
   } catch {
-    if (trialError) {
-      trialError.textContent = 'Network error. Please check your connection and try again.';
-      trialError.hidden = false;
-    }
+    setTrialError('Network error. Check your connection and try again.');
   } finally {
     trialBusy = false;
     if (trialSubmitBtn) {
       trialSubmitBtn.disabled = false;
-      trialSubmitBtn.textContent = 'Email My Free Pass';
+      trialSubmitBtn.textContent = 'Send My Free Host Link';
     }
   }
 });
 
-trialPhoneForm?.addEventListener('submit', async (e) => {
+trialResendBtn?.addEventListener('click', async () => {
+  if (trialResendBtn.disabled || !lastSubmittedEmail) return;
+  trialResendBtn.disabled = true;
+  let secs = 30;
+  trialResendBtn.textContent = `Resend in ${secs}s`;
+  clearInterval(resendTimer);
+  resendTimer = setInterval(() => {
+    secs -= 1;
+    if (secs <= 0) {
+      clearInterval(resendTimer);
+      trialResendBtn.disabled = false;
+      trialResendBtn.textContent = 'Resend link';
+    } else {
+      trialResendBtn.textContent = `Resend in ${secs}s`;
+    }
+  }, 1000);
+
+  try {
+    const res = await submitTrialEmail(lastSubmittedEmail, true);
+    if (res.ok) showToast(`Link resent to ${lastSubmittedEmail}.`);
+    else showToast(res.error || 'Could not resend right now.');
+  } catch {
+    showToast('Network error while resending.');
+  }
+});
+
+trialChangeEmailBtn?.addEventListener('click', () => {
+  resetTrialToStep1(true);
+  requestAnimationFrame(() => {
+    trialEmailInput?.focus();
+    trialEmailInput?.select();
+  });
+});
+
+// Step-2 Optional 1-Tap Host Chips (PATCH /api/leads/enrich)
+document.querySelectorAll('#host-chips .host-chip').forEach((chip) => {
+  chip.addEventListener('click', async () => {
+    document.querySelectorAll('#host-chips .host-chip').forEach((c) => c.classList.remove('is-selected'));
+    chip.classList.add('is-selected');
+    if (chipsSavedMsg) chipsSavedMsg.classList.add('is-visible');
+    if (!currentLeadToken) return;
+    try {
+      const base = await detectBase();
+      await fetch(`${base}/api/leads/enrich`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          leadToken: currentLeadToken,
+          leadSegment: chip.getAttribute('data-segment') || '',
+          sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
+        }),
+      });
+    } catch {}
+  });
+});
+
+// Step-2 Collapsed Optional WhatsApp Reminder (POST /api/trial/phone)
+waForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (trialPhoneBusy || !currentLeadToken) return;
-  const phone = String(trialPhoneInput?.value || '').trim();
+  if (waBusy || !currentLeadToken) return;
+  const phone = String(waPhone?.value || '').trim();
   if (!phone) {
-    if (trialPhoneError) {
-      trialPhoneError.textContent = 'Enter a phone or WhatsApp number, or tap Done to skip.';
-      trialPhoneError.hidden = false;
+    if (waFeedback) {
+      waFeedback.textContent = 'Enter a phone or WhatsApp number.';
+      waFeedback.classList.add('is-error');
+      waFeedback.hidden = false;
     }
     return;
   }
-  trialPhoneBusy = true;
-  if (trialPhoneError) trialPhoneError.hidden = true;
-  if (trialPhoneSubmitBtn) {
-    trialPhoneSubmitBtn.disabled = true;
-    trialPhoneSubmitBtn.textContent = 'Saving…';
+  waBusy = true;
+  if (waSubmitBtn) {
+    waSubmitBtn.disabled = true;
+    waSubmitBtn.textContent = 'Saving…';
   }
   try {
     const base = await detectBase();
@@ -1206,172 +1477,128 @@ trialPhoneForm?.addEventListener('submit', async (e) => {
       phoneOptIn: true,
     });
     if (!res.ok) {
-      if (trialPhoneError) {
-        trialPhoneError.textContent = res.error || 'Could not save your number.';
-        trialPhoneError.hidden = false;
+      if (waFeedback) {
+        waFeedback.textContent = res.error || 'Could not save your number.';
+        waFeedback.classList.add('is-error');
+        waFeedback.hidden = false;
       }
       return;
     }
-    if (trialPhoneForm) trialPhoneForm.hidden = true;
-    if (trialPhoneOk) {
-      trialPhoneOk.textContent = `✓ Saved (${res.json?.phone || phone}) — we’ll only ping you for major game drops.`;
-      trialPhoneOk.hidden = false;
+    waForm.hidden = true;
+    if (waFeedback) {
+      waFeedback.textContent = `✓ Saved (${res.json?.phone || phone}). We will only ping you for major drops.`;
+      waFeedback.classList.remove('is-error');
+      waFeedback.hidden = false;
     }
   } catch {
-    if (trialPhoneError) {
-      trialPhoneError.textContent = 'Network error — try again.';
-      trialPhoneError.hidden = false;
+    if (waFeedback) {
+      waFeedback.textContent = 'Network error. Please try again.';
+      waFeedback.classList.add('is-error');
+      waFeedback.hidden = false;
     }
   } finally {
-    trialPhoneBusy = false;
-    if (trialPhoneSubmitBtn) {
-      trialPhoneSubmitBtn.disabled = false;
-      trialPhoneSubmitBtn.textContent = 'Save';
+    waBusy = false;
+    if (waSubmitBtn) {
+      waSubmitBtn.disabled = false;
+      waSubmitBtn.textContent = 'Save';
     }
   }
 });
 
-// Step-2 Enrichment Chips (PATCH /api/leads/enrich)
-async function patchLeadEnrich(patch) {
-  if (!currentLeadToken) return;
-  try {
-    const base = await detectBase();
-    const res = await fetch(`${base}/api/leads/enrich`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        leadToken: currentLeadToken,
-        ...patch,
-        sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
-      }),
-    });
-    if (res.ok && trialEnrichOk) {
-      trialEnrichOk.textContent = '✓ Saved — we’ll tailor your game-night lineup tips.';
-      trialEnrichOk.hidden = false;
-    }
-  } catch {}
+// ---------------------------------------------------------------------------
+// 9. Slim 2-Field Team & Venue Host Kit Modal (#kit-modal -> POST /api/leads/team)
+// ---------------------------------------------------------------------------
+const kitModal = document.getElementById('kit-modal');
+const kitStep1 = document.getElementById('kit-step-1');
+const kitStep2 = document.getElementById('kit-step-2');
+const kitForm = document.getElementById('kit-form');
+const kitEmail = document.getElementById('kit-email');
+const kitWebsite = document.getElementById('kit-website');
+const kitEmailErr = document.getElementById('kit-email-error');
+const kitSubmitBtn = document.getElementById('kit-submit-btn');
+const kitSentCopy = document.getElementById('kit-sent-copy');
+const kitStep2Title = document.getElementById('kit-step2-title');
+let selectedKitSetting = 'team';
+let lastKitTrigger = null;
+let kitBusy = false;
+
+function openKitModal(defaultSetting = 'team', triggerEl = null) {
+  if (!kitModal || isStagingSite) return;
+  lastKitTrigger = triggerEl || document.activeElement;
+  selectedKitSetting = ['team', 'campus', 'venue'].includes(defaultSetting) ? defaultSetting : 'team';
+  if (kitStep1) kitStep1.hidden = false;
+  if (kitStep2) kitStep2.hidden = true;
+  if (kitEmailErr) kitEmailErr.classList.remove('is-visible');
+  kitEmail?.classList.remove('is-error');
+  document.querySelectorAll('#kit-setting-chips .host-chip').forEach((c) => {
+    c.classList.toggle('is-selected', c.getAttribute('data-setting') === selectedKitSetting);
+  });
+  kitModal.classList.add('is-open');
+  kitModal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => kitEmail?.focus());
 }
 
-document.getElementById('trial-segment-chips')?.addEventListener('click', (e) => {
-  const chip = e.target.closest?.('[data-lead-segment]');
-  if (!chip) return;
-  selectedLeadSegment = chip.dataset.leadSegment || '';
-  document.querySelectorAll('#trial-segment-chips .enrich-chip').forEach((c) => {
-    const active = c === chip;
-    c.classList.toggle('is-active', active);
-    c.setAttribute('aria-pressed', active ? 'true' : 'false');
-  });
-  patchLeadEnrich({ leadSegment: selectedLeadSegment });
-});
-
-document.getElementById('trial-heard-chips')?.addEventListener('click', (e) => {
-  const chip = e.target.closest?.('[data-heard-from]');
-  if (!chip) return;
-  selectedHeardFrom = chip.dataset.heardFrom || '';
-  document.querySelectorAll('#trial-heard-chips .enrich-chip').forEach((c) => {
-    const active = c === chip;
-    c.classList.toggle('is-active', active);
-    c.setAttribute('aria-pressed', active ? 'true' : 'false');
-  });
-  patchLeadEnrich({
-    heardFrom: selectedHeardFrom,
-    heardFromDetail: String(trialHeardDetailInput?.value || '').trim(),
-  });
-});
-
-trialHeardDetailForm?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const detail = String(trialHeardDetailInput?.value || '').trim();
-  if (!detail && !selectedHeardFrom) return;
-  patchLeadEnrich({
-    heardFrom: selectedHeardFrom || 'other',
-    heardFromDetail: detail,
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. P1 Capture Surfaces: Team/Venue Kit Modal, Later Host Bar, Remote Waitlist
-// ---------------------------------------------------------------------------
-const teamModal = document.getElementById('team-lead-modal');
-const teamStep1 = document.getElementById('team-modal-step-1');
-const teamStep2 = document.getElementById('team-modal-step-2');
-const teamForm = document.getElementById('team-lead-form');
-const teamError = document.getElementById('team-error');
-const teamSubmitBtn = document.getElementById('team-submit');
-const teamSegmentSel = document.getElementById('team-segment');
-let lastTeamTrigger = null;
-let teamBusy = false;
-
-function openTeamModal(defaultSegment = 'team', triggerEl = null) {
-  if (!teamModal) return;
-  lastTeamTrigger = triggerEl || document.activeElement;
-  if (teamStep1) teamStep1.hidden = false;
-  if (teamStep2) teamStep2.hidden = true;
-  if (teamError) {
-    teamError.textContent = '';
-    teamError.hidden = true;
-  }
-  if (teamSegmentSel && ['team', 'campus', 'venue'].includes(defaultSegment)) {
-    teamSegmentSel.value = defaultSegment;
-  }
-  teamModal.hidden = false;
-  requestAnimationFrame(() => document.getElementById('team-email')?.focus());
-}
-
-function closeTeamModal() {
-  if (!teamModal || teamModal.hidden) return;
-  teamModal.hidden = true;
-  if (lastTeamTrigger && typeof lastTeamTrigger.focus === 'function') lastTeamTrigger.focus();
-  lastTeamTrigger = null;
+function closeKitModal() {
+  if (!kitModal || !kitModal.classList.contains('is-open')) return;
+  kitModal.classList.remove('is-open');
+  kitModal.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+  if (lastKitTrigger && typeof lastKitTrigger.focus === 'function') lastKitTrigger.focus();
+  lastKitTrigger = null;
 }
 
 document.addEventListener('click', (e) => {
   const openTeam = e.target.closest?.('[data-open-team-modal]');
   if (openTeam) {
     e.preventDefault();
-    openTeamModal(openTeam.dataset.openTeamModal || 'team', openTeam);
+    openKitModal(openTeam.dataset.openTeamModal || 'team', openTeam);
     return;
   }
-  const closeTeam = e.target.closest?.('[data-team-close]');
-  if (closeTeam) {
-    e.preventDefault();
-    closeTeamModal();
+  if (e.target.closest?.('[data-close-kit]')) {
+    closeKitModal();
   }
 });
 
-teamModal?.addEventListener('click', (e) => {
-  if (e.target === teamModal) closeTeamModal();
+kitModal?.addEventListener('click', (e) => {
+  if (e.target === kitModal) closeKitModal();
 });
 
-teamForm?.addEventListener('submit', async (e) => {
+document.querySelectorAll('#kit-setting-chips .host-chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    selectedKitSetting = chip.getAttribute('data-setting') || 'team';
+    document.querySelectorAll('#kit-setting-chips .host-chip').forEach((c) => c.classList.remove('is-selected'));
+    chip.classList.add('is-selected');
+  });
+});
+
+kitForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (teamBusy) return;
-  const email = String(document.getElementById('team-email')?.value || '').trim();
-  if (!email) {
-    if (teamError) {
-      teamError.textContent = 'Please enter your work or .edu email address.';
-      teamError.hidden = false;
-    }
+  if (kitBusy) return;
+  const email = String(kitEmail?.value || '').trim();
+  const valid = EMAIL_RE.test(email);
+  kitEmail?.classList.toggle('is-error', !valid);
+  if (kitEmailErr) {
+    kitEmailErr.textContent = 'Enter a valid email address.';
+    kitEmailErr.classList.toggle('is-visible', !valid);
+  }
+  if (!valid) {
+    kitEmail?.focus();
     return;
   }
-  teamBusy = true;
-  if (teamError) teamError.hidden = true;
-  if (teamSubmitBtn) {
-    teamSubmitBtn.disabled = true;
-    teamSubmitBtn.textContent = 'Sending kit…';
+  kitBusy = true;
+  if (kitSubmitBtn) {
+    kitSubmitBtn.disabled = true;
+    kitSubmitBtn.textContent = 'Sending kit…';
   }
   try {
     const base = await detectBase();
     const attr = currentAttr();
     const res = await apiPost(base, '/leads/team', {
       email,
-      name: String(document.getElementById('team-name')?.value || '').trim(),
-      organization: String(document.getElementById('team-org')?.value || '').trim(),
-      leadSegment: String(teamSegmentSel?.value || 'team'),
-      groupSize: String(document.getElementById('team-size')?.value || '20-40'),
-      eventDate: String(document.getElementById('team-date')?.value || ''),
-      marketingOptIn: !!document.getElementById('team-optin')?.checked,
-      website: String(document.getElementById('team-website')?.value || ''),
+      leadSegment: selectedKitSetting,
+      groupSize: '20-40',
+      website: String(kitWebsite?.value || ''),
       utmSource: attr.utmSource,
       utmMedium: attr.utmMedium,
       utmCampaign: attr.utmCampaign,
@@ -1381,164 +1608,43 @@ teamForm?.addEventListener('submit', async (e) => {
       sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
     });
     if (!res.ok) {
-      if (teamError) {
-        teamError.textContent = res.error || 'Could not send your Host Kit. Please try again.';
-        teamError.hidden = false;
+      if (kitEmailErr) {
+        kitEmailErr.textContent = res.error || 'Could not send your Host Kit. Please try again.';
+        kitEmailErr.classList.add('is-visible');
       }
       return;
     }
-    const sentCopy = document.getElementById('team-sent-copy');
-    if (sentCopy) {
-      sentCopy.innerHTML = `We emailed the 60-minute Host Run-of-Show, pass links, and a free TV preview pass to <strong>${esc(res.json?.email || email)}</strong>.`;
+    if (kitSentCopy) {
+      kitSentCopy.innerHTML = `We emailed the 60-minute Host Run-of-Show and a solo TV preview pass to <strong style="color:var(--chalk)">${esc(res.json?.email || email)}</strong>.`;
     }
-    if (teamStep1) teamStep1.hidden = true;
-    if (teamStep2) teamStep2.hidden = false;
+    if (kitStep1) kitStep1.hidden = true;
+    if (kitStep2) kitStep2.hidden = false;
+    requestAnimationFrame(() => kitStep2Title?.focus());
   } catch {
-    if (teamError) {
-      teamError.textContent = 'Network error. Please try again.';
-      teamError.hidden = false;
+    if (kitEmailErr) {
+      kitEmailErr.textContent = 'Network error. Please try again.';
+      kitEmailErr.classList.add('is-visible');
     }
   } finally {
-    teamBusy = false;
-    if (teamSubmitBtn) {
-      teamSubmitBtn.disabled = false;
-      teamSubmitBtn.textContent = 'Email Run-of-Show + Preview Pass';
+    kitBusy = false;
+    if (kitSubmitBtn) {
+      kitSubmitBtn.disabled = false;
+      kitSubmitBtn.textContent = 'Send Host Kit PDF';
     }
   }
 });
 
-// Inline "Not hosting this week?" (later_host)
-const laterHostForm = document.getElementById('later-host-form');
-let laterBusy = false;
-laterHostForm?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  if (laterBusy) return;
-  const emailEl = document.getElementById('later-host-email');
-  const errEl = document.getElementById('later-host-error');
-  const okEl = document.getElementById('later-host-ok');
-  const btn = document.getElementById('later-host-submit');
-  const email = String(emailEl?.value || '').trim();
-  if (!email) {
-    if (errEl) {
-      errEl.textContent = 'Enter your email to get the 7-Game Cheat Sheet.';
-      errEl.hidden = false;
-    }
-    return;
-  }
-  laterBusy = true;
-  if (errEl) errEl.hidden = true;
-  if (okEl) okEl.hidden = true;
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Sending…';
-  }
-  try {
-    const base = await detectBase();
-    const attr = currentAttr();
-    const res = await apiPost(base, '/leads/later-host', {
-      email,
-      website: String(document.getElementById('later-host-website')?.value || ''),
-      utmSource: attr.utmSource,
-      utmMedium: attr.utmMedium,
-      utmCampaign: attr.utmCampaign,
-      utmContent: attr.utmContent,
-      refCode: attr.refCode,
-      referrer: attr.referrer,
-      sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
-    });
-    if (!res.ok) {
-      if (errEl) {
-        errEl.textContent = res.error || 'Could not send the cheat sheet right now.';
-        errEl.hidden = false;
-      }
-      return;
-    }
-    if (emailEl) emailEl.value = '';
-    if (okEl) {
-      okEl.textContent = `✓ Sent the 7-Game Cheat Sheet to ${res.json?.email || email}. Your free 14-day pass timer stays paused until you activate.`;
-      okEl.hidden = false;
-    }
-  } catch {
-    if (errEl) {
-      errEl.textContent = 'Network error — try again.';
-      errEl.hidden = false;
-    }
-  } finally {
-    laterBusy = false;
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'Send Cheat Sheet';
-    }
-  }
+// Global ESC closes any open overlay
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  closeGameSheet();
+  closeTrialModal();
+  closeKitModal();
+  closePassModal();
+  if (mobileNav && mobileNav.classList.contains('is-open')) setMobileMenu(false);
 });
 
-// Inline Remote Video-Call Play Waitlist (remote_waitlist)
-const waitlistForm = document.getElementById('remote-waitlist-form');
-let waitlistBusy = false;
-waitlistForm?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  if (waitlistBusy) return;
-  const emailEl = document.getElementById('waitlist-email');
-  const errEl = document.getElementById('waitlist-error');
-  const okEl = document.getElementById('waitlist-ok');
-  const btn = document.getElementById('waitlist-submit');
-  const email = String(emailEl?.value || '').trim();
-  if (!email) {
-    if (errEl) {
-      errEl.textContent = 'Enter your email to join the Remote Beta list.';
-      errEl.hidden = false;
-    }
-    return;
-  }
-  waitlistBusy = true;
-  if (errEl) errEl.hidden = true;
-  if (okEl) okEl.hidden = true;
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Joining…';
-  }
-  try {
-    const base = await detectBase();
-    const attr = currentAttr();
-    const res = await apiPost(base, '/leads/waitlist', {
-      email,
-      groupSize: String(document.getElementById('waitlist-size')?.value || ''),
-      website: String(document.getElementById('waitlist-website')?.value || ''),
-      utmSource: attr.utmSource,
-      utmMedium: attr.utmMedium,
-      utmCampaign: attr.utmCampaign,
-      utmContent: attr.utmContent,
-      refCode: attr.refCode,
-      referrer: attr.referrer,
-      sessionId: typeof window.__whisooSid === 'function' ? window.__whisooSid() : '',
-    });
-    if (!res.ok) {
-      if (errEl) {
-        errEl.textContent = res.error || 'Could not join the waitlist right now.';
-        errEl.hidden = false;
-      }
-      return;
-    }
-    if (emailEl) emailEl.value = '';
-    if (okEl) {
-      okEl.textContent = `✓ Added ${res.json?.email || email} to the Remote Beta list (Zoom, Google Meet & Teams).`;
-      okEl.hidden = false;
-    }
-  } catch {
-    if (errEl) {
-      errEl.textContent = 'Network error — try again.';
-      errEl.hidden = false;
-    }
-  } finally {
-    waitlistBusy = false;
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'Join Beta List';
-    }
-  }
-});
-
-// Auto-open Free Trial modal when linked via /?trial=1 (e.g. from /host)
+// Auto-open Free Trial modal when linked via /?trial=1
 if (new URLSearchParams(location.search).get('trial') === '1') {
   openTrialModal();
 }

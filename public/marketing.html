@@ -3,29 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Whisoo — Secret Alliances on Phones. Big Reveals on TV.</title>
+    <title>Whisoo | Host Live Bluffing &amp; Strategy Games on Your TV and Phones</title>
     <meta
       name="description"
-      content="Put Whisoo on your living-room TV. Friends scan a QR code free to bluff, make deals, and play live mind-games from their phones."
+      content="Put Whisoo on your TV so friends scan in free, hold secret hands on their phones, and play live bluffing games for 2 to 40 players. First night free."
     />
     <meta name="theme-color" content="#0C0B0A" />
     <meta name="color-scheme" content="dark" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Whisoo" />
-    <meta property="og:title" content="Whisoo — Secret Alliances on Phones. Big Reveals on TV." />
+    <meta property="og:title" content="Whisoo | Host Live Bluffing &amp; Strategy Games on Your TV and Phones" />
     <meta
       property="og:description"
-      content="Put Whisoo on your TV. Friends scan in free to bluff, make deals, and play live TV + phone mind-games."
+      content="Put Whisoo on your TV so friends scan in free, hold secret hands on their phones, and play live bluffing games for 2 to 40 players. First night free."
     />
     <meta property="og:url" content="https://whisoo.com/" />
     <meta property="og:image" content="https://whisoo.com/icons/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Whisoo — Secret Alliances on Phones. Big Reveals on TV." />
+    <meta name="twitter:title" content="Whisoo | Host Live Bluffing &amp; Strategy Games on Your TV and Phones" />
     <meta
       name="twitter:description"
-      content="Put Whisoo on your TV. Friends scan in free to bluff, make deals, and play live TV + phone mind-games."
+      content="Put Whisoo on your TV so friends scan in free, hold secret hands on their phones, and play live bluffing games for 2 to 40 players. First night free."
     />
     <meta name="twitter:image" content="https://whisoo.com/icons/og-image.png" />
     <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
@@ -37,1352 +37,857 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..500;1,6..72,400..500&family=Onest:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&family=Onest:wght@400;500;600;700&display=swap"
     />
-    <link rel="stylesheet" href="/css/marketing.css?v=56" />
+    <link rel="stylesheet" href="/css/flashcards.css?v=57" />
+    <link rel="stylesheet" href="/css/marketing.css?v=57" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
 
-    <!-- ============================ BROADCAST NAV ============================ -->
+    <!-- ======================================================================
+         STICKY TRANSLUCENT NAV (6 Controls Max)
+         ====================================================================== -->
     <header class="site-header" id="site-header">
       <div class="container nav-inner">
-        <a class="brand" href="/" aria-label="Whisoo home">
-          <img class="brand-mark" src="/icons/whisoo-mark.svg" alt="" width="34" height="22" aria-hidden="true" />
-          <span class="brand-wordmark">Whisoo</span>
+        <a href="/" class="brand" aria-label="Whisoo home">
+          <img src="/icons/whisoo-mark.svg" alt="" class="brand-mark-dark" data-theme-static width="32" height="20" aria-hidden="true" />
+          <img src="/icons/whisoo-mark-light.svg" alt="" class="brand-mark-light" data-theme-static width="32" height="20" aria-hidden="true" />
+          <span>Whisoo</span>
         </a>
 
         <nav class="nav-links" aria-label="Primary">
-          <a href="#story">How it feels</a>
-          <a href="#games">Games</a>
-          <a href="#how">How it runs</a>
-          <a href="#pricing">Passes</a>
-          <a href="#faq">FAQ</a>
+          <a href="#games" class="nav-link">Games</a>
+          <a href="#how" class="nav-link">How it works</a>
+          <a href="#pricing" class="nav-link">Pricing</a>
         </nav>
 
-        <div class="nav-actions">
-          <a class="nav-utility" href="/play" data-app-href="/play">Join room</a>
-          <a class="nav-utility" href="/host" data-app-href="/host">Host</a>
-          <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode"></button>
-          <a class="btn btn-brass btn-sm" href="#pricing">See Passes</a>
-          <button
-            class="nav-menu-btn"
-            id="nav-menu-btn"
-            type="button"
-            aria-expanded="false"
-            aria-controls="mobile-drawer"
-            aria-label="Open navigation menu"
-          >
-            <span class="menu-bars" aria-hidden="true">
-              <span></span>
-              <span></span>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div class="mobile-drawer" id="mobile-drawer" hidden>
-        <div class="container mobile-drawer-inner">
-          <nav class="mobile-nav-list" aria-label="Mobile primary">
-            <a href="#story" data-drawer-close>How it feels</a>
-            <a href="#games" data-drawer-close>Games</a>
-            <a href="#how" data-drawer-close>How it runs</a>
-            <a href="#pricing" data-drawer-close>Passes</a>
-            <a href="#faq" data-drawer-close>FAQ</a>
-          </nav>
-          <div class="mobile-nav-actions">
-            <button class="btn btn-brass" type="button" data-open-trial data-drawer-close>Claim a Free Host Pass</button>
-            <a class="btn btn-outline" href="#pricing" data-drawer-close>See Passes ($5.99)</a>
-            <div class="mobile-nav-pair">
-              <a class="btn btn-outline" href="/host" data-app-href="/host">Host a game</a>
-              <a class="btn btn-outline" href="/play" data-app-href="/play">Join room</a>
-            </div>
-            <button type="button" class="btn btn-outline" data-theme-toggle><span data-theme-ico></span><span data-theme-text>Light</span> mode</button>
+        <div class="nav-right">
+          <div class="nav-utility-group">
+            <a href="/play" data-app-href="/play" class="nav-util-link">Join</a>
+            <a href="/host" data-app-href="/host" class="nav-util-link">Host</a>
           </div>
+          <button
+            type="button"
+            class="theme-btn"
+            data-theme-toggle
+            aria-label="Switch to light mode"
+            title="Switch to light mode"
+          ></button>
+          <button type="button" class="btn btn-brass btn-sm nav-cta-desktop" id="cta-nav-trial" data-open-trial="nav">
+            Host a Free Night
+          </button>
+          <button
+            type="button"
+            class="menu-toggle"
+            id="menu-toggle"
+            aria-label="Open menu"
+            aria-expanded="false"
+            aria-controls="mobile-nav-panel"
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
         </div>
       </div>
     </header>
 
+    <div class="mobile-nav-panel" id="mobile-nav-panel" aria-hidden="true">
+      <a href="#games" class="mobile-nav-link">Games</a>
+      <a href="#how" class="mobile-nav-link">How it works</a>
+      <a href="#pricing" class="mobile-nav-link">Pricing</a>
+      <a href="#faq" class="mobile-nav-link">Common questions</a>
+      <div class="mobile-nav-meta">
+        <a href="/play" data-app-href="/play" class="btn btn-outline btn-sm" style="flex: 1">Join a room</a>
+        <a href="/host" data-app-href="/host" class="btn btn-outline btn-sm" style="flex: 1">Host login</a>
+        <span data-lang-slot></span>
+      </div>
+    </div>
+
     <main id="main-content">
-      <!-- ============================ HERO STAGE ============================ -->
-      <section class="hero-stage" aria-labelledby="hero-heading">
-        <div class="container">
-          <div class="hero-header-grid">
-            <div class="hero-title-col">
-              <h1 id="hero-heading">Secret alliances on your phones. Big reveals on TV.</h1>
+      <!-- ====================================================================
+           SECTION 1: HERO + 10-SECOND INTERACTIVE STAGE
+           ==================================================================== -->
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="hero-category">
+              <span class="tally-dot" aria-hidden="true"></span>
+              <span>Browser party games for 2 to 40 players</span>
             </div>
-            <div class="hero-copy-col">
-              <p class="hero-prop">
-                Put Whisoo on your TV. Friends scan in free to bluff, make deals, and play <span data-game-count-inline>7 live games</span>.
-              </p>
-              <div class="hero-cta-row">
-                <button class="btn btn-brass" type="button" data-open-trial>Claim a Free Host Pass</button>
-                <a class="btn btn-outline" href="#pricing">See Passes ($5.99)</a>
-              </div>
-              <p class="hero-micro-proof">Emailed in 10 seconds. No card required.</p>
+            <h1 class="hero-h1" id="hero-heading">Host live bluffing games on your TV and phones.</h1>
+            <p class="hero-sub">
+              Put Whisoo on your TV so friends scan in free, check secret hands on their phones, and bluff or cut deals out loud.
+            </p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-brass btn-lg" id="cta-hero-trial" data-open-trial="hero">
+                Host a Free Night
+              </button>
+              <a href="#pricing" class="btn btn-outline btn-lg">See Passes</a>
             </div>
+            <p class="hero-reassure">
+              Free for 10 players in any browser. No card needed. Valid 14 days, and your timer waits until you launch.
+            </p>
           </div>
 
-          <!-- LIVE 3-CHANNEL PLAYABLE MICRO-ROUND SIMULATOR -->
-          <div class="sim-shell" id="live-simulator" aria-label="Playable TV and phone micro-round simulator">
-            <div class="sim-channel-bar" role="tablist" aria-label="Playable game channels">
-              <button
-                class="sim-ch-btn is-active"
-                type="button"
-                role="tab"
-                id="tab-remove-one"
-                aria-selected="true"
-                aria-controls="sim-viewport"
-                data-sim-channel="remove-one"
-              >
-                <span class="mono-idx">01</span>
-                <span class="ch-title">Remove One</span>
-                <span class="ch-hint">1-Tap Bluff</span>
-              </button>
-              <button
-                class="sim-ch-btn"
-                type="button"
-                role="tab"
-                id="tab-roulette"
-                aria-selected="false"
-                aria-controls="sim-viewport"
-                data-sim-channel="roulette"
-              >
-                <span class="mono-idx">02</span>
-                <span class="ch-title">Russian Roulette</span>
-                <span class="ch-hint">Peek or Pass</span>
-              </button>
-              <button
-                class="sim-ch-btn"
-                type="button"
-                role="tab"
-                id="tab-podium"
-                aria-selected="false"
-                aria-controls="sim-viewport"
-                data-sim-channel="podium"
-              >
-                <span class="mono-idx">03</span>
-                <span class="ch-title">Night Finale</span>
-                <span class="ch-hint">Winner’s Line</span>
-              </button>
-              <div class="sim-bar-right">
-                <div class="sim-sync-badge" aria-live="polite">
-                  <span class="tally-dot" aria-hidden="true"></span>
-                  <span class="mono-label">TV + PHONE SYNCED</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="sim-stage-grid" id="sim-viewport" role="tabpanel" aria-labelledby="tab-remove-one">
-              <!-- 16:9 TV BROADCAST MONITOR -->
-              <div class="tv-monitor">
-                <div class="tv-bezel-top">
-                  <div class="tv-tally">
-                    <span class="tally-dot" aria-hidden="true"></span>
-                    <span class="tv-tally-text">ON AIR</span>
-                    <span class="tv-program-name" id="sim-tv-program"><span class="tv-prog-full">REMOVE ONE · </span>ROUND 4 / 6</span>
-                  </div>
-                  <div class="tv-meta-right">
-                    <span class="tv-room-chip">ROOM <b>GVWZ</b></span>
-                    <span class="tv-clock" id="sim-tv-clock">00:14</span>
-                  </div>
-                </div>
-
-                <!-- TV PANEL 1: REMOVE ONE (1-TAP BLUFF) -->
-                <div class="tv-canvas" data-sim-tv="remove-one">
-                  <div class="tv-micro-layout">
-                    <div class="tv-micro-main">
-                      <div class="tv-speech-bubble" id="rm-speech" aria-live="polite">
-                        <span class="speech-speaker" id="rm-speaker">LEO ACROSS THE COUCH</span>
-                        <p class="speech-line" id="rm-speech-line">“Save yourself the trouble, I’m keeping 1.”</p>
-                      </div>
-
-                      <div class="rm-players-grid" id="rm-players-grid">
-                        <div class="rm-player-card is-you" id="rm-card-you">
-                          <span class="rm-p-name">You</span>
-                          <div class="rm-p-slot" id="rm-slot-you">
-                            <span class="rm-mini-chip">1</span>
-                            <span class="rm-mini-chip">4</span>
-                          </div>
-                          <span class="rm-p-status" id="rm-status-you">Picking…</span>
-                        </div>
-                        <div class="rm-player-card" id="rm-card-leo">
-                          <span class="rm-p-name">Leo</span>
-                          <div class="rm-p-slot" id="rm-slot-leo">
-                            <span class="rm-mini-chip">1</span>
-                            <span class="rm-mini-chip">2</span>
-                          </div>
-                          <span class="rm-p-status" id="rm-status-leo">Locked</span>
-                        </div>
-                        <div class="rm-player-card" id="rm-card-zoe">
-                          <span class="rm-p-name">Zoe</span>
-                          <div class="rm-p-slot" id="rm-slot-zoe">
-                            <span class="rm-mini-chip">2</span>
-                            <span class="rm-mini-chip">5</span>
-                          </div>
-                          <span class="rm-p-status" id="rm-status-zoe">Locked</span>
-                        </div>
-                        <div class="rm-player-card" id="rm-card-kai">
-                          <span class="rm-p-name">Kai</span>
-                          <div class="rm-p-slot" id="rm-slot-kai">
-                            <span class="rm-mini-chip">2</span>
-                            <span class="rm-mini-chip">3</span>
-                          </div>
-                          <span class="rm-p-status" id="rm-status-kai">Locked</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="tv-side-rail">
-                      <div class="tv-rail-title">Standings</div>
-                      <ul class="tv-standings" id="rm-standings">
-                        <li class="is-you">
-                          <span class="st-name">You</span>
-                          <span class="st-pts" id="rm-pts-you">6 pts</span>
-                        </li>
-                        <li>
-                          <span class="st-name">Leo</span>
-                          <span class="st-pts" id="rm-pts-leo">6 pts</span>
-                        </li>
-                        <li>
-                          <span class="st-name">Zoe</span>
-                          <span class="st-pts">4 pts</span>
-                        </li>
-                        <li>
-                          <span class="st-name">Kai</span>
-                          <span class="st-pts">2 pts</span>
-                        </li>
-                      </ul>
-                      <div class="tv-chyron" id="rm-chyron" aria-live="polite">
-                        Lowest unique card wins +2 pts. Ties cancel each other out.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- TV PANEL 2: RUSSIAN ROULETTE (PEEK OR PASS) -->
-                <div class="tv-canvas" data-sim-tv="roulette" hidden>
-                  <div class="tv-micro-layout">
-                    <div class="tv-micro-main">
-                      <div class="tv-speech-bubble" id="rr-speech" aria-live="polite">
-                        <span class="speech-speaker" id="rr-speaker">MAYA FROM THE TABLE</span>
-                        <p class="speech-line" id="rr-speech-line">“Relax, it’s empty. Just pull it.”</p>
-                      </div>
-
-                      <div class="rr-stage-row">
-                        <div class="rr-cylinder-wrap" id="rr-cylinder-wrap" aria-hidden="true">
-                          <svg class="rr-cylinder-svg" viewBox="0 0 100 100" width="88" height="88" fill="none">
-                            <circle cx="50" cy="50" r="44" class="rr-drum-outer" stroke-width="2.5" />
-                            <circle cx="50" cy="50" r="10" class="rr-drum-hub" stroke-width="2" />
-                            <circle cx="50" cy="21" r="10" class="rr-chamber is-top" id="rr-ch-0" stroke-width="2" />
-                            <circle cx="75" cy="35.5" r="10" class="rr-chamber" id="rr-ch-1" stroke-width="2" />
-                            <circle cx="75" cy="64.5" r="10" class="rr-chamber" id="rr-ch-2" stroke-width="2" />
-                            <circle cx="50" cy="79" r="10" class="rr-chamber" id="rr-ch-3" stroke-width="2" />
-                            <circle cx="25" cy="64.5" r="10" class="rr-chamber" id="rr-ch-4" stroke-width="2" />
-                            <circle cx="25" cy="35.5" r="10" class="rr-chamber" id="rr-ch-5" stroke-width="2" />
-                            <polygon points="50,2 45,10 55,10" class="rr-pointer" />
-                          </svg>
-                          <span class="rr-odds-label" id="rr-odds-label">2 LIVE / 6 CHAMBERS</span>
-                        </div>
-
-                        <div class="rr-seats-grid">
-                          <div class="rr-seat is-active-turn" id="rr-seat-you">
-                            <span class="seat-num">YOU</span>
-                            <strong id="rr-seat-you-state">Holding Gun</strong>
-                          </div>
-                          <div class="rr-seat" id="rr-seat-leo">
-                            <span class="seat-num">LEO</span>
-                            <strong id="rr-seat-leo-state">Safe · 2 pts</strong>
-                          </div>
-                          <div class="rr-seat" id="rr-seat-maya">
-                            <span class="seat-num">MAYA</span>
-                            <strong id="rr-seat-maya-state">Safe · 1 pt</strong>
-                          </div>
-                          <div class="rr-seat" id="rr-seat-zoe">
-                            <span class="seat-num">ZOE</span>
-                            <strong id="rr-seat-zoe-state">Safe · 2 pts</strong>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="tv-side-rail">
-                      <div class="tv-rail-title">Table Status</div>
-                      <div class="rr-tv-badge" id="rr-tv-badge">
-                        <span class="rr-badge-kicker" id="rr-badge-kicker">CHAMBER READY</span>
-                        <strong id="rr-tv-outcome">YOUR TURN</strong>
-                      </div>
-                      <div class="tv-chyron is-alert" id="rr-chyron" aria-live="polite">
-                        1 in 3 chance the next chamber is live. You still have 1 secret Peek.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- TV PANEL 3: NIGHT FINALE (WINNER'S LINE) -->
-                <div class="tv-canvas" data-sim-tv="podium" hidden>
-                  <div class="tv-podium-layout">
-                    <div class="tv-podium-banner">
-                      <div class="tv-speech-bubble is-compact" id="podium-speech" aria-live="polite">
-                        <span class="speech-speaker" id="podium-speaker">LEO AT THE TABLE</span>
-                        <p class="speech-line" id="podium-speech-line">“Wait, what did Maya write two hours ago?”</p>
-                      </div>
-                      <span class="mono-tag" id="podium-status-tag">NIGHT FINALE · 4 GAMES PLAYED</span>
-                      <div class="tv-podium-winner" id="podium-winner-line">Tonight’s Champion: Maya</div>
-                      <blockquote class="tv-podium-quote is-locked" id="podium-quote-box" aria-live="polite">
-                        Maya’s secret victory line is sealed. Reveal it from the phone deck.
-                      </blockquote>
-                    </div>
-                    <div class="tv-podium-bars">
-                      <div class="podium-col p2">
-                        <span class="podium-score">28 pts</span>
-                        <div class="podium-block"><span>2</span></div>
-                        <span class="podium-name">Leo</span>
-                      </div>
-                      <div class="podium-col p1" id="podium-col-winner">
-                        <span class="podium-score">42 pts</span>
-                        <div class="podium-block"><span>1</span></div>
-                        <span class="podium-name">Maya</span>
-                      </div>
-                      <div class="podium-col p3">
-                        <span class="podium-score">19 pts</span>
-                        <div class="podium-block"><span>3</span></div>
-                        <span class="podium-name">Zoe</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- OVERLAPPING LIVE INTERACTIVE PHONE CONTROLLER -->
-              <aside class="phone-deck" aria-label="Interactive player phone controller">
-                <div class="phone-status-bar">
-                  <span class="phone-role-tag" id="phone-header-tag">YOUR PHONE</span>
-                  <span class="phone-signal" id="phone-action-cue">TAP A CARD · 1 ROUND</span>
-                </div>
-
-                <!-- PHONE PANEL 1: REMOVE ONE -->
-                <div class="phone-body" data-sim-phone="remove-one">
-                  <p class="phone-prompt" id="rm-phone-prompt">
-                    Pick one card to keep. Lowest unique number wins. Ties cancel out.
-                  </p>
-                  <div class="phone-card-pair" id="rm-choice-pair">
-                    <button
-                      class="phone-card-choice"
-                      id="btn-rm-keep-1"
-                      type="button"
-                      data-sim-action="rm-keep-1"
-                    >
-                      <span class="card-choice-kicker">KEEP</span>
-                      <strong class="card-choice-num">1</strong>
-                      <span class="card-choice-sub">Call his bluff</span>
-                    </button>
-                    <button
-                      class="phone-card-choice"
-                      id="btn-rm-keep-4"
-                      type="button"
-                      data-sim-action="rm-keep-4"
-                    >
-                      <span class="card-choice-kicker">KEEP</span>
-                      <strong class="card-choice-num">4</strong>
-                      <span class="card-choice-sub">Play it safe</span>
-                    </button>
-                  </div>
-                  <div class="phone-foot-row">
-                    <span class="phone-micro" id="rm-phone-hint">Only your phone sees your pick</span>
-                    <button class="phone-reset-link" id="btn-rm-reset" type="button" hidden>Try the other card</button>
-                  </div>
-                </div>
-
-                <!-- PHONE PANEL 2: RUSSIAN ROULETTE -->
-                <div class="phone-body" data-sim-phone="roulette" hidden>
-                  <div class="phone-peek-banner" id="rr-peek-banner" hidden>
-                    <span class="peek-alert-tag">LIVE ROUND NEXT</span>
-                    <p>Only your phone can see this. Pass the gun before pulling.</p>
-                  </div>
-                  <p class="phone-prompt" id="rr-phone-prompt">
-                    Your turn with the gun. Peek inside secretly, or pull the trigger.
-                  </p>
-                  <div class="phone-btn-stack" id="rr-step1-actions">
-                    <button class="phone-trigger btn-brass" id="btn-rr-peek" type="button" data-sim-action="rr-peek">
-                      Peek Chamber (1×)
-                    </button>
-                    <button class="phone-trigger btn-outline" id="btn-rr-pull" type="button" data-sim-action="rr-pull">
-                      Pull Trigger
-                    </button>
-                  </div>
-                  <div class="phone-btn-stack" id="rr-step2-actions" hidden>
-                    <button class="phone-trigger btn-crimson" id="btn-rr-pass" type="button" data-sim-action="rr-pass">
-                      Pass Gun to Leo
-                    </button>
-                    <button class="phone-trigger btn-outline" id="btn-rr-spin" type="button" data-sim-action="rr-spin">
-                      Spin Cylinder
-                    </button>
-                  </div>
-                  <div class="phone-foot-row">
-                    <span class="phone-micro" id="rr-phone-hint">1× Peek stays private on your phone</span>
-                    <button class="phone-reset-link" id="btn-rr-reset" type="button" hidden>Reset round</button>
-                  </div>
-                </div>
-
-                <!-- PHONE PANEL 3: NIGHT FINALE -->
-                <div class="phone-body" data-sim-phone="podium" hidden>
-                  <div class="phone-secret-card">
-                    <div class="phone-secret-top">
-                      <span class="phone-role-name">Victory Line</span>
-                      <span class="phone-team-chip is-brass">Sealed at Join</span>
-                    </div>
-                    <p class="phone-secret-note">
-                      Maya wrote a secret victory line when she scanned in. Put it on the TV with the finale music.
-                    </p>
-                  </div>
-                  <button class="phone-trigger btn-brass" id="btn-podium-reveal" type="button" data-sim-action="podium-reveal">
-                    Reveal Tonight’s Champion
+          <!-- 10-Second Interactive Stage -->
+          <div class="stage-shell" id="interactive-stage" aria-label="Interactive playable preview">
+            <div class="stage-toolbar">
+              <div class="clip-tabs" data-clip-tabs="hero" role="tablist" aria-label="Playable preview games">
+                <div class="clip-tabs-base">
+                  <button
+                    type="button"
+                    class="clip-tab-btn"
+                    role="tab"
+                    aria-selected="true"
+                    data-tab="remove-one"
+                    data-sim-channel="remove-one"
+                  >
+                    <span>Remove One</span>
+                    <span class="clip-tab-sub">Bluff &amp; clash</span>
                   </button>
-                  <div class="phone-foot-row">
-                    <span class="phone-micro" id="phone-podium-hint">Triggers the TV finale reveal</span>
-                    <button class="phone-reset-link" id="btn-podium-reset" type="button" hidden>Reset finale</button>
-                  </div>
+                  <button
+                    type="button"
+                    class="clip-tab-btn"
+                    role="tab"
+                    aria-selected="false"
+                    data-tab="russian-roulette"
+                    data-sim-channel="russian-roulette"
+                  >
+                    <span>Russian Roulette</span>
+                    <span class="clip-tab-sub">Spin the cylinder</span>
+                  </button>
                 </div>
-              </aside>
+                <div class="clip-tabs-overlay" aria-hidden="true">
+                  <span class="clip-tab-ghost"><span>Remove One</span><span class="clip-tab-sub">Bluff &amp; clash</span></span>
+                  <span class="clip-tab-ghost"><span>Russian Roulette</span><span class="clip-tab-sub">Spin the cylinder</span></span>
+                </div>
+              </div>
+              <span class="stage-cue">
+                <span class="stage-cue-dot" aria-hidden="true"></span>
+                <span id="stage-cue-text">Try one round. Tap a card on your phone.</span>
+              </span>
             </div>
 
-            <!-- 1PX-RULED TELEMETRY STRIP -->
-            <div class="telemetry-strip" aria-label="Platform specifications">
-              <div class="telemetry-cell">
-                <strong>15s QR join</strong>
-                <span>Safari &amp; Chrome, zero app install</span>
-              </div>
-              <div class="telemetry-cell">
-                <strong data-game-count-label>7 live games &amp; growing</strong>
-                <span>One room, one live scoreboard</span>
-              </div>
-              <div class="telemetry-cell">
-                <strong>2–40 players</strong>
-                <span>Living rooms, parties &amp; offsites</span>
-              </div>
-              <div class="telemetry-cell">
-                <strong>Pay per night</strong>
-                <span>Host passes from $5.99, zero auto-renew</span>
-              </div>
+            <!-- Dual-Screen Hardware Composition -->
+            <div class="dual-stage" id="dual-stage">
+              <div class="tv-bezel" id="tv-screen" aria-live="polite"></div>
+              <div class="phone-bezel" id="phone-deck" aria-live="polite"></div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ============================ 3-PANEL LIVING-ROOM STORYBOARD ============================ -->
-      <section class="section night-story-section" id="story" aria-labelledby="story-heading">
+      <!-- ====================================================================
+           SECTION 2: HOW A GAME NIGHT RUNS + SAFEGUARD BAR
+           ==================================================================== -->
+      <section class="section" id="how" aria-labelledby="how-heading">
         <div class="container">
-          <div class="section-head-split">
-            <h2 id="story-heading">How a Whisoo night plays out.</h2>
-            <p class="section-lead">
-              Built for real tables and loud rooms. You watch the drama unfold on the TV while making quiet deals with the people beside you.
-            </p>
+          <div class="section-head">
+            <div>
+              <h2 class="section-h2" id="how-heading">How a game night runs</h2>
+              <p class="section-intro">Zero app store links, zero printed rulebooks, and even the host gets to play.</p>
+            </div>
           </div>
 
-          <div class="story-grid">
-            <!-- PANEL 01: 60-SECOND SETUP -->
-            <article class="story-card">
-              <div class="story-meta">
-                <span class="mono-idx">01</span>
-                <span class="story-kicker">60-SECOND SETUP</span>
-              </div>
-              <div class="story-art" aria-hidden="true">
-                <svg class="story-svg" viewBox="0 0 320 150" fill="none">
-                  <!-- TV frame -->
-                  <rect x="28" y="14" width="174" height="102" rx="6" class="sv-panel" stroke-width="1.6" />
-                  <line x1="28" y1="34" x2="202" y2="34" class="sv-rule" stroke-width="1.2" />
-                  <circle cx="40" cy="24" r="3" class="sv-crimson" />
-                  <rect x="50" y="21" width="44" height="6" rx="2" class="sv-muted-fill" />
-                  <!-- QR block on TV -->
-                  <rect x="44" y="46" width="52" height="52" rx="3" class="sv-brass-box" stroke-width="1.5" />
-                  <rect x="51" y="53" width="12" height="12" class="sv-brass-fill" />
-                  <rect x="77" y="53" width="12" height="12" class="sv-brass-fill" />
-                  <rect x="51" y="79" width="12" height="12" class="sv-brass-fill" />
-                  <rect x="68" y="69" width="8" height="8" class="sv-ink-fill" />
-                  <rect x="80" y="79" width="9" height="9" class="sv-ink-fill" />
-                  <!-- Briefing lines on TV -->
-                  <rect x="108" y="50" width="76" height="8" rx="2" class="sv-ink-fill" />
-                  <rect x="108" y="66" width="64" height="5" rx="2" class="sv-muted-fill" />
-                  <rect x="108" y="78" width="56" height="5" rx="2" class="sv-muted-fill" />
-                  <rect x="108" y="90" width="44" height="5" rx="2" class="sv-brass-fill" />
-                  <!-- TV stand -->
-                  <line x1="94" y1="116" x2="136" y2="116" class="sv-ink-stroke" stroke-width="2" />
-                  <line x1="115" y1="116" x2="115" y2="128" class="sv-ink-stroke" stroke-width="2" />
-                  <line x1="88" y1="128" x2="142" y2="128" class="sv-ink-stroke" stroke-width="2" />
-                  <!-- Dashed scan ray -->
-                  <path d="M204 72 C222 72, 224 62, 238 62" class="sv-brass-dash" stroke-width="1.6" stroke-dasharray="4 4" />
-                  <!-- Phone silhouettes joining -->
-                  <rect x="242" y="34" width="44" height="80" rx="7" class="sv-panel" stroke-width="1.6" />
-                  <rect x="250" y="48" width="28" height="10" rx="2" class="sv-brass-fill" />
-                  <rect x="250" y="65" width="28" height="5" rx="2" class="sv-muted-fill" />
-                  <rect x="250" y="76" width="20" height="5" rx="2" class="sv-muted-fill" />
-                  <circle cx="264" cy="100" r="5" class="sv-brass-box" stroke-width="1.5" />
+          <div class="how-columns">
+            <article class="how-col">
+              <div class="how-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="4" width="20" height="14" rx="2" />
+                  <path d="M8 21h8M12 18v3" />
                 </svg>
               </div>
-              <h3>Open the TV. Everyone joins in 15 seconds.</h3>
-              <blockquote class="story-quote">
-                “Scan the TV. It walks everyone through the rules before Round 1.”
-              </blockquote>
+              <h3>Put Whisoo on your TV</h3>
+              <p>Open your host link on any TV, laptop, or projector in seconds.</p>
             </article>
 
-            <!-- PANEL 02: THE WHISPERS -->
-            <article class="story-card">
-              <div class="story-meta">
-                <span class="mono-idx">02</span>
-                <span class="story-kicker">THE WHISPERS</span>
-              </div>
-              <div class="story-art" aria-hidden="true">
-                <svg class="story-svg" viewBox="0 0 320 150" fill="none">
-                  <!-- Overhead table circle -->
-                  <ellipse cx="160" cy="76" rx="78" ry="44" class="sv-panel" stroke-width="1.6" />
-                  <!-- Secret whisper arcs -->
-                  <path d="M108 42 Q160 66 212 42" class="sv-brass-dash" stroke-width="1.8" stroke-dasharray="4 4" />
-                  <path d="M108 110 Q160 88 212 110" class="sv-crimson-dash" stroke-width="1.6" stroke-dasharray="3 4" />
-                  <!-- 4 seated players holding glowing phones -->
-                  <circle cx="98" cy="40" r="14" class="sv-seat" stroke-width="1.6" />
-                  <rect x="114" y="32" width="14" height="20" rx="3" class="sv-brass-box" stroke-width="1.5" />
-                  <circle cx="222" cy="40" r="14" class="sv-seat" stroke-width="1.6" />
-                  <rect x="192" y="32" width="14" height="20" rx="3" class="sv-brass-box" stroke-width="1.5" />
-                  <circle cx="98" cy="112" r="14" class="sv-seat" stroke-width="1.6" />
-                  <rect x="114" y="100" width="14" height="20" rx="3" class="sv-crimson-box" stroke-width="1.5" />
-                  <circle cx="222" cy="112" r="14" class="sv-seat" stroke-width="1.6" />
-                  <rect x="192" y="100" width="14" height="20" rx="3" class="sv-panel" stroke-width="1.5" />
-                  <!-- Center whisper icon -->
-                  <circle cx="152" cy="76" r="10" class="sv-ink-stroke" stroke-width="1.6" />
-                  <circle cx="168" cy="76" r="10" class="sv-brass-stroke" stroke-width="1.6" />
+            <article class="how-col">
+              <div class="how-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                  <path d="M10 18h4" />
                 </svg>
               </div>
-              <h3>Private roles on phones. Deals across the couch.</h3>
-              <blockquote class="story-quote">
-                “Wait… why are you smiling? Did you just pass me the live round?!”
-              </blockquote>
+              <h3>Friends scan in free</h3>
+              <p>Guests point their camera at the QR code and join in Safari or Chrome.</p>
             </article>
 
-            <!-- PANEL 03: THE REVEAL & VICTORY PODIUM -->
-            <article class="story-card">
-              <div class="story-meta">
-                <span class="mono-idx">03</span>
-                <span class="story-kicker">THE REVEAL &amp; FINALE</span>
-              </div>
-              <div class="story-art" aria-hidden="true">
-                <svg class="story-svg" viewBox="0 0 320 150" fill="none">
-                  <!-- Podium blocks -->
-                  <rect x="52" y="78" width="60" height="52" rx="3" class="sv-panel" stroke-width="1.5" />
-                  <rect x="130" y="46" width="60" height="84" rx="3" class="sv-brass-box" stroke-width="1.8" />
-                  <rect x="208" y="94" width="60" height="36" rx="3" class="sv-panel" stroke-width="1.5" />
-                  <!-- Crown / winner quote pill -->
-                  <rect x="86" y="14" width="148" height="22" rx="4" class="sv-panel" stroke-width="1.5" />
-                  <circle cx="99" cy="25" r="3.5" class="sv-brass-fill" />
-                  <rect x="110" y="22" width="110" height="6" rx="2" class="sv-ink-fill" />
-                  <!-- Rank numbers -->
-                  <text x="82" y="110" text-anchor="middle" class="sv-rank-txt">2</text>
-                  <text x="160" y="96" text-anchor="middle" class="sv-rank-txt is-brass">1</text>
-                  <text x="238" y="118" text-anchor="middle" class="sv-rank-txt">3</text>
-                  <!-- Confetti sparks -->
-                  <line x1="62" y1="30" x2="70" y2="24" class="sv-brass-stroke" stroke-width="2" />
-                  <line x1="252" y1="24" x2="262" y2="30" class="sv-crimson-stroke" stroke-width="2" />
-                  <circle cx="248" cy="48" r="2.5" class="sv-brass-fill" />
-                  <circle cx="72" cy="52" r="2.5" class="sv-crimson" />
+            <article class="how-col">
+              <div class="how-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M6 4h12v6a6 6 0 0 1-12 0V4Z" />
+                  <path d="M12 16v5M8 21h8" />
                 </svg>
               </div>
-              <h3>Bluffs flip on TV. One scoreboard crowns the night.</h3>
-              <blockquote class="story-quote">
-                “One scoreboard all night. Chain 15-minute warmups into full thrillers.”
-              </blockquote>
+              <h3>Play all night on one scoreboard</h3>
+              <p>Visual TV cards teach every game before Round 1. Scores carry to the final winner.</p>
             </article>
           </div>
+
+          <div class="safeguard-bar" aria-label="Built-in host safeguards">
+            <div class="safeguard-item">
+              <strong>Browser join in 15 seconds</strong>
+              <span>Guests play in Safari or Chrome with zero downloads or accounts.</span>
+            </div>
+            <div class="safeguard-item">
+              <strong>Works for 2 people or 40</strong>
+              <span>Tournament Batches auto-split 15 to 40 guests into heats and a Grand Final.</span>
+            </div>
+            <div class="safeguard-item">
+              <strong>60-second TV briefings</strong>
+              <span>Four visual cards explain every game on screen while private tips sit on each phone.</span>
+            </div>
+            <div class="safeguard-item">
+              <strong>4-digit Recovery PIN</strong>
+              <span>Phone died mid-round? Reclaim host control from another device in seconds.</span>
+            </div>
+          </div>
+
+          <div class="remote-note">
+            <span class="remote-badge">Play via Google Meet &amp; Zoom · Coming soon</span>
+            <span>Playing over video? Screen-share the TV tab on Google Meet, Zoom, or Teams today while native Meet and Zoom apps finish review.</span>
+          </div>
         </div>
       </section>
 
-      <!-- ============================ DYNAMIC GAMES PROGRAM LEDGER ============================ -->
-      <section class="section games-section" id="games" aria-labelledby="games-heading">
+      <!-- ====================================================================
+           SECTION 3: EVERY GAME, ONE SCOREBOARD (SCALES TO 40+ GAMES)
+           ==================================================================== -->
+      <section class="section" id="games" aria-labelledby="games-heading">
         <div class="container">
-          <div class="section-head-split">
-            <h2 id="games-heading">Every mind-game on one scoreboard.</h2>
-            <p class="section-lead">
-              Click any game below to see what plays on your TV and what stays hidden on your phone. Built with the tension of broadcast social-strategy shows, yet anyone can jump in within 60 seconds with zero prior knowledge.
-            </p>
-          </div>
-
-          <div class="ledger-grid">
-            <!-- LEFT 5 COLS: DYNAMIC PROGRAM LEDGER (HYDRATED FROM /api/games) -->
-            <div class="program-ledger" id="program-ledger" role="listbox" aria-label="Whisoo live game catalog">
-              <div class="ledger-loading" style="padding:18px;color:var(--tungsten);font-size:0.9rem">Loading live game catalog…</div>
-            </div>
-
-            <!-- RIGHT 7 COLS: STICKY ON-AIR DOSSIER -->
-            <div class="dossier-panel" id="game-dossier" aria-live="polite">
-              <div class="dossier-top">
-                <div class="dossier-head-left">
-                  <span class="dossier-icon" id="dossier-icon" aria-hidden="true"></span>
-                  <div>
-                    <div class="dossier-meta-line">
-                      <span class="mono-tag" id="dossier-code">CH 01</span>
-                      <span class="mono-tag" id="dossier-players">Live table</span>
-                      <span class="mono-tag" id="dossier-duration">—</span>
-                    </div>
-                    <h3 class="dossier-title" id="dossier-title">Loading program…</h3>
-                  </div>
-                </div>
-                <span class="dossier-ready">Playable now</span>
-              </div>
-              <p class="dossier-desc" id="dossier-desc"></p>
-
-              <div class="schematic-split">
-                <div class="schematic-box is-tv">
-                  <div class="schematic-head">
-                    <span class="schematic-label">What’s on the TV</span>
-                    <span class="mono-mini">PUBLIC STAGE</span>
-                  </div>
-                  <div class="schematic-screen" id="dossier-tv-schematic"></div>
-                  <p class="schematic-caption" id="dossier-tv-copy"></p>
-                </div>
-
-                <div class="schematic-box is-phone">
-                  <div class="schematic-head">
-                    <span class="schematic-label">What’s on your Phone</span>
-                    <span class="mono-mini">PRIVATE HAND</span>
-                  </div>
-                  <div class="schematic-screen" id="dossier-phone-schematic"></div>
-                  <p class="schematic-caption" id="dossier-phone-copy"></p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- COMING SOON ROADMAP STRIP -->
-          <div class="roadmap-strip" aria-label="Coming soon on Whisoo">
-            <div class="roadmap-card">
-              <div class="roadmap-head">
-                <span class="coming-pill">Coming soon</span>
-                <span class="mono-mini">GROWING LIBRARY</span>
-              </div>
-              <h3>More live mind-games in production</h3>
-              <p>
-                New deduction, bluffing, and alliance games are in active production. New titles added to the standard library during your pass window are included at no extra cost.
+          <div class="section-head">
+            <div>
+              <h2 class="section-h2" id="games-heading">Every game, one scoreboard</h2>
+              <p class="section-intro">
+                Start with a 15-minute warmup, then move into hidden roles, blind auctions, or late-night betrayals. Tap any game to swipe its 4-card TV briefing.
               </p>
             </div>
-            <div class="roadmap-card">
-              <div class="roadmap-head">
-                <span class="coming-pill">Coming soon</span>
-                <span class="mono-mini">REMOTE STAGE</span>
+          </div>
+
+          <div class="games-filter-wrap">
+            <div class="games-filter-scroll">
+              <div class="clip-tabs" data-clip-tabs="games" role="tablist" aria-label="Filter games by group size">
+                <div class="clip-tabs-base">
+                  <button type="button" class="clip-tab-btn" role="tab" aria-selected="true" data-filter="all" id="games-filter-all-btn">
+                    All games
+                  </button>
+                  <button type="button" class="clip-tab-btn" role="tab" aria-selected="false" data-filter="small">2–5 players</button>
+                  <button type="button" class="clip-tab-btn" role="tab" aria-selected="false" data-filter="table">6–12 players</button>
+                  <button type="button" class="clip-tab-btn" role="tab" aria-selected="false" data-filter="tournament">Up to 40 (Tournament)</button>
+                </div>
+                <div class="clip-tabs-overlay" aria-hidden="true">
+                  <span class="clip-tab-ghost" id="games-filter-all-ghost">All games</span>
+                  <span class="clip-tab-ghost">2–5 players</span>
+                  <span class="clip-tab-ghost">6–12 players</span>
+                  <span class="clip-tab-ghost">Up to 40 (Tournament)</span>
+                </div>
               </div>
-              <h3>Play via Google Meet &amp; Zoom</h3>
-              <p>
-                Built-in Meet, Zoom &amp; Teams stage support is in active development so distributed teams and long-distance friends can run the shared screen right inside a video call.
-              </p>
-              <form class="inline-capture-form" id="remote-waitlist-form" novalidate data-capture-surface>
-                <div class="icf-row">
-                  <input
-                    class="trial-input icf-input"
-                    id="waitlist-email"
-                    name="email"
-                    type="email"
-                    autocomplete="email"
-                    inputmode="email"
-                    placeholder="Work or personal email for Remote Beta"
-                    aria-label="Email for Remote Video-Call Play Beta waitlist"
-                    required
-                  />
-                  <select class="trial-input icf-select" id="waitlist-size" name="groupSize" aria-label="Team or group size (optional)">
-                    <option value="">Size (opt.)</option>
-                    <option value="4-10">4–10</option>
-                    <option value="10-25">10–25</option>
-                    <option value="25-40">25–40</option>
-                    <option value="40+">40+</option>
-                  </select>
-                  <button class="btn btn-outline btn-sm" id="waitlist-submit" type="submit">Join Beta List</button>
-                </div>
-                <div class="trial-hp" aria-hidden="true">
-                  <input id="waitlist-website" name="website" type="text" tabindex="-1" autocomplete="off" />
-                </div>
-                <p class="trial-error" id="waitlist-error" role="alert" hidden></p>
-                <p class="trial-phone-ok" id="waitlist-ok" role="status" hidden></p>
-              </form>
+            </div>
+            <div class="games-search-row" id="games-search-wrap" hidden>
+              <input
+                type="search"
+                class="games-search-input"
+                id="games-search-input"
+                placeholder="Search games by name or vibe…"
+                aria-label="Search games"
+              />
+            </div>
+            <div class="tournament-note" id="tournament-note">
+              Auto-splits 15 to 40 guests into Quarterfinal, Semifinal, and Final heats.
             </div>
           </div>
+
+          <div class="games-grid" id="games-grid"></div>
+          <p class="games-pipeline-note">More live mind-games in production — new releases unlock automatically on every pass.</p>
         </div>
       </section>
 
-      <!-- ============================ WHAT HAPPENS WHEN YOU HOST ============================ -->
-      <section class="section cue-section" id="how" aria-labelledby="how-heading">
-        <div class="container">
-          <div class="cue-layout">
-            <div class="cue-intro-col">
-              <h2 id="how-heading">Zero rulebook prep. The TV runs the night.</h2>
-              <p class="section-lead">
-                You never have to read a manual aloud or track scores by hand. Whisoo runs inside the browsers already on your TV and phones.
-              </p>
-              <div class="remote-note is-soon">
-                <div class="roadmap-head">
-                  <span class="coming-pill">Coming soon</span>
-                </div>
-                <h3>Playing via Google Meet or Zoom</h3>
-                <p>
-                  Remote play via Google Meet &amp; Zoom is coming soon, bringing the live shared TV stage into video calls for distributed teams and friends.
-                </p>
-              </div>
-            </div>
-
-            <div class="cue-right-col">
-              <ol class="cue-list">
-                <li class="cue-row">
-                  <div class="cue-num">STEP 01</div>
-                  <div class="cue-body">
-                    <h3>Claim a free pass. Timer only starts when you open a room.</h3>
-                    <p>
-                      Your 1-click host link arrives by email in 10 seconds and stays valid for 14 days (up to 10 players). Open it early to preview solo on your TV, or wait until friends arrive.
-                    </p>
-                  </div>
-                  <div class="cue-tag">14-Day Validity</div>
-                </li>
-
-                <li class="cue-row">
-                  <div class="cue-num">STEP 02</div>
-                  <div class="cue-body">
-                    <h3>Put one link on your TV. Friends scan in 15 seconds.</h3>
-                    <p>
-                      Connect a laptop via HDMI, cast a tab, or open your TV link on any smart TV browser. Friends point their camera at the QR code, enter a nickname, and write their secret victory line.
-                    </p>
-                  </div>
-                  <div class="cue-tag">15s QR Join</div>
-                </li>
-
-                <li class="cue-row">
-                  <div class="cue-num">STEP 03</div>
-                  <div class="cue-body">
-                    <h3>The TV teaches every game before Round 1.</h3>
-                    <p>
-                      Visual briefing slides explain the rules on the big screen before the first timer starts, while private tips sit right on each phone so newcomers play confidently from turn one.
-                    </p>
-                  </div>
-                  <div class="cue-tag">Zero Homework</div>
-                </li>
-
-                <li class="cue-row">
-                  <div class="cue-num">STEP 04</div>
-                  <div class="cue-body">
-                    <h3>One scoreboard all night, ending on the Victory Podium.</h3>
-                    <p>
-                      Warm up with a 15-minute bluffing round and roll straight into bigger thrillers. Hit End Session to drop confetti, play the victory soundtrack, and flash the winner’s secret line on TV.
-                    </p>
-                  </div>
-                  <div class="cue-tag">Night Finale</div>
-                </li>
-              </ol>
-
-              <!-- HOST PEACE OF MIND STRIP -->
-              <div class="peace-strip" aria-label="Host peace of mind features">
-                <div class="peace-item">
-                  <strong>TV Pairing Lock</strong>
-                  <span>Approve your screen with a 4-digit code so strangers can never hijack your TV.</span>
-                </div>
-                <div class="peace-item">
-                  <strong>4-Digit Recovery PIN</strong>
-                  <span>Battery died mid-game? Reclaim full host control from another phone or laptop in seconds.</span>
-                </div>
-                <div class="peace-item">
-                  <strong>Tournament Batches</strong>
-                  <span>Hosting 15–40 people? Split big groups into Quarterfinal, Semifinal, and Grand Final heats.</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ============================ WARM-CHALK ADMISSION TICKETS ============================ -->
+      <!-- ====================================================================
+           SECTION 4: PRICING — FREE STRIP + PERFORATED TICKETS
+           ==================================================================== -->
       <section class="section pricing-section" id="pricing" aria-labelledby="pricing-heading">
         <div class="container">
-          <div class="section-head-split">
-            <h2 id="pricing-heading">Only the host buys a pass. Friends play free.</h2>
-            <p class="section-lead">
-              One board game costs $30+ for a single box. One prepaid Whisoo pass unlocks every game in our growing library for your whole room, with zero recurring subscriptions.
-            </p>
-          </div>
-
-          <div class="trial-strip" aria-label="Free Host Pass offer">
-            <div class="trial-strip-copy">
-              <span class="trial-strip-tag">FIRST NIGHT FREE</span>
-              <p>
-                New to Whisoo? <strong>Claim your first game night free</strong> (<span data-all-games-phrase>all 7 games</span>, up to 10 players, valid 14 days, no card required).
-              </p>
+          <div class="section-head">
+            <div>
+              <h2 class="section-h2" id="pricing-heading">Only the host pays. Friends play free.</h2>
+              <p class="section-intro">One-time prepaid passes in USD (VAT shown at checkout). Zero subscriptions.</p>
             </div>
-            <button class="btn btn-brass btn-sm" type="button" data-open-trial>Claim a Free Host Pass</button>
           </div>
 
-          <div class="tickets-layout">
-            <!-- FEATURED WIDE LEAD TICKET: 5-NIGHT BUNDLE -->
-            <article class="ticket ticket-featured" aria-label="5-Night Bundle">
-              <div class="ticket-main">
-                <div class="ticket-top-meta">
-                  <span class="ticket-serial">SER. WHS-5N-1599</span>
-                  <span class="ticket-stamp">Best Value · ~$3.20 / night</span>
+          <!-- Pinned Free First Night Strip -->
+          <div class="free-strip" data-capture-surface="free-strip">
+            <div class="free-strip-copy">
+              <div class="free-strip-title">
+                <h3>Try your first night free</h3>
+                <span class="free-strip-price">$0 · Every game included · Up to 10 players · 12-hour room · Valid 14 days</span>
+              </div>
+              <p class="free-strip-note">No card required. Your 12-hour timer waits until you open a live room.</p>
+            </div>
+            <button type="button" class="btn btn-brass btn-lg" id="cta-pricing-free" data-open-trial="pricing_free">
+              Host a Free Night
+            </button>
+          </div>
+
+          <!-- Audience Toggle -->
+          <div class="pricing-controls">
+            <div class="clip-tabs" data-clip-tabs="pricing" role="tablist" aria-label="Choose pass category">
+              <div class="clip-tabs-base">
+                <button type="button" class="clip-tab-btn" role="tab" aria-selected="true" data-pricing-tab="home">Home &amp; Parties</button>
+                <button type="button" class="clip-tab-btn" role="tab" aria-selected="false" data-pricing-tab="teams">Teams &amp; Venues</button>
+              </div>
+              <div class="clip-tabs-overlay" aria-hidden="true">
+                <span class="clip-tab-ghost">Home &amp; Parties</span>
+                <span class="clip-tab-ghost">Teams &amp; Venues</span>
+              </div>
+            </div>
+            <p class="pricing-subnote">Keys arrive immediately by email and never auto-renew.</p>
+          </div>
+
+          <!-- Tab 1: Home & Parties (Strictly ONE Filled Brass CTA) -->
+          <div class="tickets-grid" id="pricing-panel-home" role="tabpanel">
+            <article class="ticket">
+              <div class="ticket-top">
+                <div class="ticket-head">
+                  <h3 class="ticket-name">Game Night Pass</h3>
                 </div>
-
-                <h3 class="ticket-title">5-Night Bundle</h3>
-                <p class="ticket-subtitle">
-                  Five shareable single-use host keys valid for 12 months. Keep them for your regular game group or hand spare keys to friends who host.
-                </p>
-
-                <div class="ticket-price-block">
-                  <span class="ticket-price">$15.99</span>
-                  <span class="ticket-cadence">one-time · 5 host keys · valid 12 months</span>
+                <div class="ticket-price-row">
+                  <span class="ticket-price">$5.99</span>
+                  <span class="ticket-cadence">one-time</span>
                 </div>
-
+                <p class="ticket-for">One Friday night with friends or family.</p>
                 <ul class="ticket-specs">
-                  <li><strong>5 shareable keys</strong> valid for 12 months</li>
-                  <li><strong>Up to 12 players</strong> per night (friends join free)</li>
-                  <li><strong data-all-games-cap>All 7 games included</strong> on one scoreboard</li>
-                  <li><strong>TV Pairing Lock</strong> + 4-digit Host Recovery PIN</li>
+                  <li>1 single-use host key</li>
+                  <li>Up to 12 players across every game</li>
+                  <li>12-hour live room</li>
+                  <li>Valid 180 days before launch</li>
                 </ul>
-
-                <div class="ticket-action-row">
-                  <a class="btn-ticket-primary" href="#pricing" data-buy-plan="bundle">
-                    Buy 5-Night Bundle ($15.99)
-                  </a>
-                </div>
               </div>
-
-              <div class="ticket-stub" aria-hidden="true">
-                <span class="stub-kicker">ADMIT 12 × 5</span>
-                <span class="stub-code">WHS-5N</span>
-                <div class="stub-bars"></div>
-                <span class="stub-foot">NO AUTO-RENEW</span>
+              <div class="ticket-seam" aria-hidden="true"><span class="ticket-seam-line"></span></div>
+              <div class="ticket-stub">
+                <a href="#pricing" class="btn btn-ticket-outline" data-buy-plan="night">Buy 1 Night</a>
               </div>
             </article>
 
-            <!-- PAIRED RIGHT STACK: GAME NIGHT PASS + PARTY & TEAM PASS -->
-            <div class="tickets-side-stack">
-              <article class="ticket ticket-compact" aria-label="Game Night Pass">
-                <div class="ticket-main">
-                  <div class="ticket-top-meta">
-                    <span class="ticket-serial">SER. WHS-1N-0599</span>
-                    <span class="ticket-chip">Single Night</span>
-                  </div>
-                  <div class="ticket-compact-head">
-                    <h3 class="ticket-title">Game Night Pass</h3>
-                    <div class="ticket-price-inline">
-                      <span class="ticket-price">$5.99</span>
-                      <span class="ticket-cadence">12 hours</span>
-                    </div>
-                  </div>
-                  <p class="ticket-subtitle">
-                    One host key for up to 12 players across every Whisoo game. Ideal for Friday night around the living-room TV.
-                  </p>
-                  <div class="ticket-spec-pills">
-                    <span>1 host key</span>
-                    <span>12 players</span>
-                    <span>12-hour room</span>
-                  </div>
-                  <a class="btn-ticket-secondary" href="#pricing" data-buy-plan="night">
-                    Buy Game Night Pass ($5.99)
-                  </a>
+            <article class="ticket is-featured">
+              <div class="ticket-top">
+                <div class="ticket-head">
+                  <h3 class="ticket-name">5-Night Bundle</h3>
+                  <span class="ticket-badge">BEST VALUE</span>
                 </div>
-                <div class="ticket-stub" aria-hidden="true">
-                  <span class="stub-kicker">ADMIT 12</span>
-                  <span class="stub-code">WHS-1N</span>
+                <div class="ticket-price-row">
+                  <span class="ticket-price">$15.99</span>
+                  <span class="ticket-cadence">one-time · $3.20/night</span>
                 </div>
-              </article>
-
-              <article class="ticket ticket-compact" aria-label="Big Party Pass">
-                <div class="ticket-main">
-                  <div class="ticket-top-meta">
-                    <span class="ticket-serial">SER. WHS-BP-1999</span>
-                    <span class="ticket-chip">Personal · Campus · Club</span>
-                  </div>
-                  <div class="ticket-compact-head">
-                    <h3 class="ticket-title">Big Party Pass</h3>
-                    <div class="ticket-price-inline">
-                      <span class="ticket-price">$19.99</span>
-                      <span class="ticket-cadence">24 hours</span>
-                    </div>
-                  </div>
-                  <p class="ticket-subtitle">
-                    High-capacity single-use key for up to 40 players over 24 hours with automatic Tournament Batches. Built for house parties, birthdays, dorms, and student clubs.
-                  </p>
-                  <div class="ticket-spec-pills">
-                    <span>1 host key</span>
-                    <span>40 players</span>
-                    <span>Tournament Batches</span>
-                  </div>
-                  <a class="btn-ticket-secondary" href="#pricing" data-buy-plan="party">
-                    Buy Big Party Pass ($19.99)
-                  </a>
-                </div>
-                <div class="ticket-stub" aria-hidden="true">
-                  <span class="stub-kicker">ADMIT 40</span>
-                  <span class="stub-code">WHS-BP</span>
-                </div>
-              </article>
-            </div>
-          </div>
-
-          <!-- COMMERCIAL & RECURRING ADMISSION TICKETS (TEAM & OFFSITE + VENUE SEASON) -->
-          <div class="tickets-pro-grid">
-            <article class="ticket ticket-compact ticket-pro" aria-label="Team and Offsite Pass">
-              <div class="ticket-main">
-                <div class="ticket-top-meta">
-                  <span class="ticket-serial">SER. WHS-TM-6900</span>
-                  <span class="ticket-chip">Commercial · Offsites</span>
-                </div>
-                <div class="ticket-compact-head">
-                  <h3 class="ticket-title">Team &amp; Offsite Pass</h3>
-                  <div class="ticket-price-inline">
-                    <span class="ticket-price">$69</span>
-                    <span class="ticket-cadence">one-time · 24h</span>
-                  </div>
-                </div>
-                <p class="ticket-subtitle">
-                  Commercial 40-player pass for company socials and offsites. Includes Tournament Batches, instant Gumroad PDF tax receipt, 60-minute Host Run-of-Show guide, and printable QR table cards.
-                </p>
-                <div class="ticket-spec-pills">
-                  <span>40 players · 24h</span>
-                  <span>PDF tax receipt</span>
-                  <span>60-min Run-of-Show</span>
-                  <span>Table cards</span>
-                </div>
-                <div class="ticket-dual-actions">
-                  <a class="btn-ticket-primary" href="#pricing" data-buy-plan="team">
-                    Buy Team Pass ($69)
-                  </a>
-                  <button class="btn-ticket-ghost" type="button" data-open-team-modal="team">
-                    Get Run-of-Show Kit
-                  </button>
-                </div>
+                <p class="ticket-for">Five shareable nights for regular groups, holidays, or cabin trips.</p>
+                <ul class="ticket-specs">
+                  <li>5 shareable host keys</li>
+                  <li>Up to 12 players per room</li>
+                  <li>12-hour rooms across every game</li>
+                  <li>Valid 365 days from purchase</li>
+                </ul>
               </div>
-              <div class="ticket-stub" aria-hidden="true">
-                <span class="stub-kicker">COMMERCIAL 40</span>
-                <span class="stub-code">WHS-TM</span>
+              <div class="ticket-seam" aria-hidden="true"><span class="ticket-seam-line"></span></div>
+              <div class="ticket-stub">
+                <a href="#pricing" class="btn btn-brass" data-buy-plan="bundle">Buy 5-Night Bundle</a>
               </div>
             </article>
 
-            <article class="ticket ticket-compact ticket-pro" aria-label="Venue and Campus Season Pass">
-              <div class="ticket-main">
-                <div class="ticket-top-meta">
-                  <span class="ticket-serial">SER. WHS-VN-9900</span>
-                  <span class="ticket-stamp">Quarterly · Reusable Key</span>
+            <article class="ticket">
+              <div class="ticket-top">
+                <div class="ticket-head">
+                  <h3 class="ticket-name">Big Party Pass</h3>
                 </div>
-                <div class="ticket-compact-head">
-                  <h3 class="ticket-title">Venue &amp; Campus Season Pass</h3>
-                  <div class="ticket-price-inline">
-                    <span class="ticket-price">$99</span>
-                    <span class="ticket-cadence">90 days · unlimited</span>
-                  </div>
+                <div class="ticket-price-row">
+                  <span class="ticket-price">$19.99</span>
+                  <span class="ticket-cadence">one-time</span>
                 </div>
-                <p class="ticket-subtitle">
-                  One reusable 40-player host key valid for 90 days of unlimited nights. Built for Residence Life, student unions, board-game cafés, coliving lounges, and weekly Meetup hosts.
-                </p>
-                <div class="ticket-spec-pills">
-                  <span>Reusable 90-day key</span>
-                  <span>Unlimited 40p nights</span>
-                  <span>Commercial license</span>
-                </div>
-                <div class="ticket-dual-actions">
-                  <a class="btn-ticket-primary" href="#pricing" data-buy-plan="venue">
-                    Buy Season Pass ($99)
-                  </a>
-                  <button class="btn-ticket-ghost" type="button" data-open-team-modal="venue">
-                    Request Venue Preview
-                  </button>
-                </div>
+                <p class="ticket-for">Birthdays, house parties, dorm lounges, and student clubs.</p>
+                <ul class="ticket-specs">
+                  <li>1 single-use host key</li>
+                  <li>Up to 40 players with Tournament Batches</li>
+                  <li>24-hour extended room</li>
+                  <li>Valid 180 days before launch</li>
+                </ul>
               </div>
-              <div class="ticket-stub" aria-hidden="true">
-                <span class="stub-kicker">90 DAYS · ∞</span>
-                <span class="stub-code">WHS-VN</span>
+              <div class="ticket-seam" aria-hidden="true"><span class="ticket-seam-line"></span></div>
+              <div class="ticket-stub">
+                <a href="#pricing" class="btn btn-ticket-outline" data-buy-plan="party">Buy Big Party Pass</a>
               </div>
             </article>
           </div>
 
-          <!-- P1 TEAM / CAMPUS / VENUE INQUIRY STRIP -->
-          <div class="team-inquiry-strip" id="teams" data-capture-surface>
-            <div class="trial-strip-copy">
-              <span class="trial-strip-tag">WORK · CAMPUS · VENUES</span>
-              <p>
-                <strong>Hosting 15–40 for Work, Campus, or a Venue?</strong> Grab the 60-minute Host Run-of-Show guide, instant PDF receipt links, and a free preview pass to test on your office or lounge TV today.
-              </p>
-            </div>
-            <button class="btn btn-outline btn-sm" type="button" data-open-team-modal="team">Get Host Kit &amp; Preview</button>
+          <!-- Tab 2: Teams & Venues (Strictly ONE Filled Brass CTA) -->
+          <div class="tickets-grid" id="pricing-panel-teams" role="tabpanel" hidden>
+            <article class="ticket is-featured">
+              <div class="ticket-top">
+                <div class="ticket-head">
+                  <h3 class="ticket-name">Team &amp; Offsite Pass</h3>
+                  <span class="ticket-badge">EXPENSABLE</span>
+                </div>
+                <div class="ticket-price-row">
+                  <span class="ticket-price">$69</span>
+                  <span class="ticket-cadence">one-time</span>
+                </div>
+                <p class="ticket-for">A 60-minute company social or offsite with zero vendor booking.</p>
+                <ul class="ticket-specs">
+                  <li>1 commercial key (valid 365 days)</li>
+                  <li>Up to 40 players with Tournament Batches</li>
+                  <li>24-hour room + instant PDF tax receipt</li>
+                  <li>60-min Run-of-Show + printable QR table cards</li>
+                </ul>
+              </div>
+              <div class="ticket-seam" aria-hidden="true"><span class="ticket-seam-line"></span></div>
+              <div class="ticket-stub">
+                <a href="#pricing" class="btn btn-brass" data-buy-plan="team">Buy Team Pass</a>
+              </div>
+            </article>
+
+            <article class="ticket">
+              <div class="ticket-top">
+                <div class="ticket-head">
+                  <h3 class="ticket-name">Venue &amp; Campus Season</h3>
+                </div>
+                <div class="ticket-price-row">
+                  <span class="ticket-price">$99</span>
+                  <span class="ticket-cadence">one-time · 90 days</span>
+                </div>
+                <p class="ticket-for">Weekly hosting at cafés, coliving lounges, bars, and student unions.</p>
+                <ul class="ticket-specs">
+                  <li>Unlimited 40-player nights for 90 days</li>
+                  <li>1 reusable commercial venue key</li>
+                  <li>Tournament Batches + 24-hour rooms</li>
+                  <li>Printable QR table cards + PDF tax receipt</li>
+                </ul>
+              </div>
+              <div class="ticket-seam" aria-hidden="true"><span class="ticket-seam-line"></span></div>
+              <div class="ticket-stub">
+                <a href="#pricing" class="btn btn-ticket-outline" data-buy-plan="venue">Buy 90-Day Season Pass</a>
+              </div>
+            </article>
+
+            <article class="ticket" data-capture-surface="team-kit">
+              <div class="ticket-top">
+                <div class="ticket-head">
+                  <h3 class="ticket-name">Need approval first?</h3>
+                  <span class="ticket-badge">FREE KIT</span>
+                </div>
+                <div class="ticket-price-row">
+                  <span class="ticket-price">$0</span>
+                  <span class="ticket-cadence">host planning kit</span>
+                </div>
+                <p class="ticket-for">Share the 60-minute schedule and test on a conference TV before expensing.</p>
+                <ul class="ticket-specs">
+                  <li>60-minute Run-of-Show PDF</li>
+                  <li>Solo TV preview pass</li>
+                  <li>Sample 2-game offsite agenda</li>
+                  <li>Zero sales calls</li>
+                </ul>
+              </div>
+              <div class="ticket-seam" aria-hidden="true"><span class="ticket-seam-line"></span></div>
+              <div class="ticket-stub">
+                <button type="button" class="btn btn-ticket-outline" id="open-kit-btn" data-open-team-modal="team">
+                  Email Me the Host Kit
+                </button>
+              </div>
+            </article>
           </div>
 
-          <!-- P1 "NOT HOSTING THIS WEEK?" LOW-COMMITMENT CAPTURE -->
-          <div class="later-host-bar" id="later-host-bar" data-capture-surface>
-            <div class="lhb-copy">
-              <span class="mono-tag">NOT HOSTING THIS WEEK?</span>
-              <p>
-                Planning a night later this month? Save Whisoo + get the <strong>7-Game Cheat Sheet</strong> by email (and activate your free 14-day pass whenever you’re ready).
-              </p>
-            </div>
-            <form class="lhb-form" id="later-host-form" novalidate>
-              <div class="lhb-row">
-                <input
-                  class="trial-input"
-                  id="later-host-email"
-                  name="email"
-                  type="email"
-                  autocomplete="email"
-                  inputmode="email"
-                  placeholder="you@example.com"
-                  aria-label="Email for 7-Game Cheat Sheet"
-                  required
-                />
-                <button class="btn btn-brass btn-sm" id="later-host-submit" type="submit">Send Cheat Sheet</button>
-              </div>
-              <div class="trial-hp" aria-hidden="true">
-                <input id="later-host-website" name="website" type="text" tabindex="-1" autocomplete="off" />
-              </div>
-              <p class="trial-error" id="later-host-error" role="alert" hidden></p>
-              <p class="trial-phone-ok" id="later-host-ok" role="status" hidden></p>
-            </form>
-          </div>
-
-          <div class="pricing-foot-bar">
-            <span>Instant host key delivery</span>
-            <span>Zero recurring subscriptions</span>
-            <span>Friends never pay or sign up</span>
-            <span>Prices in USD, excl. VAT (applied at checkout)</span>
-          </div>
+          <p class="pricing-footnote">
+            Unused single-use keys are refundable within 14 days. Checkout and VAT are handled by Gumroad.
+          </p>
         </div>
       </section>
 
-      <!-- ============================ 2-COLUMN RULED FAQ ============================ -->
-      <section class="section faq-section" id="faq" aria-labelledby="faq-heading">
-        <div class="container">
-          <div class="faq-layout">
-            <div class="faq-intro-col">
-              <h2 id="faq-heading">Before Round 1.</h2>
-              <p class="section-lead">
-                Straight answers on player counts, first-time groups, dead host batteries, and TV setup.
-              </p>
-              <p class="faq-contact">
-                Still have a question? Write <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>.
-              </p>
+      <!-- ====================================================================
+           SECTION 5: COMMON QUESTIONS (5 MEASURED-HEIGHT ACCORDIONS)
+           ==================================================================== -->
+      <section class="section" id="faq" aria-labelledby="faq-heading">
+        <div class="container faq-grid">
+          <div class="faq-aside">
+            <h2 class="section-h2" id="faq-heading">Common questions</h2>
+            <p>Everything hosts ask before their first Friday night or team social.</p>
+          </div>
+
+          <div class="faq-list" id="faq-list">
+            <div class="faq-item">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>Do my friends need to download an app or make an account?</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel">
+                <div class="faq-panel-inner">
+                  No. Guests scan the QR code on your TV and play right inside Safari or Chrome in about 15 seconds. Friends always play free without creating accounts.
+                </div>
+              </div>
             </div>
 
-            <div class="faq-list">
-              <details open>
-                <summary>Do my friends have to pay or download an app?</summary>
-                <p>
-                  Never. Only the host buys a prepaid pass (or claims a free trial). Everyone else scans the QR code on the TV and plays straight inside Safari or Chrome at zero cost.
-                </p>
-              </details>
+            <div class="faq-item">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>If I claim a free pass today, does my 12-hour timer start right away?</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel">
+                <div class="faq-panel-inner">
+                  No. Your key stays valid for 14 days, and you can test the TV screen solo ahead of time. The 12-hour clock starts only when you open a live room.
+                </div>
+              </div>
+            </div>
 
-              <details>
-                <summary>What if nobody in our group has played these games before?</summary>
-                <p>
-                  You don’t need to teach anything ahead of time. Before Round 1 starts, the TV plays visual briefing slides for the whole room while private role tips appear on every phone. Most groups start with a 15-minute round of <strong>Remove One</strong> and are hooked immediately.
-                </p>
-              </details>
+            <div class="faq-item">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>What kind of TV or screen do I need?</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel">
+                <div class="faq-panel-inner">
+                  Any big screen works. Plug a laptop into your TV with HDMI, cast a browser tab via AirPlay or Chromecast, use a smart TV browser, or run it on a projector.
+                </div>
+              </div>
+            </div>
 
-              <details>
-                <summary>What if we only have 2 to 6 players?</summary>
-                <p id="faq-player-counts">
-                  Several Whisoo games start at just <strong>2 players</strong>, while larger hidden-role and elimination games unlock at <strong>6–8+ players</strong> up to your pass limit (12 or 40 players). Bigger groups can also run built-in <strong>Tournament Batches</strong> (Quarterfinals to Grand Final).
-                </p>
-              </details>
+            <div class="faq-item">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>Will non-gamers or tired friends understand the rules?</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel">
+                <div class="faq-panel-inner">
+                  Yes. Before Round 1, four visual TV cards explain the game in under 60 seconds so you never lecture from a manual. Start with Remove One to warm up the room.
+                </div>
+              </div>
+            </div>
 
-              <details>
-                <summary>How do points stay saved if there are no accounts?</summary>
-                <p>
-                  When a player joins from their phone browser, Whisoo stores a private anonymous session cookie on that device so their identity and points carry across games without a login. Want to reset or hand the phone to someone else? Simply clear site data for Whisoo in that browser.
-                </p>
-              </details>
-
-              <details>
-                <summary>What happens if the host’s phone dies mid-game?</summary>
-                <p>
-                  Set an optional 4-digit Recovery PIN when creating your room. If your battery dies, open <code>play.whisoo.com/host</code> on any other phone or laptop, select <strong>Use recovery PIN</strong>, and reclaim full host control without interrupting the round.
-                </p>
-              </details>
-
-              <details>
-                <summary>How do we put Whisoo on our living-room TV?</summary>
-                <p>
-                  Connect a laptop to your TV via HDMI, cast a Chrome tab via AirPlay or Chromecast, or open the private TV link directly in your smart TV browser. Built-in TV Pairing Lock keeps your room private.
-                </p>
-              </details>
+            <div class="faq-item">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>What if my phone dies mid-game, or we want to play over video?</span>
+                <span class="faq-plus" aria-hidden="true">+</span>
+              </button>
+              <div class="faq-panel">
+                <div class="faq-panel-inner">
+                  Set a 4-digit Recovery PIN to reclaim host control from any other phone in seconds. For video calls, screen-share the TV tab on Zoom, Google Meet, or Teams today while native apps finish review.
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ============================ CLOSING STAGE CUE ============================ -->
-      <section class="closing-cue" aria-labelledby="closing-heading">
+      <!-- ====================================================================
+           SECTION 6: CLOSING CTA
+           ==================================================================== -->
+      <section class="closing-section" id="closing" aria-labelledby="closing-heading">
         <div class="container">
           <div class="closing-box">
-            <div class="closing-copy">
-              <div class="closing-tally">
-                <span class="tally-dot" aria-hidden="true"></span>
-                <span>READY FOR BROADCAST</span>
-              </div>
-              <h2 id="closing-heading">Gather the table. Put the night on air.</h2>
-              <p>Try your first game night free with up to 10 players (valid 14 days), or grab a prepaid pass from $5.99 with zero subscriptions.</p>
+            <div>
+              <h2 id="closing-heading">Host your first night free.</h2>
+              <p>Every game included, up to 10 players, 14 days to use it.</p>
             </div>
             <div class="closing-actions">
-              <button class="btn btn-brass" type="button" data-open-trial>Claim a Free Host Pass</button>
-              <a class="btn btn-outline" href="#pricing">See Passes ($5.99)</a>
+              <button type="button" class="btn btn-brass btn-lg" id="cta-closing-trial" data-open-trial="closing">
+                Host a Free Night
+              </button>
+              <a href="#pricing" class="btn btn-outline btn-lg">See Passes</a>
             </div>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- ============================ FOOTER ============================ -->
     <footer class="site-footer">
-      <div class="container footer-inner">
-        <div class="footer-brand">
-          <img class="footer-brand-mark" src="/icons/whisoo-mark.svg" alt="" width="24" height="15" aria-hidden="true" />
-          <span>© <span id="year">2026</span> Whisoo</span>
-          <span class="footer-dot" aria-hidden="true">/</span>
-          <span>Live TV + Phone Mind-Games</span>
-        </div>
-        <nav class="footer-links" aria-label="Footer">
-          <a href="#pricing">Passes</a>
-          <a href="/host" data-app-href="/host">Host a Game</a>
-          <a href="/play" data-app-href="/play">Join a Room</a>
+      <div class="container footer-row">
+        <span class="footer-brand">
+          <img src="/icons/whisoo-mark.svg" alt="" class="brand-mark-dark" data-theme-static width="24" height="15" aria-hidden="true" />
+          <img src="/icons/whisoo-mark-light.svg" alt="" class="brand-mark-light" data-theme-static width="24" height="15" aria-hidden="true" />
+          <span>Whisoo © <span id="year">2026</span></span>
+        </span>
+        <div class="footer-links">
+          <a href="#games">Games</a>
+          <a href="#how">How it works</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+          <a href="/play" data-app-href="/play">Join</a>
+          <a href="/host" data-app-href="/host">Host</a>
           <a href="/support">Support</a>
-          <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
-          <a href="mailto:hello@whisoo.com">hello@whisoo.com</a>
-        </nav>
+          <a href="/privacy">Privacy</a>
+        </div>
       </div>
     </footer>
 
-    <!-- ============================ PROGRESSIVE 2-STEP FREE TRIAL MODAL ============================ -->
-    <div class="modal-backdrop" id="trial-modal" hidden role="dialog" aria-modal="true" aria-labelledby="trial-modal-title">
-      <div class="modal-surface modal-compact" tabindex="-1">
-        <!-- STEP 1: EMAIL CAPTURE -->
-        <div id="trial-step-1">
-          <div class="modal-top">
-            <div class="modal-top-left">
-              <span class="tally-dot is-brass" aria-hidden="true"></span>
-              <span class="mono-tag">FREE HOST PASS · NO CARD</span>
+    <!-- ======================================================================
+         GAME FLASHCARD SHEET (Desktop Modal / Mobile Draggable Bottom Sheet)
+         ====================================================================== -->
+    <div class="modal-backdrop is-sheet-backdrop" id="game-sheet-backdrop" aria-hidden="true">
+      <div class="modal-card is-sheet" id="game-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-game-title">
+        <div class="sheet-handle-zone" id="sheet-drag-handle" aria-hidden="true">
+          <div class="sheet-handle"></div>
+        </div>
+        <div class="sheet-head">
+          <div class="sheet-title-wrap">
+            <div class="game-icon-box" id="sheet-game-icon"></div>
+            <div>
+              <h2 id="sheet-game-title">Remove One</h2>
+              <div class="sheet-meta" id="sheet-game-meta">2–8 players · 15–30 min</div>
             </div>
-            <button type="button" class="modal-close" data-trial-close aria-label="Close free trial dialog">✕</button>
           </div>
-          <h3 class="modal-title" id="trial-modal-title">Claim your free game night.</h3>
-          <div class="trial-spec-row">
-            <span data-all-games-cap>All 7 games included</span>
-            <span>Up to 10 players</span>
-            <span>Valid 14 days</span>
+          <button type="button" class="modal-close" id="close-game-sheet" aria-label="Close preview">✕</button>
+        </div>
+
+        <div class="sheet-body" id="sheet-body">
+          <div id="sheet-deck-mount"></div>
+
+          <div>
+            <button
+              type="button"
+              class="rules-accordion-btn"
+              id="sheet-rules-toggle"
+              aria-expanded="false"
+              aria-controls="sheet-rules-collapse"
+            >
+              <span>Read all the rules</span>
+              <span class="rules-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="rules-collapse" id="sheet-rules-collapse">
+              <div class="rules-doc" id="sheet-rules-doc"></div>
+            </div>
           </div>
-          <ul class="trial-reassure-list" aria-label="What happens when you request your pass">
-            <li>Preview solo on your TV before friends arrive</li>
-            <li>The TV walks everyone through the rules before Round 1</li>
-            <li>Room timer only starts when you open your game night</li>
-          </ul>
-          <form class="trial-form" id="trial-email-form" novalidate>
-            <label class="trial-field">
-              <span class="trial-label">Your email address</span>
+        </div>
+
+        <div class="sheet-footer">
+          <button type="button" class="btn btn-outline btn-sm" id="sheet-try-hero-btn" hidden>Try 10s demo ↑</button>
+          <button type="button" class="btn btn-brass" id="sheet-host-btn">Host this in your Free Night</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         CALM 2-STEP FREE HOST PASS MODAL (#trial-modal)
+         ====================================================================== -->
+    <div class="modal-backdrop" id="trial-modal" aria-hidden="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="trial-step1-title">
+        <!-- STEP 1 -->
+        <div id="trial-step-1">
+          <div class="modal-head">
+            <div>
+              <h2 class="modal-title" id="trial-step1-title">Get your free first-night link</h2>
+              <p class="modal-summary">
+                Includes every live game for up to 10 players. Valid 14 days, and your 12-hour timer waits until you open a live room.
+              </p>
+            </div>
+            <button type="button" class="modal-close" data-close-trial aria-label="Close modal">✕</button>
+          </div>
+
+          <form id="trial-email-form" novalidate>
+            <div class="form-field">
+              <label class="form-label" for="trial-email">Email address</label>
               <input
-                class="trial-input"
+                class="form-input"
                 id="trial-email"
                 name="email"
                 type="email"
-                autocomplete="email"
                 inputmode="email"
-                placeholder="you@example.com"
+                autocomplete="email"
+                placeholder="alex@gmail.com"
                 required
               />
-            </label>
+              <div class="form-error" id="trial-email-error" role="alert">Enter a valid email like alex@gmail.com.</div>
+              <div class="typo-hint" id="trial-typo-hint">
+                <span>Did you mean <strong id="trial-typo-suggestion"></strong>?</span>
+                <button type="button" class="typo-apply" id="trial-typo-apply">Use it</button>
+              </div>
+            </div>
+
             <div class="trial-hp" aria-hidden="true">
-              <label for="trial-website">Website</label>
               <input id="trial-website" name="website" type="text" tabindex="-1" autocomplete="off" />
             </div>
-            <label class="trial-check">
-              <input id="trial-marketing-optin" type="checkbox" />
-              <span>Send me new game releases &amp; party tips (optional)</span>
+
+            <p class="pre-claim-note">Emailed in 10 seconds. No card required. Valid 14 days.</p>
+
+            <button type="submit" class="btn btn-brass btn-lg" style="width: 100%" id="trial-submit-btn">
+              Send My Free Host Link
+            </button>
+
+            <label class="optin-row">
+              <input type="checkbox" id="trial-marketing-optin" name="marketingOptIn" />
+              <span>Send me new game drops and host tips (optional).</span>
             </label>
-            <p class="trial-error" id="trial-error" role="alert" hidden></p>
-            <button class="btn btn-brass trial-submit" id="trial-submit" type="submit">Email My Free Pass</button>
-            <p class="trial-micro">We email a 1-click host link in 10 seconds. Friends always join free.</p>
           </form>
         </div>
 
-        <!-- STEP 2: INBOX CONFIRMATION + OPTIONAL PHONE / WHATSAPP CAPTURE -->
+        <!-- STEP 2 (Focus lands on heading, NEVER on phone input!) -->
         <div id="trial-step-2" hidden>
-          <div class="modal-top">
-            <div class="modal-top-left">
-              <span class="tally-dot is-emerald" aria-hidden="true"></span>
-              <span class="mono-tag">PASS SENT · CHECK YOUR INBOX</span>
+          <div class="modal-head">
+            <div>
+              <span class="step2-check-badge" aria-hidden="true">✓</span>
+              <h2 class="modal-title" id="trial-step2-title" tabindex="-1">Check your inbox</h2>
+              <p class="modal-summary" id="trial-sent-copy">
+                We sent your 1-click host link to <strong id="trial-confirmed-email" style="color: var(--chalk)"></strong>. Check Promotions or Spam if it takes more than a minute.
+              </p>
             </div>
-            <button type="button" class="modal-close" data-trial-close aria-label="Close free trial dialog">✕</button>
-          </div>
-          <h3 class="modal-title" id="trial-sent-title">Check your inbox!</h3>
-          <p class="trial-sent-copy" id="trial-sent-copy">
-            We emailed your 1-click Free Host Pass to <strong id="trial-sent-email"></strong>. Open it on your laptop or phone anytime in the next 14 days (all games included, up to 10 players).
-          </p>
-
-          <!-- OPTIONAL STEP-2 ENRICHMENT (ZERO STEP-1 FRICTION) -->
-          <div class="trial-enrich-box" id="trial-enrich-box">
-            <div class="enrich-block">
-              <p class="trial-phone-head">What are you hosting? <span>(Optional · 1 tap)</span></p>
-              <div class="enrich-chips" id="trial-segment-chips" role="group" aria-label="What are you hosting?">
-                <button type="button" class="enrich-chip" data-lead-segment="friends">Friends / House Party</button>
-                <button type="button" class="enrich-chip" data-lead-segment="campus">Campus / Dorm / Club</button>
-                <button type="button" class="enrich-chip" data-lead-segment="team">Work Team / Offsite</button>
-                <button type="button" class="enrich-chip" data-lead-segment="venue">Café / Meetup / Coliving</button>
-              </div>
-            </div>
-
-            <div class="enrich-block">
-              <p class="trial-phone-head">Quick bonus: how did you find Whisoo? <span>(Optional)</span></p>
-              <div class="enrich-chips" id="trial-heard-chips" role="group" aria-label="How did you find Whisoo?">
-                <button type="button" class="enrich-chip" data-heard-from="tiktok_reels">TikTok / Reels</button>
-                <button type="button" class="enrich-chip" data-heard-from="youtube">YouTube</button>
-                <button type="button" class="enrich-chip" data-heard-from="reddit">Reddit</button>
-                <button type="button" class="enrich-chip" data-heard-from="friend_night">Friend’s game night</button>
-                <button type="button" class="enrich-chip" data-heard-from="google">Google</button>
-                <button type="button" class="enrich-chip" data-heard-from="other">Other</button>
-              </div>
-              <form class="trial-phone-form" id="trial-heard-detail-form" novalidate style="margin-top:8px">
-                <div class="trial-phone-row">
-                  <input
-                    class="trial-input"
-                    id="trial-heard-detail"
-                    type="text"
-                    maxlength="60"
-                    placeholder="Creator, podcast, or friend’s name (optional)"
-                    aria-label="Creator, podcast, or friend name (optional)"
-                  />
-                  <button class="btn btn-outline btn-sm" id="trial-heard-save" type="submit">Save</button>
-                </div>
-              </form>
-            </div>
-            <p class="trial-phone-ok" id="trial-enrich-ok" role="status" hidden></p>
+            <button type="button" class="modal-close" data-close-trial aria-label="Close modal">✕</button>
           </div>
 
-          <div class="trial-phone-box" id="trial-phone-box">
-            <p class="trial-phone-head">Want new game drops on WhatsApp or SMS? <span>(Optional)</span></p>
-            <form class="trial-phone-form" id="trial-phone-form" novalidate>
-              <div class="trial-phone-row">
-                <input
-                  class="trial-input"
-                  id="trial-phone"
-                  name="phone"
-                  type="tel"
-                  autocomplete="tel"
-                  inputmode="tel"
-                  placeholder="+1 555 019 2834"
-                  aria-label="Phone or WhatsApp number (optional)"
-                />
-                <button class="btn btn-outline btn-sm" id="trial-phone-submit" type="submit">Save</button>
+          <a href="/host" data-app-href="/host" class="btn btn-brass btn-lg" style="width: 100%" id="trial-open-host-btn">
+            Open Host Dashboard
+          </a>
+          <p class="step2-note">Or click the 1-click launch link inside your email.</p>
+
+          <div class="step2-recovery">
+            <button type="button" class="link-btn" id="trial-resend-btn">Resend link</button>
+            <span aria-hidden="true">·</span>
+            <button type="button" class="link-btn" id="trial-change-email-btn">Change email</button>
+          </div>
+
+          <div class="checklist-card" aria-label="Game night checklist">
+            <span class="checklist-label">Your game night in 3 steps</span>
+            <div class="check-row is-done">
+              <span class="check-num" aria-hidden="true">✓</span>
+              <div>
+                <strong>Free Host Pass claimed</strong>
+                <small>Valid 14 days. Every live game unlocked for up to 10 players.</small>
               </div>
-              <p class="trial-error" id="trial-phone-error" role="alert" hidden></p>
+            </div>
+            <div class="check-row">
+              <span class="check-num">2</span>
+              <div>
+                <strong>Open your link on a TV or laptop</strong>
+                <small>Solo TV preview works anytime. Your 12-hour timer waits until you start.</small>
+              </div>
+            </div>
+            <div class="check-row">
+              <span class="check-num">3</span>
+              <div>
+                <strong>Friends scan the QR and play in 60 seconds</strong>
+                <small>Four visual TV cards explain the first game for you.</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="chips-block" id="trial-enrich-block">
+            <div class="chips-label">
+              <span>Optional: what are you hosting?</span>
+              <span class="chips-saved" id="chips-saved-msg">Saved. Have a great night.</span>
+            </div>
+            <div class="host-chips" id="host-chips">
+              <button type="button" class="host-chip" data-segment="friends">Friends at home</button>
+              <button type="button" class="host-chip" data-segment="campus">Big party or dorm</button>
+              <button type="button" class="host-chip" data-segment="team">Work team offsite</button>
+              <button type="button" class="host-chip" data-segment="venue">Venue or club</button>
+            </div>
+          </div>
+
+          <details class="wa-details" id="wa-details">
+            <summary><span class="wa-caret" aria-hidden="true">▸</span> Want a game-night reminder on WhatsApp? (optional)</summary>
+            <form class="wa-form" id="wa-form">
+              <input
+                type="tel"
+                class="form-input"
+                id="wa-phone"
+                placeholder="+1 555 234 5678"
+                autocomplete="tel"
+                aria-label="WhatsApp number"
+              />
+              <button type="submit" class="btn btn-outline btn-sm" id="wa-submit-btn">Save</button>
             </form>
-            <p class="trial-phone-ok" id="trial-phone-ok" hidden></p>
-          </div>
-
-          <div class="modal-actions">
-            <button class="btn btn-brass" type="button" data-trial-close id="trial-done-btn">Done</button>
-            <a class="btn btn-outline" href="/host" data-app-href="/host">Open Host Dashboard</a>
-          </div>
+            <p class="wa-feedback" id="wa-feedback" hidden></p>
+          </details>
         </div>
       </div>
     </div>
 
-    <!-- ============================ TEAM / CAMPUS / VENUE HOST KIT MODAL ============================ -->
-    <div class="modal-backdrop" id="team-lead-modal" hidden role="dialog" aria-modal="true" aria-labelledby="team-modal-title">
-      <div class="modal-surface modal-compact" tabindex="-1">
-        <div id="team-modal-step-1">
-          <div class="modal-top">
-            <div class="modal-top-left">
-              <span class="tally-dot is-brass" aria-hidden="true"></span>
-              <span class="mono-tag">15–40 PLAYERS · RUN-OF-SHOW KIT</span>
+    <!-- ======================================================================
+         SLIM 2-FIELD TEAM & VENUE HOST KIT MODAL (#kit-modal)
+         ====================================================================== -->
+    <div class="modal-backdrop" id="kit-modal" aria-hidden="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="kit-title">
+        <div id="kit-step-1">
+          <div class="modal-head">
+            <div>
+              <h2 class="modal-title" id="kit-title">Email me the Host Kit</h2>
+              <p class="modal-summary">Get the 60-minute Run-of-Show PDF and a solo TV preview pass to share with your team.</p>
             </div>
-            <button type="button" class="modal-close" data-team-close aria-label="Close team kit dialog">✕</button>
+            <button type="button" class="modal-close" data-close-kit aria-label="Close modal">✕</button>
           </div>
-          <h3 class="modal-title" id="team-modal-title">Get the 60-minute Host Run-of-Show + TV preview pass.</h3>
-          <p class="trial-sent-copy" style="margin-bottom:14px">
-            We’ll email your 60-minute event run-of-show, direct checkout links for the $69 Team Pass &amp; $99 Quarterly Venue Pass (instant PDF tax receipt), and a free 10-player preview pass to test on your office or lounge TV.
-          </p>
-          <form class="trial-form" id="team-lead-form" novalidate>
-            <label class="trial-field">
-              <span class="trial-label">Work or .edu email</span>
-              <input class="trial-input" id="team-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="alex@company.com or ra@university.edu" required />
-            </label>
-            <div class="team-form-grid">
-              <label class="trial-field">
-                <span class="trial-label">Your name</span>
-                <input class="trial-input" id="team-name" name="name" type="text" maxlength="60" placeholder="Alex" />
-              </label>
-              <label class="trial-field">
-                <span class="trial-label">Organization / Venue</span>
-                <input class="trial-input" id="team-org" name="organization" type="text" maxlength="80" placeholder="Acme Corp / West Hall" />
-              </label>
+          <form id="kit-form" novalidate>
+            <div class="form-field">
+              <label class="form-label" for="kit-email">Work or campus email</label>
+              <input
+                class="form-input"
+                id="kit-email"
+                name="email"
+                type="email"
+                inputmode="email"
+                autocomplete="email"
+                placeholder="maya@company.com"
+                required
+              />
+              <div class="form-error" id="kit-email-error" role="alert">Enter a valid email address.</div>
             </div>
-            <div class="team-form-grid">
-              <label class="trial-field">
-                <span class="trial-label">Setting</span>
-                <select class="trial-input" id="team-segment" name="leadSegment">
-                  <option value="team">Work Team / Offsite</option>
-                  <option value="campus">Campus / Dorm / Club</option>
-                  <option value="venue">Café / Meetup / Coliving</option>
-                </select>
-              </label>
-              <label class="trial-field">
-                <span class="trial-label">Group size</span>
-                <select class="trial-input" id="team-size" name="groupSize">
-                  <option value="12-20">12–20 people</option>
-                  <option value="20-40" selected>20–40 people</option>
-                  <option value="40+">40+ people</option>
-                </select>
-              </label>
+            <div class="form-field">
+              <span class="form-label">Setting</span>
+              <div class="host-chips" id="kit-setting-chips">
+                <button type="button" class="host-chip is-selected" data-setting="team">Work team</button>
+                <button type="button" class="host-chip" data-setting="campus">Campus / club</button>
+                <button type="button" class="host-chip" data-setting="venue">Café / venue</button>
+              </div>
             </div>
-            <label class="trial-field">
-              <span class="trial-label">Target event date (optional)</span>
-              <input class="trial-input" id="team-date" name="eventDate" type="date" />
-            </label>
-            <label class="trial-check" style="display:flex;align-items:flex-start;gap:8px;margin:6px 0 10px;font-size:0.82rem;color:var(--tungsten);cursor:pointer">
-              <input id="team-optin" name="marketingOptIn" type="checkbox" style="margin-top:2px" />
-              <span>Email me occasional new game drops &amp; host tips (optional — unsubscribe in 1 click).</span>
-            </label>
             <div class="trial-hp" aria-hidden="true">
-              <input id="team-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+              <input id="kit-website" name="website" type="text" tabindex="-1" autocomplete="off" />
             </div>
-            <p class="trial-error" id="team-error" role="alert" hidden></p>
-            <button class="btn btn-brass trial-submit" id="team-submit" type="submit">Email Run-of-Show + Preview Pass</button>
+            <button type="submit" class="btn btn-brass btn-lg" style="width: 100%; margin-top: 6px" id="kit-submit-btn">
+              Send Host Kit PDF
+            </button>
           </form>
         </div>
 
-        <div id="team-modal-step-2" hidden>
-          <div class="modal-top">
-            <div class="modal-top-left">
-              <span class="tally-dot is-emerald" aria-hidden="true"></span>
-              <span class="mono-tag">HOST KIT SENT · CHECK YOUR INBOX</span>
+        <div id="kit-step-2" hidden>
+          <div class="modal-head">
+            <div>
+              <span class="step2-check-badge" aria-hidden="true">✓</span>
+              <h2 class="modal-title" id="kit-step2-title" tabindex="-1">Your Host Kit is on its way</h2>
+              <p class="modal-summary" id="kit-sent-copy">
+                Check your inbox for the 60-minute Run-of-Show PDF and your solo TV preview pass.
+              </p>
             </div>
-            <button type="button" class="modal-close" data-team-close aria-label="Close team kit dialog">✕</button>
+            <button type="button" class="modal-close" data-close-kit aria-label="Close modal">✕</button>
           </div>
-          <h3 class="modal-title">Your Host Run-of-Show is on its way!</h3>
-          <p class="trial-sent-copy" id="team-sent-copy">
-            Check your inbox for the 60-minute Run-of-Show guide, your free TV preview pass, and instant PDF receipt checkout links.
-          </p>
-          <div class="modal-actions">
-            <button class="btn btn-brass" type="button" data-team-close>Done</button>
-            <a class="btn btn-outline" href="#pricing" data-buy-plan="team">Buy Team Pass ($69)</a>
+          <div class="pass-modal-actions">
+            <button type="button" class="btn btn-brass" data-close-kit>Done</button>
+            <a href="#pricing" class="btn btn-outline" data-buy-plan="team" data-close-kit>Buy Team Pass ($69)</a>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- ============================ PASS FALLBACK MODAL (PRICING_ENABLED=false) ============================ -->
-    <div class="modal-backdrop" id="pass-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pass-modal-title">
-      <div class="modal-surface modal-compact" tabindex="-1">
-        <div class="modal-top">
-          <span class="mono-tag" id="pass-modal-badge">$5.99 · One-time pass</span>
+    <!-- ======================================================================
+         PASS FALLBACK MODAL (WHEN PRICING_ENABLED=false)
+         ====================================================================== -->
+    <div class="modal-backdrop" id="pass-modal" aria-hidden="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pass-modal-title">
+        <div class="modal-head">
+          <div>
+            <span class="pass-modal-badge" id="pass-modal-badge">$5.99 · One-time pass</span>
+            <h2 class="modal-title" id="pass-modal-title" tabindex="-1">Game Night Pass</h2>
+            <p class="modal-summary" id="pass-modal-copy">
+              Self-serve checkout is opening soon. Start with your Free 1st Night Pass right now, or open the Host Dashboard if you already have a key.
+            </p>
+          </div>
           <button type="button" class="modal-close" id="pass-close" aria-label="Close pass dialog">✕</button>
         </div>
-        <h3 class="modal-title" id="pass-modal-title">Game Night Pass</h3>
-        <p class="demo-caption" id="pass-modal-copy"></p>
-        <div class="modal-actions">
-          <a class="btn btn-brass" href="/host" data-app-href="/host">Open Host Dashboard</a>
-          <a class="btn btn-outline" href="/play" data-app-href="/play">Join a Room</a>
+        <div class="pass-modal-actions">
+          <button type="button" class="btn btn-brass" id="pass-claim-free-btn" data-open-trial="pass_fallback">
+            Host a Free Night ($0)
+          </button>
+          <a href="/host" data-app-href="/host" class="btn btn-outline">Open Host Dashboard</a>
         </div>
       </div>
     </div>
 
-    <script defer src="/js/shared/analytics.js?v=75"></script>
-    <script type="module" src="/js/marketing.js?v=75"></script>
+    <div class="toast-host" id="toast-host" role="status" aria-live="polite"></div>
+
+    <script defer src="/js/shared/analytics.js?v=76"></script>
+    <script type="module" src="/js/marketing.js?v=76"></script>
   </body>
 </html>
