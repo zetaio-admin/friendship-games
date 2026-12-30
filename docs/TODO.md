@@ -29,8 +29,7 @@
 ---
 
 ## 3. Major Strategic Initiatives (See `docs/roadmap-briefs.md`)
-- [ ] **Slack `/whisoo` workspace launcher** — Staging integration in progress (`deploy/slack/manifest.staging.json`), then submit to Slack App Directory.
-- [ ] **Microsoft Teams App** — Side Panel (`/play`) + `shareAppContentToStage` (`/tv`) once enterprise demand warrants.
+- [ ] **Microsoft Teams App (`feat/teams-app`)** — Native Meeting Side Panel (`/play` / `/host`) + Meeting Stage (`/tv` via `shareAppContentToStage`), staging first.
 - [ ] **Experimental AI Agent / Model Play ("Human + AI Social Playground")** — Server-enforced enum `legalActions` protocol (`dp_agent_<token>` + thin MCP/REST gateway) + optional Tier A/B negotiation and Voice AI pilot.
   - *Keep zero public claims about AI agent play on the marketing site until shipped.*
 - [ ] **Additional original strategy games** beyond the current 8-game lineup.

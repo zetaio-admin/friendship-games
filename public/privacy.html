@@ -134,11 +134,10 @@
         <li><strong>Email rules &amp; 1-click unsubscribe:</strong> Transactional emails are limited to delivering your pass key(s), purchase confirmations, support replies, and a single 24-hour expiry reminder if a Free Host Pass is unused. Optional game-night tips, upgrade promos, and new-game announcements are sent <strong>only if you explicitly opt in</strong>, and every email supports RFC 8058 <strong>1-click unsubscribe</strong>.</li>
       </ul>
 
-      <h2>4. Meeting Platform Integrations (Google Meet, Zoom &amp; Slack)</h2>
+      <h2>4. Meeting Platform Integrations (Google Meet &amp; Zoom)</h2>
       <ul>
         <li><strong>Google Meet Add-on:</strong> Whisoo requests <strong>zero Google OAuth scopes</strong> and never accesses your Google Drive, Gmail, Calendar, contacts, or meeting audio/video. The add-on uses Google Meet’s collaboration state (<code>additionalData</code>) solely to share your active Whisoo room code and stage link with participants inside the call. Any use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
         <li><strong>Zoom App:</strong> When opened inside Zoom, Whisoo transiently decrypts Zoom’s <code>x-zoom-app-context</code> header in server memory solely to identify the active meeting and panel state, uses <code>getUserContext().screenName</code> locally in your browser to pre-fill your display name, and stores a one-way SHA-256 hash of the active meeting UUID mapped to the room code for up to 6 hours (auto-deleted when the session ends or expires). OAuth install tokens are discarded immediately after exchange; Whisoo stores zero Zoom user PII or OAuth tokens and confirms immediate deletion via Zoom’s Data Compliance API upon <code>app_deauthorized</code>.</li>
-        <li><strong>Slack Integration (<code>/whisoo</code>):</strong> When invoked in Slack, Whisoo verifies Slack’s cryptographic request signature transiently in memory and returns an interactive launcher or room invite card. Whisoo never reads, indexes, or stores Slack channel messages, files, or user profiles, and immediately discards OAuth install tokens after workspace authorization.</li>
       </ul>
 
       <h2>5. Sub-Processors &amp; Third-Party Services</h2>
