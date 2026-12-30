@@ -85,6 +85,15 @@ import {
   exchangeZoomOAuthCode,
   sendZoomDataCompliance,
 } from './zoom.js';
+import {
+  verifySlackSignature,
+  exchangeSlackOAuthCode,
+  parseSlashCommand,
+  buildLauncherPayload,
+  buildRoomInvitePayload,
+  buildRoomNotFoundPayload,
+  buildGamesCatalogPayload,
+} from './slack.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -639,8 +648,16 @@ export function createAppServer(options = {}) {
       },
     }),
   );
-  // Gumroad Ping webhooks submit application/x-www-form-urlencoded bodies.
-  app.use(express.urlencoded({ extended: false, limit: '64kb' }));
+  // Gumroad Ping webhooks & Slack slash commands submit application/x-www-form-urlencoded bodies.
+  app.use(
+    express.urlencoded({
+      extended: false,
+      limit: '64kb',
+      verify: (req, res, buf) => {
+        req.rawBody = buf;
+      },
+    }),
+  );
 
   const httpServer = createServer(app);
   const io = new Server(httpServer, {
@@ -2976,6 +2993,8 @@ export function createAppServer(options = {}) {
     const cloudProjectNumber = String(env.GOOGLE_CLOUD_PROJECT_NUMBER || '').trim();
     const zoomClientId = String(env.ZOOM_CLIENT_ID || '').trim();
     const zoomWebhookConfigured = !!String(env.ZOOM_WEBHOOK_SECRET_TOKEN || '').trim();
+    const slackSigningConfigured = !!String(env.SLACK_SIGNING_SECRET || '').trim();
+    const slackOauthConfigured = !!(String(env.SLACK_CLIENT_ID || '').trim() && String(env.SLACK_CLIENT_SECRET || '').trim());
     const proto = isSecureReq(req) ? 'https' : 'http';
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
     res.json({
@@ -2990,6 +3009,10 @@ export function createAppServer(options = {}) {
         configured: !!zoomClientId,
         clientId: zoomClientId || '',
         webhookConfigured: zoomWebhookConfigured,
+      },
+      slack: {
+        configured: slackSigningConfigured,
+        oauthConfigured: slackOauthConfigured,
       },
     });
   });
@@ -3149,6 +3172,142 @@ export function createAppServer(options = {}) {
         return;
       }
       log(`[zoom-webhook] event=${event || 'unknown'}`);
+      res.json({ ok: true });
+    }),
+  );
+
+  // Phase 3 — Slack Workspace Launcher (/whisoo — Staging first, then Prod)
+  function slackOriginsFor(req) {
+    const proto = isSecureReq(req) ? 'https' : 'http';
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const inferred = host ? `${proto}://${host}` : '';
+    const playOrigin = String(env.PUBLIC_URL || inferred || (appEnv === 'staging' ? 'https://staging.whisoo.com' : 'https://play.whisoo.com')).trim();
+    const marketingOrigin = String(env.MARKETING_URL || 'https://whisoo.com').trim();
+    return { playOrigin, marketingOrigin };
+  }
+
+  async function resolveSlackRoomCard(code, req) {
+    const { playOrigin } = slackOriginsFor(req);
+    const isStaging = appEnv === 'staging';
+    const session = await data.getSessionByCode(code);
+    if (!session || session.status === 'closed' || (session.expiresAt && Date.now() > session.expiresAt)) {
+      return buildRoomNotFoundPayload({ code, playOrigin, isStaging });
+    }
+    const members = await sessionMembers(session);
+    const room = session.gameCode ? await getLiveRoom(session.gameCode) : null;
+    const gameTitle = room?.gameId ? getGame(room.gameId)?.meta?.title || '' : '';
+    return buildRoomInvitePayload({
+      session,
+      memberCount: members.length,
+      gameTitle,
+      playOrigin,
+      isStaging,
+    });
+  }
+
+  api.get(
+    '/embed/slack/oauth',
+    wrap(async (req, res) => {
+      const code = String(req.query.code || '').trim();
+      const clientId = String(env.SLACK_CLIENT_ID || '').trim();
+      const clientSecret = String(env.SLACK_CLIENT_SECRET || '').trim();
+      const proto = isSecureReq(req) ? 'https' : 'http';
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      const redirectUri = String(env.SLACK_REDIRECT_URI || (host ? `${proto}://${host}/api/embed/slack/oauth` : '')).trim();
+      let okInstall = false;
+      let teamName = '';
+      if (code && clientId && clientSecret) {
+        const result = await exchangeSlackOAuthCode({ code, redirectUri, clientId, clientSecret, fetchImpl });
+        okInstall = !!result.ok;
+        teamName = result.teamName || '';
+      }
+      const qs = new URLSearchParams({ installed: okInstall ? '1' : '0' });
+      if (teamName) qs.set('team', teamName);
+      res.redirect(302, `/embed/slack?${qs.toString()}`);
+    }),
+  );
+
+  api.post(
+    '/embed/slack/command',
+    wrap(async (req, res) => {
+      const secret = String(env.SLACK_SIGNING_SECRET || '').trim();
+      if (!secret) {
+        res.status(503).json({ ok: false, error: 'Slack signing secret is not configured.' });
+        return;
+      }
+      const ts = req.headers['x-slack-request-timestamp'];
+      const sig = req.headers['x-slack-signature'];
+      if (!verifySlackSignature(req.rawBody, ts, sig, secret)) {
+        res.status(401).json({ ok: false, error: 'Invalid or expired Slack request signature.' });
+        return;
+      }
+      const parsed = parseSlashCommand(req.body?.text);
+      const { playOrigin, marketingOrigin } = slackOriginsFor(req);
+      const isStaging = appEnv === 'staging';
+
+      if (parsed.intent === 'games') {
+        res.json(buildGamesCatalogPayload({ games: listGameMetas(), playOrigin, isStaging }));
+        return;
+      }
+      if (parsed.intent === 'room') {
+        const payload = await resolveSlackRoomCard(parsed.code, req);
+        res.json(payload);
+        return;
+      }
+      res.json(
+        buildLauncherPayload({
+          playOrigin,
+          marketingOrigin,
+          isStaging,
+          unknownArg: parsed.unknownArg || '',
+        }),
+      );
+    }),
+  );
+
+  api.post(
+    '/embed/slack/interactions',
+    wrap(async (req, res) => {
+      const secret = String(env.SLACK_SIGNING_SECRET || '').trim();
+      if (!secret) {
+        res.status(503).json({ ok: false, error: 'Slack signing secret is not configured.' });
+        return;
+      }
+      const ts = req.headers['x-slack-request-timestamp'];
+      const sig = req.headers['x-slack-signature'];
+      if (!verifySlackSignature(req.rawBody, ts, sig, secret)) {
+        res.status(401).json({ ok: false, error: 'Invalid or expired Slack interaction signature.' });
+        return;
+      }
+      let payload = null;
+      try {
+        payload = typeof req.body?.payload === 'string' ? JSON.parse(req.body.payload) : req.body?.payload || null;
+      } catch {
+        res.status(400).json({ ok: false, error: 'Malformed Slack interaction payload.' });
+        return;
+      }
+      const action = Array.isArray(payload?.actions) ? payload.actions[0] : null;
+      if (action?.action_id === 'whisoo_refresh_room') {
+        const code = String(action.value || '').trim().toUpperCase();
+        const refreshed = await resolveSlackRoomCard(code, req);
+        const respUrl = String(payload?.response_url || '').trim();
+        let updatedViaHook = false;
+        if (respUrl) {
+          try {
+            const u = new URL(respUrl);
+            if (u.protocol === 'https:' && u.hostname === 'hooks.slack.com') {
+              await fetchImpl(respUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...refreshed, replace_original: true }),
+              });
+              updatedViaHook = true;
+            }
+          } catch {}
+        }
+        res.json({ ok: true, refreshed: true, updatedViaHook, payload: refreshed });
+        return;
+      }
       res.json({ ok: true });
     }),
   );
@@ -5552,6 +5711,8 @@ export function createAppServer(options = {}) {
       }
       res.sendFile(filePath);
     });
+    // Phase 3 — Slack App landing & OAuth confirmation page
+    app.get('/embed/slack', (req, res) => sendNoCacheHtml(res, 'embed/slack/index.html'));
     // Optional Zoom Marketplace domain verification file (set ZOOM_VERIFY_TOKEN in env)
     app.get('/zoomverify/verifyzoom.html', (req, res) => {
       const tok = String(env.ZOOM_VERIFY_TOKEN || '').trim();

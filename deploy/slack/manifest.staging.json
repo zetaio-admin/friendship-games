@@ -1,0 +1,42 @@
+{
+  "display_information": {
+    "name": "Whisoo (Staging)",
+    "description": "Launch live strategy & bluffing game shows straight from Slack (Staging)",
+    "background_color": "#0C0B0A",
+    "long_description": "Whisoo turns any remote team social or game night into a live multiplayer TV game show. Type /whisoo to launch a room, /whisoo <CODE> to post a 1-click Join Room invite card with live player counts, or /whisoo games to browse all 8 games. Guests play free with zero accounts."
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Whisoo (Staging)",
+      "always_online": false
+    },
+    "slash_commands": [
+      {
+        "command": "/whisoo",
+        "url": "https://staging.whisoo.com/api/embed/slack/command",
+        "description": "Launch a Whisoo room or post a 1-click room invite card",
+        "usage_hint": "[ROOM_CODE | games | help]",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "redirect_urls": [
+      "https://staging.whisoo.com/api/embed/slack/oauth"
+    ],
+    "scopes": {
+      "bot": [
+        "commands"
+      ]
+    }
+  },
+  "settings": {
+    "interactivity": {
+      "is_enabled": true,
+      "request_url": "https://staging.whisoo.com/api/embed/slack/interactions"
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

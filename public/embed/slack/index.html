@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Whisoo for Slack</title>
+    <meta name="theme-color" content="#0C0B0A" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #0C0B0A;
+        --surface: #161412;
+        --line: rgba(244, 239, 228, 0.14);
+        --ink: #F4EFE4;
+        --muted: #B7AEA0;
+        --accent: #E6A83A;
+        --mint: #2FB37E;
+        --font-display: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-ui: 'Onest', -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --bg: #F5F0E6;
+        --surface: #FFFFFF;
+        --line: rgba(18, 16, 14, 0.14);
+        --ink: #12100E;
+        --muted: #4C453D;
+        --accent: #B5730A;
+        --mint: #167E54;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px 16px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-ui);
+      }
+      .card {
+        width: min(560px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-top: 3px solid var(--accent);
+        border-radius: 14px;
+        padding: 28px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 1.1rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .brand img { width: 28px; height: 28px; border-radius: 6px; }
+      h1 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 2rem;
+        line-height: 1.05;
+        font-weight: 800;
+      }
+      p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 0.96rem; }
+      .banner {
+        display: none;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(47, 179, 126, 0.14);
+        border: 1px solid var(--mint);
+        color: var(--ink);
+        font-size: 0.92rem;
+        font-weight: 600;
+      }
+      .banner.show { display: block; }
+      .cmds {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 14px;
+        border-radius: 10px;
+        background: rgba(128, 128, 128, 0.08);
+        border: 1px solid var(--line);
+      }
+      .cmd-row { display: flex; align-items: baseline; gap: 10px; font-size: 0.9rem; }
+      .cmd-row code {
+        font-family: var(--font-mono);
+        font-weight: 700;
+        font-size: 0.85rem;
+        color: var(--accent);
+        white-space: nowrap;
+      }
+      .cmd-row span { color: var(--muted); }
+      .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 18px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 0.94rem;
+      }
+      .btn.primary { background: var(--accent); color: #0C0B0A; }
+      .btn.ghost { border: 1px solid var(--line); color: var(--ink); }
+      .foot { font-size: 0.8rem; color: var(--muted); }
+      .foot a { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <img src="/icons/whisoo.svg" alt="" width="28" height="28" />
+        <span>Whisoo · Slack Launcher</span>
+      </div>
+      <div id="installed-banner" class="banner" role="status"></div>
+      <h1>Launch live game nights straight from Slack</h1>
+      <p>Use <strong>/whisoo</strong> in any Slack channel to open Host Deck, browse all 8 games, or post a 1-click room invite card with live player counts.</p>
+      <div class="cmds">
+        <div class="cmd-row"><code>/whisoo</code><span>Open your private Host &amp; quick-start launcher</span></div>
+        <div class="cmd-row"><code>/whisoo ABCD</code><span>Share a 1-click Join Room card to the channel</span></div>
+        <div class="cmd-row"><code>/whisoo games</code><span>Preview all 8 Whisoo strategy &amp; deduction games</span></div>
+      </div>
+      <div class="actions">
+        <a class="btn primary" href="/host?utm_source=slack">Open Host Deck</a>
+        <a class="btn ghost" href="/play?utm_source=slack">Join a Room</a>
+        <a class="btn ghost" href="/support">Support &amp; Help</a>
+      </div>
+      <p class="foot">Whisoo reads zero Slack channel messages or user profiles. <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms</a></p>
+    </main>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var banner = document.getElementById('installed-banner');
+        if (params.get('installed') === '1' && banner) {
+          var team = params.get('team');
+          banner.textContent = team
+            ? 'Connected to ' + team + '! Head to Slack and type /whisoo in any channel.'
+            : 'Whisoo is connected to Slack! Head to any channel and type /whisoo.';
+          banner.classList.add('show');
+        }
+      })();
+    </script>
+  </body>
+</html>
