@@ -5590,6 +5590,26 @@ export function createAppServer(options = {}) {
       const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
       res.redirect(302, `/play${qs}`);
     });
+    app.get('/robots.txt', (req, res) => {
+      const host = String(req.hostname || '').toLowerCase();
+      res.type('text/plain; charset=utf-8');
+      res.set('Cache-Control', 'public, max-age=3600');
+      if (isStagingEnv || /^(staging|play-staging)\./i.test(host)) {
+        res.send('User-agent: *\nDisallow: /\n');
+        return;
+      }
+      res.send(
+        [
+          'User-agent: *',
+          'Allow: /',
+          'Disallow: /api/',
+          'Disallow: /admin',
+          'Disallow: /embed/',
+          'Sitemap: https://whisoo.com/sitemap.xml',
+          '',
+        ].join('\n'),
+      );
+    });
     app.get('/marketing', (req, res) => sendNoCacheHtml(res, 'marketing.html'));
     app.get('/', (req, res) => {
       // play.whisoo.com goes straight to /host (with Buy Passes & Join links);

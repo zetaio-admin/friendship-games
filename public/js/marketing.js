@@ -979,6 +979,22 @@ let livePlans = {};
 let pricingEnabled = false;
 let isStagingSite = /^(staging|play-staging)\./i.test(location.hostname);
 
+// Reliable smooth-scroll for in-page anchor links (e.g. "See Passes" -> #pricing)
+document.addEventListener('click', (e) => {
+  const anchor = e.target.closest?.('a[href^="#"]');
+  if (!anchor) return;
+  const hash = anchor.getAttribute('href') || '';
+  if (hash.length <= 1) return;
+  const target = document.getElementById(hash.slice(1));
+  if (!target || target.hidden) return;
+  e.preventDefault();
+  setMobileMenu(false);
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
+    history.replaceState(null, '', hash);
+  } catch {}
+});
+
 async function hydratePlans() {
   try {
     const base = await detectBase();
@@ -987,15 +1003,7 @@ async function hydratePlans() {
       pricingEnabled = !!res.json.pricingEnabled;
       if (res.json.staging) isStagingSite = true;
       for (const p of res.json.plans || []) livePlans[p.id] = p;
-      if (isStagingSite) {
-        const pricingSec = document.getElementById('pricing');
-        if (pricingSec) pricingSec.hidden = true;
-        document
-          .querySelectorAll('a[href="#pricing"], [data-open-trial], [data-open-team-modal], [data-capture-surface]')
-          .forEach((el) => {
-            el.hidden = true;
-          });
-      } else if (pricingEnabled) {
+      if (!isStagingSite && pricingEnabled) {
         document.querySelectorAll('[data-buy-plan]').forEach((el) => {
           const plan = livePlans[el.dataset.buyPlan || 'night'];
           if (plan?.checkoutUrl && el.tagName === 'A') {
@@ -1065,8 +1073,9 @@ document.addEventListener('click', async (e) => {
   if (passBadge) passBadge.textContent = plan ? `${plan.priceLabel} · ${plan.cadence}` : fb.badge;
   if (passTitle) passTitle.textContent = plan ? plan.name : fb.name;
   if (passCopy) {
-    passCopy.textContent =
-      'Self-serve checkout is opening soon. Start with your Free 1st Night Pass right now, or open the Host Dashboard if you already have a key.';
+    passCopy.textContent = isStagingSite
+      ? 'Staging sandbox preview — live Gumroad checkout is disabled on staging. Mint a test host key from the staging Admin Dashboard to host a room.'
+      : 'Self-serve checkout is opening soon. Start with your Free 1st Night Pass right now, or open the Host Dashboard if you already have a key.';
   }
   if (passModal) {
     passModal.classList.add('is-open');
@@ -1254,9 +1263,12 @@ function resetTrialToStep1(preserveEmail = false) {
 }
 
 function openTrialModal(triggerEl = null) {
-  if (!trialModal || isStagingSite) return;
+  if (!trialModal) return;
   lastTrialTrigger = triggerEl || document.activeElement;
   resetTrialToStep1(false);
+  if (isStagingSite) {
+    setTrialError('Staging sandbox preview — live free-pass emails are disabled on staging. Mint a test key in Admin.');
+  }
   trialModal.classList.add('is-open');
   trialModal.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
@@ -1523,12 +1535,17 @@ let lastKitTrigger = null;
 let kitBusy = false;
 
 function openKitModal(defaultSetting = 'team', triggerEl = null) {
-  if (!kitModal || isStagingSite) return;
+  if (!kitModal) return;
   lastKitTrigger = triggerEl || document.activeElement;
   selectedKitSetting = ['team', 'campus', 'venue'].includes(defaultSetting) ? defaultSetting : 'team';
   if (kitStep1) kitStep1.hidden = false;
   if (kitStep2) kitStep2.hidden = true;
-  if (kitEmailErr) kitEmailErr.classList.remove('is-visible');
+  if (kitEmailErr) {
+    kitEmailErr.textContent = isStagingSite
+      ? 'Staging sandbox preview — live Host Kit emails are disabled on staging.'
+      : 'Enter a valid email address.';
+    kitEmailErr.classList.toggle('is-visible', isStagingSite);
+  }
   kitEmail?.classList.remove('is-error');
   document.querySelectorAll('#kit-setting-chips .host-chip').forEach((c) => {
     c.classList.toggle('is-selected', c.getAttribute('data-setting') === selectedKitSetting);

@@ -267,6 +267,20 @@ test('host-based root routing serves marketing.html on whisoo.com and redirects 
     assert.match(mktHtml, /Host live bluffing games on your TV and phones\./i);
     assert.match(mktHtml, /Host a Free Night/i);
     assert.match(mktHtml, /Every game, one scoreboard/i);
+    assert.match(mktHtml, /<link rel="canonical" href="https:\/\/whisoo\.com\/" \/>/);
+    const ldMatch = mktHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    assert.ok(ldMatch, 'marketing.html should include JSON-LD structured data');
+    const ldJson = JSON.parse(ldMatch[1]);
+    assert.ok(ldJson['@graph'].some((n) => n['@type'] === 'WebApplication'));
+    assert.ok(ldJson['@graph'].some((n) => n['@type'] === 'FAQPage' && n.mainEntity.length === 5));
+
+    const robotsRes = await fetch(env.url + '/robots.txt');
+    assert.equal(robotsRes.status, 200);
+    assert.match(await robotsRes.text(), /Sitemap:\s*https:\/\/whisoo\.com\/sitemap\.xml/);
+
+    const sitemapRes = await fetch(env.url + '/sitemap.xml');
+    assert.equal(sitemapRes.status, 200);
+    assert.match(await sitemapRes.text(), /<loc>https:\/\/whisoo\.com\/<\/loc>/);
 
     const playHome = await fetch(env.url + '/', { headers: { 'X-Forwarded-Host': 'play.whisoo.com' }, redirect: 'manual' });
     assert.equal(playHome.status, 302);

@@ -32,6 +32,11 @@ test('APP_ENV=staging sets X-Robots-Tag noindex, disables pricing/trials so only
     const hJson = await hRes.json();
     assert.equal(hJson.env, 'staging');
 
+    // Staging robots.txt must disallow all crawlers
+    const robotsRes = await fetch(`${base}/robots.txt`);
+    assert.equal(robotsRes.status, 200);
+    assert.match(await robotsRes.text(), /Disallow:\s*\//);
+
     // Public pricing MUST be disabled on staging
     const plansRes = await fetch(`${base}/api/billing/plans`);
     assert.equal(plansRes.status, 200);
