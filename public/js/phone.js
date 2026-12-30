@@ -2,7 +2,7 @@
 // game module (dealing / playing / ended) → session final ranking.
 // Identity is the global dp_user cookie. Visual language: "Midnight Studio"
 // (/css/kit.css + /css/app.css). Sound: /js/phone-sound.js (unlocked on first tap).
-import { detectBase, makeSocket, forceReconnect, apiPost, emitAck, isEmbedded, setAuthToken } from '/js/shared/conn.js';
+import { detectBase, makeSocket, forceReconnect, apiPost, emitAck, isEmbedded, setAuthToken, clearAuthToken } from '/js/shared/conn.js';
 import { esc } from '/js/shared/util.js';
 import { initTooltips } from '/js/shared/tooltip.js';
 import { PhoneSound } from '/js/phone-sound.js';
@@ -70,8 +70,19 @@ const embedded = isEmbedded();
 if (embedded) document.documentElement.dataset.embed = '1';
 
 const params = new URLSearchParams(location.search);
-let landCode = (params.get('session') || params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+let scannedCode = (params.get('session') || params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+let landCode = scannedCode;
 landName = (params.get('name') || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+
+function clearUrlSessionParam() {
+  try {
+    const u = new URL(location.href);
+    if (!u.searchParams.has('session') && !u.searchParams.has('room')) return;
+    u.searchParams.delete('session');
+    u.searchParams.delete('room');
+    history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
+  } catch {}
+}
 
 // ---------------------------------------------------------------------------
 // Sound unlock + shared sound toggle (delegated, works on every screen)
@@ -137,6 +148,10 @@ boot();
 
 async function boot() {
   ensureThemeButton();
+  // Show a lightweight connecting state immediately so #app is never blank while handshaking.
+  if (app && !app.children.length) {
+    app.innerHTML = `<main class="landing"><header class="landing-brand"><div class="landing-bug">WHISOO</div><h1>Connecting…</h1></header></main>`;
+  }
   base = await detectBase();
   socket = makeSocket(base, 'player');
   wireSocket();
@@ -275,13 +290,17 @@ function wireSocket() {
   socket.on('player:state', (p) => onPlayerState(p));
 }
 
-function leaveToLanding(message) {
-  teardownGameUi();
+function leaveToLanding(message, { keepPrefill = false } = {}) {
+  try {
+    teardownGameUi();
+  } catch {}
+  clearAuthToken('player');
   payload = null;
   screenKey = '';
   editingPhrase = false;
   phraseDraft = '';
   phraseBusy = false;
+  if (!keepPrefill && scannedCode) landCode = scannedCode;
   landError = message || '';
   resetRev();
   renderLanding();
@@ -301,6 +320,20 @@ function reconnectSocket(showToast = true) {
 
 function onPlayerState(p) {
   if (!p || isStaleState(p)) return; // ignore stale/out-of-order snapshots entirely
+  const currentCode = String(p.session?.code || '').trim().toUpperCase();
+  if (scannedCode && currentCode && scannedCode === currentCode) {
+    // Player is already in the scanned room — clean ?session= so reloads stay canonical.
+    scannedCode = '';
+    clearUrlSessionParam();
+  } else if (scannedCode && currentCode && scannedCode !== currentCode && p.mode === 'final') {
+    // Phone scanned a NEW room while cookie still points to an already-finished session:
+    // take the player straight to the Join form pre-filled with the new room + their profile.
+    landCode = scannedCode;
+    if (!landName && p.you?.name) landName = p.you.name;
+    if (!landPhrase && p.you?.winningPhrase) landPhrase = p.you.winningPhrase;
+    leaveToLanding('', { keepPrefill: true });
+    return;
+  }
   payload = p;
   clockSkew = p.serverNow - Date.now();
   const seq = ++stateSeq; // only the newest accepted state may finish an async render
@@ -402,6 +435,8 @@ function renderLanding() {
       return;
     }
     if (res.json?.playerToken) setAuthToken('player', res.json.playerToken);
+    scannedCode = '';
+    clearUrlSessionParam();
     sound.playLock();
     reconnectSocket();
   });
@@ -452,13 +487,28 @@ function renderWaiting() {
         <p class="wp-quote">“${esc(savedPhrase)}”</p>
       </div>`;
 
+  const mismatchBannerHTML =
+    scannedCode && scannedCode !== String(s.code || '').toUpperCase()
+      ? `<div class="waiting-phrase-card needs-phrase" id="switch-room-banner" role="region" aria-label="Switch session">
+          <div class="wp-top">
+            <span class="wp-kicker">DIFFERENT ROOM SCANNED</span>
+          </div>
+          <p class="wp-quote" style="font-style:normal;font-size:0.95rem">You scanned room <b>${esc(scannedCode)}</b>, but this phone is still in room <b>${esc(s.code)}</b>.</p>
+          <div class="wp-actions" style="margin-top:10px">
+            <button class="btn primary small" id="switch-room-btn" type="button">Switch to ${esc(scannedCode)}</button>
+            <button class="btn ghost small" id="stay-room-btn" type="button">Stay in ${esc(s.code)}</button>
+          </div>
+        </div>`
+      : '';
+
   app.innerHTML = `
     <div class="lobby-screen waiting-room" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}" data-game="${esc(gs?.gameId || '')}">
       <header class="topbar">
         <div class="brand-mini">WHISOO</div>
-        <div class="topbar-right"><span data-lang-slot></span>${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
+        <div class="topbar-right"><span data-lang-slot></span>${soundToggleHTML()}<div class="room-chip" data-no-i18n>CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main waiting-main">
+        ${mismatchBannerHTML}
         <div class="waiting-hero">
           <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>${p.tournament?.status === 'active' ? `${esc(p.tournament.stageLabel)} · between heats` : 'Waiting for the host'}</span>
           <h1>You’re in, ${esc(you.name)}</h1>
@@ -475,6 +525,46 @@ function renderWaiting() {
     </div>`;
   syncSoundButtons();
   refreshThemeUi();
+
+  const switchBtn = document.getElementById('switch-room-btn');
+  if (switchBtn) {
+    switchBtn.addEventListener('click', async () => {
+      const targetCode = scannedCode;
+      switchBtn.disabled = true;
+      switchBtn.textContent = `Switching to ${targetCode}…`;
+      const name = String(you.name || landName || '').trim();
+      const phrase = String(savedPhrase || landPhrase || '').trim();
+      if (name && phrase) {
+        const res = await apiPost(base, '/join', { code: targetCode, name, winningPhrase: phrase }, { role: 'player' });
+        if (res.ok) {
+          if (res.json?.playerToken) setAuthToken('player', res.json.playerToken);
+          scannedCode = '';
+          clearUrlSessionParam();
+          sound.playLock();
+          reconnectSocket(false);
+          return;
+        }
+        landCode = targetCode;
+        landName = name;
+        landPhrase = phrase;
+        leaveToLanding(res.error || '', { keepPrefill: true });
+        return;
+      }
+      await emitAck(socket, 'session:leave').catch(() => {});
+      landCode = targetCode;
+      landName = name;
+      landPhrase = phrase;
+      leaveToLanding('', { keepPrefill: true });
+    });
+  }
+  const stayBtn = document.getElementById('stay-room-btn');
+  if (stayBtn) {
+    stayBtn.addEventListener('click', () => {
+      scannedCode = '';
+      clearUrlSessionParam();
+      renderWaiting();
+    });
+  }
 
   const editBtn = document.getElementById('waiting-phrase-edit');
   if (editBtn) {
@@ -789,7 +879,7 @@ function renderFinal() {
     <div class="lobby-screen waiting-room final-screen" data-you="${esc(you.name || '')}" data-points="${esc(String(pts))}">
       <header class="topbar">
         <div class="brand-mini">WHISOO</div>
-        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
+        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip" data-no-i18n>CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main final-main">
         <div class="eyebrow">Session over</div>
@@ -986,7 +1076,7 @@ function renderSpectator() {
     <div class="lobby-screen waiting-room spectator-screen" data-you="${esc(you.name)}" data-points="${esc(String(you.points ?? 0))}" data-players="${esc(String(n))}">
       <header class="topbar">
         <div class="brand-mini">WHISOO</div>
-        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(s.code)}</b></div></div>
+        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip" data-no-i18n>CODE <b>${esc(s.code)}</b></div></div>
       </header>
       <main class="lobby-main spectator-main">
         <div class="eyebrow">${esc(g?.title || 'A game')} · ${t ? esc(t.stageLabel) : 'in progress'}</div>
@@ -1043,7 +1133,7 @@ async function renderBriefing(p, seq) {
     <div class="briefing-screen" data-briefing-game="${esc(gameId)}" data-room="${esc(code)}">
       <header class="topbar">
         <div class="brand-mini">WHISOO</div>
-        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip">CODE <b>${esc(code)}</b></div></div>
+        <div class="topbar-right">${soundToggleHTML()}<div class="room-chip" data-no-i18n>CODE <b>${esc(p.session?.code || code)}</b></div></div>
       </header>
       <main class="lobby-main briefing-main">
         <div class="briefing-head">
@@ -1166,7 +1256,6 @@ function destroyBriefingDeck() {
     } catch {}
     briefingDeck = null;
   }
-  briefingKey = '';
 }
 
 function teardownGameUi() {

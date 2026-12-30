@@ -714,7 +714,7 @@ function showWaiting() {
       <div class="ltv-grid tw-grid">
         <section class="ltv-join tw-join">
           <div class="ltv-kicker">JOIN THE GAME</div>
-          <div class="ltv-code" aria-label="Session code ${esc(s.code)}">${esc(s.code)}</div>
+          <div class="ltv-code" data-no-i18n aria-label="Session code ${esc(s.code)}">${esc(s.code)}</div>
           <div class="ltv-qr"><img src="${esc(base)}/api/qr?data=${encodeURIComponent(joinUrl)}&size=320" width="320" height="320" alt="QR code to join the session"></div>
           <div class="ltv-url">${esc(joinUrl.replace(/^https?:\/\//, ''))}</div>
           <p class="ltv-scan-cue" style="margin:0.2rem 0 0.5rem;font-size:0.78rem;font-weight:700;color:#5C544B;text-align:center">Scan QR or enter code on your phone</p>
