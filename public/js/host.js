@@ -62,7 +62,7 @@ if (embedded) document.documentElement.dataset.embed = '1';
 
 const params = new URLSearchParams(location.search);
 const embedProvider = (params.get('embed') || '').toLowerCase();
-if (embedProvider === 'zoom' && window.parent && window.parent !== window) {
+if ((embedProvider === 'zoom' || embedProvider === 'teams') && window.parent && window.parent !== window) {
   document.addEventListener('click', (e) => {
     const a = e.target?.closest?.('a[target="_blank"][href]');
     if (!a || !/^https?:\/\//i.test(a.href)) return;

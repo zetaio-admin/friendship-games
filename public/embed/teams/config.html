@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Configure Whisoo — Microsoft Teams</title>
+    <meta name="theme-color" content="#0C0B0A" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/embed/teams/teams.css?v=81" />
+    <script src="https://res.cdn.office.net/teams-js/2.31.1/js/MicrosoftTeams.min.js"></script>
+  </head>
+  <body>
+    <main class="teams-config-wrap">
+      <section class="teams-config-card">
+        <div class="teams-brand">
+          <img src="/icons/whisoo-mark.svg" alt="" width="24" height="15" />
+          <span>Whisoo</span>
+        </div>
+        <span class="teams-kicker">MICROSOFT TEAMS MEETING APP</span>
+        <h1>Add Whisoo to this meeting</h1>
+        <p>Click <strong>Save</strong> below to pin Whisoo to your Teams meeting toolbar:</p>
+        <ul>
+          <li><strong>Host Side Panel:</strong> Start a session and push the live animated TV stage to everyone in the call with 1 click.</li>
+          <li><strong>Player Side Panel:</strong> Every participant auto-detects the live room and makes secret moves right inside Teams.</li>
+          <li><strong>Zero accounts or Microsoft Graph permissions:</strong> Guests play free with no sign-up.</li>
+        </ul>
+        <p class="teams-status-note" id="config-status">Ready — click Save in Teams to add Whisoo.</p>
+      </section>
+    </main>
+    <script type="module" src="/embed/teams/config.js?v=81"></script>
+  </body>
+</html>

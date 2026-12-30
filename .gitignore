@@ -12,3 +12,4 @@ data/
 .vercel
 .env*
 !.env.example
+deploy/teams/dist/

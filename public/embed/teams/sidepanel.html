@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Whisoo — Microsoft Teams Side Panel</title>
+    <meta name="theme-color" content="#0C0B0A" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,700..800&family=IBM+Plex+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/embed/teams/teams.css?v=81" />
+    <script src="https://res.cdn.office.net/teams-js/2.31.1/js/MicrosoftTeams.min.js"></script>
+  </head>
+  <body>
+    <div class="teams-shell">
+      <header class="teams-bar">
+        <div class="teams-brand">
+          <img src="/icons/whisoo-mark.svg" alt="" width="24" height="15" />
+          <span>Whisoo</span>
+        </div>
+        <div class="teams-bar-right">
+          <span data-lang-slot></span>
+          <div class="teams-tabs" id="teams-tabs" hidden>
+            <button type="button" class="teams-tab" id="tab-host" data-mode="host">Host</button>
+            <button type="button" class="teams-tab" id="tab-tv" data-mode="tv">TV</button>
+            <button type="button" class="teams-tab" id="tab-play" data-mode="play">Play</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Host broadcast controls (pushes live TV Stage natively to the Teams Meeting Stage) -->
+      <section class="teams-stage-banner" id="host-banner" hidden aria-live="polite">
+        <div class="teams-stage-row">
+          <span><span class="teams-dot"></span><span id="host-banner-status">ROOM READY FOR CALL</span></span>
+          <span id="host-banner-code"></span>
+        </div>
+        <div class="teams-banner-actions">
+          <button type="button" class="teams-btn teams-btn-sm teams-btn-brass" id="btn-share-stage">
+            Share TV to Meeting Stage
+          </button>
+          <button type="button" class="teams-btn teams-btn-sm teams-btn-outline" id="btn-preview-tv">
+            TV
+          </button>
+        </div>
+      </section>
+
+      <!-- Guest auto-detected live room banner -->
+      <section class="teams-stage-banner is-live" id="guest-banner" hidden aria-live="polite">
+        <div class="teams-stage-row">
+          <span><span class="teams-dot"></span><span>LIVE ROOM IN THIS MEETING</span></span>
+          <span id="guest-banner-code"></span>
+        </div>
+        <div class="teams-banner-actions">
+          <button type="button" class="teams-btn teams-btn-sm teams-btn-brass" id="btn-guest-join">
+            Join Room Now
+          </button>
+          <button type="button" class="teams-btn teams-btn-sm teams-btn-outline" id="btn-guest-tv">
+            Watch TV
+          </button>
+        </div>
+      </section>
+
+      <!-- Clean Launcher -->
+      <main class="teams-launcher" id="teams-launcher">
+        <span class="teams-kicker">MICROSOFT TEAMS MEETING STAGE</span>
+        <h1>Play Whisoo right inside this Teams call.</h1>
+        <p>
+          Broadcast the live animated TV stage directly onto the Teams Meeting Stage while every participant plays from their Side Panel.
+        </p>
+        <div class="teams-actions">
+          <button type="button" class="teams-btn teams-btn-brass" id="btn-open-host">
+            Host a Game
+          </button>
+          <button type="button" class="teams-btn teams-btn-outline" id="btn-open-play">
+            Join an Existing Room
+          </button>
+        </div>
+        <p class="teams-status-note" id="teams-sdk-status">Connecting to Microsoft Teams…</p>
+      </main>
+
+      <!-- Persistent lazy-mounted iframes so switching Host / TV / Play never drops live sockets -->
+      <div class="teams-frames" id="teams-frames" hidden>
+        <iframe id="frame-host" class="teams-frame" title="Whisoo Host Dashboard" allow="autoplay" hidden></iframe>
+        <iframe id="frame-tv" class="teams-frame" title="Whisoo Live TV Stage" allow="autoplay" hidden></iframe>
+        <iframe id="frame-play" class="teams-frame" title="Whisoo Player Controller" allow="autoplay" hidden></iframe>
+      </div>
+    </div>
+
+    <script type="module" src="/embed/teams/sidepanel.js?v=81"></script>
+  </body>
+</html>

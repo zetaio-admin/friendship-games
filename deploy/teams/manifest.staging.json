@@ -1,0 +1,57 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "0.0.2",
+  "id": "8c4d9f10-7b2e-4c6a-9a14-3e5f8d2b1001",
+  "developer": {
+    "name": "Whisoo",
+    "websiteUrl": "https://whisoo.com",
+    "privacyUrl": "https://whisoo.com/privacy",
+    "termsOfUseUrl": "https://whisoo.com/terms"
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "name": {
+    "short": "Whisoo (Staging)",
+    "full": "Whisoo — Live Game Show for Microsoft Teams (Staging)"
+  },
+  "description": {
+    "short": "Play live strategy & bluffing game shows right inside Microsoft Teams meetings.",
+    "full": "Whisoo turns any Microsoft Teams meeting into a live TV game show. Broadcast the animated TV stage directly onto the Teams Meeting Stage while every participant makes secret moves from their Teams Side Panel. Includes 8 original multiplayer games — guests join free with zero accounts or Microsoft Graph permissions."
+  },
+  "accentColor": "#E6A83A",
+  "configurableTabs": [
+    {
+      "configurationUrl": "https://staging.whisoo.com/embed/teams/config",
+      "canUpdateConfiguration": true,
+      "scopes": [
+        "groupChat"
+      ],
+      "context": [
+        "meetingChatTab",
+        "meetingDetailsTab",
+        "meetingSidePanel",
+        "meetingStage"
+      ]
+    }
+  ],
+  "permissions": [
+    "identity"
+  ],
+  "validDomains": [
+    "staging.whisoo.com",
+    "whisoo.com"
+  ],
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        {
+          "name": "MeetingStage.Write.Chat",
+          "type": "Delegated"
+        }
+      ]
+    }
+  }
+}

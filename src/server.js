@@ -85,6 +85,7 @@ import {
   exchangeZoomOAuthCode,
   sendZoomDataCompliance,
 } from './zoom.js';
+import { teamsMeetingKey } from './teams.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -2891,14 +2892,14 @@ export function createAppServer(options = {}) {
   // Google Meet Add-ons, and Microsoft Teams embeds). Admin routes remain
   // strictly unframeable (frame-ancestors 'none').
   const EMBED_FRAME_ANCESTORS =
-    "'self' https://meet.google.com https://*.meet.google.com https://zoom.us https://*.zoom.us https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft";
+    "'self' https://meet.google.com https://*.meet.google.com https://zoom.us https://*.zoom.us https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft https://*.skype.com https://*.office.com";
   const BASE_CSP_DIRECTIVES = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://plausible.io https://www.googletagmanager.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com https://appssdk.zoom.us https://www.gstatic.com",
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://plausible.io https://www.googletagmanager.com https://us-assets.i.posthog.com https://eu-assets.i.posthog.com https://appssdk.zoom.us https://www.gstatic.com https://res.cdn.office.net",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
-    "connect-src 'self' ws: wss: https://appssdk.zoom.us https://www.google-analytics.com https://cloudflareinsights.com https://plausible.io https://us.i.posthog.com https://eu.i.posthog.com",
+    "connect-src 'self' ws: wss: https://appssdk.zoom.us https://res.cdn.office.net https://www.google-analytics.com https://cloudflareinsights.com https://plausible.io https://us.i.posthog.com https://eu.i.posthog.com",
     "media-src 'self' data: blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -2984,6 +2985,7 @@ export function createAppServer(options = {}) {
     const cloudProjectNumber = String(env.GOOGLE_CLOUD_PROJECT_NUMBER || '').trim();
     const zoomClientId = String(env.ZOOM_CLIENT_ID || '').trim();
     const zoomWebhookConfigured = !!String(env.ZOOM_WEBHOOK_SECRET_TOKEN || '').trim();
+    const teamsAppId = String(env.TEAMS_APP_ID || '').trim();
     const proto = isSecureReq(req) ? 'https' : 'http';
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
     res.json({
@@ -2998,6 +3000,10 @@ export function createAppServer(options = {}) {
         configured: !!zoomClientId,
         clientId: zoomClientId || '',
         webhookConfigured: zoomWebhookConfigured,
+      },
+      teams: {
+        configured: true,
+        appId: teamsAppId,
       },
     });
   });
@@ -3157,6 +3163,89 @@ export function createAppServer(options = {}) {
         return;
       }
       log(`[zoom-webhook] event=${event || 'unknown'}`);
+      res.json({ ok: true });
+    }),
+  );
+
+  // Phase 3 — Microsoft Teams Meeting App meeting-to-room binding (auto-joins participants in the same Teams call)
+  const TEAMS_BIND_TTL_MS = 6 * 60 * 60 * 1000;
+
+  api.get(
+    '/embed/teams/meeting-room',
+    wrap(async (req, res) => {
+      const meetingId = String(req.query.meetingId || '').trim();
+      const kvKey = teamsMeetingKey(meetingId);
+      if (!kvKey) {
+        res.status(400).json({ ok: false, error: 'Invalid meetingId' });
+        return;
+      }
+      const bound = await store.get(kvKey);
+      if (!bound || (bound.expiresAt && Date.now() > bound.expiresAt)) {
+        if (bound) await store.del(kvKey);
+        res.json({ ok: true, room: null });
+        return;
+      }
+      const session = await data.getSessionByCode(bound.code);
+      if (!session || session.status === 'closed' || (session.expiresAt && Date.now() > session.expiresAt)) {
+        await store.del(kvKey);
+        res.json({ ok: true, room: null });
+        return;
+      }
+      res.json({
+        ok: true,
+        room: {
+          code: session.code,
+          tvToken: bound.tvToken || session.tvToken || '',
+          sessionName: session.name || '',
+        },
+      });
+    }),
+  );
+
+  api.post(
+    '/embed/teams/meeting-room',
+    wrap(async (req, res) => {
+      const token = hostTokenFromReq(req);
+      const session = token ? await data.getSessionByHostToken(token) : null;
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Host authentication required.' });
+        return;
+      }
+      const meetingId = String(req.body?.meetingId || '').trim();
+      const kvKey = teamsMeetingKey(meetingId);
+      if (!kvKey) {
+        res.status(400).json({ ok: false, error: 'Invalid meetingId' });
+        return;
+      }
+      const code = String(req.body?.code || session.code || '').trim().toUpperCase().slice(0, 6);
+      if (!code || code !== session.code) {
+        res.status(403).json({ ok: false, error: 'You can only bind your active hosted room.' });
+        return;
+      }
+      const tvToken = String(req.body?.tvToken || session.tvToken || '').trim();
+      await store.set(kvKey, {
+        code: session.code,
+        tvToken,
+        sessionName: session.name || '',
+        boundAt: Date.now(),
+        expiresAt: Date.now() + TEAMS_BIND_TTL_MS,
+      });
+      res.json({ ok: true, room: { code: session.code, tvToken, sessionName: session.name || '' } });
+    }),
+  );
+
+  api.delete(
+    '/embed/teams/meeting-room',
+    wrap(async (req, res) => {
+      const token = hostTokenFromReq(req);
+      const session = token ? await data.getSessionByHostToken(token) : null;
+      if (!session) {
+        res.status(401).json({ ok: false, error: 'Host authentication required.' });
+        return;
+      }
+      const meetingId = String(req.query.meetingId || req.body?.meetingId || '').trim();
+      const kvKey = teamsMeetingKey(meetingId);
+      if (kvKey) await store.del(kvKey);
       res.json({ ok: true });
     }),
   );
@@ -5560,6 +5649,10 @@ export function createAppServer(options = {}) {
       }
       res.sendFile(filePath);
     });
+    // Phase 3 — Microsoft Teams Meeting App entry surfaces (Config, Side Panel & Meeting Stage)
+    app.get('/embed/teams/config', (req, res) => sendNoCacheHtml(res, 'embed/teams/config.html'));
+    app.get('/embed/teams/sidepanel', (req, res) => sendNoCacheHtml(res, 'embed/teams/sidepanel.html'));
+    app.get('/embed/teams/stage', (req, res) => sendNoCacheHtml(res, 'embed/teams/stage.html'));
     // Optional Zoom Marketplace domain verification file (set ZOOM_VERIFY_TOKEN in env)
     app.get('/zoomverify/verifyzoom.html', (req, res) => {
       const tok = String(env.ZOOM_VERIFY_TOKEN || '').trim();
