@@ -38,6 +38,11 @@ export const MAX_PLAYERS = 12;
 export const EXTRA_OPEN_COST = 1;
 export const EXTRA_SECRET_COST = 2;
 
+// Human-paced clockwise firing timings (room for gasps, shouts & cheers!)
+export const FIRING_AIM_MS = 3200; // gun swings & rotates onto target seat
+export const FIRING_BLANK_HOLD_MS = 3800; // relief & cheers after a dry CLICK
+export const FIRING_LIVE_HOLD_MS = 5000; // shock & drama after a live BANG!
+
 export const TURN_SECONDS_CHOICES = Object.freeze([20, 35, 45, 60]);
 
 export const DEFAULTS = Object.freeze({
@@ -238,8 +243,10 @@ export function createGame({ players, options = {}, now = Date.now(), rng = Math
     currentPlayerId: null,
     currentTurnActed: false,
     turnSeq: 0,
-    // Firing phase (#1 → #N at host click)
+    // Firing phase (#1 → #N auto-paced after Host presses Start Firing)
     firingIndex: 0,
+    firingActive: false,
+    firingSubstep: 'ready', // ready | aiming | result
     firingResults: [], // [{ seatIdx, playerId, playerName, playerNumber, chamberIdx, chamberLabel, outcome }]
     // Elimination & history
     eliminatedSeq: 0,
@@ -335,6 +342,8 @@ function startRound(state, roundNum, now, explicitRng) {
   state.currentTurnActed = false;
   state.turnSeq = (state.turnSeq || 0) + 1;
   state.firingIndex = 0;
+  state.firingActive = false;
+  state.firingSubstep = 'ready';
   state.firingResults = [];
   state.roundDeaths = [];
   state.roundMs = state.options.turnMs;
@@ -402,6 +411,8 @@ function enterFiringPhase(state, now) {
   state.currentPlayerId = null;
   state.currentTurnActed = false;
   state.firingIndex = 0;
+  state.firingActive = false;
+  state.firingSubstep = 'ready';
   state.firingResults = [];
   // Reveal the true cylinder alignment as the revolver locks in for firing!
   state.publicRotationOffset = state.rotationOffset;
@@ -426,16 +437,63 @@ function enterFiringPhase(state, now) {
   );
 }
 
-function executeNextHostShot(state, now) {
+function nextActiveFiringSeatIndex(state, startIdx) {
+  const m = state.roundSeats.length;
+  let idx = startIdx;
+  while (
+    idx < m &&
+    (!state.players[state.roundSeats[idx]] || state.players[state.roundSeats[idx]].excluded)
+  ) {
+    idx += 1;
+  }
+  return idx;
+}
+
+function beginAimAtCurrentSeat(state, now) {
+  const m = state.roundSeats.length;
+  state.firingIndex = nextActiveFiringSeatIndex(state, state.firingIndex);
+  if (state.firingIndex >= m) {
+    finishRound(state, now);
+    return ok({ roundEnded: true });
+  }
+  const seatIdx = state.firingIndex;
+  const targetId = state.roundSeats[seatIdx];
+  const target = state.players[targetId];
+  const chIdx = chamberForSeat(seatIdx, state.rotationOffset, m);
+  const label = chamberLabel(chIdx);
+
+  state.firingActive = true;
+  state.firingSubstep = 'aiming';
+  state.roundMs = FIRING_AIM_MS;
+  state.timer = {
+    endsAt: now + FIRING_AIM_MS,
+    remainingMs: null,
+    paused: false,
+  };
+
+  pushEvent(
+    state,
+    {
+      type: 'firing_aim',
+      round: state.round,
+      seatIdx,
+      chamberIdx: chIdx,
+      chamberLabel: label,
+      actorId: target.id,
+      actorName: target.name,
+      actorNumber: target.number,
+      shotNum: seatIdx + 1,
+      shotTotal: m,
+    },
+    now,
+  );
+  return ok({ aiming: true, seatIdx, targetId: target.id, targetName: target.name, targetNumber: target.number, chamberLabel: label });
+}
+
+function executeCurrentShot(state, now) {
   if (state.step !== 'firing') return fail('The revolver is not in the firing phase.');
   const m = state.roundSeats.length;
-  // Advance past any excluded seat
-  while (
-    state.firingIndex < m &&
-    (!state.players[state.roundSeats[state.firingIndex]] || state.players[state.roundSeats[state.firingIndex]].excluded)
-  ) {
-    state.firingIndex += 1;
-  }
+  state.firingIndex = nextActiveFiringSeatIndex(state, state.firingIndex);
   if (state.firingIndex >= m) {
     finishRound(state, now);
     return ok({ roundEnded: true });
@@ -459,7 +517,6 @@ function executeNextHostShot(state, now) {
     outcome,
   };
   state.firingResults.push(shotRec);
-  state.firingIndex += 1;
 
   if (outcome === 'blank') {
     target.survivals += 1;
@@ -502,19 +559,16 @@ function executeNextHostShot(state, now) {
     );
   }
 
-  // Check if firing is complete (all seats #1..#N fired)
-  let nextIdx = state.firingIndex;
-  while (
-    nextIdx < m &&
-    (!state.players[state.roundSeats[nextIdx]] || state.players[state.roundSeats[nextIdx]].excluded)
-  ) {
-    nextIdx += 1;
-  }
-  state.firingIndex = nextIdx;
-
-  if (state.firingIndex >= m) {
-    finishRound(state, now);
-  }
+  // Hold on the shot result at human reaction pace before turning to next seat
+  const holdMs = outcome === 'live' ? FIRING_LIVE_HOLD_MS : FIRING_BLANK_HOLD_MS;
+  state.firingActive = true;
+  state.firingSubstep = 'result';
+  state.roundMs = holdMs;
+  state.timer = {
+    endsAt: now + holdMs,
+    remainingMs: null,
+    paused: false,
+  };
 
   return ok({
     outcome,
@@ -524,6 +578,33 @@ function executeNextHostShot(state, now) {
     targetName: target.name,
     targetNumber: target.number,
   });
+}
+
+function advanceAfterShotHold(state, now) {
+  const m = state.roundSeats.length;
+  state.firingIndex = nextActiveFiringSeatIndex(state, state.firingIndex + 1);
+  if (state.firingIndex >= m) {
+    finishRound(state, now);
+    return ok({ roundEnded: true });
+  }
+  return beginAimAtCurrentSeat(state, now);
+}
+
+/**
+ * Host button / manual step during firing:
+ * - If not started yet ('ready'), begins the automated human-paced clockwise sequence!
+ * - If already running ('aiming'), immediately pulls trigger for current seat.
+ * - If holding after a shot ('result'), immediately swings gun to the next seat (or finishes round).
+ */
+function executeNextHostShot(state, now) {
+  if (state.step !== 'firing') return fail('The revolver is not in the firing phase.');
+  if (!state.firingActive || state.firingSubstep === 'ready') {
+    return beginAimAtCurrentSeat(state, now);
+  }
+  if (state.firingSubstep === 'aiming') {
+    return executeCurrentShot(state, now);
+  }
+  return advanceAfterShotHold(state, now);
 }
 
 function finishRound(state, now) {
@@ -547,6 +628,8 @@ function finishRound(state, now) {
   }
 
   state.step = 'round_end';
+  state.firingActive = false;
+  state.firingSubstep = 'ready';
   state.awaitingNextRound = true;
   state.awaitingRound = state.round + 1;
   state.currentPlayerId = null;
@@ -876,9 +959,21 @@ export function handleAction(state, playerId, action, now = Date.now()) {
 // ---------------------------------------------------------------------------
 
 export function onTimer(state, now = Date.now()) {
-  if (state.ended || state.step !== 'modify') return;
+  if (state.ended) return;
   const t = state.timer;
   if (!t || t.paused || !t.endsAt || now < t.endsAt) return;
+
+  // Automated human-paced clockwise firing sequence!
+  if (state.step === 'firing' && state.firingActive) {
+    if (state.firingSubstep === 'aiming') {
+      executeCurrentShot(state, now);
+    } else if (state.firingSubstep === 'result') {
+      advanceAfterShotHold(state, now);
+    }
+    return;
+  }
+
+  if (state.step !== 'modify') return;
   // Turn timer expired → end/skip current player's turn so the table never stalls
   if (!state.currentTurnActed && state.currentPlayerId && state.players[state.currentPlayerId]) {
     const p = state.players[state.currentPlayerId];
@@ -917,7 +1012,9 @@ export function handleHostAction(state, action, now = Date.now()) {
   }
 
   if (type === 'pause' || type === 'resume') {
-    if (state.step !== 'modify') return fail('There is no running turn clock right now.');
+    if (state.step !== 'modify' && !(state.step === 'firing' && state.firingActive)) {
+      return fail('There is no running clock right now.');
+    }
     const t = state.timer;
     if (type === 'pause') {
       if (t.paused) return fail('The clock is already paused.');
@@ -1136,6 +1233,8 @@ function buildPublicCylinder(state) {
 
   const nextTargetId = state.step === 'firing' ? state.roundSeats[state.firingIndex] || null : null;
   const nextTarget = nextTargetId ? state.players[nextTargetId] : null;
+  const resultsList = (state.firingResults || []).map((r) => ({ ...r }));
+  const latestShot = resultsList.length ? resultsList[resultsList.length - 1] : null;
 
   return {
     total: m,
@@ -1145,13 +1244,17 @@ function buildPublicCylinder(state) {
     publicRotationOffset: shownRot,
     hasSecretChanges: state.secretChangesCount > 0,
     secretChangesCount: state.secretChangesCount,
+    firingActive: !!state.firingActive,
+    firingSubstep: state.firingSubstep || 'ready',
     firingIndex: state.firingIndex,
     firingTotal: m,
+    shotsCompleted: resultsList.length,
+    latestShot,
     nextTarget: nextTarget
       ? { id: nextTarget.id, name: nextTarget.name, number: nextTarget.number, seatIdx: state.firingIndex }
       : null,
     chambers,
-    firingResults: (state.firingResults || []).map((r) => ({ ...r })),
+    firingResults: resultsList,
   };
 }
 
@@ -1205,14 +1308,27 @@ function hostSummary(state) {
       ? `#${curPlayer.number} ${curPlayer.name} is making a move (turn ${state.turnCursor + 1}/${state.turnSchedule.length}).`
       : 'Players are modifying the cylinder.';
   } else if (state.step === 'firing') {
-    stepLabel = `ROUND ${state.round} · FIRING (${state.firingIndex + 1}/${m})`;
-    hint = fireTarget
-      ? `Click to fire the chamber currently aligned with #${fireTarget.number} ${fireTarget.name}.`
-      : 'Firing sequence in progress.';
-    if (fireTarget) {
+    if (!state.firingActive || state.firingSubstep === 'ready') {
+      stepLabel = `ROUND ${state.round} · READY TO FIRE`;
+      hint = `All modifications locked! Press Start Firing to rotate the gun clockwise from #1 to #${m} automatically.`;
       primaryAction = {
         type: 'fireNext',
-        label: `🔫 Fire at #${fireTarget.number} ${fireTarget.name} (${state.firingIndex + 1}/${m})`,
+        label: `🔫 Start Firing Sequence (#1 → #${m})`,
+        tone: 'danger',
+      };
+    } else {
+      const shotCount = (state.firingResults || []).length;
+      stepLabel = `ROUND ${state.round} · AUTO-FIRING (${Math.min(m, state.firingIndex + 1)}/${m})`;
+      hint =
+        state.firingSubstep === 'aiming' && fireTarget
+          ? `Gun rotating onto #${fireTarget.number} ${fireTarget.name}… (fires automatically, or click to skip wait).`
+          : `Holding for reactions (${shotCount}/${m} fired)… Next seat rotates automatically.`;
+      primaryAction = {
+        type: 'fireNext',
+        label:
+          state.firingSubstep === 'aiming' && fireTarget
+            ? `⚡ Fire Now at #${fireTarget.number} ${fireTarget.name}`
+            : `⏭ Next Seat Now`,
         tone: 'danger',
       };
     }

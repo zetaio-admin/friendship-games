@@ -6,6 +6,9 @@ import engine, {
   MAX_PLAYERS,
   EXTRA_OPEN_COST,
   EXTRA_SECRET_COST,
+  FIRING_AIM_MS,
+  FIRING_BLANK_HOLD_MS,
+  FIRING_LIVE_HOLD_MS,
   bulletCountFor,
   chamberLabel,
   chamberForSeat,
@@ -246,39 +249,68 @@ test('open vs secret rotate/move_bullet, silent 2-pt extra secret buy, and defer
   assert.equal(st.step, 'firing');
   assert.equal(st.publicRotationOffset, 1, 'firing reveals true rotation alignment');
 
-  // Host fires clockwise #1 (p1), #2 (p2), #3 (p3)
-  // Seat 0 (p1) gets chamber (0 - 1 + 3) % 3 = 2 (C) = LIVE -> p1 eliminated!
-  const shot1 = handleHostAction(st, { type: 'fireNext' }, 3000);
-  assert.equal(shot1.ok, true);
-  assert.equal(shot1.chamberLabel, 'C');
-  assert.equal(shot1.outcome, 'live');
+  // Host presses Start Firing ONCE -> gun auto-rotates & fires clockwise #1 (p1), #2 (p2), #3 (p3) via onTimer!
+  assert.equal(st.firingActive, false);
+  assert.equal(st.firingSubstep, 'ready');
+  const startFire = handleHostAction(st, { type: 'fireNext' }, 3000);
+  assert.equal(startFire.ok, true);
+  assert.equal(st.firingActive, true);
+  assert.equal(st.firingSubstep, 'aiming');
+  assert.equal(st.timer.endsAt, 3000 + FIRING_AIM_MS);
+
+  // Beat 1: Aim completes -> fires at Seat 0 (p1), Chamber C = LIVE -> p1 eliminated + 5s reaction hold!
+  let tNow = 3000 + FIRING_AIM_MS;
+  onTimer(st, tNow);
+  assert.equal(st.firingSubstep, 'result');
+  assert.equal(st.firingResults[0].chamberLabel, 'C');
+  assert.equal(st.firingResults[0].outcome, 'live');
   assert.equal(st.players[p1].alive, false);
+  assert.equal(st.timer.endsAt, tNow + FIRING_LIVE_HOLD_MS);
 
-  // Seat 1 (p2) gets chamber (1 - 1) % 3 = 0 (A) = BLANK
-  const shot2 = handleHostAction(st, { type: 'fireNext' }, 3100);
-  assert.equal(shot2.ok, true);
-  assert.equal(shot2.chamberLabel, 'A');
-  assert.equal(shot2.outcome, 'blank');
+  // Hold completes -> gun automatically swings to Seat 1 (p2)!
+  tNow += FIRING_LIVE_HOLD_MS;
+  onTimer(st, tNow);
+  assert.equal(st.firingSubstep, 'aiming');
+  assert.equal(st.firingIndex, 1);
 
-  // Seat 2 (p3) gets chamber (2 - 1) % 3 = 1 (B) = BLANK -> Round 1 ends with 2 survivors!
-  const shot3 = handleHostAction(st, { type: 'fireNext' }, 3200);
-  assert.equal(shot3.ok, true);
-  assert.equal(shot3.chamberLabel, 'B');
-  assert.equal(shot3.outcome, 'blank');
+  // Beat 2: Aim completes -> fires at Seat 1 (p2), Chamber A = BLANK + 3.8s relief hold!
+  tNow += FIRING_AIM_MS;
+  onTimer(st, tNow);
+  assert.equal(st.firingResults[1].chamberLabel, 'A');
+  assert.equal(st.firingResults[1].outcome, 'blank');
+  assert.equal(st.timer.endsAt, tNow + FIRING_BLANK_HOLD_MS);
+
+  // Hold completes -> gun swings to Seat 2 (p3)!
+  tNow += FIRING_BLANK_HOLD_MS;
+  onTimer(st, tNow);
+  assert.equal(st.firingSubstep, 'aiming');
+  assert.equal(st.firingIndex, 2);
+
+  // Beat 3: Aim completes -> fires at Seat 2 (p3), Chamber B = BLANK; hold finishes Round 1!
+  tNow += FIRING_AIM_MS;
+  onTimer(st, tNow);
+  assert.equal(st.firingResults[2].chamberLabel, 'B');
+  assert.equal(st.firingResults[2].outcome, 'blank');
+  tNow += FIRING_BLANK_HOLD_MS;
+  onTimer(st, tNow);
   assert.equal(st.step, 'round_end');
   assert.equal(st.awaitingNextRound, true);
 
-  // Round 2: 2 survivors -> 2 chambers, 1 live bullet -> play to game end
-  assert.equal(handleHostAction(st, { type: 'startRound' }, 4000).ok, true);
+  // Round 2: 2 survivors -> 2 chambers, 1 live bullet -> play to game end via Start Firing + onTimer
+  assert.equal(handleHostAction(st, { type: 'startRound' }, tNow + 1000).ok, true);
   assert.equal(st.chambers.length, 2);
   assert.equal(st.bulletsLoaded, 1);
   // Skip 4 snake turns (2 survivors × 2 passes)
   for (let i = 0; i < 4; i++) {
-    handleAction(st, st.currentPlayerId, { type: 'end_turn' }, 4100 + i * 50);
+    handleAction(st, st.currentPlayerId, { type: 'end_turn' }, tNow + 1100 + i * 50);
   }
   assert.equal(st.step, 'firing');
-  handleHostAction(st, { type: 'fireNext' }, 4500);
-  handleHostAction(st, { type: 'fireNext' }, 4600);
+  let ft = tNow + 2000;
+  handleHostAction(st, { type: 'fireNext' }, ft);
+  for (let k = 0; k < 10 && !isEnded(st); k++) {
+    ft = st.timer.endsAt;
+    onTimer(st, ft);
+  }
 
   assert.equal(isEnded(st), true);
   // Verify deferred settlement: p1 finished 3rd/3 (last = -2 payout) MINUS 3 spent points = -5!

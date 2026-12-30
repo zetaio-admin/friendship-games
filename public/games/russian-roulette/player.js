@@ -25,6 +25,7 @@ let seatShielded = false;
 let notebookShielded = false;
 let lastSecretId = 0;
 let lastShotCount = 0;
+let lastAimKey = '';
 let lastStateKey = '';
 
 // Local turn UI selections (persisted across re-renders within the same turn)
@@ -57,6 +58,7 @@ function resetState() {
   notebookShielded = false;
   lastSecretId = 0;
   lastShotCount = 0;
+  lastAimKey = '';
   lastStateKey = '';
   selectedVis = 'open';
   selectedTab = 'peek';
@@ -156,19 +158,42 @@ function update(p, skewMs) {
     if (logs.length > 0) notebookShielded = false;
   }
 
-  // Audio/haptic cues for live shots during firing phase
-  const shots = view.cylinder?.firingResults || [];
+  // Audio/haptic cues for rotating onto YOU and live shots during firing phase
+  const cyl = view.cylinder;
+  const aimKey =
+    view.step === 'firing' && cyl?.firingActive && cyl?.firingSubstep === 'aiming' && cyl?.nextTarget
+      ? `${view.round}:${cyl.firingIndex}:${cyl.nextTarget.id}`
+      : '';
+  if (aimKey && aimKey !== lastAimKey) {
+    lastAimKey = aimKey;
+    if (cyl.nextTarget.id === view.you?.id) {
+      sfx('playCylinderSpin');
+      vibe([25, 45, 25]);
+    }
+  } else if (!aimKey) {
+    lastAimKey = '';
+  }
+
+  const shots = cyl?.firingResults || [];
   if (view.round !== prevView?.round) {
     lastShotCount = shots.length;
   } else if (shots.length > lastShotCount) {
     const latestShot = shots[shots.length - 1];
     lastShotCount = shots.length;
-    if (latestShot?.outcome === 'live') {
-      sfx(latestShot.playerId === view.you?.id ? 'playEliminatedSelf' : 'playGunshot');
-      vibe(latestShot.playerId === view.you?.id ? [90, 45, 130] : [45, 30, 60]);
+    if (latestShot?.playerId === view.you?.id) {
+      if (latestShot.outcome === 'live') {
+        sfx('playEliminatedSelf');
+        vibe([90, 45, 130]);
+      } else {
+        sfx('playDryClick');
+        vibe([20, 25, 40]);
+      }
+    } else if (latestShot?.outcome === 'live') {
+      sfx('playGunshot');
+      vibe(24);
     } else if (latestShot?.outcome === 'blank') {
       sfx('playDryClick');
-      vibe(18);
+      vibe(10);
     }
   }
 
@@ -594,36 +619,66 @@ function renderWaitingTurn(you) {
 
 function renderFiring(you) {
   const cyl = view.cylinder || {};
-  const target = cyl.nextTarget;
-  const isMeTarget = target && target.id === you.id;
   const shots = cyl.firingResults || [];
+  const myShot = shots.find((s) => s.playerId === you.id) || null;
+  const substep = cyl.firingSubstep || 'ready';
+  const target = cyl.nextTarget;
+  const isAimingAtMe = cyl.firingActive && substep === 'aiming' && target?.id === you.id;
+  const otherShots = shots.filter((s) => s.playerId !== you.id);
+  const latestOther = otherShots.length ? otherShots[otherShots.length - 1] : null;
 
-  const shotRows = shots
-    .slice()
-    .reverse()
-    .map(
-      (s) => `<div class="rr-shot-row ${s.outcome === 'live' ? 'is-live' : 'is-blank'} ${s.playerId === you.id ? 'is-you' : ''}">
-        <span class="rr-shot-ch">CH ${esc(s.chamberLabel)}</span>
-        <b>#${s.playerNumber} ${esc(s.playerName)}</b>
-        <span class="rr-shot-res">${s.outcome === 'live' ? 'BANG · OUT' : 'CLICK · SAFE'}</span>
-      </div>`,
-    )
-    .join('');
+  let heroCls = '';
+  let eyebrow = `SEAT #${you.number} · CLOCKWISE FIRING`;
+  let title = 'EYES UP ON THE TV';
+  let desc = `The revolver is firing clockwise (${cyl.shotsCompleted || 0}/${cyl.firingTotal || 0}). Your seat is coming up…`;
+
+  if (myShot) {
+    if (myShot.outcome === 'live') {
+      heroCls = 'is-personal-bang';
+      eyebrow = `YOUR RESULT · CHAMBER ${esc(myShot.chamberLabel)}`;
+      title = "BANG — YOU'RE OUT!";
+      desc = `Chamber ${esc(myShot.chamberLabel)} held a live bullet. Watch the remaining seats finish on TV.`;
+    } else {
+      heroCls = 'is-personal-safe';
+      eyebrow = `YOUR RESULT · CHAMBER ${esc(myShot.chamberLabel)}`;
+      title = 'CLICK — YOU SURVIVED!';
+      desc = `Chamber ${esc(myShot.chamberLabel)} was blank! You advance to the next round.`;
+    }
+  } else if (!cyl.firingActive || substep === 'ready') {
+    eyebrow = `REVOLVER LOCKED · SEAT #${you.number}`;
+    title = 'READY TO FIRE';
+    desc = `Waiting for the Host to start clockwise firing (#1 → #${cyl.firingTotal || 0}).`;
+  } else if (isAimingAtMe) {
+    heroCls = 'is-me';
+    eyebrow = `SEAT #${you.number} · HOLD YOUR BREATH`;
+    title = 'GUN AIMED AT YOU!';
+    desc = 'The barrel is locking onto your seat right now — watch the TV!';
+  }
+
+  // Tiny non-intrusive notification pill for others' results (or who the gun is currently aiming at)
+  let tinyNotifHtml = '';
+  if (latestOther) {
+    const isLive = latestOther.outcome === 'live';
+    tinyNotifHtml = `<div class="rr-tiny-notif ${isLive ? 'is-live' : 'is-blank'}" role="status" aria-live="polite">
+      <span class="rr-tiny-dot">${isLive ? '💥' : '✓'}</span>
+      <span class="rr-tiny-msg"><b>#${latestOther.playerNumber} ${esc(latestOther.playerName)}</b> ${isLive ? 'eliminated (Bang)' : 'survived (Click)'}</span>
+      <span class="rr-tiny-ch">CH ${esc(latestOther.chamberLabel)}</span>
+    </div>`;
+  } else if (cyl.firingActive && substep === 'aiming' && target && target.id !== you.id) {
+    tinyNotifHtml = `<div class="rr-tiny-notif is-aim" role="status" aria-live="polite">
+      <span class="rr-tiny-dot">🎯</span>
+      <span class="rr-tiny-msg">Rotating onto <b>#${target.number} ${esc(target.name)}</b>…</span>
+      <span class="rr-tiny-ch">${(cyl.firingIndex || 0) + 1}/${cyl.firingTotal || 0}</span>
+    </div>`;
+  }
 
   return `<section class="rr-fire-panel">
-    <div class="rr-fire-hero ${isMeTarget ? 'is-me' : ''}">
-      <div class="eyebrow">${isMeTarget ? 'HOST IS AIMING AT YOU!' : 'CLOCKWISE FIRING · HOST CONTROLS TRIGGER'}</div>
-      <h2>${target ? `#${target.number} ${esc(target.name)}` : 'Firing complete'}</h2>
-      <p>${
-        isMeTarget
-          ? 'Eyes up on the TV — the Host is about to pull the trigger on your seat!'
-          : target
-            ? `Shot ${cyl.firingIndex + 1} of ${cyl.firingTotal} — watch the TV as the Host fires clockwise.`
-            : 'All seats fired this round.'
-      }</p>
+    <div class="rr-fire-hero ${heroCls}">
+      <div class="eyebrow">${eyebrow}</div>
+      <h2>${title}</h2>
+      <p>${desc}</p>
     </div>
-
-    ${shots.length ? `<div class="rr-shot-list">${shotRows}</div>` : ''}
+    ${tinyNotifHtml}
     ${renderSecretNotebook(you)}
   </section>`;
 }
@@ -654,11 +709,12 @@ function renderEliminated(you) {
 
 function renderPlaying() {
   const you = view.you;
+  const shotThisRound = (view.cylinder?.firingResults || []).some((s) => s.playerId === you.id);
   let body = '';
-  if (!you.alive || you.excluded) {
-    body = renderEliminated(you);
-  } else if (view.step === 'firing') {
+  if (view.step === 'firing' && (you.alive || shotThisRound) && !you.excluded) {
     body = renderFiring(you);
+  } else if (!you.alive || you.excluded) {
+    body = renderEliminated(you);
   } else if (view.step === 'round_end' || view.awaitingNextRound) {
     body = renderRoundEnd(you);
   } else if (you.isCurrentTurn) {

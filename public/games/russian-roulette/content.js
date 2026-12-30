@@ -46,7 +46,7 @@ export function rulesSections({ playersCount } = {}) {
     },
     {
       heading: 'Clockwise firing & elimination',
-      html: `<p>Once the #1 → #N → #1 cycle completes, the <b>Host clicks to fire clockwise from Player #1 to #N</b>.</p>
+      html: `<p>Once the #1 → #N → #1 cycle completes, the <b>Host presses Start Firing</b> and the central revolver automatically rotates clockwise from Player #1 to #N at dramatic human pace.</p>
         <ul>
           <li>Because of open and secret rotations, Chamber A may no longer point at Player #1!</li>
           <li><b>Blank (Click):</b> You survive and continue to the next round.</li>
@@ -189,8 +189,15 @@ export function publicEventMeta(ev) {
       return {
         tone: 'crimson',
         badge: 'LOCKED',
-        title: 'Modifications locked — Firing begins!',
-        sub: `Host fires clockwise from #${ev.firstTargetNumber} ${ev.firstTargetName}`,
+        title: 'Modifications locked — Ready to fire!',
+        sub: `Host presses Start Firing to rotate & fire clockwise from #${ev.firstTargetNumber} ${ev.firstTargetName}`,
+      };
+    case 'firing_aim':
+      return {
+        tone: 'crimson',
+        badge: 'AIMING',
+        title: `Revolver rotating onto #${ev.actorNumber} ${ev.actorName}`,
+        sub: `Chamber ${ev.chamberLabel} locked (${ev.shotNum}/${ev.shotTotal})…`,
       };
     case 'shot_blank':
       return {

@@ -34,6 +34,8 @@ let lastTickSec = null;
 let tickTimer = null;
 let keyHandler = null;
 let unlockHandler = null;
+let prevGunDeg = 0;
+let lastGunRound = 0;
 
 const AVATAR_TONES = ['#E6A83A', '#3B82F6', '#2FB37E', '#E03C31', '#A855F7', '#F97316', '#14B8A6', '#EC4899', '#84CC16', '#6366F1', '#F59E0B', '#06B6D4'];
 
@@ -109,6 +111,8 @@ function resetAll() {
   rulesOpen = false;
   rulesIndex = 0;
   lastTickSec = null;
+  prevGunDeg = 0;
+  lastGunRound = 0;
 }
 
 function unmount() {
@@ -279,13 +283,33 @@ function buildCircularArenaHTML(v) {
   // Determine which seat the central revolver muzzle is currently pointing toward
   let muzzleDeg = 0;
   let muzzleActive = false;
-  if (v.step === 'firing' && cyl?.nextTarget) {
-    muzzleDeg = seatAngleMap.get(cyl.nextTarget.id) ?? 0;
-    muzzleActive = true;
+  const firingSubstep = cyl?.firingSubstep || 'ready';
+  const latestShot = cyl?.latestShot || null;
+  if (v.step === 'firing') {
+    if (firingSubstep === 'result' && latestShot) {
+      muzzleDeg = seatAngleMap.get(latestShot.playerId) ?? 0;
+      muzzleActive = true;
+    } else if (cyl?.nextTarget) {
+      muzzleDeg = seatAngleMap.get(cyl.nextTarget.id) ?? 0;
+      muzzleActive = true;
+    }
   } else if (v.step === 'modify' && v.currentPlayer) {
     muzzleDeg = seatAngleMap.get(v.currentPlayer.id) ?? 0;
     muzzleActive = true;
   }
+
+  // Keep continuous clockwise rotation during firing so the gun never snaps backward across 360->0
+  if (v.round !== lastGunRound) {
+    lastGunRound = v.round;
+    prevGunDeg = muzzleDeg;
+  }
+  let targetGunDeg = muzzleDeg;
+  if (v.step === 'firing') {
+    while (targetGunDeg < prevGunDeg - 1) targetGunDeg += 360;
+    if (targetGunDeg - prevGunDeg > 360) targetGunDeg -= 360;
+  }
+  const startGunDeg = v.step === 'firing' ? prevGunDeg : targetGunDeg;
+  prevGunDeg = targetGunDeg;
 
   // Render SVG cylinder chambers A..M rotated by cylinderDeg
   const chamberRadius = m >= 9 ? 54 : 50;
@@ -339,14 +363,15 @@ function buildCircularArenaHTML(v) {
       const chBadge = p.pointedChamberLabel
         ? `<span class="rr-seat-ch" title="Chamber currently aligned">${esc(p.pointedChamberLabel)}</span>`
         : '';
-      const statusTag = p.isFiringTarget
-        ? '<span class="rr-seat-tag is-aim">AIMING</span>'
-        : p.isCurrentTurn
-          ? '<span class="rr-seat-tag is-turn">TURN</span>'
-          : shot
-            ? shot.outcome === 'live'
-              ? `<span class="rr-seat-tag is-bang">BANG · ${esc(shot.chamberLabel)}</span>`
-              : `<span class="rr-seat-tag is-safe">CLICK · ${esc(shot.chamberLabel)}</span>`
+      const isActiveAim = v.step === 'firing' && cyl?.firingActive && firingSubstep === 'aiming' && p.isFiringTarget;
+      const statusTag = shot
+        ? shot.outcome === 'live'
+          ? `<span class="rr-seat-tag is-bang">BANG · ${esc(shot.chamberLabel)}</span>`
+          : `<span class="rr-seat-tag is-safe">CLICK · ${esc(shot.chamberLabel)}</span>`
+        : isActiveAim
+          ? '<span class="rr-seat-tag is-aim">AIMING</span>'
+          : p.isCurrentTurn
+            ? '<span class="rr-seat-tag is-turn">TURN</span>'
             : !p.alive
               ? `<span class="rr-seat-tag is-out">OUT R${p.deathRound ?? ''}</span>`
               : '';
@@ -363,10 +388,112 @@ function buildCircularArenaHTML(v) {
     })
     .join('');
 
-  return `
-    <div class="rr-arena ${v.step === 'firing' ? 'is-firing' : ''}">
-      <div class="rr-table-ring" aria-hidden="true"></div>
-      <div class="rr-gun-hub">
+  const isFiring = v.step === 'firing';
+  const isBangBeat = isFiring && firingSubstep === 'result' && latestShot?.outcome === 'live';
+  const isClickBeat = isFiring && firingSubstep === 'result' && latestShot?.outcome === 'blank';
+  const isAimBeat = isFiring && firingSubstep === 'aiming';
+
+  const centerHubSvg = isFiring
+    ? `
+        <svg class="rr-gun-svg rr-revolver-svg ${isBangBeat ? 'is-bang' : isClickBeat ? 'is-click' : isAimBeat ? 'is-aiming' : 'is-ready'}" viewBox="0 0 240 240" aria-label="Revolver aiming clockwise">
+          <defs>
+            <linearGradient id="rrBarrelSteel" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#221F1C" />
+              <stop offset="35%" stop-color="#6B655D" />
+              <stop offset="55%" stop-color="#9A9389" />
+              <stop offset="100%" stop-color="#2B2723" />
+            </linearGradient>
+            <linearGradient id="rrGripWood" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#7C4A26" />
+              <stop offset="50%" stop-color="#4A2A14" />
+              <stop offset="100%" stop-color="#241309" />
+            </linearGradient>
+            <radialGradient id="rrMuzzleGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#FFF7C2" />
+              <stop offset="40%" stop-color="#FF9D2E" />
+              <stop offset="78%" stop-color="#E03C31" />
+              <stop offset="100%" stop-color="rgba(224,60,49,0)" />
+            </radialGradient>
+            <radialGradient id="rrFrameSteel" cx="50%" cy="45%" r="58%">
+              <stop offset="0%" stop-color="#3E3A34" />
+              <stop offset="100%" stop-color="#171513" />
+            </radialGradient>
+          </defs>
+
+          <!-- Faint outer reference compass ring -->
+          <circle cx="120" cy="120" r="106" fill="none" stroke="rgba(224,60,49,0.22)" stroke-width="1.5" stroke-dasharray="4 6" />
+
+          <!-- Rotating Full Top-Down Revolver pointing at 12 o'clock (0deg) -->
+          <g class="rr-revolver-rot" data-start-deg="${startGunDeg.toFixed(1)}" data-target-deg="${targetGunDeg.toFixed(1)}" style="transform: rotate(${startGunDeg.toFixed(1)}deg); transform-origin: 120px 120px;">
+            <g class="rr-revolver-recoil">
+              <!-- Pulsing laser sight beam when rotating/aiming -->
+              ${
+                isAimBeat
+                  ? `<line x1="120" y1="22" x2="120" y2="0" stroke="#FF4A3F" stroke-width="2.5" stroke-dasharray="4 3" class="rr-laser" />`
+                  : ''
+              }
+
+              <!-- Muzzle flash blast on BANG! -->
+              ${
+                isBangBeat
+                  ? `<g class="rr-muzzle-flash">
+                      <circle cx="120" cy="14" r="24" fill="url(#rrMuzzleGlow)" />
+                      <polygon points="120,0 113,17 98,10 110,24 120,18 130,24 142,10 127,17" fill="#FFF4B8" />
+                    </g>`
+                  : ''
+              }
+
+              <!-- Relief metallic glint on CLICK -->
+              ${
+                isClickBeat
+                  ? `<g class="rr-click-spark">
+                      <circle cx="120" cy="120" r="36" fill="none" stroke="#6EE7B7" stroke-width="3" opacity="0.85" />
+                      <polygon points="120,16 116,24 124,24" fill="#6EE7B7" />
+                    </g>`
+                  : ''
+              }
+
+              <!-- Front sight & Steel Barrel -->
+              <rect x="118.2" y="20" width="3.6" height="10" rx="1.5" fill="#E03C31" />
+              <rect x="111" y="24" width="18" height="62" rx="4" fill="url(#rrBarrelSteel)" stroke="#12100E" stroke-width="1.5" />
+              <!-- Ventilated barrel top rib -->
+              <rect x="117" y="28" width="6" height="52" rx="1.5" fill="#23201D" opacity="0.72" />
+              <line x1="120" y1="32" x2="120" y2="76" stroke="rgba(244,239,228,0.28)" stroke-width="1" stroke-dasharray="4 4" />
+
+              <!-- Receiver frame -->
+              <rect x="97" y="80" width="46" height="72" rx="12" fill="url(#rrFrameSteel)" stroke="#E6A83A" stroke-opacity="0.55" stroke-width="1.8" />
+
+              <!-- Fluted Cylinder housed right inside the revolver frame -->
+              <circle cx="120" cy="116" r="28" fill="#181614" stroke="#E6A83A" stroke-width="2" />
+              <g style="transform: rotate(${cylinderDeg.toFixed(1)}deg); transform-origin: 120px 116px;">
+                ${(cyl?.chambers || [])
+                  .map((ch, idx) => {
+                    const rad = ((idx / Math.max(1, m)) * 360 - 90) * (Math.PI / 180);
+                    const cx = 120 + Math.cos(rad) * 18;
+                    const cy = 116 + Math.sin(rad) * 18;
+                    const fill =
+                      ch.outcome === 'live' || ch.publicState === 'live'
+                        ? '#E03C31'
+                        : ch.outcome === 'blank' || ch.publicState === 'blank'
+                          ? '#2FB37E'
+                          : '#302B26';
+                    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${m >= 9 ? 4.2 : 5.4}" fill="${fill}" stroke="#F4EFE4" stroke-opacity="0.5" stroke-width="1" />`;
+                  })
+                  .join('')}
+              </g>
+              <circle cx="120" cy="116" r="6" fill="#0C0B0A" stroke="#E6A83A" stroke-width="1.5" />
+
+              <!-- Trigger Guard & Hammer -->
+              <ellipse cx="120" cy="160" rx="15" ry="11" fill="none" stroke="#6B655D" stroke-width="3" />
+              <rect x="116" y="150" width="8" height="14" rx="3" fill="${isAimBeat ? '#E03C31' : '#E6A83A'}" />
+
+              <!-- Wood & Brass Revolver Grip -->
+              <path d="M107 166 Q104 206 112 220 Q120 225 128 220 Q136 206 133 166 Z" fill="url(#rrGripWood)" stroke="#E6A83A" stroke-opacity="0.5" stroke-width="1.6" />
+              <circle cx="120" cy="196" r="4" fill="#E6A83A" opacity="0.75" />
+            </g>
+          </g>
+        </svg>`
+    : `
         <svg class="rr-gun-svg" viewBox="0 0 200 200" aria-label="Revolver cylinder with ${m} chambers">
           <defs>
             <radialGradient id="rrSteel" cx="50%" cy="45%" r="55%">
@@ -374,10 +501,10 @@ function buildCircularArenaHTML(v) {
               <stop offset="100%" stop-color="#141210" />
             </radialGradient>
           </defs>
-          <!-- Rotating barrel / muzzle pointer aimed at active seat -->
+          <!-- Rotating pointer aimed at active seat -->
           <g class="rr-muzzle-grp ${muzzleActive ? 'is-on' : ''}" style="transform: rotate(${muzzleDeg.toFixed(1)}deg); transform-origin: 100px 100px;">
-            <rect x="95" y="4" width="10" height="32" rx="3" fill="${v.step === 'firing' ? '#E03C31' : '#E6A83A'}" />
-            <polygon points="100,0 92,11 108,11" fill="${v.step === 'firing' ? '#FF6B63' : '#F6C76B'}" />
+            <rect x="95" y="4" width="10" height="32" rx="3" fill="#E6A83A" />
+            <polygon points="100,0 92,11 108,11" fill="#F6C76B" />
           </g>
           <!-- Revolver cylinder body -->
           <circle cx="100" cy="100" r="76" fill="url(#rrSteel)" stroke="rgba(230,168,58,0.45)" stroke-width="2.5" />
@@ -388,16 +515,38 @@ function buildCircularArenaHTML(v) {
           <circle cx="100" cy="100" r="17" fill="#0C0B0A" stroke="#E6A83A" stroke-width="2" />
           <text x="100" y="96" text-anchor="middle" fill="#E6A83A" font-family="IBM Plex Mono, monospace" font-weight="700" font-size="11">${cyl?.bulletsLoaded ?? 0}🔫</text>
           <text x="100" y="109" text-anchor="middle" fill="#B7AEA0" font-family="IBM Plex Mono, monospace" font-weight="600" font-size="8">${m} CH</text>
-        </svg>
+        </svg>`;
+
+  // Floating broadcast callout at bottom of arena during live firing so gun stays 100% visible!
+  let firingCalloutHtml = '';
+  if (isFiring) {
+    if (!cyl?.firingActive || firingSubstep === 'ready') {
+      firingCalloutHtml = `<div class="rr-fire-callout is-ready"><b>REVOLVER LOCKED</b><span>Waiting for Host to start clockwise firing (#1 → #${m})</span></div>`;
+    } else if (firingSubstep === 'aiming' && cyl?.nextTarget) {
+      firingCalloutHtml = `<div class="rr-fire-callout is-aim"><b>AIMING AT #${cyl.nextTarget.number} ${esc(cyl.nextTarget.name)}</b><span>Barrel rotating into position…</span></div>`;
+    } else if (firingSubstep === 'result' && latestShot) {
+      firingCalloutHtml =
+        latestShot.outcome === 'live'
+          ? `<div class="rr-fire-callout is-bang"><b>💥 BANG! #${latestShot.playerNumber} ${esc(latestShot.playerName)} ELIMINATED</b><span>Chamber ${esc(latestShot.chamberLabel)} held a LIVE bullet!</span></div>`
+          : `<div class="rr-fire-callout is-click"><b>✓ CLICK! #${latestShot.playerNumber} ${esc(latestShot.playerName)} SURVIVES</b><span>Chamber ${esc(latestShot.chamberLabel)} was BLANK!</span></div>`;
+    }
+  }
+
+  return `
+    <div class="rr-arena ${isFiring ? 'is-firing' : ''} ${isBangBeat ? 'is-bang-shake' : ''}">
+      <div class="rr-table-ring" aria-hidden="true"></div>
+      <div class="rr-gun-hub ${isFiring ? 'is-revolver' : ''}">
+        ${centerHubSvg}
         ${
           v.step === 'modify' && cyl?.secretChangesCount > 0
             ? `<div class="rr-secret-pill">${cyl.secretChangesCount} secret move${cyl.secretChangesCount === 1 ? '' : 's'} hidden</div>`
-            : v.step === 'firing'
-              ? `<div class="rr-secret-pill is-fire">TRUE ALIGNMENT LOCKED</div>`
+            : isFiring
+              ? `<div class="rr-secret-pill is-fire">${cyl?.firingActive ? `AUTO-FIRING · ${cyl.shotsCompleted}/${m}` : 'HOST READY TO FIRE'}</div>`
               : ''
         }
       </div>
       ${seatCards}
+      ${firingCalloutHtml}
     </div>`;
 }
 
@@ -419,8 +568,17 @@ function renderDashboard() {
   let headline = '';
   if (v.step === 'modify' && v.currentPlayer) {
     headline = `#${v.currentPlayer.number} ${v.currentPlayer.name}’S TURN — PEEK, ROTATE, OR MOVE BULLET`;
-  } else if (v.step === 'firing' && cyl?.nextTarget) {
-    headline = `HOST: CLICK TO FIRE AT #${cyl.nextTarget.number} ${cyl.nextTarget.name}`;
+  } else if (v.step === 'firing') {
+    if (!cyl?.firingActive || cyl.firingSubstep === 'ready') {
+      headline = `HOST: PRESS START FIRING TO ROTATE & FIRE CLOCKWISE (#1 → #${cyl?.total ?? 0})`;
+    } else if (cyl.firingSubstep === 'aiming' && cyl.nextTarget) {
+      headline = `REVOLVER ROTATING ONTO #${cyl.nextTarget.number} ${cyl.nextTarget.name}…`;
+    } else if (cyl.latestShot) {
+      headline =
+        cyl.latestShot.outcome === 'live'
+          ? `BANG! CHAMBER ${cyl.latestShot.chamberLabel} ELIMINATED #${cyl.latestShot.playerNumber} ${cyl.latestShot.playerName}`
+          : `CLICK! CHAMBER ${cyl.latestShot.chamberLabel} SPARED #${cyl.latestShot.playerNumber} ${cyl.latestShot.playerName}`;
+    }
   } else if (v.step === 'round_end') {
     headline = `ROUND ${v.round} OVER — WAITING FOR HOST TO LOAD ROUND ${v.nextRound}`;
   }
@@ -475,6 +633,16 @@ function renderDashboard() {
       </div>
     </div>`;
   tickCountdowns(stageEl, skew);
+  // Trigger smooth clockwise CSS rotation of the revolver barrel after mount
+  const revEl = stageEl.querySelector('.rr-revolver-rot');
+  if (revEl && revEl.dataset.targetDeg !== revEl.dataset.startDeg) {
+    const tgt = revEl.dataset.targetDeg;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (revEl.isConnected) revEl.style.transform = `rotate(${tgt}deg)`;
+      });
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -596,47 +764,37 @@ async function handleEvent(ev) {
   if (ev.type === 'firing_started') {
     swapScene('tension');
     sound?.playCylinderSpin?.();
+    renderDashboard();
     showReveal(
       bigReveal({
         tone: 'flame',
         kicker: `ROUND ${ev.round} · MODIFICATIONS LOCKED`,
-        title: 'FIRING SEQUENCE',
-        sub: `Host clicks to fire clockwise starting with #${ev.firstTargetNumber} ${ev.firstTargetName}.`,
-        foot: 'True cylinder alignment is now revealed on screen!',
+        title: 'THE REVOLVER IS LOADED',
+        sub: `Host presses Start Firing — the gun will rotate clockwise from #${ev.firstTargetNumber} ${ev.firstTargetName} and fire automatically!`,
+        foot: 'Eyes on the gun…',
       }),
       { tone: 'flame' },
     );
     await wait(2200);
     return;
   }
+  if (ev.type === 'firing_aim') {
+    swapScene('tension');
+    hideReveal();
+    sound?.playCylinderSpin?.();
+    renderDashboard();
+    return;
+  }
   if (ev.type === 'shot_blank') {
+    hideReveal();
     sound?.playDryClick?.();
     renderDashboard();
-    showReveal(
-      bigReveal({
-        tone: 'mint',
-        kicker: `CHAMBER ${ev.chamberLabel} · #${ev.actorNumber} ${ev.actorName}`,
-        title: 'CLICK — SAFE!',
-        sub: `Chamber ${ev.chamberLabel} was BLANK. #${ev.actorNumber} ${ev.actorName} survives!`,
-      }),
-      { tone: 'mint' },
-    );
-    await wait(1600);
     return;
   }
   if (ev.type === 'shot_live') {
+    hideReveal();
     sound?.playGunshot?.();
     renderDashboard();
-    showReveal(
-      bigReveal({
-        tone: 'flame',
-        kicker: `CHAMBER ${ev.chamberLabel} · #${ev.actorNumber} ${ev.actorName}`,
-        title: 'BANG! ELIMINATED',
-        sub: `Chamber ${ev.chamberLabel} held a LIVE bullet. ${ev.aliveRemaining} survivor${ev.aliveRemaining === 1 ? '' : 's'} remain.`,
-      }),
-      { tone: 'flame', fx: 'shake' },
-    );
-    await wait(2400);
     return;
   }
   if (ev.type === 'round_ended') {

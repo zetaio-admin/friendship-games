@@ -608,20 +608,32 @@
 /* --- Firing Panel -------------------------------------------------------- */
 
 .rr-fire-hero {
-  padding: 20px 16px;
-  border-radius: 12px;
+  padding: 26px 18px;
+  border-radius: 14px;
   background: var(--deck);
   border: 1.5px solid var(--line-flame);
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
 }
 .rr-fire-hero.is-me {
-  background: rgba(224, 60, 49, 0.18);
+  background: rgba(224, 60, 49, 0.2);
   border-color: var(--crimson);
-  box-shadow: 0 0 24px rgba(224, 60, 49, 0.25);
+  box-shadow: 0 0 28px rgba(224, 60, 49, 0.35);
 }
+.rr-fire-hero.is-personal-safe {
+  background: rgba(47, 179, 126, 0.16);
+  border-color: var(--mint);
+  box-shadow: 0 0 24px rgba(47, 179, 126, 0.24);
+}
+.rr-fire-hero.is-personal-safe h2 { color: var(--mint); }
+.rr-fire-hero.is-personal-bang {
+  background: rgba(224, 60, 49, 0.24);
+  border-color: var(--crimson);
+  box-shadow: 0 0 28px rgba(224, 60, 49, 0.4);
+}
+.rr-fire-hero.is-personal-bang h2 { color: var(--crimson); }
 .rr-fire-hero h2 {
   margin: 0;
   font-family: var(--font-display);
@@ -629,57 +641,47 @@
   font-size: 32px;
   text-transform: uppercase;
   color: var(--chalk);
-  line-height: 1;
+  line-height: 1.02;
 }
 .rr-fire-hero p { margin: 0; font-size: 13px; color: var(--tungsten); }
 
-.rr-shot-list {
+/* Tiny non-intrusive notification pill for other players' results */
+.rr-tiny-notif {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.rr-shot-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: 9px;
-  background: var(--deck);
-  border: 1px solid var(--hairline);
-}
-.rr-shot-row.is-live {
-  border-color: var(--line-flame);
-  background: rgba(224, 60, 49, 0.12);
-}
-.rr-shot-row.is-blank {
-  border-color: rgba(47, 179, 126, 0.45);
-}
-.rr-shot-row.is-you { box-shadow: inset 3px 0 0 var(--brass); }
-.rr-shot-ch {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 800;
-  padding: 2px 6px;
-  border-radius: 4px;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
   background: var(--obsidian);
-  color: var(--brass);
+  border: 1px solid var(--hairline-strong);
+  font-size: 11.5px;
+  color: var(--tungsten);
+  align-self: center;
+  max-width: 100%;
 }
-.rr-shot-row b {
-  font-size: 13.5px;
-  color: var(--chalk);
+.rr-tiny-notif.is-live {
+  border-color: rgba(224, 60, 49, 0.48);
+  background: rgba(224, 60, 49, 0.1);
+}
+.rr-tiny-notif.is-blank {
+  border-color: rgba(47, 179, 126, 0.42);
+  background: rgba(47, 179, 126, 0.08);
+}
+.rr-tiny-dot { font-size: 11px; line-height: 1; flex: none; }
+.rr-tiny-msg {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rr-shot-res {
+.rr-tiny-msg b { color: var(--chalk); font-weight: 700; }
+.rr-tiny-ch {
+  margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--brass);
+  flex: none;
 }
-.rr-shot-row.is-live .rr-shot-res { color: var(--crimson); }
-.rr-shot-row.is-blank .rr-shot-res { color: var(--mint); }
 
 /* --- Waiting & Eliminated Panels ----------------------------------------- */
 

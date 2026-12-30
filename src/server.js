@@ -1220,8 +1220,9 @@ export function createAppServer(options = {}) {
     if (!st || room.phase !== 'playing' || st.ended) return;
     // Test-bench rooms with a human seat never auto-resolve player turns on the clock:
     // bots wait their turns, and the human (or host force) drives every step.
-    // Exception: sequential resolution beats (`step === 'resolving'`) always auto-tick.
-    if (room.sandbox && st.step !== 'resolving' && [...room.players.values()].some((p) => !p.bot)) return;
+    // Exception: sequential resolution beats (`step === 'resolving'`) and automated
+    // firing sequences (`step === 'firing'` with active timer) always auto-tick.
+    if (room.sandbox && st.step !== 'resolving' && st.step !== 'firing' && [...room.players.values()].some((p) => !p.bot)) return;
     const t = st.timer;
     if (!t || t.paused || !t.endsAt) return;
     const delay = Math.max(0, t.endsAt - Date.now());

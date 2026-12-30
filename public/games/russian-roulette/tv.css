@@ -169,6 +169,9 @@
   gap: 6px;
   z-index: 4;
 }
+.rr-gun-hub.is-revolver {
+  width: 46%;
+}
 
 .rr-gun-svg {
   width: 100%;
@@ -181,6 +184,101 @@
 .rr-muzzle-grp {
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.rr-revolver-rot {
+  transition: transform 2.1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rr-revolver-svg.is-bang .rr-revolver-recoil {
+  animation: rrRecoilKick 0.42s cubic-bezier(0.18, 0.9, 0.3, 1);
+  transform-origin: 120px 120px;
+}
+.rr-revolver-svg.is-click .rr-revolver-recoil {
+  animation: rrDrySnap 0.25s ease-out;
+  transform-origin: 120px 120px;
+}
+.rr-muzzle-flash {
+  animation: rrFlashPop 0.48s ease-out forwards;
+  transform-origin: 120px 16px;
+}
+.rr-laser {
+  animation: rrLaserPulse 0.45s ease-in-out infinite alternate;
+}
+.rr-arena.is-bang-shake {
+  animation: rrArenaShake 0.45s ease-out;
+}
+
+@keyframes rrRecoilKick {
+  0% { transform: translateY(0) scale(1); }
+  20% { transform: translateY(15px) scale(1.04); }
+  55% { transform: translateY(-4px) scale(1); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes rrDrySnap {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(4px); }
+  100% { transform: translateY(0); }
+}
+@keyframes rrFlashPop {
+  0% { opacity: 1; transform: scale(0.5); }
+  25% { opacity: 1; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+@keyframes rrLaserPulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+@keyframes rrArenaShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-8px, 5px, 0); }
+  38% { transform: translate3d(7px, -6px, 0); }
+  58% { transform: translate3d(-5px, 3px, 0); }
+  78% { transform: translate3d(4px, -2px, 0); }
+}
+
+.rr-fire-callout {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  z-index: 14;
+  min-width: 310px;
+  max-width: 92%;
+  padding: 10px 18px;
+  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  background: rgba(14, 12, 11, 0.94);
+  border: 2px solid rgba(230, 168, 58, 0.65);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+}
+.rr-fire-callout b {
+  font-family: var(--font-display, 'Bricolage Grotesque', sans-serif);
+  font-weight: 800;
+  font-size: 1.08rem;
+  letter-spacing: 0.03em;
+  color: #F4EFE4;
+}
+.rr-fire-callout span {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  color: #C7BEB0;
+}
+.rr-fire-callout.is-aim {
+  border-color: #E03C31;
+  background: rgba(34, 14, 13, 0.94);
+}
+.rr-fire-callout.is-bang {
+  border-color: #FF5A4F;
+  background: rgba(120, 18, 14, 0.96);
+}
+.rr-fire-callout.is-bang b { color: #FFF; }
+.rr-fire-callout.is-click {
+  border-color: #2FB37E;
+  background: rgba(10, 48, 34, 0.95);
+}
+.rr-fire-callout.is-click b { color: #6EE7B7; }
 
 .rr-secret-pill {
   padding: 4px 10px;
