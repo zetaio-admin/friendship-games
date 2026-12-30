@@ -31,6 +31,11 @@ let gameKey = null;
 let briefingDeck = null;
 let exploreDeck = null;
 let exploreOverlayEl = null;
+let libraryOverlayEl = null;
+let spotlightIndex = -1; // preserved across lobby roster updates
+let rosterOpen = false;
+let libraryFilter = 'all'; // 'all' | 'ready' | 'quick' | 'big'
+let libraryQuery = '';
 let landError = '';
 let landName = '';
 let landPhrase = '';
@@ -296,7 +301,7 @@ function wireSocket() {
   socket.on('player:state', (p) => onPlayerState(p));
 }
 
-function closeExploreSheet() {
+function closeExploreSheet({ closeLibrary = false } = {}) {
   if (exploreDeck) {
     try {
       exploreDeck.destroy();
@@ -307,10 +312,20 @@ function closeExploreSheet() {
     exploreOverlayEl.remove();
     exploreOverlayEl = null;
   }
+  if (closeLibrary && libraryOverlayEl) {
+    libraryOverlayEl.remove();
+    libraryOverlayEl = null;
+  }
+}
+
+function closeAllLobbySheets() {
+  closeExploreSheet({ closeLibrary: true });
 }
 
 function leaveToLanding(message, { keepPrefill = false, reconnect = true } = {}) {
-  closeExploreSheet();
+  closeAllLobbySheets();
+  rosterOpen = false;
+  spotlightIndex = -1;
   try {
     teardownGameUi();
   } catch {}
@@ -359,7 +374,7 @@ function onPlayerState(p) {
   clockSkew = p.serverNow - Date.now();
   const seq = ++stateSeq; // only the newest accepted state may finish an async render
   if (p.mode === 'final') {
-    closeExploreSheet();
+    closeAllLobbySheets();
     if (screenKey === 'game' || screenKey === 'briefing') teardownGameUi();
     screenKey = 'final';
     renderFinal();
@@ -370,16 +385,16 @@ function onPlayerState(p) {
     screenKey = 'waiting';
     renderWaiting();
   } else if (p.mode === 'spectator') {
-    closeExploreSheet();
+    closeAllLobbySheets();
     if (screenKey === 'game' || screenKey === 'briefing') teardownGameUi();
     screenKey = 'spectator';
     renderSpectator();
   } else if (p.room?.phase === 'briefing') {
-    closeExploreSheet();
+    closeAllLobbySheets();
     // Pre-game briefing gate: rules on the phone, no draw yet.
     renderBriefing(p, seq);
   } else {
-    closeExploreSheet();
+    closeAllLobbySheets();
     enterGameUi(p, seq);
   }
 }
@@ -471,16 +486,38 @@ function renderLanding() {
 // Session waiting room (between games)
 // ---------------------------------------------------------------------------
 
-function formatPlayersRange(g) {
+function formatPlayersRange(g, compact = false) {
   if (!g) return '';
+  if (compact) {
+    if (g.maxPlayers && Number.isFinite(g.maxPlayers)) return `${g.minPlayers}–${g.maxPlayers}`;
+    return `${g.minPlayers}+`;
+  }
   if (g.playersLabel) return g.playersLabel;
   if (g.maxPlayers && Number.isFinite(g.maxPlayers)) return `${g.minPlayers}–${g.maxPlayers} players`;
   return `${g.minPlayers}+ players`;
 }
 
-function openExploreSheet(game, roomPlayerCount) {
+function formatDurationCompact(g) {
+  return String(g?.durationLabel || '15–30 min').replace(/\s*min\b/i, 'm');
+}
+
+function isQuickGame(g) {
+  const txt = String(g?.durationLabel || '');
+  const nums = txt.match(/\d+/g)?.map(Number) || [];
+  if (!nums.length) return false;
+  return nums[0] <= 20 || Math.max(...nums) <= 30;
+}
+
+function initialsOf(name) {
+  const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function openExploreSheet(game, roomPlayerCount, { fromLibrary = false } = {}) {
   if (!game) return;
-  closeExploreSheet();
+  closeExploreSheet({ closeLibrary: false });
   const details = gameExploreDetails(game.id);
   const title = tGame(game.id, 'title', game.title);
   const rangeTxt = formatPlayersRange(game);
@@ -496,7 +533,8 @@ function openExploreSheet(game, roomPlayerCount) {
     <div class="explore-sheet" role="dialog" aria-modal="true" aria-label="${esc(title)} — How to play" style="--g-accent:${esc(accent)}">
       <header class="explore-sheet-head">
         <div class="explore-sheet-title">
-          <span class="explore-ico"><img src="/icons/games/${esc(game.id)}.svg" alt="" width="28" height="28"></span>
+          ${fromLibrary ? '<button type="button" class="explore-back-btn" id="explore-back-btn" aria-label="Back to Game Library">←</button>' : ''}
+          <span class="explore-ico"><img src="/icons/games/${esc(game.id)}.svg" alt="" width="26" height="26"></span>
           <div>
             <h2>${esc(title)}</h2>
             <div class="explore-sheet-meta">
@@ -540,9 +578,14 @@ function openExploreSheet(game, roomPlayerCount) {
   }
 
   overlay.addEventListener('click', (e) => {
+    if (e.target.closest('#explore-back-btn')) {
+      sound.playTap?.();
+      closeExploreSheet({ closeLibrary: false });
+      return;
+    }
     if (e.target === overlay || e.target.closest('#explore-close-btn')) {
       sound.playTap?.();
-      closeExploreSheet();
+      closeExploreSheet({ closeLibrary: !fromLibrary || !!e.target.closest('#explore-close-btn') });
     }
   });
 
@@ -580,25 +623,159 @@ function openExploreSheet(game, roomPlayerCount) {
   }
 }
 
+function openLibraryDrawer(games, roomPlayerCount) {
+  if (!games || !games.length) return;
+  if (libraryOverlayEl) libraryOverlayEl.remove();
+
+  const overlay = document.createElement('div');
+  overlay.className = 'library-sheet-overlay';
+  overlay.id = 'library-sheet-overlay';
+
+  const renderDrawer = () => {
+    const q = libraryQuery.trim().toLowerCase();
+    const filtered = games.filter((g) => {
+      if (libraryFilter === 'ready' && roomPlayerCount < (g.minPlayers || 2)) return false;
+      if (libraryFilter === 'quick' && !isQuickGame(g)) return false;
+      if (libraryFilter === 'big' && (g.minPlayers || 2) < 6 && (!g.maxPlayers || g.maxPlayers < 8)) return false;
+      if (q) {
+        const hay = `${g.title} ${tGame(g.id, 'title', g.title)} ${g.tagline || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const readyCount = games.filter((g) => roomPlayerCount >= (g.minPlayers || 2)).length;
+    const showSearch = games.length >= 12;
+
+    const tilesHtml = filtered.length
+      ? filtered
+          .map((g) => {
+            const ready = roomPlayerCount >= (g.minPlayers || 2);
+            const accent = g.accent || '#E6A83A';
+            return `<button type="button" class="lib-tile ${ready ? 'is-ready' : ''}" data-explore-game="${esc(g.id)}" style="--g-accent:${esc(accent)}">
+              <div class="lib-tile-top">
+                <span class="lib-tile-ico"><img src="/icons/games/${esc(g.id)}.svg" alt="" width="24" height="24"></span>
+                ${ready ? '<span class="lib-ready-dot" title="Ready for this room size" aria-label="Ready now"></span>' : ''}
+              </div>
+              <b class="lib-tile-title">${esc(tGame(g.id, 'title', g.title))}</b>
+              <span class="lib-tile-meta">${esc(formatPlayersRange(g, true))} · ${esc(formatDurationCompact(g))}</span>
+            </button>`;
+          })
+          .join('')
+      : `<div class="lib-empty">No games match this filter right now.</div>`;
+
+    overlay.innerHTML = `
+      <div class="library-sheet" role="dialog" aria-modal="true" aria-label="Game Library">
+        <header class="lib-head">
+          <div>
+            <span class="explore-kicker">GAME LIBRARY</span>
+            <h2>Explore all ${games.length} games</h2>
+          </div>
+          <div class="lib-head-r">
+            <button type="button" class="lib-surprise-btn" id="lib-surprise-btn">🎲 Surprise me</button>
+            <button type="button" class="explore-close-btn" id="lib-close-btn" aria-label="Close">✕</button>
+          </div>
+        </header>
+        <div class="lib-filters" role="tablist" aria-label="Filter games">
+          <button type="button" class="lib-chip ${libraryFilter === 'all' ? 'is-on' : ''}" data-lib-filter="all">All (${games.length})</button>
+          <button type="button" class="lib-chip ${libraryFilter === 'ready' ? 'is-on' : ''}" data-lib-filter="ready">Ready for ${roomPlayerCount} (${readyCount})</button>
+          <button type="button" class="lib-chip ${libraryFilter === 'quick' ? 'is-on' : ''}" data-lib-filter="quick">Quick</button>
+          <button type="button" class="lib-chip ${libraryFilter === 'big' ? 'is-on' : ''}" data-lib-filter="big">Big Table (6+)</button>
+        </div>
+        ${
+          showSearch
+            ? `<div class="lib-search-wrap"><input type="search" id="lib-search-input" class="lib-search" placeholder="Search ${games.length} games…" value="${esc(libraryQuery)}" aria-label="Search games"></div>`
+            : ''
+        }
+        <div class="lib-body">
+          <div class="lib-grid">${tilesHtml}</div>
+        </div>
+      </div>`;
+
+    overlay.querySelectorAll('[data-lib-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sound.playTap?.();
+        libraryFilter = btn.dataset.libFilter || 'all';
+        renderDrawer();
+      });
+    });
+
+    const searchInput = overlay.querySelector('#lib-search-input');
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        libraryQuery = searchInput.value;
+        renderDrawer();
+        const nextInp = overlay.querySelector('#lib-search-input');
+        if (nextInp) {
+          nextInp.focus();
+          nextInp.setSelectionRange(nextInp.value.length, nextInp.value.length);
+        }
+      });
+    }
+
+    overlay.querySelector('#lib-surprise-btn')?.addEventListener('click', () => {
+      const pool = games.filter((g) => roomPlayerCount >= (g.minPlayers || 2));
+      const pickList = pool.length ? pool : games;
+      const pick = pickList[Math.floor(Math.random() * pickList.length)];
+      if (!pick) return;
+      sound.playTap?.();
+      openExploreSheet(pick, roomPlayerCount, { fromLibrary: true });
+    });
+
+    overlay.querySelectorAll('[data-explore-game]').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        const g = games.find((x) => x.id === tile.dataset.exploreGame);
+        if (!g) return;
+        sound.playTap?.();
+        openExploreSheet(g, roomPlayerCount, { fromLibrary: true });
+      });
+    });
+  };
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target.closest('#lib-close-btn')) {
+      sound.playTap?.();
+      closeAllLobbySheets();
+    }
+  });
+
+  document.body.appendChild(overlay);
+  libraryOverlayEl = overlay;
+  renderDrawer();
+}
+
+function pickInitialSpotlightIndex(games, roomPlayerCount) {
+  if (!games.length) return 0;
+  const readyIdxs = games
+    .map((g, i) => (roomPlayerCount >= (g.minPlayers || 2) ? i : -1))
+    .filter((i) => i >= 0);
+  if (readyIdxs.length) return readyIdxs[Math.floor(Math.random() * readyIdxs.length)];
+  return 0;
+}
+
 function renderWaiting() {
   document.body.dataset.screen = 'session';
   const p = payload;
   const s = p.session;
   const you = p.you;
   const games = Array.isArray(p.games) ? p.games : [];
-  const n = s.memberCount ?? (s.members || []).length;
+  const members = Array.isArray(s.members) ? s.members : [];
+  const n = s.memberCount ?? members.length;
   const savedPhrase = String(you.winningPhrase || '').trim();
   const mustSetPhrase = !savedPhrase;
 
   // Keep the mobile keyboard & draft intact while the player is typing a phrase.
   const existingInput = document.getElementById('waiting-phrase-input');
   if ((editingPhrase || mustSetPhrase) && existingInput && document.activeElement === existingInput) {
-    const sub = app.querySelector('.waiting-sub');
-    if (sub) {
-      sub.textContent = `${n} player${n === 1 ? '' : 's'} in the room · Waiting for the host to pick a game.`;
-    }
+    const countEl = app.querySelector('#gr-room-count');
+    if (countEl) countEl.textContent = `${n} in the room`;
     return;
   }
+
+  if (games.length && (spotlightIndex < 0 || spotlightIndex >= games.length)) {
+    spotlightIndex = pickInitialSpotlightIndex(games, n);
+  }
+  const spotGame = games.length ? games[spotlightIndex] : null;
+  const spotReady = spotGame ? n >= (spotGame.minPlayers || 2) : false;
 
   const showEditor = editingPhrase || mustSetPhrase;
   const draftVal = showEditor ? (phraseDraft || savedPhrase) : savedPhrase;
@@ -633,37 +810,65 @@ function renderWaiting() {
         </div>`
       : '';
 
-  const exploreCardsHTML = games.length
-    ? `<section class="explore-games" aria-label="Explore games">
-        <div class="explore-head">
-          <div>
-            <span class="explore-kicker">EXPLORE GAMES</span>
-            <h2>Browse the lineup while you wait</h2>
-          </div>
-          <span class="explore-count">${games.length} games</span>
-        </div>
-        <div class="explore-grid">
-          ${games
-            .map((g) => {
-              const details = gameExploreDetails(g.id);
-              const intro = details?.intro || tGame(g.id, 'tagline', g.tagline || '');
-              const rangeTxt = formatPlayersRange(g);
-              const readyNow = n >= (g.minPlayers || 2);
-              const accent = g.accent || '#E6A83A';
-              return `<button type="button" class="explore-game-card ${readyNow ? 'is-ready' : ''}" data-explore-game="${esc(g.id)}" style="--g-accent:${esc(accent)}">
-                <span class="explore-ico"><img src="/icons/games/${esc(g.id)}.svg" alt="" width="30" height="30"></span>
-                <div class="explore-info">
-                  <div class="explore-top-row">
-                    <b>${esc(tGame(g.id, 'title', g.title))}</b>
-                    <span class="explore-players">${esc(rangeTxt)}</span>
-                  </div>
-                  <p>${esc(intro)}</p>
-                </div>
-                <span class="explore-chev" aria-hidden="true">›</span>
-              </button>`;
-            })
+  // Live Green Room avatar cluster (max 6 visible chips + "+N" badge; tap to peek seated names)
+  const maxChips = window.innerWidth <= 340 ? 5 : 6;
+  const shownMembers = members.slice(0, maxChips);
+  const extraCount = Math.max(0, n - shownMembers.length);
+  const seatsClusterHTML = members.length
+    ? `<button type="button" class="gr-seats-btn" id="gr-seats-toggle" aria-expanded="${rosterOpen ? 'true' : 'false'}">
+        <span class="gr-avatars" aria-hidden="true">
+          ${shownMembers
+            .map(
+              (m) =>
+                `<span class="gr-av ${m.isYou ? 'is-you' : ''}" title="${esc(m.name)}">${esc(initialsOf(m.name))}</span>`,
+            )
             .join('')}
+          ${extraCount > 0 ? `<span class="gr-av is-more">+${extraCount}</span>` : ''}
+        </span>
+        <span class="gr-seats-label" id="gr-room-count">${n} in the room</span>
+      </button>
+      ${
+        rosterOpen
+          ? `<div class="gr-roster-pop" role="status">${members
+              .map((m) => `<span class="gr-roster-chip ${m.isYou ? 'is-you' : ''}">${esc(m.name)}${m.isYou ? ' (you)' : ''}</span>`)
+              .join('')}</div>`
+          : ''
+      }`
+    : `<p class="waiting-sub" id="gr-room-count">${n} in the room</p>`;
+
+  // Single tactile Interactive Game Spotlight Card + scalable Library Door (works identically for 8 or 40+ games!)
+  const miniIcons = games
+    .slice(0, 3)
+    .map((g) => `<span class="gr-mini-ico" style="--g-accent:${esc(g.accent || '#E6A83A')}"><img src="/icons/games/${esc(g.id)}.svg" alt="" width="14" height="14"></span>`)
+    .join('');
+
+  const spotlightHTML = spotGame
+    ? `<section class="gr-discover" aria-label="Game Spotlight">
+        <div class="gr-spotlight" id="gr-spotlight-card" style="--g-accent:${esc(spotGame.accent || '#E6A83A')}">
+          <div class="gr-spot-top">
+            <span class="gr-spot-kicker">GAME SPOTLIGHT</span>
+            <span class="gr-spot-badges">
+              <span class="gr-spot-pill ${spotReady ? 'is-ready' : ''}">${spotReady ? 'READY NOW' : `NEEDS ${spotGame.minPlayers}+`}</span>
+              <span class="gr-spot-idx">${spotlightIndex + 1} / ${games.length}</span>
+            </span>
+          </div>
+          <div class="gr-spot-face">
+            <span class="gr-spot-ico"><img src="/icons/games/${esc(spotGame.id)}.svg" alt="" width="30" height="30"></span>
+            <div class="gr-spot-info">
+              <h2>${esc(tGame(spotGame.id, 'title', spotGame.title))}</h2>
+              <span class="gr-spot-spec">${esc(formatPlayersRange(spotGame))} · ${esc(spotGame.durationLabel || '15–30 min')}</span>
+            </div>
+          </div>
+          <div class="gr-spot-actions">
+            <button type="button" class="btn primary small gr-spot-play" data-explore-game="${esc(spotGame.id)}">How to Play</button>
+            <button type="button" class="btn ghost small gr-spot-next" id="gr-spot-next" aria-label="Next game">↻ Next</button>
+          </div>
         </div>
+        <button type="button" class="gr-library-btn" id="gr-open-library">
+          <span class="gr-mini-stack" aria-hidden="true">${miniIcons}</span>
+          <span class="gr-lib-label">Explore all ${games.length} games</span>
+          <span class="gr-lib-chev" aria-hidden="true">›</span>
+        </button>
       </section>`
     : '';
 
@@ -675,27 +880,71 @@ function renderWaiting() {
       </header>
       <main class="lobby-main waiting-main">
         ${mismatchBannerHTML}
-        <div class="waiting-hero">
+        <div class="waiting-hero gr-presence">
           <span class="waiting-status"><i class="pulse-dot" aria-hidden="true"></i>${p.tournament?.status === 'active' ? `${esc(p.tournament.stageLabel)} · between heats` : 'Waiting for the host'}</span>
           <h1>You’re in, ${esc(you.name)}</h1>
-          <p class="waiting-sub">${n} player${n === 1 ? '' : 's'} in the room · Waiting for the host to pick a game.</p>
+          ${seatsClusterHTML}
         </div>
         ${renderTournamentPhoneBanner(p.tournament, p.tournamentYou)}
         ${phraseCardHTML}
-        ${exploreCardsHTML}
+        ${spotlightHTML}
         <button class="btn ghost subtle waiting-leave" id="leave-btn" type="button">Leave session</button>
       </main>
     </div>`;
   syncSoundButtons();
   refreshThemeUi();
 
-  app.querySelectorAll('[data-explore-game]').forEach((card) => {
-    card.addEventListener('click', () => {
-      const id = card.dataset.exploreGame;
+  document.getElementById('gr-seats-toggle')?.addEventListener('click', () => {
+    sound.playTap?.();
+    rosterOpen = !rosterOpen;
+    renderWaiting();
+  });
+
+  const stepSpotlight = (delta) => {
+    if (!games.length) return;
+    sound.playTap?.();
+    spotlightIndex = (spotlightIndex + delta + games.length) % games.length;
+    renderWaiting();
+    const card = document.getElementById('gr-spotlight-card');
+    if (card) {
+      card.classList.remove('is-dealt');
+      void card.offsetWidth;
+      card.classList.add('is-dealt');
+    }
+  };
+
+  document.getElementById('gr-spot-next')?.addEventListener('click', () => stepSpotlight(1));
+  document.getElementById('gr-open-library')?.addEventListener('click', () => {
+    sound.playTap?.();
+    openLibraryDrawer(games, n);
+  });
+
+  // Swipe left/right on the Spotlight card to deal next/prev game
+  const spotEl = document.getElementById('gr-spotlight-card');
+  if (spotEl && games.length > 1) {
+    let sx = null;
+    spotEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length === 1) sx = e.touches[0].clientX;
+      },
+      { passive: true },
+    );
+    spotEl.addEventListener('touchend', (e) => {
+      if (sx === null || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - sx;
+      sx = null;
+      if (Math.abs(dx) >= 44) stepSpotlight(dx < 0 ? 1 : -1);
+    });
+  }
+
+  app.querySelectorAll('[data-explore-game]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.exploreGame;
       const g = games.find((x) => x.id === id);
       if (!g) return;
       sound.playTap?.();
-      openExploreSheet(g, n);
+      openExploreSheet(g, n, { fromLibrary: false });
     });
   });
 

@@ -15,7 +15,10 @@ test('phone/tv/host/flashcards frontend modules have no undeclared variable bugs
   assert.match(phoneSrc, /p\.session\?\.code \|\| code/, 'renderBriefing must display session.code, not ephemeral room.code');
   assert.match(phoneSrc, /switch-room-btn/, 'phone.js must offer a 1-tap room switch when scanning a different session QR');
   assert.match(phoneSrc, /params\.get\('code'\)/, 'phone.js must read ?code= from Slack/direct join links');
-  assert.match(phoneSrc, /data-explore-game/, 'lobby must render Explore Games cards for all games');
+  assert.match(phoneSrc, /gr-spotlight-card/, 'lobby must render single tactile Game Spotlight card');
+  assert.match(phoneSrc, /gr-open-library/, 'lobby must render scalable Game Library trigger for 40+ games');
+  assert.match(phoneSrc, /gr-seats-toggle/, 'lobby must render live Green Room avatar presence cluster');
+  assert.match(phoneSrc, /data-explore-game/, 'Spotlight and Library must open game flashcards via data-explore-game');
   assert.match(phoneSrc, /explore-toggle-rules/, 'Explore Games preview sheet must include Read all the rules button');
   assert.match(phoneSrc, /final-join-another-btn/, 'renderFinal must offer a Join another room button');
   assert.match(phoneSrc, /clearAuthToken\('player'\)/, 'leaveToLanding must clear stale sessionStorage player token');
