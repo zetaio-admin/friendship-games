@@ -19,16 +19,25 @@ import {
 const RESEND_BASE = 'https://api.resend.com';
 const BATCH_SIZE = 50;
 
+export function isEmailCampaignsEnabled(env = process.env) {
+  const raw = String(env?.EMAIL_CAMPAIGNS_ENABLED || '').trim().toLowerCase();
+  return raw === 'true' || raw === '1' || raw === 'yes' || raw === 'on';
+}
+
 export function resendConfig(env = process.env) {
   const apiKey = String(env.RESEND_API_KEY || '').trim();
   const from = String(env.EMAIL_FROM || '').trim();
+  const campaignFrom = String(env.CAMPAIGN_EMAIL_FROM || '').trim() || from;
   const replyTo = String(env.REPLY_TO || 'hello@whisoo.com').trim();
   const audienceId = String(env.RESEND_AUDIENCE_ID || '').trim();
+  const campaignsEnabled = isEmailCampaignsEnabled(env);
   return {
     apiKey,
     from,
+    campaignFrom,
     replyTo,
     audienceId,
+    campaignsEnabled,
     configured: !!(apiKey && from),
     audienceConfigured: !!(apiKey && audienceId),
   };
@@ -308,7 +317,7 @@ export async function sendCampaign({
       const rendered = renderTemplate({ templateId, vars, unsubUrl, hostBaseUrl: base, marketingUrl, gameCount });
       if (!sampleSubject) sampleSubject = rendered.subject;
       const msg = {
-        from: cfg.from,
+        from: cfg.campaignFrom,
         to: [r.email],
         reply_to: cfg.replyTo,
         subject: rendered.subject,

@@ -69,6 +69,7 @@ import {
 } from './leads.js';
 import {
   CAMPAIGN_TEMPLATES,
+  isEmailCampaignsEnabled,
   resendConfig,
   sendResendEmail,
   syncResendContact,
@@ -458,10 +459,18 @@ export function createAppServer(options = {}) {
   }
 
   async function runLifecycleEmailSweep(now = Date.now()) {
-    // Never auto-send lifecycle reminders from staging/sandbox environments.
+    // Never auto-send lifecycle reminders from staging/sandbox OR while campaigns are paused.
     const curAppEnv = String(env.APP_ENV || 'production').trim().toLowerCase();
-    if (curAppEnv === 'staging' || curAppEnv === 'sandbox') {
-      return { day1Sent: 0, midRescueSent: 0, remindersSent: 0, followupsSent: 0, winbackSent: 0, budgetSkipped: 0 };
+    if (curAppEnv === 'staging' || curAppEnv === 'sandbox' || !isEmailCampaignsEnabled(env)) {
+      return {
+        day1Sent: 0,
+        midRescueSent: 0,
+        remindersSent: 0,
+        followupsSent: 0,
+        winbackSent: 0,
+        budgetSkipped: 0,
+        paused: !isEmailCampaignsEnabled(env),
+      };
     }
     let day1Sent = 0;
     let midRescueSent = 0;
@@ -2871,7 +2880,9 @@ export function createAppServer(options = {}) {
       resendStatus: {
         configured: rCfg.configured,
         audienceConfigured: rCfg.audienceConfigured,
+        campaignsEnabled: rCfg.campaignsEnabled,
         from: rCfg.from || '',
+        campaignFrom: rCfg.campaignFrom || '',
       },
       stats: {
         users: humans.length,
@@ -5060,6 +5071,14 @@ export function createAppServer(options = {}) {
         res.status(403).json({
           ok: false,
           error: 'Bulk email campaigns are disabled on staging. Switch recipient segment to "Test email" only.',
+        });
+        return;
+      }
+      if (!isEmailCampaignsEnabled(env)) {
+        res.status(403).json({
+          ok: false,
+          error:
+            'Email campaigns are currently paused (EMAIL_CAMPAIGNS_ENABLED is off). Set EMAIL_CAMPAIGNS_ENABLED=true and a warmed CAMPAIGN_EMAIL_FROM once your sending mailboxes are ready.',
         });
         return;
       }

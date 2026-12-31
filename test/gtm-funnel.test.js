@@ -50,6 +50,7 @@ async function startEnv({ store = new MemoryStore(), extraEnv = {}, fetchImpl, s
       PRICING_ENABLED: 'true',
       RESEND_API_KEY: 're_test_gtm',
       EMAIL_FROM: 'Whisoo <hello@mail.whisoo.com>',
+      EMAIL_CAMPAIGNS_ENABLED: 'true',
       REPLY_TO: 'hello@whisoo.com',
       PUBLIC_URL: 'https://play.whisoo.com',
       MARKETING_URL: 'https://whisoo.com',

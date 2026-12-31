@@ -43,6 +43,7 @@ async function startEnv({ store = new MemoryStore(), extraEnv = {}, fetchImpl, s
     resolveMx: serverOpts.resolveMx || okMxResolver,
     env: {
       ...process.env,
+      EMAIL_CAMPAIGNS_ENABLED: 'true',
       RESEND_API_KEY: 're_test_key',
       EMAIL_FROM: 'Whisoo <passes@whisoo.com>',
       PUBLIC_URL: 'https://play.whisoo.com',

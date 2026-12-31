@@ -1307,6 +1307,7 @@ function renderCampaignsPanel(d) {
           <span class="muted small">Transactional templates, marketing broadcasts &amp; Resend Audience sync</span>
         </div>
         <div class="label-row">
+          <span class="pill ${rs.campaignsEnabled ? 'live' : 'gold'}">${rs.campaignsEnabled ? 'Campaigns active' : 'Campaigns paused'}</span>
           <span class="pill ${rs.configured ? 'live' : 'red'}">${rs.configured ? `Resend ready` : 'RESEND_API_KEY not set'}</span>
           ${
             rs.audienceConfigured
@@ -1316,6 +1317,11 @@ function renderCampaignsPanel(d) {
         </div>
       </div>
 
+      ${
+        !rs.campaignsEnabled
+          ? `<div class="hint" style="margin:0 0 12px;padding:10px 12px;border-radius:8px;border:1px solid rgba(230,168,58,0.35);background:rgba(230,168,58,0.08);color:var(--chalk,#F4EFE4)"><b>Email campaigns &amp; automated lifecycle sweeps are paused</b> (<code>EMAIL_CAMPAIGNS_ENABLED=false</code>) so marketing blasts never send from <code>whisoo.com</code> while your dedicated sending mailboxes warm up. Transactional Free Host Pass and paid receipt emails still deliver normally.</div>`
+          : ''
+      }
       <form id="campaign-form" class="camp-form" autocomplete="off">
         <div class="setup-row">
           <label class="field">Template
@@ -1358,12 +1364,14 @@ function renderCampaignsPanel(d) {
           <button type="button" class="btn ghost small" id="camp-preview-btn">Preview email</button>
           ${
             isMarketing
-              ? `<button type="submit" class="btn primary small" id="camp-send-btn" ${campaignForm.sending ? 'disabled' : ''}>${
-                  campaignForm.sending
-                    ? 'Sending via Resend…'
-                    : campaignForm.segment === 'test'
-                      ? 'Send Test Email'
-                      : 'Send Campaign via Resend'
+              ? `<button type="submit" class="btn primary small" id="camp-send-btn" ${campaignForm.sending || !rs.campaignsEnabled ? 'disabled' : ''}>${
+                  !rs.campaignsEnabled
+                    ? 'Campaigns Paused'
+                    : campaignForm.sending
+                      ? 'Sending via Resend…'
+                      : campaignForm.segment === 'test'
+                        ? 'Send Test Email'
+                        : 'Send Campaign via Resend'
                 }</button>`
               : ''
           }

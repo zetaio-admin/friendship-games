@@ -128,6 +128,8 @@ test('Admin Campaigns preview, Resend Batch send, and automatic Resend Audience 
       ...process.env,
       RESEND_API_KEY: 're_test_key',
       EMAIL_FROM: 'Whisoo <hello@whisoo.com>',
+      EMAIL_CAMPAIGNS_ENABLED: 'true',
+      CAMPAIGN_EMAIL_FROM: 'Whisoo <hello@trywhisoo.com>',
       RESEND_AUDIENCE_ID: 'aud_whisoo_123',
       PUBLIC_URL: 'https://play.whisoo.com',
       MARKETING_URL: 'https://whisoo.com',
@@ -189,6 +191,7 @@ test('Admin Campaigns preview, Resend Batch send, and automatic Resend Audience 
     const batchCall = mock.calls.find((c) => c.url.endsWith('/emails/batch'));
     assert.ok(batchCall, 'must dispatch via Resend /emails/batch');
     assert.equal(batchCall.body.length, 1);
+    assert.equal(batchCall.body[0].from, 'Whisoo <hello@trywhisoo.com>');
     assert.deepEqual(batchCall.body[0].to, ['fan1@legit.org']);
     assert.equal(batchCall.body[0].reply_to, 'hello@whisoo.com');
     assert.ok(batchCall.body[0].headers['List-Unsubscribe']);
@@ -218,6 +221,67 @@ test('Admin Campaigns preview, Resend Batch send, and automatic Resend Audience 
     const syncRes = await req(url, '/api/admin/campaigns/sync-audience', { cookie: login.cookie, body: {} });
     assert.equal(syncRes.status, 200);
     assert.equal(syncRes.json.synced, 1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Email campaigns and automated lifecycle sweeps are PAUSED by default while transactional trial pass emails still send', async () => {
+  const mock = makeMockResend();
+  const store = new MemoryStore();
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.EMAIL_CAMPAIGNS_ENABLED;
+  const srv = createAppServer({
+    store,
+    quiet: true,
+    disableLifecycleTimer: true,
+    fetchImpl: mock.fetchImpl,
+    resolveMx: async () => [{ exchange: 'mx.legit.org', priority: 10 }],
+    env: {
+      ...cleanEnv,
+      RESEND_API_KEY: 're_test_key',
+      EMAIL_FROM: 'Whisoo <hello@whisoo.com>',
+      PUBLIC_URL: 'https://play.whisoo.com',
+      MARKETING_URL: 'https://whisoo.com',
+    },
+    trialIpMax: 10,
+    trialSubnetMax: 10,
+    trialFpMax: 10,
+  });
+  await new Promise((r) => srv.httpServer.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${srv.httpServer.address().port}`;
+
+  try {
+    // 1) Transactional Free Host Pass STILL delivers cleanly
+    const claim = await req(url, '/api/trial/claim', {
+      body: { email: 'paused-test@gmail.com', marketingOptIn: true, deviceId: 'dev_pause_0001' },
+    });
+    assert.equal(claim.status, 200);
+    const sentAfterClaim = mock.calls.filter((c) => c.url.endsWith('/emails')).length;
+    assert.equal(sentAfterClaim, 1);
+
+    // 2) Automated lifecycle sweep is paused by default (0 emails sent)
+    const sweep = await srv.runLifecycleEmailSweep(Date.now() + 26 * 3600 * 1000);
+    assert.equal(sweep.paused, true);
+    assert.equal(sweep.day1Sent, 0);
+    assert.equal(sweep.remindersSent, 0);
+    assert.equal(mock.calls.filter((c) => c.url.endsWith('/emails')).length, sentAfterClaim);
+
+    // 3) Admin bulk campaign send is blocked with 403 while paused
+    const login = await req(url, '/api/admin/login', { body: { key: ADMIN_KEY } });
+    assert.equal(login.status, 200);
+    const sendRes = await req(url, '/api/admin/campaigns/send', {
+      cookie: login.cookie,
+      body: { templateId: 'new-game', segment: 'opted_in', vars: { subject: 'Should not send' } },
+    });
+    assert.equal(sendRes.status, 403);
+    assert.match(sendRes.json.error, /paused/i);
+    assert.equal(mock.calls.filter((c) => c.url.endsWith('/emails/batch')).length, 0);
+
+    // 4) Admin overview reflects paused state
+    const ov = await req(url, '/api/admin/overview', { method: 'GET', cookie: login.cookie });
+    assert.equal(ov.status, 200);
+    assert.equal(ov.json.resendStatus.campaignsEnabled, false);
   } finally {
     await srv.close();
   }
