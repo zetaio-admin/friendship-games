@@ -30,7 +30,7 @@ const EXPECTED_COMPARISON = [
   '/vs/browser-party-games',
 ];
 const EXPECTED_USE_CASES = [
-  '/for/devils-plan-game-night',
+  '/for/mind-game-night',
   '/for/large-groups',
   '/for/team-offsites',
   '/for/college-dorm-events',
@@ -93,6 +93,8 @@ test('public/llms.txt is a complete, factual brief with every canonical page URL
   for (const p of EXPECTED_ALL_PATHS) {
     assert.ok(llms.includes(`${SITE}${p}`), `llms.txt must link ${SITE}${p}`);
   }
+  // Trademark hygiene across llms.txt (zero third-party TV show trademarks)
+  assert.equal(/Devil[’']s Plan|The Traitors|Squid Game/i.test(llms), false, 'llms.txt must not reference third-party TV show trademarks');
 });
 
 test('public/sitemap.xml lists every canonical URL with a valid lastmod and mapped file', () => {
@@ -211,7 +213,8 @@ for (const pagePath of EXPECTED_ALL_PATHS) {
       assert.equal(game['@id'], `${SITE}${pagePath}#game`);
     }
 
-    // Play-free CTA + internal links + stylesheet/theme wiring.
+    // Play-free CTA + internal links + stylesheet/theme wiring + trademark hygiene.
+    assert.equal(/Devil[’']s Plan|The Traitors|Squid Game/i.test(html), false, `${pagePath} must not reference third-party TV show trademarks`);
     assert.ok(html.includes('href="/?trial=1"'), 'page needs a play-free CTA');
     assert.ok(html.includes('href="/#pricing"') || html.includes('href="/?plan=team#pricing"'));
     assert.ok(html.includes('/css/seo-pages.css'));

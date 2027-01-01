@@ -59,7 +59,7 @@ const SHORT_NAMES = {
   '/vs/kahoot': 'Whisoo vs Kahoot!',
   '/vs/blood-on-the-clocktower': 'Whisoo vs Blood on the Clocktower',
   '/vs/browser-party-games': 'Browser party games compared',
-  '/for/devils-plan-game-night': 'TV mind-game night at home',
+  '/for/mind-game-night': 'TV mind-game night at home',
   '/for/large-groups': 'Large groups (15–40 players)',
   '/for/team-offsites': 'Team offsites & company socials',
   '/for/college-dorm-events': 'College & dorm events',
@@ -549,7 +549,7 @@ const PRIORITY = {
   '/vs/kahoot': ['monthly', '0.9'],
   '/vs/blood-on-the-clocktower': ['monthly', '0.9'],
   '/vs/browser-party-games': ['monthly', '0.8'],
-  '/for/devils-plan-game-night': ['monthly', '0.9'],
+  '/for/mind-game-night': ['monthly', '0.9'],
   '/for/large-groups': ['monthly', '0.9'],
   '/for/team-offsites': ['monthly', '0.9'],
   '/for/college-dorm-events': ['monthly', '0.8'],
@@ -643,7 +643,7 @@ Only the host pays; guests always play free. Prices are in USD; VAT is shown at 
 
 ## Use cases
 
-- [Devil's Plan–style game night at home](https://whisoo.com/for/devils-plan-game-night) — DIY vs TV-automated guide for running The Virus Game, Time Auction and Gem Black Market with 7–40 friends.
+- [TV-style mind-game night at home](https://whisoo.com/for/mind-game-night) — DIY vs TV-automated guide for running The Virus Game, Time Auction and Gem Black Market with 7–40 friends.
 - [Party games for large groups](https://whisoo.com/for/large-groups) — playlists and Tournament Batches math for 15, 20, 30 and 40 players on one TV.
 - [Team offsites and company socials](https://whisoo.com/for/team-offsites) — the $69 Team & Offsite Pass, 60-minute Run-of-Show, PDF receipt and zero-install setup for 20–40 coworkers.
 - [College dorm and campus events](https://whisoo.com/for/college-dorm-events) — RA floor program playbook, free classics and the $19.99 Big Party / $99 90-day Campus Season passes.

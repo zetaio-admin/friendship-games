@@ -62,7 +62,10 @@ test('all 7 locale modules include every required UI key and all 7 games', () =>
 });
 
 test('Google Workspace Marketplace Store Listing i18n file has all 7 languages within field limits', () => {
-  const md = fs.readFileSync(path.join(ROOT, 'docs', 'GOOGLE-MEET-STORE-LISTING-I18N.md'), 'utf8');
+  const md = fs.readFileSync(
+    path.join(ROOT, 'docs', 'marketplaces', 'google-meet', 'GOOGLE-MEET-STORE-LISTING-I18N.md'),
+    'utf8',
+  );
   const sections = [...md.matchAll(
     /## \d+\. ([^\n]+)[\s\S]*?### Application name\n```text\n([^\n]+)\n```[\s\S]*?### Short description\n```text\n([^\n]+)\n```[\s\S]*?### Detailed description\n```text\n([\s\S]*?)\n```/g,
   )];

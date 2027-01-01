@@ -37,15 +37,16 @@
 
 ---
 
-## 3. SEO & AI-Search Pillar Content Expansion
-- **Status:** Core technical SEO live on `main` (`canonical`, JSON-LD `WebApplication` + `FAQPage`, `/robots.txt`, `/sitemap.xml`); pillar-content expansion lives on **`feat/seo-ai-search-pillars`**.
-- **File / Branch Residence:**
-  - Strategy playbook: `docs/gtm/11-seo-and-ai-search-playbook.md`
-  - Implementation branch: **`feat/seo-ai-search-pillars`**
-  - Sitemap & landing: `public/sitemap.xml`, `public/marketing.html`, `src/server.js`
+## 3. SEO & AI-Search Pillar Content Expansion (Pillar 3 Off-Site Consensus & Ongoing Updates)
+- **Status:** **Pillars 1–2 shipped on `main`** (17 static `/vs/*`, `/for/*`, `/games/*` pages, `/llms.txt`, 21-URL `/sitemap.xml`, `ItemList` + `sameAs` JSON-LD, trademark-cleaned `/for/mind-game-night`, `npm run seo:gen`, `test/seo.test.js`). **Pillar 3 (Off-site multi-source consensus)** is ready for external directory/community execution.
+- **File Residence:**
+  - Strategy & execution kits: `docs/gtm/11-seo-and-ai-search-playbook.md`, `docs/gtm/12-offsite-consensus-execution-kit.md`, `docs/gtm/trackers/offsite-consensus-tracker.csv`, `docs/gtm/trackers/seo-ai-visibility.csv`
+  - Generator & content sources: `scripts/gen-seo-pages.mjs`, `scripts/seo/content-games.mjs`, `scripts/seo/content-pages.mjs`
+  - Generated pages & sitemap: `public/vs/`, `public/for/`, `public/games/*.html`, `public/llms.txt`, `public/sitemap.xml`, `test/seo.test.js`
 - **Envisioned Solution:**
-  - Ship targeted evergreen landing/pillar pages (e.g., living-room TV party games, team offsite bluffing games, Jackbox/Kahoot alternatives, per-game how-to-play guides) with clean semantic HTML, unique `<link rel="canonical">`, structured `FAQPage` / `HowTo` JSON-LD, and automatic inclusion in `public/sitemap.xml`.
-  - Keep every page 100% free of third-party TV show trademarks and AI copy tells, and test on staging before merging to `main`.
+  - Re-run `npm run seo:gen` whenever a new game ships, pricing changes, or competitor data updates (with `SEO_UPDATED_ISO=YYYY-MM-DD`).
+  - Execute Pillar 3 off-site profiles (`AlternativeTo`, `Product Hunt`, `Crunchbase`, `SaaSHub`, `G2/Capterra`) and append each verified live URL to `sameAs` in `public/marketing.html`.
+  - Keep every page 100% free of third-party TV show trademarks and AI copy tells (enforced automatically by `test/seo.test.js` & `test/staging.test.js`).
 
 ---
 

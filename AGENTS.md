@@ -228,10 +228,9 @@ npm run security:scan    # Local SAST/SCA static scan
 *(Note: If running inside a restricted sandbox, `npm test` and Playwright scripts need localhost `127.0.0.1` socket access.)*
 
 ### Active Branches & Cleanup Status
-- **`main`** (`0.0.2.60dd118`): Production baseline — 8 games, Studio Green Room lobby, Revamped Landing UX + SEO, and Email Campaigns paused by default (`EMAIL_CAMPAIGNS_ENABLED=false`).
-- **`feat/teams-app`** (`f77eb54`): Native Microsoft Teams App (built & tested; intentionally **parked** for now).
-- **`feat/seo-ai-search-pillars`**: Active SEO/AI-search pillar branch (check commits before touching).
-- **`feat/landing-ux-revamp` & `staging/ux-teams`**: Already merged/superseded on `main`; safe to delete once the founder confirms production looks good.
+- **`main`**: Clean production baseline — 8 games, Studio Green Room lobby, Revamped Landing UX, 17 static SEO/GEO guide pages + `/llms.txt` + 21-URL `/sitemap.xml`, organized per-agent `docs/` folders, and Email Campaigns paused by default (`EMAIL_CAMPAIGNS_ENABLED=false`). **All stale feature/staging branches have been deleted** so only `main` exists ahead of the next major version rebuild branch.
+- **`archive/teams-app` (git tag at `f77eb54`)**: Native Microsoft Teams App (built & tested; intentionally **parked** and archived as a tag so zero work is lost while keeping branches clean — restore anytime with `git checkout -b feat/teams-app archive/teams-app`).
+- **Historical Release Tags:** `0.0.0.040949c`, `0.0.1.2606471`, and `0.0.2.*` remain permanently tagged in git.
 
 ### Open Founder Action Items (External Portals)
 1. **Production Deploy:** Deploy `0.0.2.60dd118` (`sudo whisoo deploy 0.0.2.60dd118`) so the default campaign pause is live.

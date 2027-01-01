@@ -424,7 +424,7 @@ export const COMPARISON_PAGES = [
     related: [
       { href: '/games/the-virus-game', title: 'The Virus Game', desc: 'Full rules, roles and strategy for 7+ players.' },
       { href: '/vs/jackbox', title: 'Whisoo vs Jackbox', desc: 'Comedy party packs vs strategy and bluffing.' },
-      { href: '/for/devils-plan-game-night', title: 'TV mind-game night at home', desc: 'A 3-game run-of-show for 7–40 friends.' },
+      { href: '/for/mind-game-night', title: 'TV mind-game night at home', desc: 'A 3-game run-of-show for 7–40 friends.' },
       { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Tournament Batches explained with real math.' },
     ],
     disclaimer:
@@ -630,22 +630,22 @@ export const COMPARISON_PAGES = [
 
 export const USE_CASE_PAGES = [
   {
-    path: '/for/devils-plan-game-night',
-    metaTitle: 'How to Play The Devil’s Plan Games at Home with Friends (2027 Guide)',
+    path: '/for/mind-game-night',
+    metaTitle: 'How to Run a TV-Style Mind-Game Night at Home with Friends (2027 Guide)',
     metaDescription:
-      'Run a Devil’s Plan–style game night at home for 7–40 friends: The Virus Game rules, Time Auction and Gem Black Market, plus a DIY vs TV-automated comparison and 2-hour run-of-show.',
+      'Run a TV-style mind-game night at home for 7–40 friends: The Virus Game rules, Time Auction and Gem Black Market, plus a DIY vs TV-automated comparison and 2-hour run-of-show.',
     kicker: 'Use case · TV mind-game night at home',
-    h1: 'How to run a Devil’s Plan–style game night at home (7–40 friends)',
-    lead: 'The Devil’s Plan turned hidden roles, blind auctions and high-stakes negotiation into appointment TV. Here is how to run the same kind of mind-game night at home — DIY tabletop vs. TV-automated with Whisoo — with the rules for The Virus Game, Time Auction and Gem Black Market.',
+    h1: 'How to run a TV-style mind-game night at home (7–40 friends)',
+    lead: 'Strategy reality shows turned hidden roles, blind auctions and high-stakes negotiation into appointment TV. Here is how to run a high-stakes mind-game night at home — DIY tabletop vs. TV-automated with Whisoo — with the rules for The Virus Game, Time Auction and Gem Black Market.',
     quickAnswer:
-      'A Devil’s Plan–style night needs three games: a quick warm-up (Remove One), an auction or negotiation centrepiece (Time Auction or Gem Black Market), and a long hidden-role finale (The Virus Game). With Whisoo the TV runs briefings, timers, roles and scoring while everyone plays from their phone — no moderator, no printed cards, and groups of 7–40 are split into heats automatically.',
+      'A TV-style mind-game night needs three games: a quick warm-up (Remove One), an auction or negotiation centrepiece (Time Auction or Gem Black Market), and a long hidden-role finale (The Virus Game). With Whisoo the TV runs briefings, timers, roles and scoring while everyone plays from their phone — no moderator, no printed cards, and groups of 7–40 are split into heats automatically.',
     sections: [
       {
         id: 'format',
-        heading: 'What makes a Devil’s Plan–style game night?',
+        heading: 'What makes a great TV-style mind-game night?',
         html: `
-<p class="direct-answer">A Devil’s Plan–style night mixes three ingredients: a fast bluffing opener, a game built on secret bids or trades, and a long hidden-role social deduction finale. The format works because players hold secret information on their phones while public consequences play out on a shared screen.</p>
-<p>The show’s signature ideas — hidden roles, numbered seats, blind auctions and secret alliances — map directly onto three Whisoo games: <a href="/games/the-virus-game">The Virus Game</a>, <a href="/games/time-auction">Time Auction</a> and <a href="/games/gem-black-market">Gem Black Market</a>. You can also run the games yourself with paper and a moderator; the table below shows what changes when Whisoo automates the host.</p>`,
+<p class="direct-answer">A great mind-game night mixes three ingredients: a fast bluffing opener, a game built on secret bids or trades, and a long hidden-role social deduction finale. The format works because players hold secret information on their phones while public consequences play out on a shared screen.</p>
+<p>The core mechanics of studio mind games — hidden roles, numbered seats, blind auctions and secret alliances — map directly onto three Whisoo games: <a href="/games/the-virus-game">The Virus Game</a>, <a href="/games/time-auction">Time Auction</a> and <a href="/games/gem-black-market">Gem Black Market</a>. You can also run the games yourself with paper and a moderator; the table below shows what changes when Whisoo automates the host.</p>`,
       },
       {
         id: 'diy-vs-whisoo',
@@ -738,10 +738,10 @@ export const USE_CASE_PAGES = [
       },
     ],
     faqIntro:
-      'These are the questions friends ask before their first Devil’s Plan–style night at home. Whisoo is an independent product and is not affiliated with the show.',
+      'These are the questions friends ask before hosting their first TV-style mind-game night at home.',
     faqs: [
       [
-        'How do you play The Devil’s Plan games at home?',
+        'How do you run a TV-style mind-game night at home?',
         'Run a three-game night on a TV with Whisoo: a quick warm-up (Remove One), an auction or negotiation centrepiece (Time Auction or Gem Black Market), and the hidden-role finale The Virus Game. The TV explains each game with 4 visual cards and tracks one cumulative scoreboard.',
       ],
       [
@@ -761,8 +761,8 @@ export const USE_CASE_PAGES = [
         'About 2 to 2.5 hours for three games: Remove One 15–30 minutes, Time Auction 15–35 minutes and The Virus Game 45–120 minutes. You can shorten the opener to one deck cycle (6 rounds).',
       ],
       [
-        'Is Whisoo affiliated with The Devil’s Plan?',
-        'No. Whisoo is an independent product and is not affiliated with, endorsed by or sponsored by Netflix or the producers of The Devil’s Plan. The game name and show references are used for descriptive comparison only.',
+        'Do guests need to download an app or create an account?',
+        'No. Guests scan the QR code on your TV and join in Safari or Chrome in about 15 seconds. Only the host needs a pass, and the first night is free for up to 10 players.',
       ],
     ],
     related: [
@@ -772,7 +772,7 @@ export const USE_CASE_PAGES = [
       { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Batches, playlists and group-size math.' },
     ],
     disclaimer:
-      'The Devil’s Plan is a television format owned by its respective rights holders. Whisoo is an independent product and is not affiliated with, endorsed by or sponsored by Netflix or the producers of The Devil’s Plan.',
+      'Whisoo is an independent browser party game platform and is not affiliated with, endorsed by or sponsored by any television studio or streaming network.',
   },
 
   {
@@ -912,7 +912,7 @@ export const USE_CASE_PAGES = [
       ],
     ],
     related: [
-      { href: '/for/devils-plan-game-night', title: 'TV mind-game night at home', desc: 'A 3-game run-of-show for 7–40 friends.' },
+      { href: '/for/mind-game-night', title: 'TV mind-game night at home', desc: 'A 3-game run-of-show for 7–40 friends.' },
       { href: '/vs/jackbox', title: 'Whisoo vs Jackbox', desc: 'Why most party packs cap around 8 players.' },
       { href: '/games/the-virus-game', title: 'The Virus Game', desc: 'Hidden-role game for 7+ players.' },
       { href: '/games/remove-one', title: 'Remove One', desc: 'Fast bluffing opener for 2+ players.' },

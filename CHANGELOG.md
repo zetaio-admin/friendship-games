@@ -6,9 +6,16 @@
 
 ---
 
-## 2027-01-01 — Multi-Vendor Agent Handoff Infrastructure (`main`)
+## 2027-01-01 — Repo Cleanup, SEO & AI-Search Pillars Merged & Clean `main` Baseline
 
-### Universal Agent Handoff System (`22e9690` + follow-up)
+### SEO & AI-Search Pillars 1–3 Reviewed, Trademark-Hardened & Merged (`feat/seo-ai-search-pillars` → `main`)
+- **What:** Reviewed and merged `feat/seo-ai-search-pillars` into `main`: 17 static SEO/GEO guide pages (`public/vs/*` 4 comparisons, `public/for/*` 5 use cases, `public/games/*` 8 per-game guides), `/llms.txt`, 21-URL `/sitemap.xml` with `<lastmod>`, `ItemList` + `sameAs` JSON-LD on `public/marketing.html`, footer directory + modal guide links + deep links (`/?trial=1`, `/?kit=1`, `/?plan=team#pricing`), clean-URL Express routing in `src/server.js`, generator `npm run seo:gen`, `docs/gtm/12-offsite-consensus-execution-kit.md`, and 21 automated SEO tests (`test/seo.test.js`).
+- **Critical Review Fix:** Caught a P0 third-party TV show trademark issue on `/for/devils-plan-game-night` before deploy. Reframed the page cleanly to `/for/mind-game-night` (*"How to Run a TV-Style Mind-Game Night at Home with Friends"*), regenerated all 17 static HTML pages + `sitemap.xml` + `llms.txt`, and added automated zero-trademark assertions across every SEO page and `llms.txt` in `test/seo.test.js`.
+
+### Repo Reorganization & Branch Cleanup (`83c1143`)
+- **What:** Organized `docs/` into dedicated per-agent subfolders (`product/`, `brand/`, `gtm/`, `social/carousels/`, `legal/`, `security/`, `marketplaces/google-meet/`, `marketplaces/zoom/`) with a root [docs/README.md](./docs/README.md) index, removed stale untracked leftovers (`deploy/teams/`, `.DS_Store`), updated `test/i18n.test.js` & Continuity Pack paths, preserved parked Microsoft Teams work permanently under git tag **`archive/teams-app`** (`f77eb54`), and deleted all stale local & remote branches so only **`main`** remains ahead of the next major version rebuild.
+
+### Universal Agent Handoff System (`22e9690` → `708e01c`)
 - **What:** Created root [AGENTS.md](./AGENTS.md), [CLAUDE.md](./CLAUDE.md), this historic [CHANGELOG.md](./CHANGELOG.md), and the future roadmap architecture registry [docs/product/FUTURE-PLANS.md](./docs/product/FUTURE-PLANS.md), and organized `docs/` into dedicated per-agent subfolders (`product/`, `brand/`, `gtm/`, `social/`, `legal/`, `security/`, `marketplaces/` with [docs/README.md](./docs/README.md)).
 - **Why:** Multiple AI agents across different sessions, models, and vendors work on Whisoo in parallel (core engineering, GTM, Legal/CLO, Brand, CRO/UX, Remotion promo video). Without a single canonical handoff manual and clean per-agent folder boundaries, fresh agents risk violating founder rules or mixing deliverables together.
 - **Decision:** Every future session starts by reading `AGENTS.md` → `CHANGELOG.md` → `docs/product/FUTURE-PLANS.md`.

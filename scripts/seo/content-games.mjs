@@ -109,7 +109,7 @@ export const GAMES = [
     related: [
       { href: '/games/russian-roulette', title: 'Russian Roulette', desc: 'High-nerve elimination for 3–12 players.' },
       { href: '/games/time-auction', title: 'Time Auction', desc: 'Blind bidding with your own countdown clock.' },
-      { href: '/for/devils-plan-game-night', title: 'TV mind-game night at home', desc: 'A 3-game run-of-show for 7–40 friends.' },
+      { href: '/for/mind-game-night', title: 'TV mind-game night at home', desc: 'A 3-game run-of-show for 7–40 friends.' },
       { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Playlists and Tournament Batches math.' },
     ],
   },
@@ -320,7 +320,7 @@ export const GAMES = [
       ],
     ],
     related: [
-      { href: '/for/devils-plan-game-night', title: 'TV mind-game night at home', desc: 'Run The Virus Game, Time Auction and Gem Black Market in one night.' },
+      { href: '/for/mind-game-night', title: 'TV mind-game night at home', desc: 'Run The Virus Game, Time Auction and Gem Black Market in one night.' },
       { href: '/games/gem-black-market', title: 'Gem Black Market', desc: 'Forced swaps and secret partners for 8+ players.' },
       { href: '/vs/blood-on-the-clocktower', title: 'Whisoo vs Blood on the Clocktower', desc: 'Hidden-role deduction with no Storyteller.' },
       { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Heats, advancement math and playlists.' },
@@ -421,7 +421,7 @@ export const GAMES = [
     related: [
       { href: '/games/gem-black-market', title: 'Gem Black Market', desc: 'Trading, bombs and secret partners for 8+ players.' },
       { href: '/games/equation-high-low', title: 'Equation High-Low', desc: 'Poker-style betting meets quick math.' },
-      { href: '/for/devils-plan-game-night', title: 'TV mind-game night at home', desc: 'Where Time Auction fits in a 3-game night.' },
+      { href: '/for/mind-game-night', title: 'TV mind-game night at home', desc: 'Where Time Auction fits in a 3-game night.' },
       { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Playlists and heat sizes.' },
     ],
   },
@@ -796,7 +796,7 @@ export const GAMES = [
       ],
     ],
     related: [
-      { href: '/for/devils-plan-game-night', title: 'TV mind-game night at home', desc: 'Run it as the negotiation centrepiece.' },
+      { href: '/for/mind-game-night', title: 'TV mind-game night at home', desc: 'Run it as the negotiation centrepiece.' },
       { href: '/games/the-virus-game', title: 'The Virus Game', desc: 'Hidden-role social deduction for 7+ players.' },
       { href: '/for/board-game-cafes-and-coliving', title: 'Café & coliving nights', desc: 'Midweek events for groups of 8–40.' },
       { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Tournament Batches and group playlists.' },
