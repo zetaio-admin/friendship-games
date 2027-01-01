@@ -1,0 +1,19 @@
+source,priority,submit_url,status,live_url,added_to_sameas,account_email,submitted_date,verify_after,notes
+YouTube,P0,https://www.youtube.com/account,live,https://www.youtube.com/@playwhisoo,yes,hello@whisoo.com,2027-01-01,,Verified live Whisoo channel; publish 5 keyword videos per docs/gtm/12-offsite-consensus-execution-kit.md
+TikTok,P0,https://www.tiktok.com/,live,https://www.tiktok.com/@playwhisoo,yes,hello@whisoo.com,2027-01-01,,Verified live Whisoo profile via oEmbed
+LinkedIn Company Page,P0,https://www.linkedin.com/company/setup/new/,live,https://www.linkedin.com/company/whisoo,yes,hello@whisoo.com,2027-01-01,,Verified live; keep clean whisoo.com URL in About website field
+Instagram,P0,https://www.instagram.com/,live,https://www.instagram.com/whisoohq/,yes,hello@whisoo.com,2027-01-01,,Confirmed by founder
+Threads,P1,https://www.threads.com/,live,https://www.threads.com/@whisoohq,yes,hello@whisoo.com,2027-01-01,,Confirmed by founder
+X,P0,https://x.com/,live,https://x.com/playwhisoo,yes,hello@whisoo.com,2027-01-01,,Founder will rename to @whisoohq for consistency; update sameAs URL to https://x.com/whisoohq after rename
+AlternativeTo,P0,https://alternativeto.net/manage/add-software/,todo,https://alternativeto.net/software/whisoo/about/,no,hello@whisoo.com,,,Tag as alternative to Jackbox Games / Kahoot! / Gartic Phone / Codenames Online / AirConsole / Crowdpurr; add to sameAs once approved
+Crunchbase,P0,https://www.crunchbase.com/add-new,todo,https://www.crunchbase.com/organization/whisoo,no,hello@whisoo.com,,,Use canonical entity description; HQ Netherlands; only verifiable founder/entity details; add to sameAs once public
+SaaSHub,P1,https://www.saashub.com/submit,todo,https://www.saashub.com/whisoo,no,hello@whisoo.com,,,Week 2; identical canonical description + whisoo.com link
+BetaList,P1,https://betalist.com/submit,todo,https://betalist.com/startups/whisoo,no,hello@whisoo.com,,,Week 2; lead with live product + free 10-player night
+Futurepedia,P1,https://www.futurepedia.io/submit-tool,todo,https://www.futurepedia.io/tool/whisoo,no,hello@whisoo.com,,,Week 2; angle: AI-scored Hidden Word + live party platform
+There's An AI For That,P2,https://theresanaiforthat.com/submit/,todo,https://theresanaiforthat.com/ai/whisoo/,no,hello@whisoo.com,,,Week 2; same canonical description
+Product Hunt,P1,https://www.producthunt.com/posts/new,todo,https://www.producthunt.com/products/whisoo,no,hello@whisoo.com,,,Weeks 4–6; requires 45s demo video + 3–5 real host quotes; add to sameAs once live
+G2,P2,https://www.g2.com/products/new,todo,,no,hello@whisoo.com,,,Month 2; Team Building + Employee Engagement categories; needs 3–5 verified corporate host reviews first
+Capterra,P2,https://www.capterra.com/vendors/sign-up,todo,,no,hello@whisoo.com,,,Month 2; same prerequisites as G2
+Reddit organic,P1,https://www.reddit.com/,ongoing,,n/a,hello@whisoo.com,,,Transparent founder replies; templates in docs/gtm/12-offsite-consensus-execution-kit.md; no link-dropping or spam
+Board Game Quest pitch,P2,https://www.boardgamequest.com/contact/,todo,,n/a,hello@whisoo.com,,,Offer free 40-player test key for large-group party game roundup
+HR / People Ops newsletter pitch,P2,,todo,,n/a,hello@whisoo.com,,,Offer free Team & Offsite test key for offsite-ideas roundups

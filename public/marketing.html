@@ -34,6 +34,9 @@
     />
     <meta name="twitter:image" content="https://whisoo.com/icons/og-image.png" />
     <meta name="twitter:image:alt" content="Whisoo live bluffing and strategy party games played on TV and phones" />
+    <!-- Entity sameAs: only verified live profiles belong here. When the Product Hunt,
+         AlternativeTo and Crunchbase listings go live (see docs/gtm/trackers/offsite-consensus-tracker.csv),
+         append their profile URLs. When X is renamed from @playwhisoo to @whisoohq, update that URL. -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -45,6 +48,14 @@
             "url": "https://whisoo.com/",
             "logo": "https://whisoo.com/icons/og-image.png",
             "email": "hello@whisoo.com",
+            "sameAs": [
+              "https://www.youtube.com/@playwhisoo",
+              "https://www.instagram.com/whisoohq/",
+              "https://www.tiktok.com/@playwhisoo",
+              "https://x.com/playwhisoo",
+              "https://www.linkedin.com/company/whisoo",
+              "https://www.threads.com/@whisoohq"
+            ],
             "contactPoint": {
               "@type": "ContactPoint",
               "contactType": "customer support",
@@ -76,6 +87,7 @@
               "4-card visual TV briefings before Round 1",
               "One-time prepaid host passes with zero subscriptions"
             ],
+            "mainEntity": { "@id": "https://whisoo.com/#games" },
             "offers": {
               "@type": "AggregateOffer",
               "priceCurrency": "USD",
@@ -129,6 +141,136 @@
                 "acceptedAnswer": {
                   "@type": "Answer",
                   "text": "Set a 4-digit Recovery PIN to reclaim host control from any other phone in seconds. For video calls, screen-share the TV tab on Zoom, Google Meet, or Teams today while native apps finish review."
+                }
+              }
+            ]
+          },
+          {
+            "@type": "ItemList",
+            "@id": "https://whisoo.com/#games",
+            "name": "Whisoo live games",
+            "description": "All live Whisoo party games, playable on a shared TV stage with players' own phones as private controllers. Every game scales from its minimum player count up to 40 players with automatic Tournament Batches.",
+            "numberOfItems": 8,
+            "itemListOrder": "https://schema.org/ItemListOrderAscending",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/remove-one#game",
+                  "name": "Remove One",
+                  "url": "https://whisoo.com/games/remove-one",
+                  "description": "Fast bluffing opener for 2+ players (heats of 2–8). Play two number cards face down, see the table, secretly keep one; duplicate numbers are void and the lowest unique kept number scores points plus a victory mark. 15–30 minutes.",
+                  "genre": ["Party game", "Bluffing", "Card game"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 40 }
+                }
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/russian-roulette#game",
+                  "name": "Russian Roulette",
+                  "url": "https://whisoo.com/games/russian-roulette",
+                  "description": "Cylinder-strategy elimination game for 3–12 players. Take snake turns to peek, rotate, or move live bullets openly or in secret before the host fires clockwise around the table; the last player standing wins. 15–30 minutes.",
+                  "genre": ["Party game", "Social deduction", "Strategy"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 3, "maxValue": 40 }
+                }
+              },
+              {
+                "@type": "ListItem",
+                "position": 3,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/the-virus-game#game",
+                  "name": "The Virus Game",
+                  "url": "https://whisoo.com/games/the-virus-game",
+                  "description": "Hidden-role social deduction for 7+ players. Secret Terrorists spread a virus along a circle of numbered seats while Citizens, Researchers, a Journalist, an Officer, and a Fanatic bluff, investigate, and race to complete a two-sample cure. 45–120 minutes.",
+                  "genre": ["Party game", "Social deduction", "Bluffing"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 7, "maxValue": 40 }
+                }
+              },
+              {
+                "@type": "ListItem",
+                "position": 4,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/time-auction#game",
+                  "name": "Time Auction",
+                  "url": "https://whisoo.com/games/time-auction",
+                  "description": "Blind all-pay auction for 2+ players. Hold your phone button to bid seconds from your private clock for gemstone lots; the longest hold wins the gem, and every second spent is gone whether you win or lose. 15–35 minutes.",
+                  "genre": ["Party game", "Bidding game", "Strategy"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 40 }
+                }
+              },
+              {
+                "@type": "ListItem",
+                "position": 5,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/equation-high-low#game",
+                  "name": "Equation High-Low",
+                  "url": "https://whisoo.com/games/equation-high-low",
+                  "description": "Math-poker showdown for 2+ players. Bet across two streets, then arrange four number cards and three operators into an equation targeting 20 (High), 1 (Low), or both (Swing). 15–30 minutes.",
+                  "genre": ["Party game", "Betting game", "Math game"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 40 }
+                }
+              },
+              {
+                "@type": "ListItem",
+                "position": 6,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/hidden-word#game",
+                  "name": "Hidden Word",
+                  "url": "https://whisoo.com/games/hidden-word",
+                  "description": "AI-scored word game for 2+ players. Give one-word clues until an AI similarity meter reaches 95%, opening a timed simultaneous guessing window; misses bank escalating bonuses for the clue-giver. 20–45 minutes.",
+                  "genre": ["Party game", "Word game", "Guessing game"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 40 }
+                }
+              },
+              {
+                "@type": "ListItem",
+                "position": 7,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/rules-race#game",
+                  "name": "Rules Race",
+                  "url": "https://whisoo.com/games/rules-race",
+                  "description": "Board-race strategy game for 2+ players. Secretly draft a personal rule, roll the custom die, trigger group and personal rules, and rewrite the shared group rule at offices on the way to the finish. 20–35 minutes.",
+                  "genre": ["Party game", "Board game", "Strategy"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 40 }
+                }
+              },
+              {
+                "@type": "ListItem",
+                "position": 8,
+                "item": {
+                  "@type": "VideoGame",
+                  "@id": "https://whisoo.com/games/gem-black-market#game",
+                  "name": "Gem Black Market",
+                  "url": "https://whisoo.com/games/gem-black-market",
+                  "description": "Forced-swap trading game for 8+ players. Pass gems and bombs around the table in two mandatory swap passes, pay to peek at hidden buyer slots, then multiply your score by a secret ally's total. 30–45 minutes.",
+                  "genre": ["Party game", "Trading game", "Bluffing"],
+                  "gamePlatform": ["Web browser", "TV stage + smartphones"],
+                  "playMode": "https://schema.org/MultiPlayer",
+                  "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 8, "maxValue": 40 }
                 }
               }
             ]
@@ -704,22 +846,58 @@
     </main>
 
     <footer class="site-footer">
-      <div class="container footer-row">
-        <span class="footer-brand">
-          <img src="/icons/whisoo-mark.svg" alt="" class="brand-mark-dark" data-theme-static width="24" height="15" aria-hidden="true" />
-          <img src="/icons/whisoo-mark-light.svg" alt="" class="brand-mark-light" data-theme-static width="24" height="15" aria-hidden="true" />
-          <span>Whisoo © <span id="year">2026</span></span>
-        </span>
-        <div class="footer-links">
-          <a href="#games">Games</a>
-          <a href="#how">How it works</a>
-          <a href="#pricing">Pricing</a>
-          <a href="#faq">FAQ</a>
-          <a href="/play" data-app-href="/play">Join</a>
-          <a href="/host" data-app-href="/host">Host</a>
-          <a href="/support">Support</a>
-          <a href="/terms">Terms</a>
-          <a href="/privacy">Privacy</a>
+      <div class="container">
+        <nav class="footer-directory" aria-label="Games, comparisons, and guides">
+          <div class="footer-col">
+            <h2 class="footer-col-title">Live games</h2>
+            <ul class="footer-col-links">
+              <li><a href="/games/remove-one">Remove One</a></li>
+              <li><a href="/games/russian-roulette">Russian Roulette</a></li>
+              <li><a href="/games/the-virus-game">The Virus Game</a></li>
+              <li><a href="/games/time-auction">Time Auction</a></li>
+              <li><a href="/games/equation-high-low">Equation High-Low</a></li>
+              <li><a href="/games/hidden-word">Hidden Word</a></li>
+              <li><a href="/games/rules-race">Rules Race</a></li>
+              <li><a href="/games/gem-black-market">Gem Black Market</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h2 class="footer-col-title">Compare</h2>
+            <ul class="footer-col-links">
+              <li><a href="/vs/jackbox">Whisoo vs Jackbox</a></li>
+              <li><a href="/vs/kahoot">Whisoo vs Kahoot!</a></li>
+              <li><a href="/vs/blood-on-the-clocktower">Whisoo vs Blood on the Clocktower</a></li>
+              <li><a href="/vs/browser-party-games">Browser party games compared</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h2 class="footer-col-title">Use cases</h2>
+            <ul class="footer-col-links">
+              <li><a href="/for/devils-plan-game-night">TV mind-game night at home</a></li>
+              <li><a href="/for/large-groups">Large groups (15–40 players)</a></li>
+              <li><a href="/for/team-offsites">Team offsites &amp; company socials</a></li>
+              <li><a href="/for/college-dorm-events">College &amp; dorm events</a></li>
+              <li><a href="/for/board-game-cafes-and-coliving">Board-game cafés &amp; coliving</a></li>
+            </ul>
+          </div>
+        </nav>
+        <div class="footer-row">
+          <span class="footer-brand">
+            <img src="/icons/whisoo-mark.svg" alt="" class="brand-mark-dark" data-theme-static width="24" height="15" aria-hidden="true" />
+            <img src="/icons/whisoo-mark-light.svg" alt="" class="brand-mark-light" data-theme-static width="24" height="15" aria-hidden="true" />
+            <span>Whisoo © <span id="year">2026</span></span>
+          </span>
+          <div class="footer-links">
+            <a href="#games">Games</a>
+            <a href="#how">How it works</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#faq">FAQ</a>
+            <a href="/play" data-app-href="/play">Join</a>
+            <a href="/host" data-app-href="/host">Host</a>
+            <a href="/support">Support</a>
+            <a href="/terms">Terms</a>
+            <a href="/privacy">Privacy</a>
+          </div>
         </div>
       </div>
     </footer>
@@ -760,6 +938,9 @@
             <div class="rules-collapse" id="sheet-rules-collapse">
               <div class="rules-doc" id="sheet-rules-doc"></div>
             </div>
+            <a class="sheet-guide-link" id="sheet-guide-link" href="/games/remove-one">
+              Read the full rules, specs &amp; strategy guide →
+            </a>
           </div>
         </div>
 

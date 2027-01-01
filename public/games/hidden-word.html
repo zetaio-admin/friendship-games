@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Hidden Word Rules, Strategy &amp; How to Play | Whisoo</title>
+    <meta name="description" content="Hidden Word rules for 2–40 players: give one-word clues until the AI similarity meter reaches 95%, then open a timed guessing window. Correct guesses +1; misses bank +2/+4/+6." />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="Whisoo" />
+    <link rel="canonical" href="https://whisoo.com/games/hidden-word" />
+    <meta name="theme-color" content="#0C0B0A" />
+    <meta name="color-scheme" content="dark light" />
+    <meta property="og:type" content="article" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:site_name" content="Whisoo" />
+    <meta property="og:title" content="Hidden Word Rules, Strategy &amp; How to Play | Whisoo" />
+    <meta property="og:description" content="Hidden Word rules for 2–40 players: give one-word clues until the AI similarity meter reaches 95%, then open a timed guessing window. Correct guesses +1; misses bank +2/+4/+6." />
+    <meta property="og:url" content="https://whisoo.com/games/hidden-word" />
+    <meta property="og:image" content="https://whisoo.com/icons/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Hidden Word Rules, Strategy &amp; How to Play | Whisoo" />
+    <meta name="twitter:description" content="Hidden Word rules for 2–40 players: give one-word clues until the AI similarity meter reaches 95%, then open a timed guessing window. Correct guesses +1; misses bank +2/+4/+6." />
+    <meta name="twitter:image" content="https://whisoo.com/icons/og-image.png" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="Whisoo llms.txt brief" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/seo-pages.css?v=1" />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebPage",
+          "@id": "https://whisoo.com/games/hidden-word#webpage",
+          "url": "https://whisoo.com/games/hidden-word",
+          "name": "Hidden Word Rules, Strategy & How to Play | Whisoo",
+          "description": "Hidden Word rules for 2–40 players: give one-word clues until the AI similarity meter reaches 95%, then open a timed guessing window. Correct guesses +1; misses bank +2/+4/+6.",
+          "inLanguage": "en",
+          "datePublished": "2027-01-01",
+          "dateModified": "2027-01-01",
+          "isPartOf": {
+            "@id": "https://whisoo.com/#website"
+          },
+          "about": {
+            "@id": "https://whisoo.com/#organization"
+          },
+          "breadcrumb": {
+            "@id": "https://whisoo.com/games/hidden-word#breadcrumb"
+          },
+          "mainEntity": {
+            "@id": "https://whisoo.com/games/hidden-word#game"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "@id": "https://whisoo.com/games/hidden-word#breadcrumb",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://whisoo.com/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Games",
+              "item": "https://whisoo.com/#games"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Hidden Word",
+              "item": "https://whisoo.com/games/hidden-word"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://whisoo.com/games/hidden-word#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "How many players can play Hidden Word?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "2+ players in one room. Tournament Batches use heats of 2–8 (ideal 5) and support groups up to 40 players."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How does the AI score clues?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Each clue is compared with the hidden word using a semantic similarity model and shown as a 0–100% score on the TV; 95% or higher opens the guessing window."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How many turns does each player get?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "The host sets 2, 3, 4 or 5 turns per player; each turn uses one word from that player’s private hand."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What if nobody guesses?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "The clue-giver banks +2 for stage 1, +4 extra for stage 2 (6 total) and +6 extra for stage 3 (12 total); after stage 3 the turn passes to the next player in draw order."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What happens if the clue clock runs out?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "If 20 clues pass without reaching 95% or the clue clock (10 minutes by default) expires, the clue-giver loses 2 points and the turn ends."
+              }
+            }
+          ]
+        },
+        {
+          "@type": "VideoGame",
+          "@id": "https://whisoo.com/games/hidden-word#game",
+          "name": "Hidden Word",
+          "url": "https://whisoo.com/games/hidden-word",
+          "description": "AI-scored word game for 2+ players. Give one-word clues until an AI similarity meter reaches 95%, opening a timed simultaneous guessing window; misses bank escalating bonuses for the clue-giver. 20–45 minutes.",
+          "genre": [
+            "Party game",
+            "Word game",
+            "Guessing game"
+          ],
+          "gamePlatform": [
+            "Web browser",
+            "TV stage + smartphones"
+          ],
+          "playMode": "https://schema.org/MultiPlayer",
+          "numberOfPlayers": {
+            "@type": "QuantitativeValue",
+            "minValue": 2,
+            "maxValue": 40
+          },
+          "isPartOf": {
+            "@id": "https://whisoo.com/#games"
+          },
+          "publisher": {
+            "@id": "https://whisoo.com/#organization"
+          }
+        }
+      ]
+    }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="seo-header">
+      <div class="seo-container header-inner">
+        <a class="brand" href="/" aria-label="Whisoo home">
+          <img src="/icons/whisoo-mark.svg" alt="" width="30" height="19" />
+          <span>Whisoo</span>
+        </a>
+        <nav class="seo-nav" aria-label="Primary">
+          <a href="/#games">Games</a>
+          <a href="/vs/browser-party-games">Compare</a>
+          <a href="/for/large-groups">Use cases</a>
+          <a href="/#pricing">Pricing</a>
+        </nav>
+        <div class="header-actions">
+          <button type="button" class="theme-btn" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode"></button>
+          <a class="btn btn-primary btn-sm" href="/?trial=1">Host a Free Night</a>
+        </div>
+      </div>
+    </header>
+    <main class="seo-main" id="main-content">
+      <div class="seo-container">
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep" aria-hidden="true">/</span><a href="/#games">Games</a><span class="sep" aria-hidden="true">/</span><span aria-current="page">Hidden Word</span></nav>
+        <header class="page-hero">
+          <p class="kicker">Game guide · Word-clue party game</p>
+          <h1>Hidden Word rules, strategy &amp; how to play on TV and phones</h1>
+          <p class="lead">Hidden Word is an AI-scored word game for 2+ players. On your turn you give one-word clues to a secret word until the similarity meter on the TV reaches 95%, which opens a timed guessing window for everyone else.</p>
+          <div class="meta-row">
+            <span>By the Whisoo team</span>
+            <span aria-hidden="true">·</span>
+            <span>Last updated: <time datetime="2027-01-01">January 2027</time></span>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/?trial=1">Host a Free Night</a>
+            <a class="btn btn-outline" href="/#games">All live games</a>
+          </div>
+        </header>
+        <aside class="quick-answer" role="note" aria-label="Quick answer">
+          <p class="qa-label">Quick answer</p>
+          <p>Every other player guesses simultaneously once a clue hits 95% — each correct guesser scores +1 and the turn ends. If nobody guesses, the clue-giver banks escalating bonuses of +2, then +4 extra, then +6 extra (12 total) and the same word continues.</p>
+        </aside>
+      <section class="seo-section" id="at-a-glance" aria-labelledby="at-a-glance-h">
+        <h2 id="at-a-glance-h">Hidden Word at a glance</h2>
+<p class="direct-answer">Hidden Word is an AI-scored word-clue game for 2+ players that lasts 20–45 minutes. The TV shows a live similarity meter and the simultaneous guessing windows, so nobody has to moderate.</p>
+<div class="table-wrap table-wrap--compact">
+  <table>
+    <caption>Hidden Word specs — live Whisoo rules, checked January 2027.</caption>
+    <tbody>
+            <tr><th scope="row">Players</th><td>2+ in a room (ideal heat 5, max 8; up to 40 with Tournament Batches)</td></tr>
+            <tr><th scope="row">Duration</th><td>20–45 min</td></tr>
+            <tr><th scope="row">Best vibe</th><td>Creative, talkative groups; works across mixed vocabulary levels</td></tr>
+            <tr><th scope="row">Setup time</th><td>About 60 seconds on any TV; guests scan the QR code and join in ~15 seconds. No app, no account.</td></tr>
+            <tr><th scope="row">What you need</th><td>Any big screen + players’ phones</td></tr>
+            <tr><th scope="row">Pass</th><td>Included in every pass — from the $0 Free First Night (up to 10 players) to the $19.99 Big Party Pass (up to 40).</td></tr>
+    </tbody>
+  </table>
+</div>
+      </section>
+      <section class="seo-section" id="how-to-play" aria-labelledby="how-to-play-h">
+        <h2 id="how-to-play-h">How to play Hidden Word</h2>
+<p class="direct-answer">Hidden Word is a clue-giving game with a strict semantic finish line. The TV shows a live similarity gauge; you keep feeding one-word clues until it crosses 95%, then everyone else races to guess the secret word at the same time.</p>
+<ol class="steps">
+  <li><strong>Draw turns and secret words.</strong> Players rotate in draw order #1→#N, and each gets a private hand of 2–5 secret words (the host sets the number of turns). On your turn, pick one word from your hand.</li>
+  <li><strong>Give one-word clues.</strong> Type 1–3 plain-word clues; no repeats, and never include the hidden word. An AI scores every clue from 0–100% against the hidden word and shows the band on the TV.</li>
+  <li><strong>Hit 95% to open guessing.</strong> Once a clue reaches 95% or higher, a timed guessing window opens for every other player, who submit guesses simultaneously. Exact words, simple plurals and collapsed compounds count. Each correct guesser scores +1, the clue-giver scores 0 for that stage, and the turn moves on.</li>
+  <li><strong>Miss? Bank and go again.</strong> If nobody guesses, the clue-giver earns +2 for stage 1, +4 extra for stage 2 (6 total) and +6 extra for stage 3 (12 total), and the same word continues until someone guesses or stage 3 ends. Guessers with at least 1 point can spend 1 point for a second guess slot (max one per stage). Each clue stage allows 20 clues and a 10-minute clue clock by default; failing a stage costs the clue-giver −2 points.</li>
+</ol>
+      </section>
+      <section class="seo-section" id="strategy-tips" aria-labelledby="strategy-tips-h">
+        <h2 id="strategy-tips-h">3 pro strategy tips</h2>
+<p class="direct-answer">The 95% threshold rewards steady narrowing, not lucky leaps. Start broad to protect your escalation, then tighten once the guessing stages are worth more.</p>
+<div class="card-grid">
+  <article class="info-card">
+    <span class="card-num">1</span>
+    <h3>Climb the band, don’t leap</h3>
+    <p>The meter rewards clues that narrow the category first (fruit → tropical → spiky). A clue that is too close can give the word away cheaply and end your turn before the bonuses grow.</p>
+  </article>
+  <article class="info-card">
+    <span class="card-num">2</span>
+    <h3>Protect your escalation</h3>
+    <p>A missed stage costs points only when the 20-clue limit or clock expires — a single low-scoring clue costs nothing. Use broad words while the clock is comfortable and save precise clues for stage 2 or 3.</p>
+  </article>
+  <article class="info-card">
+    <span class="card-num">3</span>
+    <h3>Buy the second guess when it matters</h3>
+    <p>Guessers can spend 1 point for a second guess slot in a guessing stage (once per stage). Spend it when the clue-giver is likely to bank a big bonus — not when you already know the word.</p>
+  </article>
+</div>
+      </section>
+      <section class="seo-section" id="faq" aria-labelledby="faq-h">
+        <h2 id="faq-h">Frequently asked questions</h2>
+        <p class="direct-answer">Hidden Word is quick to learn and every round runs on a shared TV with phones as private controllers. Here are the answers players ask most before their first game.</p>
+        <div class="faq-list">
+        <details class="faq-item">
+          <summary>How many players can play Hidden Word?</summary>
+          <div class="faq-body"><p>2+ players in one room. Tournament Batches use heats of 2–8 (ideal 5) and support groups up to 40 players.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>How does the AI score clues?</summary>
+          <div class="faq-body"><p>Each clue is compared with the hidden word using a semantic similarity model and shown as a 0–100% score on the TV; 95% or higher opens the guessing window.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>How many turns does each player get?</summary>
+          <div class="faq-body"><p>The host sets 2, 3, 4 or 5 turns per player; each turn uses one word from that player’s private hand.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>What if nobody guesses?</summary>
+          <div class="faq-body"><p>The clue-giver banks +2 for stage 1, +4 extra for stage 2 (6 total) and +6 extra for stage 3 (12 total); after stage 3 the turn passes to the next player in draw order.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>What happens if the clue clock runs out?</summary>
+          <div class="faq-body"><p>If 20 clues pass without reaching 95% or the clue clock (10 minutes by default) expires, the clue-giver loses 2 points and the turn ends.</p></div>
+        </details>
+        </div>
+      </section>
+      <aside class="cta-band" aria-labelledby="cta-h">
+        <div>
+          <h2 id="cta-h">Play Hidden Word with your group</h2>
+          <p>The $0 Free First Night includes every live game for up to 10 players — valid 14 days, no card required. Groups up to 40 use the $19.99 Big Party Pass.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="/?trial=1">Host a Free Night</a>
+          <a class="btn btn-outline" href="/#pricing">See Passes</a>
+        </div>
+      </aside>
+      <aside class="related" aria-labelledby="related-h">
+        <h2 id="related-h">Related Whisoo guides</h2>
+        <p class="direct-answer">These related pages go deeper on the games, comparisons and group sizes mentioned above. Use them to plan the next game night or compare options before buying a pass.</p>
+        <div class="related-grid">
+          <a class="related-card" href="/games/rules-race"><strong>Rules Race</strong><span>Board-race strategy where you write the rules.</span></a>
+          <a class="related-card" href="/games/remove-one"><strong>Remove One</strong><span>Fast bluffing opener for 2+ players.</span></a>
+          <a class="related-card" href="/for/college-dorm-events"><strong>College & dorm events</strong><span>90-minute floor program ideas.</span></a>
+          <a class="related-card" href="/vs/browser-party-games"><strong>Browser party games compared</strong><span>Gartic Phone, Codenames Online and more.</span></a>
+        </div>
+      </aside>
+        <div class="disclaimer">
+          <p>Whisoo is an independent product. Game rules, player counts and timing reflect the live Whisoo build as of January 2027 and may change as games are updated.</p>
+        </div>
+      </div>
+    </main>
+    <footer class="seo-footer">
+      <div class="seo-container">
+        <div class="footer-cols">
+          <div>
+            <h2>Live games</h2>
+            <ul>
+            <li><a href="/games/remove-one">Remove One</a></li>
+            <li><a href="/games/russian-roulette">Russian Roulette</a></li>
+            <li><a href="/games/the-virus-game">The Virus Game</a></li>
+            <li><a href="/games/time-auction">Time Auction</a></li>
+            <li><a href="/games/equation-high-low">Equation High-Low</a></li>
+            <li><a href="/games/hidden-word">Hidden Word</a></li>
+            <li><a href="/games/rules-race">Rules Race</a></li>
+            <li><a href="/games/gem-black-market">Gem Black Market</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Compare</h2>
+            <ul>
+            <li><a href="/vs/jackbox">Whisoo vs Jackbox</a></li>
+            <li><a href="/vs/kahoot">Whisoo vs Kahoot!</a></li>
+            <li><a href="/vs/blood-on-the-clocktower">Whisoo vs Blood on the Clocktower</a></li>
+            <li><a href="/vs/browser-party-games">Browser party games compared</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Use cases</h2>
+            <ul>
+            <li><a href="/for/devils-plan-game-night">TV mind-game night at home</a></li>
+            <li><a href="/for/large-groups">Large groups (15–40 players)</a></li>
+            <li><a href="/for/team-offsites">Team offsites &amp; company socials</a></li>
+            <li><a href="/for/college-dorm-events">College &amp; dorm events</a></li>
+            <li><a href="/for/board-game-cafes-and-coliving">Board-game cafés &amp; coliving</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Whisoo</h2>
+            <ul>
+              <li><a href="/#how">How it works</a></li>
+              <li><a href="/#pricing">Pricing</a></li>
+              <li><a href="/#faq">FAQ</a></li>
+              <li><a href="/play">Join a room</a></li>
+              <li><a href="/host">Host a room</a></li>
+              <li><a href="/support">Support</a></li>
+              <li><a href="/terms">Terms</a></li>
+              <li><a href="/privacy">Privacy</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-base">
+          <span>Whisoo © 2027 · Live bluffing &amp; strategy party games for 2–40 players on TV and phones.</span>
+          <span>Independent product — not affiliated with or endorsed by any third-party game, show or platform named on this site.</span>
+        </div>
+      </div>
+    </footer>
+    <script type="module">
+      import { initTheme } from '/js/shared/theme.js';
+      initTheme();
+    </script>
+  </body>
+</html>

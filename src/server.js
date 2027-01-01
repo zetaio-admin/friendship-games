@@ -5640,14 +5640,27 @@ export function createAppServer(options = {}) {
       }
       sendNoCacheHtml(res, 'marketing.html');
     });
+    // Static SEO guide pages use clean URLs (matching Vercel's cleanUrls).
+    // /games/<slug> can share a name with a game asset directory (public/games/<id>/),
+    // so resolve the .html guide file first and fall through to static assets otherwise.
+    for (const seoRoute of [/^\/(?:vs|for)\/[a-z0-9-]+$/, /^\/games\/[a-z0-9-]+$/]) {
+      app.get(seoRoute, (req, res, next) => {
+        const rel = `${req.path.slice(1)}.html`;
+        if (fs.existsSync(path.join(PUBLIC_DIR, rel))) {
+          sendNoCacheHtml(res, rel);
+          return;
+        }
+        next();
+      });
+    }
     app.use(
       express.static(PUBLIC_DIR, {
         etag: true,
         index: false,
         setHeaders(res, filePath) {
-          // Always revalidate HTML, JS, CSS, SVG & manifest with ETag so Cloudflare
+          // Always revalidate HTML, JS, CSS, SVG, manifest, llms.txt & sitemap.xml with ETag so Cloudflare
           // and browsers pick up new deploys immediately instead of serving stale 4h edge cache.
-          if (/\.(html|js|css|svg|webmanifest|png)$/i.test(filePath)) {
+          if (/\.(html|js|css|svg|webmanifest|png|txt|xml)$/i.test(filePath)) {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
             res.setHeader('CDN-Cache-Control', 'no-store');
             res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
