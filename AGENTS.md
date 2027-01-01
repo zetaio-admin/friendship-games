@@ -2,6 +2,11 @@
 
 > **Purpose:** Single source of truth so any AI agent or engineer—across **any model or vendor** (Antigravity, Claude Code, Codex, Cursor, Windsurf, Gemini, GPT)—can pick up **Whisoo** reliably from zero context without violating founder rules, repeating resolved debates, or stepping on parallel workstreams.
 >
+> **Mandatory Reading Order (3-File Continuity Pack):**
+> 1. **[AGENTS.md](./AGENTS.md)** *(this file)* — Rules, hard caps, past decisions, directory map, and specialized agent respawn prompts.
+> 2. **[CHANGELOG.md](./CHANGELOG.md)** — Full chronological history of what we built, why we built/reverted it, and every agent/branch we spun off.
+> 3. **[docs/FUTURE-PLANS.md](./docs/FUTURE-PLANS.md)** — Every planned, paused, parked, or horizon initiative, its exact file/branch residence, and how we envision solving it.
+>
 > **Last updated:** `2027-01-01` · **Current `main` release:** `0.0.2.60dd118` (`60dd118`)
 
 ---
@@ -138,7 +143,9 @@ Read these rules **before editing any file or running any git/deploy action**.
 | `public/terms.html`, `public/privacy.html`, `public/support.html` | Redlined Terms of Service, Privacy Policy, and Support/Contact page |
 | `.agents/product-marketing.md` | Canonical ICPs, newcomer comprehension diagnosis, positioning, objections, copy guardrails & changelog |
 | `.agents/skills/` | 50+ installed vendor-agnostic `SKILL.md` playbooks (Brand, CRO, Copywriting, Legal, Apple/Emil Motion, Taste, Social, GTM, Remotion) |
-| `docs/TODO.md` & `docs/roadmap-briefs.md` | Active backlog & strategic architecture briefs (Meeting Apps + AI Agent Play) |
+| `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md` | Universal agent operating manual, Claude Code pointer, and full chronological history / decision & spin-off log |
+| `docs/FUTURE-PLANS.md`, `docs/TODO.md`, `docs/roadmap-briefs.md` | Canonical registry of all planned/paused/parked workstreams (file residences + envisioned solutions), active backlog & deep architecture briefs |
+| `game-briefs/` | 19 drafted game design briefs (`00-virus-game.md`..`18-russian-roulette.md`, `SUGGESTIONS.md`, `_excluded.md`) feeding future games #9–#40+ |
 | `docs/DESIGN-PRINCIPLES.md` | Core TV, Phone, and Host UX laws |
 | `docs/MEETING-APPS-LAUNCH-UPDATES.md` | Order-agnostic Waves 0→3 copy, UX placement, compliance rules & optional `/api/embed/config` env auto-flip for Meet/Zoom/Teams approvals |
 | `docs/GOOGLE-MEET-STORE-LISTING-I18N.md` | All 7 Google Workspace Marketplace languages (verified `™` attribution + length limits) |
@@ -225,3 +232,7 @@ npm run security:scan    # Local SAST/SCA static scan
 2. **Google Workspace Marketplace (`13174449196`):** Trademark (`™`) review already **passed** (`docs/GOOGLE-MEET-STORE-LISTING-I18N.md`). Remaining 2 actions: match OAuth Consent Screen App Name (`Whisoo`) to Store Listing, and send `docs/google-meet-reviewer-reply.txt` (with reusable 90d Test Host Key + workflow video URL) from `hello@whisoo.com` on thread `13174449196`.
 3. **Zoom App Marketplace:** Monitor review (Technical Design, Architecture Diagram, SSDLC Policy PDF, SAST Report PDF, and Release Notes submitted).
 4. **Once Meet / Zoom / Teams Approve:** Follow `docs/MEETING-APPS-LAUNCH-UPDATES.md` to flip the landing page copy and install pills cleanly wave-by-wave.
+
+### Continuity Maintenance Rule (For Every Future Agent)
+- After shipping a notable milestone, making a durable architectural/product decision, reverting an approach, or spinning off a branch/agent, **append a dated entry to [CHANGELOG.md](./CHANGELOG.md)**.
+- Whenever a new future workstream is planned, deferred, or parked, **record its file/branch residence and envisioned solution in [docs/FUTURE-PLANS.md](./docs/FUTURE-PLANS.md)** (and update `AGENTS.md` if hard caps or workflow rules change).
