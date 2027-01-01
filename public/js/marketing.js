@@ -852,6 +852,18 @@ const sheetRulesCollapse = document.getElementById('sheet-rules-collapse');
 const sheetRulesDoc = document.getElementById('sheet-rules-doc');
 const sheetTryHeroBtn = document.getElementById('sheet-try-hero-btn');
 const sheetHostBtn = document.getElementById('sheet-host-btn');
+const sheetGuideLink = document.getElementById('sheet-guide-link');
+// Canonical /games/<slug> guide for every live game (see scripts/gen-seo-pages.mjs)
+const GAME_GUIDE_SLUGS = {
+  'remove-one': 'remove-one',
+  'russian-roulette': 'russian-roulette',
+  virus: 'the-virus-game',
+  'time-auction': 'time-auction',
+  'equation-high-low': 'equation-high-low',
+  'hidden-word': 'hidden-word',
+  'rules-race': 'rules-race',
+  'gem-black-market': 'gem-black-market',
+};
 let currentSheetGame = null;
 let lastSheetTrigger = null;
 let activeDeckInstance = null;
@@ -867,6 +879,11 @@ function openGameSheet(gameId, triggerEl) {
   if (sheetTitle) sheetTitle.textContent = displayName;
   if (sheetMeta) sheetMeta.textContent = game.meta;
   if (sheetTryHeroBtn) sheetTryHeroBtn.hidden = !game.hasHeroDemo;
+  if (sheetGuideLink) {
+    const slug = GAME_GUIDE_SLUGS[game.id];
+    sheetGuideLink.hidden = !slug;
+    if (slug) sheetGuideLink.setAttribute('href', `/games/${slug}`);
+  }
 
   // Reset plain rules accordion
   if (sheetRulesToggle) sheetRulesToggle.setAttribute('aria-expanded', 'false');
@@ -1661,9 +1678,22 @@ window.addEventListener('keydown', (e) => {
   if (mobileNav && mobileNav.classList.contains('is-open')) setMobileMenu(false);
 });
 
-// Auto-open Free Trial modal when linked via /?trial=1
-if (new URLSearchParams(location.search).get('trial') === '1') {
+// Deep links from static SEO pages:
+//   /?trial=1      → open the Free Host Pass modal
+//   /?kit=1        → open the Team & Venue Host Kit modal (Team & Offsite page CTA)
+//   /?plan=team#pricing → select the Teams & Venues pricing tab and scroll to pricing
+const landingParams = new URLSearchParams(location.search);
+if (landingParams.get('trial') === '1') {
   openTrialModal();
+}
+if (landingParams.get('kit') === '1') {
+  openKitModal('team');
+}
+if (landingParams.get('plan') === 'team') {
+  document.querySelector('[data-pricing-tab="teams"]')?.click();
+  if (location.hash === '#pricing') {
+    requestAnimationFrame(() => document.getElementById('pricing')?.scrollIntoView({ block: 'start' }));
+  }
 }
 
 // Dynamic copyright year

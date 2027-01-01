@@ -10,6 +10,7 @@
     "test": "node --test",
     "security:scan": "node scripts/security-scan.mjs",
     "icons": "node scripts/gen-icons.mjs",
+    "seo:gen": "node scripts/gen-seo-pages.mjs",
     "qa": "node scripts/qa-smoke.mjs",
     "qa:remove-one": "node scripts/qa-remove-one.mjs",
     "qa:bench": "node scripts/qa-test-bench.mjs",
