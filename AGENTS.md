@@ -8,7 +8,7 @@
 > 3. **[docs/product/FUTURE-PLANS.md](./docs/product/FUTURE-PLANS.md)** — Every planned, paused, parked, or horizon initiative, its exact file/branch residence, and how we envision solving it.
 > 4. **[docs/README.md](./docs/README.md)** — Clean index of every specialized agent subfolder under `docs/`.
 >
-> **Last updated:** `2027-01-01` · **Current `main` release:** `0.0.2.60dd118` (`60dd118`)
+> **Last updated:** `2027-01-02` · **Current `main` release:** `0.0.2.4ea0bf9` (`4ea0bf9`) · **Next major rebuild line:** `0.0.3.<hash>` (new feature branch)
 
 ---
 
@@ -56,9 +56,9 @@ Read these rules **before editing any file or running any git/deploy action**.
    - **May commit directly to `main`** for: small product improvements, targeted bug fixes, surgical copy/legal fixes.
    - **When in doubt, ask the founder before choosing `main` vs. a feature branch.**
 2. **Versioning & Tagging:**
-   - Format: `0.x.y.<short-7-char-hash>` (e.g., `0.0.2.60dd118`).
-   - `0.0.0.*` = baseline · `0.0.1.*` = ON-AIR STUDIO overhaul · `0.0.2.*` = Meeting plugins, 8-game suite & landing revamp.
-   - When jumping a version line, preserve a permanent `release/<last-tag>` branch.
+   - Format: `0.x.y.<short-7-char-hash>` (e.g., `0.0.2.4ea0bf9`, next rebuild line `0.0.3.<short-7-char-hash>`).
+   - `0.0.0.*` = baseline · `0.0.1.*` = ON-AIR STUDIO overhaul · `0.0.2.*` = Meeting plugins, 8-game suite, landing revamp & SEO/GEO · `0.0.3.*` = Next-stage major revamp & rebuild (starts on a dedicated feature branch).
+   - Preserve permanent release tags (e.g., `0.0.2.4ea0bf9`) when jumping version lines.
 3. **Deployment Commands (Hetzner VPS via `whisoo` CLI):**
    ```bash
    sudo whisoo staging deploy --branch <branch-name>   # Deploy a feature branch to staging
@@ -222,18 +222,18 @@ Use this 4-stage pipeline whenever redesigning landing pages, pricing flows, or 
 ### Immediate Verification Commands
 ```bash
 git status -sb           # Check current branch & sibling untracked files before editing
-npm test                 # Full unit & Socket.IO/HTTP integration suite (339+ tests)
+npm test                 # Full unit & Socket.IO/HTTP integration suite (360+ tests)
 npm run security:scan    # Local SAST/SCA static scan
 ```
 *(Note: If running inside a restricted sandbox, `npm test` and Playwright scripts need localhost `127.0.0.1` socket access.)*
 
 ### Active Branches & Cleanup Status
-- **`main`**: Clean production baseline — 8 games, Studio Green Room lobby, Revamped Landing UX, 17 static SEO/GEO guide pages + `/llms.txt` + 21-URL `/sitemap.xml`, organized per-agent `docs/` folders, and Email Campaigns paused by default (`EMAIL_CAMPAIGNS_ENABLED=false`). **All stale feature/staging branches have been deleted** so only `main` exists ahead of the next major version rebuild branch.
+- **`main`**: Clean production baseline (`0.0.2.4ea0bf9`) — 8 games, Studio Green Room lobby, Revamped Landing UX, 17 static SEO/GEO guide pages + `/llms.txt` + 21-URL `/sitemap.xml`, organized per-agent `docs/` folders, and Email Campaigns paused by default (`EMAIL_CAMPAIGNS_ENABLED=false`). **All stale feature/staging branches have been deleted** so only `main` exists ahead of the **`0.0.3.<hash>`** major revamp & rebuild branch.
 - **`archive/teams-app` (git tag at `f77eb54`)**: Native Microsoft Teams App (built & tested; intentionally **parked** and archived as a tag so zero work is lost while keeping branches clean — restore anytime with `git checkout -b feat/teams-app archive/teams-app`).
 - **Historical Release Tags:** `0.0.0.040949c`, `0.0.1.2606471`, and `0.0.2.*` remain permanently tagged in git.
 
 ### Open Founder Action Items (External Portals)
-1. **Production Deploy:** Deploy `0.0.2.60dd118` (`sudo whisoo deploy 0.0.2.60dd118`) so the default campaign pause is live.
+1. **Production Deploy:** Deploy `0.0.2.4ea0bf9` (`sudo whisoo deploy 0.0.2.4ea0bf9`) so the campaign pause, organized docs, and SEO/GEO pillars are live before starting the `0.0.3.<hash>` rebuild branch.
 2. **Google Workspace Marketplace (`13174449196`):** Trademark (`™`) review already **passed** (`docs/marketplaces/google-meet/GOOGLE-MEET-STORE-LISTING-I18N.md`). Remaining 2 actions: match OAuth Consent Screen App Name (`Whisoo`) to Store Listing, and send `docs/marketplaces/google-meet/google-meet-reviewer-reply.txt` (with reusable 90d Test Host Key + workflow video URL) from `hello@whisoo.com` on thread `13174449196`.
 3. **Zoom App Marketplace:** Monitor review (Technical Design, Architecture Diagram, SSDLC Policy PDF, SAST Report PDF, and Release Notes submitted).
 4. **Once Meet / Zoom / Teams Approve:** Follow `docs/marketplaces/MEETING-APPS-LAUNCH-UPDATES.md` to flip the landing page copy and install pills cleanly wave-by-wave.
