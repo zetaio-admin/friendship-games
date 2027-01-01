@@ -1,0 +1,32 @@
+Subject: Re: App Submission (13174449196) — How should we submit Testing Credentials & Video? (Included Below + OAuth Name Matched)
+
+Hi Google Workspace Marketplace Review Team,
+
+Thank you for the update on App submission 13174449196.
+
+1. OAUTH CONSENT SCREEN NAME MATCHED
+We have updated our OAuth consent screen App Name (and verified logo, Privacy Policy, and Terms of Service URLs) so it matches our Marketplace Store Listing ("Whisoo") identically.
+
+2. QUESTION ON WHERE TO SUBMIT TESTING CREDENTIALS & WORKFLOW VIDEO
+We have replied to your previous review emails with our testing credentials and workflow instructions, and we did not see a "Testing Instructions" input field inside the Google Workspace Marketplace SDK -> Store Listing form when resubmitting. Could you please confirm the exact place or method your review team prefers us to submit testing credentials and the workflow video so they reliably attach to submission 13174449196?
+
+In the meantime, I am including both directly below for your team:
+
+- Dedicated Reusable Test Host Key (valid 90 days, reusable across unlimited test calls — no account/password required):
+  <PASTE-REUSABLE-90-DAY-HOST-KEY-HERE>
+
+- Complete Workflow Video (Host setup -> Main Stage broadcast -> Guest join -> Live round completion):
+  <PASTE-UNLISTED-YOUTUBE-OR-GOOGLE-DRIVE-VIDEO-URL-HERE>
+
+QUICK TEST STEPS (~2 MINUTES):
+1. Start a Google Meet™ call (https://meet.google.com/new).
+2. Open Activities / Meeting tools -> Whisoo in the Side Panel.
+3. Click "Host a Game", paste the Test Host Key above, enter any Host Name, and click "Create session".
+4. Click "Broadcast TV to Everyone in Call" in the top banner of the Side Panel to open the live Whisoo TV stage on the Main Stage.
+5. Join the same call from a second account (or scan the QR code on the Main Stage) to join free as a guest with zero login required, then start "Remove One" (2+ players) to play a live round across both the Main Stage and Side Panel.
+
+Please let us know if you need us to upload these credentials anywhere else before we republish.
+
+Best regards,
+Whisoo Team
+hello@whisoo.com

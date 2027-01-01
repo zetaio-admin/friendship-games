@@ -154,6 +154,104 @@
       "source": "coreyhaines31/marketingskills",
       "sourceType": "github"
     },
+    "remotion-best-practices": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "efe98df6c3eb5318daf292eb989fa6bb53f0ab5d76022b6adcb53fe330d1871e",
+      "skillPath": "skills/remotion-best-practices/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-captions": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "61b9c133d157930fc236b63275b49a4fb5a572cfbe6aa697452dc6f9a9119efd",
+      "skillPath": "skills/remotion-captions/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-create": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "288b80d0e6092d0dfabcf929b12dbe72d11eac7da1d4345b8ff76b3de4c648a2",
+      "skillPath": "skills/remotion-create/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-docs": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "7f75e25cc13c851ab532ab42c648f7868656713c21cc3206c4f54d4bf9f89546",
+      "skillPath": "skills/remotion-docs/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-elements": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "a0fdb127c0bb8abf0e459abd8080e63a0ace5c25a8c5b911a1df51141d5e2c5e",
+      "skillPath": "skills/remotion-elements/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-interactivity": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "70f268d3c0f588fe55e5bda32e3c447f3e76667299f060fea4309b4e075a378c",
+      "skillPath": "skills/remotion-interactivity/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-license": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "a06cabd7cd0a8e10ab66717f14d70149a155c1ea5dba46bf9720707d3983804c",
+      "skillPath": "skills/remotion-license/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-maps": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "30f31f319ce8dd4da5b3fc22c393d2fe0e528b4a243c7ffd504b0ddfc60d3448",
+      "skillPath": "skills/remotion-maps/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-markup": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "c485775e8ea9365fa20107bddd508044a888fef5904a401777a05b3f30cc70d3",
+      "skillPath": "skills/remotion-markup/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-multimedia": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "a942c282a0fad45975244a262a80288c8aeed35ac0680964c1a952a52aca3f94",
+      "skillPath": "skills/remotion-multimedia/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-render": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "dad9faea200ee0cdc51d0fd9492371b28d3a19e20c11eb7c71f023d142238c8a",
+      "skillPath": "skills/remotion-render/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-saas": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "f8a4b2adbbc81dc6b7dc44b7f0d7d46837a5b1df735da263a911f0a428e396e6",
+      "skillPath": "skills/remotion-saas/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-studio": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "de718e7baa1b09ee5d6513f90aa6649976dc3c64729e99022aabd31d7bd647fa",
+      "skillPath": "skills/remotion-studio/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
+    "remotion-upgrade": {
+      "commit": "82b4a2d87e24bab5384976b91a8aa2ed3da4162a",
+      "computedHash": "88936493c6197e6abe645de491429434faded1db20ef382b24d29ccb555c3e61",
+      "skillPath": "skills/remotion-upgrade/SKILL.md",
+      "source": "remotion-dev/skills",
+      "sourceType": "github"
+    },
     "reverse-engineer-marketing": {
       "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
       "computedHash": "fefe16a4bc1c232976fb49bc03be46c9d4d566a7b9991494cfcef651c3ab8f9a",

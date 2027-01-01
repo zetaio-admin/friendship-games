@@ -13,7 +13,7 @@
 | Action | AARRR | Owner | Dependency / Done Looks Like |
 | :--- | :--- | :--- | :--- |
 | Buy 2 secondary domains (`trywhisoo.com`, `getwhisoo.com`), configure 301 redirect + SPF/DKIM/DMARC, provision 4 Google Workspace mailboxes, start Instantly/Smartlead warmup (zero cold sends yet). | Acquisition | Founder | 4 mailboxes warming for 3–4 weeks (ready Week 4/5). |
-| Activate **Gumroad Affiliates (30%)** + test splitting 40-player pass into **Big Party ($19.99)** and **Team & Offsite Pass ($69)** with invoice/run-of-show framing. | Revenue | Founder | Live Gumroad product URLs + tracked buy buttons. |
+| Deploy **`0.0.1.905dd34`** + wire Gumroad `.env` (`PARTY` `$19.99`, `TEAM` `$69`, `VENUE` `$99/90d`) + activate **Gumroad Affiliates (30%)**. | Revenue / Activation | Founder | Production live with 10p/14d pass, 5-tier pricing, Victory Podium card, attribution & Resend guards. |
 | **NYE / *Devil's Plan* S3 Sprint (Dec 28–Jan 4):** Comment genuinely in `r/TheDevilsPlan`, `r/TheTraitors`, `r/TheGenius`, `r/BloodOnTheClocktower` (build 15+ real comments first!), then drop 1 disclosed builder post offering 15 Free Passes for NYE / first-weekend playtests. | Acquisition / Activation | Founder | First 15–30 external host rooms run; collect 5 raw host quotes + permissioned reaction clips. |
 | Film **3 raw smartphone vertical clips** (15–45s) during your own or friends' NYE game night (*Time Auction* hold-to-bid tension, *Russian Roulette* Pass-the-Gun betrayal, Victory Podium Winning Phrase reveal). | Acquisition | Founder | 3 TikTok / Reels / Shorts published with tracked bio link. |
 | Wire the **5-Email Resend Lifecycle Sequence** (Section 4 below) on `mail.whisoo.com` for every Free First-Night Host Pass signup. | Activation / Retention | Founder | Automated welcome + Day-1 + Day-4 + Post-Night emails active. |
@@ -24,7 +24,7 @@
 | :--- | :--- | :--- | :--- |
 | **Creator Seeding Wave 1 (30 tailored touches):** Email/DM Tier-A & Tier-B targets from Playbook `02` (Taran Armstrong, *The Devil's Pod*, Mt. Unpleasant, Megavoid, ThinkerThemer, Actualol, BoardGameCo, `@games4two`, `@tiktokboardgames`, `@janexyandtyler`, `@ezeekat`, etc.) with VIP Creator Keys + 30% affiliate option. | Acquisition | Founder | 30 personalized notes sent; target 5–8 creators trying Whisoo & 2–3 filming/posting. |
 | **Campus Spring Semester Kickoff Push:** Build first **80-lead `.edu` verified list** (Residence Life directors + Board Game / Esports Club officers via Anthology Engage Boolean queries); message 10 campus/Meetup/Facebook group admins manually first to validate angle. | Acquisition | Founder | First 5–10 campus/Meetup rooms (15–40 players each). |
-| **Engineering P0 Check-in:** Ship Victory Podium guest CTA + shareable Winner Card + Free Pass 10-player / 14-day pre-activation adjustment (per Playbook `01`). | Referral / Activation | Founder | Guest-to-host viral loop active inside every room. |
+| **Engineering Deploy Check:** Verify `0.0.1.905dd34` live features (Victory Podium 9:16 PNG + auto +1 bonus key, 10p/14d pass, Step-2 `lead_segment` / `heard_from` chips, `#team-lead-modal`, `remote_waitlist`). Monitor `feat/meeting-plugins` (Google Meet Add-on) on staging. | Referral / Activation | Founder | Guest-to-host viral loop & revenue attribution verified end to end. |
 | **Customer Research Calls:** Offer a free 5-Night Bundle to 5 early hosts who ran a room for a 15-min casual call (5-why laddering: what almost broke, which game hit hardest, what they told friends). | Retention / Positioning | Founder | 5 real VOC transcripts + verified testimonials (replacing placeholders!). |
 
 ### Phase 3: Weeks 5–8 — Launch Compliant Outbound + Product Hunt / Show HN Wave
@@ -265,17 +265,17 @@
 
 ## 4. Resend Lifecycle Email Flow (`mail.whisoo.com` — Free First-Night Host Pass)
 
-> **Domain Hygiene:** Runs strictly on `mail.whisoo.com` (`hello@mail.whisoo.com`, reply-to `hello@whisoo.com`) ONLY to opted-in users who actively claimed a pass or opted in on `whisoo.com`.
-> **Sequence Overview:** Trigger = Free First-Night Host Pass claimed · Goal = Host activates a real session (`≥4` players) → converts to 5-Night Bundle ($15.99) or Party/Team Pass ($19.99–$69) · Exit = Purchases paid pass OR unsubscribes.
+> **Domain & Quota Hygiene:** Runs strictly on `mail.whisoo.com` (`hello@mail.whisoo.com`, reply-to `hello@whisoo.com`) ONLY to opted-in users who actively claimed a pass or opted in on `whisoo.com`. Built into `0.0.1.905dd34` with a UTC-day Resend budget guard (`RESEND_DAILY_LIMIT=100`, `RESEND_TRANSACTIONAL_RESERVE=25` so transactional keys never get starved).
+> **Sequence Overview:** Trigger = Free First-Night Host Pass claimed (10 players / 14 days) · Goal = Host activates a real session (`≥4` players) → converts to 5-Night Bundle ($15.99), Big Party ($19.99), Team & Offsite ($69), or Venue Season ($99/90d) · Exit = Purchases paid pass OR unsubscribes.
 
 ### Email 0 — Immediate: Deliver Pass + 60-Second Room Check
 - **Send:** Immediately upon claim
-- **Subject:** Your Whisoo Host Key is ready (valid 7 days)
+- **Subject:** Your Whisoo Host Key is ready (valid 14 days)
 - **Preview:** Test your TV + phone lobby in 60 seconds before guests arrive.
 - **Body:**
   > Hey there,
   >
-  > Your Free First-Night Host Pass (all 7 games, up to 8 players) is live:
+  > Your Free First-Night Host Pass (all 7 games, up to 10 players) is live:
   >
   > **Host Key:** `{{host_key}}`
   > **Expires:** `{{expiry_date}}`
@@ -303,8 +303,8 @@
   > Here are three zero-prep lineups depending on who is coming over:
   >
   > - **4 to 6 players (Sharp & Cutthroat):** Start with *Remove One* (15 min) → *Time Auction* (25 min, blind 5-minute clock bidding) → *Rules Race* (25 min).
-  > - **7 to 8 players (Full *Devil's Plan* Drama):** Warm up with *Russian Roulette* (15 min, Pass the Gun chaos) → main event *The Virus Game* (60 min, hidden Terrorists vs. Citizens) → tie-breaker *Hidden Word*.
-  > - **9+ players coming?** Free passes cap at 8 players, so grab a **12-player Game Night Pass ($5.99)** or **40-player Party Pass** before kickoff so nobody sits out.
+  > - **7 to 10 players (Full *Devil's Plan* Drama):** Warm up with *Russian Roulette* (15 min, Pass the Gun chaos) → main event *The Virus Game* (60 min, hidden Terrorists vs. Citizens) → tie-breaker *Hidden Word*.
+  > - **11+ players coming?** Free passes cap at 10 players, so grab a **12-player Game Night Pass ($5.99)**, **Big Party 40p ($19.99)**, or **Team & Offsite 40p ($69)** before kickoff so nobody sits out.
   >
   > The TV handles every rules slide before Round 1, so you get to play every round too.
   >
@@ -312,14 +312,14 @@
   >
   > Ebuka
 
-### Email 2 — Day 4 (Conditional: Pass Still Unused): Expiry Nudge + Party-Date Rescue
-- **Send:** Day 4 ONLY if `session_started == false`
-- **Subject:** Your free host key expires in 3 days
+### Email 2 — Day 9–10 (Conditional: Pass Still Unused): Expiry Nudge + Party-Date Rescue
+- **Send:** Day 10 ONLY if `session_started == false`
+- **Subject:** Your free host key expires in 4 days
 - **Preview:** Hosting next weekend instead? Reply and I will extend it for you.
 - **Body:**
   > Quick heads-up: your Free First-Night Host Key (`{{host_key}}`) expires on **{{expiry_date}}**.
   >
-  > If you grabbed it for a party or gathering *next* weekend and the 7-day window cuts it too close, just reply to this email with your party date and I will personally extend your key.
+  > If you grabbed it for a party or gathering *after* that and the 14-day window cuts it too close, just reply to this email with your party date and I will personally extend your key.
   >
   > Otherwise, you are 60 seconds away from opening the studio lobby whenever your group is ready.
   >
@@ -338,7 +338,7 @@
   >
   > *[Note to founder: Once you collect 2–3 real host quotes from these replies, insert one verified verbatim quote right here!]*
   >
-  > Already planning round two (or hosting a bigger group of 9 to 12 next time)? Grab the **5-Night Host Bundle ($15.99)** — you get 5 shareable 12-player keys valid for 12 months ($3.20/night, and you can hand spare keys to friends who want to host next).
+  > Already planning round two (or hosting a bigger group of 11 to 12 next time)? Grab the **5-Night Host Bundle ($15.99)** — you get 5 shareable 12-player keys valid for 12 months ($3.20/night, and you can hand spare keys to friends who want to host next).
   >
   > **[Get the 5-Night Bundle →]** (`https://whisoo.com/#pricing?utm_source=resend&utm_medium=email&utm_campaign=post_session_bundle`)
   >
@@ -420,10 +420,10 @@ Every single external link must use these exact lowercase parameters so `/admin#
 | Seeded Creators & Podcasts | `youtube` / `tiktok` / `podcast` | `creator` | `seed_q1_2027` | `[creator_handle]` (e.g., `actualol`, `taran`, `games4two`) |
 | Cold Outbound (Email 2+ only) | `outbound` | `cold_email` | `corp_q1` / `campus_spring` / `venue_q1` | `slot_v1` / `slot_v2` / `slot_v3` / `slot_v4` |
 | Resend Lifecycle Emails | `resend` | `email` | `trial_welcome` / `trial_day1_lineups` / `trial_day4_nudge` / `post_session_bundle` | `primary_cta` |
-| In-Room Victory Podium (once shipped) | `in_room` | `podium` | `guest_to_host` | `winner_card` |
+| In-Room Victory Podium (live in `0.0.1.905dd34`) | `in_room` | `podium` | `guest_to_host` | `winner_card` (`ref_code` auto-tracked) |
 | Product Hunt / Show HN | `producthunt` / `hackernews` | `launch` | `launch_q1_2027` | `maker_comment` |
 
-**Attribution Reconciliation Rule:** Because many TikTok viewers and podcast listeners type `whisoo.com` directly (creating "Direct" traffic blind spots), add a **1-question optional field** on the Free Pass claim modal or Gumroad checkout: *"How did you hear about Whisoo?"* (short text input) — this captures creator/word-of-mouth halo lift that UTMs miss.
+**Attribution Reconciliation Rule (Live in `0.0.1.905dd34`):** Step-2 enrichment chips (`lead_segment` + `heard_from`) and Gumroad `url_params` → Ping revenue attribution are already built into `/admin#analytics` (alongside Closed-Window Cohort Funnel + Creator/Source Revenue table) to catch creator/word-of-mouth halo lift that UTMs miss.
 
 ---
 

@@ -5,7 +5,8 @@
 > **Mandatory Reading Order (3-File Continuity Pack):**
 > 1. **[AGENTS.md](./AGENTS.md)** *(this file)* — Rules, hard caps, past decisions, directory map, and specialized agent respawn prompts.
 > 2. **[CHANGELOG.md](./CHANGELOG.md)** — Full chronological history of what we built, why we built/reverted it, and every agent/branch we spun off.
-> 3. **[docs/FUTURE-PLANS.md](./docs/FUTURE-PLANS.md)** — Every planned, paused, parked, or horizon initiative, its exact file/branch residence, and how we envision solving it.
+> 3. **[docs/product/FUTURE-PLANS.md](./docs/product/FUTURE-PLANS.md)** — Every planned, paused, parked, or horizon initiative, its exact file/branch residence, and how we envision solving it.
+> 4. **[docs/README.md](./docs/README.md)** — Clean index of every specialized agent subfolder under `docs/`.
 >
 > **Last updated:** `2027-01-01` · **Current `main` release:** `0.0.2.60dd118` (`60dd118`)
 
@@ -15,7 +16,7 @@
 
 - **Product:** **Whisoo** (`https://whisoo.com` marketing · `https://play.whisoo.com` live app · `https://staging.whisoo.com` staging sandbox).
 - **What it does today:** Turns any TV, projector, or video-call stage into a live broadcast bluffing & social-strategy game show while **2–40 players** scan a QR code in Safari or Chrome and play secret hands/moves from their phones (zero app installs, zero guest accounts).
-- **10-Year North Star:** Build the cultural social arena where humans and AI agents/models bluff, ally, negotiate, and play as equals at the same table (`docs/roadmap-briefs.md`). *Rule: zero public claims about AI agent play on the marketing site until shipped.*
+- **10-Year North Star:** Build the cultural social arena where humans and AI agents/models bluff, ally, negotiate, and play as equals at the same table (`docs/product/roadmap-briefs.md`). *Rule: zero public claims about AI agent play on the marketing site until shipped.*
 - **Core Stack (Zero Build Step on Core App):**
   - **Runtime:** Node.js `>=20` (native ESM, `"type": "module"`), Express `4.21`, Socket.IO `4.8`, `qrcode`.
   - **Frontend:** Vanilla HTML, CSS, and ES-module JavaScript in `public/` (no bundler for core app). Isolated Remotion video workspace lives separately in `promo-video/`.
@@ -67,11 +68,16 @@ Read these rules **before editing any file or running any git/deploy action**.
    sudo whisoo env                                     # Edit production .env
    ```
 4. **Multi-Agent / Sibling Workspace Hygiene:**
-   - Multiple specialized agent sessions may share this repo. **Never touch, stage, or revert** another workstream's files unless explicitly asked:
-     - `docs/gtm/*` — owned by the **GTM Lead** session
-     - `docs/legal/*` — owned by the **Chief Legal Officer (CLO)** session
-     - `promo-video/` — owned by the **Remotion Promo Video** session
-     - Untracked operational helpers (`docs/google-meet-reviewer-reply.txt`, `docs/security/sast-scan-latest.json`, `public/brand/youtube-banner-2560x1440.png`) — never accidentally sweep them into `git add .`. Always stage explicit file paths.
+   - Multiple specialized agent sessions may share this repo. Every agent writes ONLY inside its own dedicated folder under `docs/` (see `docs/README.md`) and **never touches, stages, or reverts** another workstream's files unless explicitly asked:
+     - `docs/product/` — Core engineering, UX & roadmap (`FUTURE-PLANS.md`, `TODO.md`, `DESIGN-PRINCIPLES.md`, `WHISOO-PRODUCT-BRIEF.md`, `roadmap-briefs.md`)
+     - `docs/brand/` — **Chief Brand & Marketing Director** (`WHISOO-BRAND-GUIDE.md`, `WHISOO-CLIP-SCRIPT.md`)
+     - `docs/gtm/` — **Independent Head of Growth & GTM Lead** (`01..12` playbooks + `trackers/`)
+     - `docs/social/` — **Social Media & Carousel Producer** (`carousels/` + `CAPTIONS.md`)
+     - `docs/legal/` — **Chief Legal Officer (CLO)** (`01-legal-risk-audit.md`)
+     - `docs/security/` — **Security & Compliance** (`WHISOO-SSDLC-POLICY.md`, PDFs, `sast-scan-latest.json`)
+     - `docs/marketplaces/` — **Meeting Apps & Store Submissions** (`MEETING-APPS-LAUNCH-UPDATES.md`, `google-meet/`, `zoom/`)
+     - `promo-video/` — **Remotion Promo Video** session (gitignored isolated workspace)
+   - Always stage explicit file paths rather than blindly running `git add .`.
 
 ### B. Hard Technical, Security & Operational Caps
 - **Email Campaigns PAUSED by Default (`EMAIL_CAMPAIGNS_ENABLED=false`):**
@@ -94,9 +100,9 @@ Read these rules **before editing any file or running any git/deploy action**.
   - Typography: `Bricolage Grotesque` (display/headlines), `Newsreader` italic (spoken table quotes & winning phrases only), `Onest` (UI/body), `IBM Plex Mono` (clocks, codes, telemetry).
   - Mark: Containerless Eclipse **Dual-OO (`○●`)** (`public/icons/whisoo-mark.svg` / `whisoo-mark-light.svg`). Never box the mark, add neon glow, or revert to the legacy `W` + red dot.
 - **Zero Third-Party Show Trademarks:** NEVER mention *The Devil's Plan*, *The Traitors*, *Squid Game*, etc. in public HTML, copy, store listings, or social captions (enforced automatically by `test/staging.test.js`).
-- **Google Trademark Attribution (`™`):** In Google Workspace Marketplace listings (`docs/GOOGLE-MEET-STORE-LISTING-I18N.md`), append `™` to every Google product (`Google Meet™`, `Google Drive™`, `Gmail™`, `Google Calendar™` + localized equivalents) and include the Google LLC trademark footnote.
+- **Google Trademark Attribution (`™`):** In Google Workspace Marketplace listings (`docs/marketplaces/google-meet/GOOGLE-MEET-STORE-LISTING-I18N.md`), append `™` to every Google product (`Google Meet™`, `Google Drive™`, `Gmail™`, `Google Calendar™` + localized equivalents) and include the Google LLC trademark footnote.
 - **Evergreen Game Count:** Never hardcode `"7 games"` or `"8 games"` in static marketing headlines, pass bullets, or closing CTAs. Use evergreen phrasing (`Every game, one scoreboard`, `Every game included`) and hydrate live counts dynamically (`All (N)`) from `/api/games`.
-- **Meeting App Truthfulness:** Never claim Google Meet, Zoom, or Microsoft Teams marketplace apps are live before approval. Follow `docs/MEETING-APPS-LAUNCH-UPDATES.md` to flip copy incrementally as each store approves.
+- **Meeting App Truthfulness:** Never claim Google Meet, Zoom, or Microsoft Teams marketplace apps are live before approval. Follow `docs/marketplaces/MEETING-APPS-LAUNCH-UPDATES.md` to flip copy incrementally as each store approves.
 - **Zero AI Copy & Visual Tells:** Banned: `"It's not X, it's Y"`, `"No X, no Y, no Z"`, em dashes in marketing/social copy, `"unleash"`, `"elevate"`, `"game-changer"`, `"reimagined"`, purple/blue SaaS gradients, robot heads, neural-net clichés.
 - **Meeting Plugin Copy Rule:** Use **`Host a Game`** (never `"Host a Game Night"`) inside Meet/Zoom/Teams plugins so daytime corporate offsites fit naturally.
 - **Social Carousel Cover Rule:** Slide 1 (`01-cover.png`) MUST be a bold poster where the official game SVG emblem dominates **60–70% of the card face**, with only the bold game title and compact `Players · Duration · Vibe` pills below (no paragraphs or quote walls).
@@ -113,7 +119,7 @@ Read these rules **before editing any file or running any git/deploy action**.
 |---|---|---|
 | **Slack Integration** | **Rejected & rolled back.** Everything still ran outside Slack (TV, phones, host). Do NOT rebuild Slack. | `d351457` |
 | **Microsoft Teams App** | **Built & parked off `main`.** Native Side Panel + Stage + v1.17 manifests live on `feat/teams-app` (342/342 tests passing), parked while we focus on Google Meet & Zoom first. | `f77eb54` (`feat/teams-app`) |
-| **Virus Game Naming** | **Keep "The Virus Game" as-is.** Explicitly removed renaming from TODO. | `d351457`, `docs/TODO.md` |
+| **Virus Game Naming** | **Keep "The Virus Game" as-is.** Explicitly removed renaming from TODO. | `d351457`, `docs/product/TODO.md` |
 | **Russian Roulette** | **Cylinder Strategy Edition** (NOT legacy "Pass the Gun"): 3–12 seated players around top-down Revolver SVG, chambers `A..N`, `6+` alive → 2 bullets / `≤5` → 1 bullet, snake `#1→#N→#1` Open & Secret Peek/Rotate/Move Bullet, silent extra-move point deductions settled at end, automated human-paced clockwise firing (`3.2s` aim / `3.8s` blank / `5.0s` live). | `53e448a`, `7edec27`, `public/games/russian-roulette/` |
 | **Remove One** | Default **3 rounds**; ends cleanly after the final card (fixed Round 7 infinite-loop bug). | `public/games/remove-one/` |
 | **Hidden Word** | Round-robin `#1..#N` (host picks 2–5 turns/player); 95% AI meter opens simultaneous timed guessing window (trimmed guesses, +1 per right guesser, spend 1 live point for extra guess, +2/+4/+6 clue-giver bonus if stumped). | `f042217`, `public/games/hidden-word/` |
@@ -144,16 +150,16 @@ Read these rules **before editing any file or running any git/deploy action**.
 | `.agents/product-marketing.md` | Canonical ICPs, newcomer comprehension diagnosis, positioning, objections, copy guardrails & changelog |
 | `.agents/skills/` | 50+ installed vendor-agnostic `SKILL.md` playbooks (Brand, CRO, Copywriting, Legal, Apple/Emil Motion, Taste, Social, GTM, Remotion) |
 | `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md` | Universal agent operating manual, Claude Code pointer, and full chronological history / decision & spin-off log |
-| `docs/FUTURE-PLANS.md`, `docs/TODO.md`, `docs/roadmap-briefs.md` | Canonical registry of all planned/paused/parked workstreams (file residences + envisioned solutions), active backlog & deep architecture briefs |
+| `docs/README.md` | Quick-find index of all specialized agent folders under `docs/` |
+| `docs/product/` | `FUTURE-PLANS.md` (planned work registry), `TODO.md` (active backlog), `DESIGN-PRINCIPLES.md`, `WHISOO-PRODUCT-BRIEF.md`, `roadmap-briefs.md`, `ON-AIR-OVERHAUL-PLAN.md` |
+| `docs/brand/` | `WHISOO-BRAND-GUIDE.md`, `WHISOO-CLIP-SCRIPT.md` |
+| `docs/gtm/` | Independent GTM Lead dossiers (`01`–`12`), SEO/AI-search playbook, off-site consensus kit & `trackers/` |
+| `docs/social/carousels/` | **48 official `1080×1350` social carousel PNGs** (8 games × 6 slides with 65% hero-emblem covers + real gameplay captures) + `CAPTIONS.md` |
+| `docs/legal/` | Chief Legal Officer risk audit (`01-legal-risk-audit.md`) & compliance deliverables |
+| `docs/security/` | Truthful 1-page SSDLC Policy PDF, real dated SAST/SCA Report PDF, GitHub Actions workflow, `sast-scan-latest.json` |
+| `docs/marketplaces/` | `MEETING-APPS-LAUNCH-UPDATES.md` (Waves 0→3 auto-flip playbook), `google-meet/` (setup, 7-language `™` listings, reviewer reply), `zoom/` (setup, Technical Design, Reviewer Notes) |
 | `game-briefs/` | 19 drafted game design briefs (`00-virus-game.md`..`18-russian-roulette.md`, `SUGGESTIONS.md`, `_excluded.md`) feeding future games #9–#40+ |
-| `docs/DESIGN-PRINCIPLES.md` | Core TV, Phone, and Host UX laws |
-| `docs/MEETING-APPS-LAUNCH-UPDATES.md` | Order-agnostic Waves 0→3 copy, UX placement, compliance rules & optional `/api/embed/config` env auto-flip for Meet/Zoom/Teams approvals |
-| `docs/GOOGLE-MEET-STORE-LISTING-I18N.md` | All 7 Google Workspace Marketplace languages (verified `™` attribution + length limits) |
-| `docs/GOOGLE-MEET-SETUP.md`, `docs/ZOOM-APP-SETUP.md`, `docs/zoom-*.txt` | Marketplace setup guides, Technical Design (≤2000 chars), Reviewer Release Notes |
-| `docs/security/` | Truthful 1-page SSDLC Policy PDF, real dated SAST/SCA Report PDF, GitHub Actions workflow |
-| `docs/social-carousels/` | **48 official `1080×1350` social carousel PNGs** (8 games × 6 slides with 65% hero-emblem covers + real gameplay captures) + `CAPTIONS.md` |
-| `docs/gtm/` & `docs/legal/` | Independent GTM Lead dossiers/trackers & Chief Legal Officer risk audit *(sibling-owned directories)* |
-| `promo-video/` | Isolated Remotion 1920×1080 promo video project *(sibling-owned directory)* |
+| `promo-video/` | Isolated Remotion 1920×1080 promo video project (gitignored) |
 | `test/` & `scripts/` | 338+ `node --test` unit/integration tests + `scripts/security-scan.mjs` + Playwright `scripts/qa-*.mjs` |
 
 ---
@@ -165,7 +171,7 @@ Any model or vendor (Claude, Gemini, GPT/Codex, Cursor, etc.) can assume these e
 ### Agent 1: Chief Brand & Marketing Director
 - **Canonical Skill:** `.agents/skills/whisoo-brand-director/SKILL.md`
 - **Supporting Skills:** `brand-audit`, `brand-positioning`, `brand-concepts`, `brand-logo`, `brand-identity`, `brand-voice`, `marketing-council`, `marketing-psychology`, `product-marketing`, `copywriting`.
-- **Must Read First:** `public/brand/WHISOO-AGENT-BRIEF.md`, `docs/DESIGN-PRINCIPLES.md`, `.agents/product-marketing.md`.
+- **Must Read First:** `public/brand/WHISOO-AGENT-BRIEF.md`, `docs/product/DESIGN-PRINCIPLES.md`, `.agents/product-marketing.md`.
 - **Respawn Prompt:**
   > You are Whisoo's Chief Brand & Marketing Director. Read `.agents/skills/whisoo-brand-director/SKILL.md`, `public/brand/WHISOO-AGENT-BRIEF.md`, and `.agents/product-marketing.md`. Protect Whisoo's `ON-AIR STUDIO × Studio Eclipse` visual grammar (Obsidian `#0C0B0A`, Chalk `#F4EFE4`, Brass `#E6A83A`, Crimson `#E03C31`, Emerald `#2FB37E`, Dual-OO mark `○●`, `Bricolage Grotesque` / `Newsreader` italic / `Onest` / `IBM Plex Mono`). Enforce zero AI copy/visual tells and zero third-party TV show trademarks. For any logo/icon exploration, use image generation for concepts only and deliver clean mathematical SVGs.
 
@@ -181,7 +187,7 @@ Any model or vendor (Claude, Gemini, GPT/Codex, Cursor, etc.) can assume these e
 - **Supporting Skills:** `marketing-plan`, `marketing-council`, `reverse-engineer-marketing`, `customer-research`, `marketing-ideas`, `prospecting`, `cold-email`, `emails`, `social`, `influencer-marketing`, `community-marketing`, `launch`, `referrals`, `content-strategy`, `ad-creative`.
 - **Owns:** `docs/gtm/` (does not edit production app code unless asked).
 - **Respawn Prompt:**
-  > You are Whisoo's Independent Head of Growth & GTM Lead. Read `.agents/skills/whisoo-gtm-lead/SKILL.md` and `docs/WHISOO-PRODUCT-BRIEF.md`. Reason from first principles, use live web research to return named communities, real creators, and legally compliant email lead-sourcing playbooks (never illegal scraping; always separate outbound onto warmed secondary sending domains—never send campaigns from `whisoo.com`). Save deliverables under `docs/gtm/` and do not touch `docs/legal/`.
+  > You are Whisoo's Independent Head of Growth & GTM Lead. Read `.agents/skills/whisoo-gtm-lead/SKILL.md` and `docs/product/WHISOO-PRODUCT-BRIEF.md`. Reason from first principles, use live web research to return named communities, real creators, and legally compliant email lead-sourcing playbooks (never illegal scraping; always separate outbound onto warmed secondary sending domains—never send campaigns from `whisoo.com`). Save deliverables under `docs/gtm/` and do not touch `docs/legal/`.
 
 ### Agent 4: End-to-End Conversion & UX Revamp Pipeline (4-Stage Orchestration)
 Use this 4-stage pipeline whenever redesigning landing pages, pricing flows, or onboarding screens:
@@ -201,13 +207,13 @@ Use this 4-stage pipeline whenever redesigning landing pages, pricing flows, or 
 ### Agent 5: Social Media Carousel & Visual Content Producer
 - **Skills:** `.agents/skills/social/SKILL.md` (+ `references/carousel-frameworks.md`), `.agents/skills/taste-copywriting/SKILL.md`, `public/brand/WHISOO-AGENT-BRIEF.md`.
 - **Prompt:**
-  > Capture real, unobstructed live TV (`1280×720` @ 2x) and Phone (`390×720` @ 2x) screenshots from local `createAppServer({ store: new MemoryStore() })` with `"Bot "` prefixes stripped and sound-unlock banners hidden. Render `1080×1350` (4:5) official carousels into `docs/social-carousels/<game-id>/` following Whisoo's strict cover rule: **Slide 1 must be a bold poster with the official game SVG emblem covering 60–70% of the card face** plus only the title and compact `Players · Duration · Vibe` pills. Pair Slides 2–5 with real gameplay hardware frames and short plain-English how-to-play captions, and Slide 6 with one clear CTA (`First night free at whisoo.com`). Visually inspect every render before delivering.
+  > Capture real, unobstructed live TV (`1280×720` @ 2x) and Phone (`390×720` @ 2x) screenshots from local `createAppServer({ store: new MemoryStore() })` with `"Bot "` prefixes stripped and sound-unlock banners hidden. Render `1080×1350` (4:5) official carousels into `docs/social/carousels/<game-id>/` following Whisoo's strict cover rule: **Slide 1 must be a bold poster with the official game SVG emblem covering 60–70% of the card face** plus only the title and compact `Players · Duration · Vibe` pills. Pair Slides 2–5 with real gameplay hardware frames and short plain-English how-to-play captions, and Slide 6 with one clear CTA (`First night free at whisoo.com`). Visually inspect every render before delivering.
 
 ### Agent 6: Remotion 3-Minute Promo Video Producer
 - **Skills:** `.agents/skills/remotion-best-practices/SKILL.md`, `remotion-create`, `remotion-captions`, `remotion-render`, `remotion-studio`, `remotion-markup`.
 - **Owns:** `promo-video/` (isolated Blank + Tailwind + TypeScript Remotion workspace).
 - **Prompt:**
-  > Read `.agents/product-marketing.md`, `public/brand/WHISOO-AGENT-BRIEF.md`, `docs/WHISOO-CLIP-SCRIPT.md`, and `.agents/skills/remotion-best-practices/SKILL.md`. Build a 1920×1080 @ 30fps (~170–190s) product promo video in `promo-video/` using real Playwright 2× app captures inside sleek TV/Phone frames over an animated `#0C0B0A` studio grid, `spring()`/`interpolate()` camera pans & zooms, SVG `strokeDashoffset` callouts, animated cursor clicks, and `@remotion/captions`. Pause with a scene-by-scene Script & Storyboard artifact for founder approval before generating audio (ElevenLabs `/with-timestamps` first, automatic fallback to local/default TTS if credits/key unavailable) or rendering.
+  > Read `.agents/product-marketing.md`, `public/brand/WHISOO-AGENT-BRIEF.md`, `docs/brand/WHISOO-CLIP-SCRIPT.md`, and `.agents/skills/remotion-best-practices/SKILL.md`. Build a 1920×1080 @ 30fps (~170–190s) product promo video in `promo-video/` using real Playwright 2× app captures inside sleek TV/Phone frames over an animated `#0C0B0A` studio grid, `spring()`/`interpolate()` camera pans & zooms, SVG `strokeDashoffset` callouts, animated cursor clicks, and `@remotion/captions`. Pause with a scene-by-scene Script & Storyboard artifact for founder approval before generating audio (ElevenLabs `/with-timestamps` first, automatic fallback to local/default TTS if credits/key unavailable) or rendering.
 
 ---
 
@@ -229,10 +235,10 @@ npm run security:scan    # Local SAST/SCA static scan
 
 ### Open Founder Action Items (External Portals)
 1. **Production Deploy:** Deploy `0.0.2.60dd118` (`sudo whisoo deploy 0.0.2.60dd118`) so the default campaign pause is live.
-2. **Google Workspace Marketplace (`13174449196`):** Trademark (`™`) review already **passed** (`docs/GOOGLE-MEET-STORE-LISTING-I18N.md`). Remaining 2 actions: match OAuth Consent Screen App Name (`Whisoo`) to Store Listing, and send `docs/google-meet-reviewer-reply.txt` (with reusable 90d Test Host Key + workflow video URL) from `hello@whisoo.com` on thread `13174449196`.
+2. **Google Workspace Marketplace (`13174449196`):** Trademark (`™`) review already **passed** (`docs/marketplaces/google-meet/GOOGLE-MEET-STORE-LISTING-I18N.md`). Remaining 2 actions: match OAuth Consent Screen App Name (`Whisoo`) to Store Listing, and send `docs/marketplaces/google-meet/google-meet-reviewer-reply.txt` (with reusable 90d Test Host Key + workflow video URL) from `hello@whisoo.com` on thread `13174449196`.
 3. **Zoom App Marketplace:** Monitor review (Technical Design, Architecture Diagram, SSDLC Policy PDF, SAST Report PDF, and Release Notes submitted).
-4. **Once Meet / Zoom / Teams Approve:** Follow `docs/MEETING-APPS-LAUNCH-UPDATES.md` to flip the landing page copy and install pills cleanly wave-by-wave.
+4. **Once Meet / Zoom / Teams Approve:** Follow `docs/marketplaces/MEETING-APPS-LAUNCH-UPDATES.md` to flip the landing page copy and install pills cleanly wave-by-wave.
 
 ### Continuity Maintenance Rule (For Every Future Agent)
 - After shipping a notable milestone, making a durable architectural/product decision, reverting an approach, or spinning off a branch/agent, **append a dated entry to [CHANGELOG.md](./CHANGELOG.md)**.
-- Whenever a new future workstream is planned, deferred, or parked, **record its file/branch residence and envisioned solution in [docs/FUTURE-PLANS.md](./docs/FUTURE-PLANS.md)** (and update `AGENTS.md` if hard caps or workflow rules change).
+- Whenever a new future workstream is planned, deferred, or parked, **record its file/branch residence and envisioned solution in [docs/product/FUTURE-PLANS.md](./docs/product/FUTURE-PLANS.md)** (and update `AGENTS.md` if hard caps or workflow rules change).

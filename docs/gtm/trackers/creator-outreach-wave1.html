@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whisoo — Wave 1 Creator Outreach Launchpad (1-Click Email)</title>
+  <style>
+    :root {
+      --bg: #0c0b0a;
+      --card: #161412;
+      --lift: #1e1b18;
+      --chalk: #f4efe4;
+      --muted: #9b9286;
+      --brass: #e6a83a;
+      --brass-hover: #f0b84e;
+      --crimson: #e03c31;
+      --green: #2fb37e;
+      --border: rgba(244, 239, 228, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 20px 64px;
+      background: var(--bg);
+      color: var(--chalk);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+      margin-bottom: 22px;
+    }
+    .tag {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--brass);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    h1 { margin: 0 0 8px; font-size: 26px; font-weight: 700; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; }
+    .banner {
+      background: rgba(230, 168, 58, 0.1);
+      border: 1px solid rgba(230, 168, 58, 0.35);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 22px;
+      font-size: 13.5px;
+      color: var(--chalk);
+    }
+    .banner strong { color: var(--brass); }
+    .progress-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      transition: border-color 0.15s ease, opacity 0.15s ease;
+    }
+    .card.is-sent {
+      opacity: 0.58;
+      border-color: rgba(47, 179, 126, 0.45);
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .card-title { font-size: 17px; font-weight: 700; margin: 0; }
+    .pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--lift);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .pill.tier-a { color: var(--brass); border-color: rgba(230, 168, 58, 0.35); }
+    .sent-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .sent-toggle input { accent-color: var(--green); width: 15px; height: 15px; }
+    .to-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .to-row label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .to-input {
+      flex: 1 1 240px;
+      background: var(--bg);
+      color: var(--chalk);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    .to-input:focus { outline: none; border-color: var(--brass); }
+    .lookup-link {
+      font-size: 12.5px;
+      color: var(--brass);
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: var(--lift);
+      border: 1px solid var(--border);
+    }
+    .lookup-link:hover { border-color: var(--brass); }
+    .subject-line {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }
+    .subject-line strong { color: var(--chalk); font-weight: 600; }
+    .body-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13.5px;
+      white-space: pre-wrap;
+      color: #e6e0d4;
+      margin-bottom: 12px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn-primary {
+      background: var(--brass);
+      color: #12100e;
+    }
+    .btn-primary:hover { background: var(--brass-hover); }
+    .btn-secondary {
+      background: var(--lift);
+      color: var(--chalk);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--brass); }
+    .toast {
+      font-size: 12px;
+      color: var(--green);
+      margin-left: 4px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="tag">WHISOO GTM // WAVE 1 OUTREACH LAUNCHPAD</div>
+      <h1>1-Click Creator & Organizer Emails</h1>
+      <p class="sub">Paste each creator's public business email (from their YouTube About page or site) into the optional To: box, then click <strong>Open in Email App</strong> — Subject, Body, and UTM link are already prefilled.</p>
+    </header>
+
+    <div class="banner">
+      <strong>Warmup Rule:</strong> Leave <code>trywhisoo.com</code> and <code>getwhisoo.com</code> at <strong>0 cold sends</strong> while TrulyInbox warms them (~Jan 19). Send these 1-to-1 personal creator notes (5–10/day max) from <code>hello@whisoo.com</code> or native social DM.
+    </div>
+
+    <div class="progress-bar">
+      <span id="sent-counter">Sent: 0 / 12</span>
+      <span>Tip: Check "Mark Sent" after each email — progress saves automatically in your browser.</span>
+    </div>
+
+    <div id="cards"></div>
+  </div>
+
+  <script>
+    const ITEMS = [
+      {
+        id: 'mt_unpleasant',
+        tier: 'Tier A · BotC IRL YouTube',
+        name: 'Mt. Unpleasant (Vancouver)',
+        lookupLabel: 'Find Email (YouTube About)',
+        lookupUrl: 'https://www.youtube.com/results?search_query=Mt.+Unpleasant+Blood+on+the+Clocktower',
+        subject: 'zero-storyteller living room game for an off-night',
+        body: `Hey Mt. Unpleasant crew,
+
+Just caught "A Very Krampus Holiday | Mt. Unpleasant Ep. 29" from Christmas. Love how cleanly you guys capture real table tension on camera.
+
+I'm an indie dev who built Whisoo (https://whisoo.com/?utm_source=youtube&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=mt_unpleasant), a browser TV + phone social-deduction engine with 7 original games (The Virus Game, Gem Black Market, Time Auction, Russian Roulette) where the TV automates rules, timers, and secret phone roles so nobody has to sit out as Storyteller. Zero app downloads and zero in-app text chat, so all whispering stays across the room.
+
+Zero obligation to film anything. I'd love to send your cast unlimited VIP Host Keys to try on an off-night (and if you ever do film an episode, I'm happy to set up a 30% Gumroad affiliate link for your channel). Want a VIP key pack?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'megavoid',
+        tier: 'Tier A · BotC YouTube',
+        name: 'The Megavoid',
+        lookupLabel: 'Find Email (YouTube About)',
+        lookupUrl: 'https://www.youtube.com/results?search_query=The+Megavoid+Blood+on+the+Clocktower',
+        subject: 'can a TV replace a Storyteller? (indie project)',
+        body: `Hey Megavoid,
+
+Watched your "Storytelling The Carousel: Townsfolk" breakdown. Super sharp take on running complex roles smoothly.
+
+Random indie-dev note: I built Whisoo (https://whisoo.com/?utm_source=youtube&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=megavoid) to test a weird question. Can a shared TV stage + private phone browsers run Devil's Plan and Clocktower-style hidden roles, blind time-auctions, and bomb-swapping with zero human Storyteller and zero app installs?
+
+Would love to gift you unlimited VIP Host Keys to poke holes in the design with your group, zero pressure to post. Want me to drop a key here?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'in_my_shoes',
+        tier: "Tier A · Devil's Plan Podcast",
+        name: 'Justin Harvey — In My Shoes Podcast',
+        lookupLabel: 'Find Email (YouTube / Podcast)',
+        lookupUrl: 'https://www.youtube.com/results?search_query=Justin+Harvey+In+My+Shoes+Guillaume+Patry',
+        subject: "playable Devil's Plan living-room night (indie project)",
+        body: `Hey Justin,
+
+Loved your "Guillaume Patry: In My Shoes Podcast (Ep. 5)" conversation. Hearing actual Devil's Plan behind-the-scenes stories made me want to play those games with friends even more.
+
+I'm an indie builder who turned that obsession into Whisoo (https://whisoo.com/?utm_source=podcast&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=in_my_shoes): a TV + phone browser studio where 8 to 40 friends can play The Virus Game, Time Auction, and Gem Black Market in 15 seconds via QR code, with zero app downloads or moderator spreadsheets.
+
+Would love to gift you unlimited VIP Host Keys for your own game night or a listener giveaway, plus 30% affiliate share if you ever mention it. Interested in a key pack?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'taran_armstrong',
+        tier: 'Tier A · RHAP / Reality Strategy',
+        name: 'Taran Armstrong (RHAP / The Tastemakers)',
+        lookupLabel: 'Find Contact (YouTube / RHAP)',
+        lookupUrl: 'https://www.youtube.com/results?search_query=Taran+Armstrong+The+Tastemakers',
+        subject: 'Virus Game + Time Auction running on a living-room TV',
+        body: `Hey Taran,
+
+Huge fan of your strategy breakdowns across The Traitors, The Genius, and The Devil's Plan (and The Tastemakers with Grace).
+
+I'm a solo dev who built Whisoo (https://whisoo.com/?utm_source=youtube&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=taran_armstrong) so fans can actually run The Virus Game, Time Auction (5-min blind all-pay phone clock), and Gem Black Market in a living room on one TV + everyone's phone browser, with zero downloads or moderator spreadsheets.
+
+Would love to send you an unlimited VIP Host Key pack for a personal game night or RHAP patron meetup (no strings attached). Want me to send a key over?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'actualol',
+        tier: 'Tier B · ~154k Tabletop YT',
+        name: 'Jon Purkis — Actualol',
+        lookupLabel: 'Open Actualol About Page',
+        lookupUrl: 'https://www.youtube.com/@actualol/about',
+        subject: '10-to-40 player bluffing night (no box, no rulebook)',
+        body: `Hey Jon,
+
+Been following your board game guides and small-box party recommendations for a while.
+
+Quick note from a solo dev in the Netherlands: I just launched Whisoo (https://whisoo.com/?utm_source=youtube&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=actualol), a TV + phone browser platform with 7 original social-deduction and bluffing games (Remove One, Time Auction, Gem Black Market, The Virus Game) where guests scan a QR code in 15 seconds and the TV teaches every rule visually before Round 1.
+
+Zero obligation to cover it. Figured if you're ever hosting a big 10+ friend group and don't want to teach a rulebook, I'd love to gift you an unlimited VIP Host Key pack. Want one?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'thinkerthemer',
+        tier: 'Tier B · ~31k Tabletop YT',
+        name: 'ThinkerThemer',
+        lookupLabel: 'Find Email (YouTube About)',
+        lookupUrl: 'https://www.youtube.com/results?search_query=ThinkerThemer',
+        subject: 'TV + phone strategy game night for your next group hang',
+        body: `Hey Amy & Maggie,
+
+Really enjoy how you both break down mechanics vs. table feel on ThinkerThemer.
+
+I'm an indie builder who just launched Whisoo (https://whisoo.com/?utm_source=youtube&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=thinkerthemer), a browser TV + phone suite of 7 psychological and bluffing games (Time Auction, Rules Race, Gem Black Market, The Virus Game). Everyone scans a QR code in 15 seconds, the TV teaches each game visually, and secret information lives on phones with zero in-app chat.
+
+Would love to gift you unlimited VIP Host Keys for a future group night, zero obligation to review. Want me to send a key pack over?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'decision_space',
+        tier: 'Tier B · Game Design Podcast',
+        name: 'Jake Friedman & Brendan Riley — Decision Space',
+        lookupLabel: 'Find Podcast Contact',
+        lookupUrl: 'https://www.google.com/search?q=%22Decision+Space%22+board+game+podcast+contact',
+        subject: 'blind 5-minute all-pay auction game (indie design note)',
+        body: `Hey Jake & Brendan,
+
+Love how Decision Space dissects why certain tabletop mechanisms create genuine tension.
+
+I'm a solo dev who just launched Whisoo (https://whisoo.com/?utm_source=podcast&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=decision_space), a living-room TV + phone browser platform with 7 original games. Two mechanics I'd love your brutal design take on: Time Auction (every player gets one private 5-minute clock and holds their phone to blind-bid real seconds across 10+ lots, all-pay) and Rules Race (secretly drafting personal sabotage rules and rewriting the Group Rule mid-game).
+
+Happy to send unlimited VIP Host Keys for your game group with zero strings attached. Want a key pack?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'grim_scenarios',
+        tier: 'Tier A · BotC Podcast',
+        name: 'Milk & Emma — Grim Scenarios',
+        lookupLabel: 'Find Podcast Contact',
+        lookupUrl: 'https://www.google.com/search?q=%22Grim+Scenarios%22+Blood+on+the+Clocktower+podcast',
+        subject: 'hidden-role party night where the Storyteller gets to play',
+        body: `Hey Milk & Emma,
+
+Really enjoy your Grim Scenarios deep dives into script theory and hidden-information design.
+
+I'm a solo dev who built Whisoo (https://whisoo.com/?utm_source=podcast&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=grim_scenarios) for the nights when everybody in a living room wants social-deduction paranoia (The Virus Game, Gem Black Market, Time Auction) and the regular Storyteller actually wants to play. TV runs the stage, phones hold the secrets, zero app downloads, zero in-app chat.
+
+Would love to gift you unlimited VIP Host Keys for an IRL meetup or off-night, no strings attached. Want me to send them over?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'boardgameco',
+        tier: 'Tier B · ~70k Tabletop YT',
+        name: 'Alex Radcliffe — BoardGameCo',
+        lookupLabel: 'Find Email (YouTube About)',
+        lookupUrl: 'https://www.youtube.com/results?search_query=BoardGameCo',
+        subject: 'zero-box 8-to-40 player social deduction on TV + phones',
+        body: `Hey Alex,
+
+Appreciate your honest takes on party and large-group games on BoardGameCo.
+
+Short note from an indie builder: I just launched Whisoo (https://whisoo.com/?utm_source=youtube&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=boardgameco), a browser TV + phone platform with 7 original bluffing and deduction games (inspired by The Devil's Plan). Up to 40 players join by QR in 15 seconds, the TV runs rules slides and tournament heats, and phones hold hidden roles with zero app downloads.
+
+Happy to gift you unlimited VIP Host Keys for your next big gathering, zero pressure to cover it. Want a key pack?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: '3minboardgames',
+        tier: 'Tier B · ~103k Tabletop YT',
+        name: '3 Minute Board Games',
+        lookupLabel: 'Find Email (YouTube About)',
+        lookupUrl: 'https://www.youtube.com/results?search_query=3+Minute+Board+Games',
+        subject: '3-minute TV + phone social deduction pitch',
+        body: `Hey J. Michael,
+
+Love how fast and zero-fluff your 3 Minute Board Games breakdowns are.
+
+I'm an indie dev who just launched Whisoo (https://whisoo.com/?utm_source=youtube&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=3minboardgames): 7 original bluffing and social-deduction games played on one living-room TV + everyone's phone browser (15-second QR join, zero app download, up to 40 players, zero in-app chat).
+
+Would love to send you unlimited VIP Host Keys to test with your group, zero obligation to cover it. Want me to drop a key here?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'meetup_nl',
+        tier: 'Local NL · Meetup Organizers',
+        name: 'Amsterdam Board Gaming / Utrecht Club Events',
+        lookupLabel: 'Open Meetup NL Search',
+        lookupUrl: 'https://www.meetup.com/find/?keywords=board+games&location=nl--Amsterdam',
+        subject: 'free 40-player TV game night for your next meetup',
+        body: `Hi there,
+
+Fellow board-game fan and solo dev based here in the Netherlands. Saw your group's regular game nights on Meetup.
+
+I just launched Whisoo (https://whisoo.com/?utm_source=meetup&utm_medium=community&utm_campaign=nl_organizers&utm_content=meetup_nl), a browser TV + phone social-deduction and bluffing platform (7 games, 15-second QR join, zero app downloads, automatic Tournament Batches up to 40 players so newcomers never sit waiting).
+
+Would love to gift you a free 40-player Party Pass for one of your upcoming nights (or even drop by in person to help run a round). Zero catch, just honest organizer feedback. Interested in a test key?
+
+Ebuka
+Founder, Whisoo`
+      },
+      {
+        id: 'tiktok_micro_dm',
+        tier: 'Tier C · TikTok / IG DM',
+        name: '@games4two / @tiktokboardgames / @janexyandtyler / @ezeekat',
+        lookupLabel: 'Open TikTok Search',
+        lookupUrl: 'https://www.tiktok.com/search?q=games4two',
+        subject: 'free VIP game night pass for your next group hang',
+        body: `Hey [Name]! Loved your recent video on [game/topic]. I'm an indie builder who just launched Whisoo (https://whisoo.com/?utm_source=tiktok&utm_medium=creator&utm_campaign=seed_q1_2027&utm_content=tiktok_micro), with 7 original bluffing and social-deduction games on your TV using everyone's phone browser (15-sec QR join, zero app download, up to 40 players). Would love to gift you an unlimited VIP Host Key pack for your next group hang, zero pressure to post. Want a key?`
+      }
+    ];
+
+    const STORAGE_KEY = 'whisoo_wave1_outreach_v1';
+    const state = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const saveState = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+    function buildMailto(to, subject, body) {
+      const cleanTo = encodeURIComponent((to || '').trim());
+      return `mailto:${cleanTo}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    }
+
+    function updateCounter() {
+      const sentCount = ITEMS.filter((i) => state[i.id]?.sent).length;
+      document.getElementById('sent-counter').textContent = `Sent: ${sentCount} / ${ITEMS.length}`;
+    }
+
+    function render() {
+      const root = document.getElementById('cards');
+      root.innerHTML = '';
+      ITEMS.forEach((item, idx) => {
+        const saved = state[item.id] || { to: '', sent: false };
+        const card = document.createElement('section');
+        card.className = 'card' + (saved.sent ? ' is-sent' : '');
+
+        const isTierA = item.tier.startsWith('Tier A');
+        card.innerHTML = `
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h2 class="card-title">${idx + 1}. ${item.name}</h2>
+              <span class="pill ${isTierA ? 'tier-a' : ''}">${item.tier}</span>
+            </div>
+            <label class="sent-toggle">
+              <input type="checkbox" ${saved.sent ? 'checked' : ''} data-sent />
+              <span>Mark Sent</span>
+            </label>
+          </div>
+
+          <div class="to-row">
+            <label for="to-${item.id}">To:</label>
+            <input class="to-input" id="to-${item.id}" type="email" placeholder="Optional: paste their email from About page (or leave blank)" value="${saved.to || ''}" />
+            <a class="lookup-link" href="${item.lookupUrl}" target="_blank" rel="noopener noreferrer">${item.lookupLabel} ↗</a>
+          </div>
+
+          <p class="subject-line">Subject: <strong>${item.subject}</strong></p>
+          <div class="body-box">${item.body.replace(/</g, '&lt;')}</div>
+
+          <div class="actions">
+            <a class="btn btn-primary" data-mailto href="${buildMailto(saved.to, item.subject, item.body)}">Open in Email App ↗</a>
+            <button class="btn btn-secondary" type="button" data-copy-body>Copy Body</button>
+            <button class="btn btn-secondary" type="button" data-copy-subj>Copy Subject</button>
+            <span class="toast" data-toast>Copied!</span>
+          </div>
+        `;
+
+        const toInput = card.querySelector('.to-input');
+        const mailtoLink = card.querySelector('[data-mailto]');
+        const sentBox = card.querySelector('[data-sent]');
+        const toast = card.querySelector('[data-toast]');
+
+        const flash = (msg) => {
+          toast.textContent = msg;
+          toast.classList.add('show');
+          setTimeout(() => toast.classList.remove('show'), 1400);
+        };
+
+        toInput.addEventListener('input', () => {
+          state[item.id] = { ...(state[item.id] || {}), to: toInput.value };
+          saveState();
+          mailtoLink.href = buildMailto(toInput.value, item.subject, item.body);
+        });
+
+        sentBox.addEventListener('change', () => {
+          state[item.id] = { ...(state[item.id] || {}), sent: sentBox.checked };
+          saveState();
+          card.classList.toggle('is-sent', sentBox.checked);
+          updateCounter();
+        });
+
+        card.querySelector('[data-copy-body]').addEventListener('click', async () => {
+          await navigator.clipboard.writeText(item.body);
+          flash('Body copied!');
+        });
+
+        card.querySelector('[data-copy-subj]').addEventListener('click', async () => {
+          await navigator.clipboard.writeText(item.subject);
+          flash('Subject copied!');
+        });
+
+        root.appendChild(card);
+      });
+      updateCounter();
+    }
+
+    render();
+  </script>
+</body>
+</html>

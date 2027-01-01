@@ -1,6 +1,6 @@
 # Whisoo — Historic Changelog, Decision Log & Agent Spin-Off Chronicle
 
-> **Purpose:** Complete chronological record of **what we built, why we built or changed it, what specialized agents/branches we spun off, and why certain ideas were rejected or parked.** Paired with [AGENTS.md](./AGENTS.md) and [docs/FUTURE-PLANS.md](./docs/FUTURE-PLANS.md), this file gives any new agent (of any model or vendor) full institutional memory from Day 1.
+> **Purpose:** Complete chronological record of **what we built, why we built or changed it, what specialized agents/branches we spun off, and why certain ideas were rejected or parked.** Paired with [AGENTS.md](./AGENTS.md) and [docs/product/FUTURE-PLANS.md](./docs/product/FUTURE-PLANS.md), this file gives any new agent (of any model or vendor) full institutional memory from Day 1.
 >
 > **Maintenance Rule for Future Agents:** Whenever you ship a notable milestone, make a major product/architecture decision, revert a feature, or spin off a new branch/agent, append a concise entry under the current date with **What · Why · Decision/Spin-Off**.
 
@@ -9,9 +9,9 @@
 ## 2027-01-01 — Multi-Vendor Agent Handoff Infrastructure (`main`)
 
 ### Universal Agent Handoff System (`22e9690` + follow-up)
-- **What:** Created root [AGENTS.md](./AGENTS.md), [CLAUDE.md](./CLAUDE.md), this historic [CHANGELOG.md](./CHANGELOG.md), and the future roadmap architecture registry [docs/FUTURE-PLANS.md](./docs/FUTURE-PLANS.md).
-- **Why:** Multiple AI agents across different sessions, models, and vendors work on Whisoo in parallel (core engineering, GTM, Legal/CLO, Brand, CRO/UX, Remotion promo video). Without a single canonical handoff manual, fresh agents risk violating founder rules (branching policy, paused email campaigns, trademark hygiene, evergreen game counts) or undoing resolved product decisions.
-- **Decision:** Every future session starts by reading `AGENTS.md` → `CHANGELOG.md` → `docs/FUTURE-PLANS.md`.
+- **What:** Created root [AGENTS.md](./AGENTS.md), [CLAUDE.md](./CLAUDE.md), this historic [CHANGELOG.md](./CHANGELOG.md), and the future roadmap architecture registry [docs/product/FUTURE-PLANS.md](./docs/product/FUTURE-PLANS.md), and organized `docs/` into dedicated per-agent subfolders (`product/`, `brand/`, `gtm/`, `social/`, `legal/`, `security/`, `marketplaces/` with [docs/README.md](./docs/README.md)).
+- **Why:** Multiple AI agents across different sessions, models, and vendors work on Whisoo in parallel (core engineering, GTM, Legal/CLO, Brand, CRO/UX, Remotion promo video). Without a single canonical handoff manual and clean per-agent folder boundaries, fresh agents risk violating founder rules or mixing deliverables together.
+- **Decision:** Every future session starts by reading `AGENTS.md` → `CHANGELOG.md` → `docs/product/FUTURE-PLANS.md`.
 
 ---
 
@@ -22,8 +22,8 @@
 - **Why:** Per the Independent GTM Lead's deliverability guidance, marketing blasts and automated lifecycle sweeps must **never** send from the primary `whisoo.com` domain while dedicated secondary sending mailboxes are still warming up.
 - **Decision:** Keep campaigns paused until warmed secondary mailboxes are ready, then flip `EMAIL_CAMPAIGNS_ENABLED=true` + `CAMPAIGN_EMAIL_FROM=<warmed-domain>`.
 
-### 48 Official 1080×1350 Social Media Game Carousels (`docs/social-carousels/`)
-- **What:** Captured clean live TV (`1280×720`) + Phone (`390×720`) gameplay screenshots across all 8 games (stripping `"Bot "` prefixes and audio-unlock pills) and rendered **48 `1080×1350` (4:5) cards** (6 slides × 8 games) plus ready-to-post captions in `docs/social-carousels/CAPTIONS.md`.
+### 48 Official 1080×1350 Social Media Game Carousels (`docs/social/carousels/`)
+- **What:** Captured clean live TV (`1280×720`) + Phone (`390×720`) gameplay screenshots across all 8 games (stripping `"Bot "` prefixes and audio-unlock pills) and rendered **48 `1080×1350` (4:5) cards** (6 slides × 8 games) plus ready-to-post captions in `docs/social/carousels/CAPTIONS.md`.
 - **Why:** Founder needed ready-to-post official game carousels for Instagram, TikTok Photo Mode, LinkedIn, and Facebook.
 - **Design Pivot (Founder Feedback):** First draft of Slide 1 (`01-cover.png`) had too much copy/quotes. Redesigned all 8 cover cards into **bold emblem posters** where each game's official SVG icon dominates **60–70% of the card face** inside a studio spotlight ring, with only the bold game title and compact `Players · Duration · Vibe` pills underneath.
 
@@ -36,7 +36,7 @@
 - **Why:** Video production (Blank + Tailwind + TypeScript Remotion app, ElevenLabs `/with-timestamps` voiceover with local TTS fallback, `@remotion/captions`, 1920×1080@30fps animated device frames) is heavy and independent from the core zero-build Express server; isolating it in `promo-video/` with a mandatory **Storyboard Artifact approval gate** protects both contexts.
 
 ### Google Workspace Marketplace Review Iteration (`13174449196`)
-- **What:** Updated all 7 languages in `docs/GOOGLE-MEET-STORE-LISTING-I18N.md` to append `™` to every Google product (`Google Meet™`, `Google Drive™`, `Gmail™`, `Google Calendar™` + localized equivalents) + Google LLC attribution footnotes; drafted plain-text reviewer reply (`docs/google-meet-reviewer-reply.txt`) with reusable 90-day Test Host Key + workflow video slot.
+- **What:** Updated all 7 languages in `docs/marketplaces/google-meet/GOOGLE-MEET-STORE-LISTING-I18N.md` to append `™` to every Google product (`Google Meet™`, `Google Drive™`, `Gmail™`, `Google Calendar™` + localized equivalents) + Google LLC attribution footnotes; drafted plain-text reviewer reply (`docs/marketplaces/google-meet/google-meet-reviewer-reply.txt`) with reusable 90-day Test Host Key + workflow video slot.
 - **Result:** Google cleared the **Trademark (`™`)** rejection on resubmission. Remaining 2 portal items: match OAuth Consent Screen App Name (`Whisoo`) to Store Listing, and confirm credential/video submission channel with `gwm-review@google.com`.
 
 ### Landing Page (`whisoo.com`) Full UX & Conversion Revamp + Technical SEO (`63464dd`, `0.0.2.3c3d82d`)
@@ -45,7 +45,7 @@
   2. *CRO & Onboarding Journey Architect* → compressed to 6 focused sections (~1,020 words), unified CTA (`Host a Free Night`), 2-tab Pricing (`Home & Parties` vs `Teams & Venues`), 8→40+ filterable Game Explorer with tap-to-open `flashcards.js` modal sheet, calm 2-step `#trial-modal`.
   3. *Conversion Copywriter* → rewrote all copy with zero AI tells and **evergreen game counts** (`Every game, one scoreboard`, `Every game included`, dynamic `All (N)` from `/api/games`) per founder directive so adding/removing games never breaks static copy.
   4. *UI/UX Director & Prototype Engineer* → built interactive preview + 8 Playwright screenshots for founder approval *before* shipping into `public/marketing.html`, `public/css/marketing.css`, and `public/js/marketing.js`.
-- **Also Prepared:** Authored `docs/MEETING-APPS-LAUNCH-UPDATES.md` (order-agnostic Waves 0→3 copy, marketplace compliance rules, and optional `/api/embed/config` env auto-flip for when Meet/Zoom/Teams approve).
+- **Also Prepared:** Authored `docs/marketplaces/MEETING-APPS-LAUNCH-UPDATES.md` (order-agnostic Waves 0→3 copy, marketplace compliance rules, and optional `/api/embed/config` env auto-flip for when Meet/Zoom/Teams approve).
 - **SEO & Staging Fix (`3c3d82d`):** Fixed `[hidden] { display: none !important }` specificity bug that broke `See Passes` on staging, made `#pricing` previewable on staging (while keeping live checkout/emails safely locked), and shipped `<link rel="canonical">`, JSON-LD `@graph` (`Organization`, `WebSite`, `WebApplication`, 5-item `FAQPage`), dynamic host/env-aware `/robots.txt`, and `/sitemap.xml`.
 
 ### Phone Waiting Lobby Redesign — Studio Green Room (`2a3c59f`, `0.0.2.ff90cee`)

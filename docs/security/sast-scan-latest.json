@@ -1,9 +1,9 @@
 {
   "tool": "Whisoo SAST + SCA Security Scanner",
-  "scannedAt": "2026-12-29T17:02:57.019Z",
+  "scannedAt": "2026-12-30T14:46:19.014Z",
   "nodeVersion": "v24.19.0",
   "git": {
-    "commit": "6bbb3cc",
+    "commit": "2a3c59f",
     "branch": "main"
   },
   "summary": {
@@ -17,8 +17,8 @@
     "securityTestsFailed": 0
   },
   "sast": {
-    "filesScanned": 94,
-    "linesScanned": 61027,
+    "filesScanned": 100,
+    "linesScanned": 67915,
     "rulesEvaluated": 7,
     "findings": []
   },

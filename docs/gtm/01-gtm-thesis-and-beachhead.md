@@ -163,7 +163,14 @@ Double-Sided Incentive:
 | **NEW: Venue & Campus Season Pass** | Does not exist | Missing the highest-frequency recurring buyer (RAs, coliving spaces, board-game cafés, Meetup hosts). | Add a **$99 Quarterly / Semester Host Pass** (unlimited nights for 90 days, up to 40 players, commercial venue use). Just 30 venues/campuses = $12k/yr recurring baseline! |
 | **Gumroad Affiliate Rail** | Not activated | Zero-cost creator/ambassador monetization engine already built into Gumroad. | Turn on **Gumroad Affiliates at 30% commission** immediately for creators, Meetup hosts, and superfans (especially lucrative once $69 Team Passes and $99 Season Passes go live). |
 
-### Three Product Requests to Hand Back to the Product Architect (High ROI, Low Scope)
-1. **Victory Podium Guest CTA + Shareable Recap Card** (unlocks the room-level viral loop).
-2. **Free Pass 10-player / 14-day pre-activation window** (removes trial cliff for real party sizes).
-3. **Waitlist Capture for "Remote Video-Call Play (Zoom/Meet)"** on the landing page & post-game screen (quantifies B2B remote demand before writing a line of remote code).
+### Three Product Requests Handed to Product Architect — Built in `0.0.1.905dd34` (Pending Prod Deploy + Gumroad Env)
+1. **Victory Podium Guest CTA + 9:16 PNG Recap Card + Auto +1 Bonus 12p Key** (on `>=4p` referred room) — **Built on `main` (`0.0.1.905dd34`).**
+2. **Free First-Night Pass bumped to 10 players / 14 days** — **Built on `main` (`0.0.1.905dd34`).**
+3. **5-Tier Prepaid Pricing** (`$5.99` Game Night / `$15.99` 5-Night Bundle / `$19.99` Big Party 40p / `$69` Team & Offsite 40p / `$99 / 90d` Venue & Campus Season Pass reusable key), **`#team-lead-modal`**, **`later_host` cheat-sheet bar**, **Step-2 enrichment chips (`lead_segment` + `heard_from`)**, **Resend 5-touch sweep with UTC-day budget guard (`100/day`, `25` transactional reserve)**, **`remote_waitlist` capture**, and **Gumroad `url_params` → Ping revenue attribution + Closed-Window Cohort Funnel in `/admin#analytics`** — **Built on `main` (`0.0.1.905dd34`, 329/329 tests passing).**
+4. **Founder Deploy Gate Before Firing Traffic:**
+   - Run `sudo whisoo deploy 0.0.1.905dd34`.
+   - Update 40p Gumroad product → Big Party `$19.99` (`CHECKOUT_URL_PARTY`, `GUMROAD_PERMALINK_PARTY`, `GUMROAD_PRODUCT_PARTY`).
+   - Create Team & Offsite `$69` (`CHECKOUT_URL_TEAM`, `GUMROAD_PERMALINK_TEAM`, `GUMROAD_PRODUCT_TEAM`).
+   - Create Venue & Campus Season `$99 / 90d` (`CHECKOUT_URL_VENUE`, `GUMROAD_PERMALINK_VENUE`, `GUMROAD_PRODUCT_VENUE`).
+   - Optional `.env`: `FOUNDER_ALERT_EMAIL`, `FOUNDER_ALERT_WEBHOOK_URL`, `RESEND_DAILY_LIMIT=100`, `RESEND_TRANSACTIONAL_RESERVE=25`.
+   - Note: Engineering has branched `feat/meeting-plugins` off `main` for Phase 1 (**Google Meet Add-on**) on staging.
