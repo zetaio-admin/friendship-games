@@ -871,7 +871,7 @@ function resultHTML(res) {
         ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
         <span class="who"><b>${esc(p.name)}</b><small>${p.score} pts · ${p.correctGuesses} correct · ${p.extrasPaid} extra paid</small></span>
         <span class="score">${p.score}</span>
-        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>
+        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>◆ GEMS</small></span>
       </div>`,
     )
     .join('');

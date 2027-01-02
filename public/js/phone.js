@@ -1468,7 +1468,7 @@ function renderFinal() {
         <div class="eyebrow">Session over</div>
         <div style="margin:6px auto 4px">${avatarHTML(you.avatar || landAvatar, { size: 74, animated: true, decorative: true })}</div>
         <h1>${myPlace ? `You finished <span class="final-place">#${esc(String(myPlace.rank))}</span>` : 'That’s a wrap'}</h1>
-        <p class="final-points"><b>${esc(String(pts))} point${Math.abs(Number(pts)) === 1 ? '' : 's'} tonight</b>${you.globalPoints != null ? ` · ${esc(String(you.globalPoints))} all-time` : ''}</p>
+        <p class="final-points"><b>◆ ${esc(String(pts))} gem${Math.abs(Number(pts)) === 1 ? '' : 's'} tonight</b>${you.globalPoints != null ? ` · ◆ ${esc(String(you.globalPoints))} all-time` : ''}</p>
         ${quoteCardHTML}
         ${recapActionHTML}
         ${hostCtaHTML}

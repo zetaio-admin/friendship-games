@@ -7,9 +7,9 @@ export const START_BANK_MS = 300_000; // 5:00.00
 export const MAX_DEMO_HOLD_MS = 12_000;
 
 const LOTS = Object.freeze([
-  { id: 'diamond-3k', label: 'Diamond 3K', value: 18, note: '6× multiplier · 3 Karats' },
-  { id: 'sapphire-4k', label: 'Sapphire 4K', value: 20, note: '5× multiplier · 4 Karats' },
-  { id: 'emerald-4k', label: 'Emerald 4K', value: 16, note: '4× multiplier · 4 Karats' },
+  { id: 'diamond-3k', label: 'Diamond 3K', value: 18, note: 'Diamond Coin · 18 pts' },
+  { id: 'gold-4k', label: 'Gold 4K', value: 20, note: 'Gold Coin · 20 pts' },
+  { id: 'emerald-4k', label: 'Emerald 4K', value: 16, note: 'Emerald Coin · 16 pts' },
 ]);
 
 export function formatSec(ms) {

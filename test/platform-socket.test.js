@@ -163,7 +163,7 @@ async function createKey(env, adminCookie, label = '') {
   return r.json.keys[0];
 }
 
-async function createSession(env, adminCookie, { hostName = 'Host', sessionName = 'Test Night', startingPoints = 100 } = {}) {
+async function createSession(env, adminCookie, { hostName = 'Host', sessionName = 'Test Night', startingPoints = 10 } = {}) {
   const key = await createKey(env, adminCookie);
   const r = await post(env.url, '/api/host/create', {
     creationKey: key.id,
@@ -222,7 +222,8 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.equal((await get(env.url, '/api/admin/overview')).status, 401);
 
     // Settings + keys
-    assert.equal((await adminAction(env, adminCookie, { type: 'setSettings', defaultStartingPoints: 25 })).json.ok, true);
+    assert.equal((await adminAction(env, adminCookie, { type: 'setSettings', defaultStartingPoints: 6 })).json.ok, true);
+    assert.equal((await adminAction(env, adminCookie, { type: 'setSettings', defaultStartingPoints: 11 })).status, 400);
     const key1 = await createKey(env, adminCookie, 'Friday night');
     const key2 = await createKey(env, adminCookie, 'Backup');
     assert.match(key1.id, /^[0-9a-f-]{36}$/);
@@ -234,13 +235,14 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.equal((await post(env.url, '/api/host/create', { creationKey: keyBad.id, hostName: 'H', sessionName: 'S' })).status, 403);
     assert.equal((await post(env.url, '/api/host/create', { creationKey: key1.id, hostName: '', sessionName: 'S' })).status, 400);
     assert.equal((await post(env.url, '/api/host/create', { creationKey: key1.id, hostName: 'H', sessionName: 'S', startingPoints: -5 })).status, 400);
+    assert.equal((await post(env.url, '/api/host/create', { creationKey: key1.id, hostName: 'H', sessionName: 'S', startingPoints: 11 })).status, 400);
 
     // Create session with a key (default starting points from settings when omitted)
     const hostCreate = await post(env.url, '/api/host/create', {
       creationKey: key1.id,
       hostName: 'Game Master',
       sessionName: 'Friday Night',
-      startingPoints: 100,
+      startingPoints: 10,
     });
     assert.equal(hostCreate.status, 200, JSON.stringify(hostCreate.json));
     const hostCookie = hostCreate.cookie;
@@ -255,7 +257,7 @@ test('admin keys → host session → join members → TV → full game → glob
     let hs = await host.wait((s) => s.session.code === code);
     assert.equal(hs.session.name, 'Friday Night');
     assert.equal(hs.session.hostName, 'Game Master');
-    assert.equal(hs.session.startingPoints, 100);
+    assert.equal(hs.session.startingPoints, 10);
     assert.equal(hs.session.members.length, 0);
     assert.deepEqual(hs.games.map((g) => g.id), ['virus', 'remove-one', 'hidden-word', 'rules-race', 'gem-black-market', 'time-auction', 'russian-roulette', 'equation-high-low']);
     assert.equal(hs.games[0].optionDefs[0].key, 'roundMinutes');
@@ -290,19 +292,19 @@ test('admin keys → host session → join members → TV → full game → glob
       const peer = await connectPlayer(env, j.cookie);
       const st = await peer.wait((s) => s.mode === 'waiting');
       assert.equal(st.you.name, names[i]);
-      assert.equal(st.you.points, 100, 'every player starts the game night at the session starting points');
-      assert.equal(st.you.globalPoints, 100, 'all-time profile starts at the same value');
+      assert.equal(st.you.points, 10, 'every player starts the game night at the session starting gems');
+      assert.equal(st.you.globalPoints, 10, 'all-time profile starts at the same value');
       assert.equal(st.you.gamesPlayed, 0);
-      assert.equal(st.standings[0].points, 100, 'session standings start everyone at 100');
+      assert.equal(st.standings[0].points, 10, 'session standings start everyone at 10');
       assert.equal(st.standings[0].rank, 1);
       players.push({ id: st.you.id, name: names[i], cookie: j.cookie, peer });
     }
     await host.wait((s) => s.session.members.length === 8);
     await tv.wait((s) => s.session.memberCount === 8);
     hs = host.last;
-    assert.ok(hs.session.members.every((m) => m.points === 100 && m.globalPoints === 100));
+    assert.ok(hs.session.members.every((m) => m.points === 10 && m.globalPoints === 10));
     assert.equal(hs.standings.length, 8);
-    assert.ok(hs.standings.every((r) => r.points === 100 && r.rank === 1), 'equal scores share rank 1');
+    assert.ok(hs.standings.every((r) => r.points === 10 && r.rank === 1), 'equal scores share rank 1');
 
     // Duplicate name rejected; unknown session rejected; bad names rejected
     assert.equal((await joinPlayer(env, code, 'maya')).status, 409);
@@ -586,7 +588,7 @@ test('admin keys → host session → join members → TV → full game → glob
     const userById = Object.fromEntries(ov2.json.users.map((u) => [u.id, u]));
     for (const p of players) {
       const u = userById[p.id];
-      assert.equal(u.points, 100 + result.points[p.id], `${p.name} global points = starting 100 + game delta`);
+      assert.equal(u.points, 10 + result.points[p.id], `${p.name} global gems = starting 10 + game delta`);
       assert.equal(u.gamesPlayed, 1);
       const row = result.players.find((x) => x.id === p.id);
       assert.equal(u.wins, row.team === 'citizen' ? 1 : 0, `${p.name} team wins`);
@@ -594,8 +596,8 @@ test('admin keys → host session → join members → TV → full game → glob
     // Each player's phone shows the ended result and their updated game-night total
     for (const p of players) {
       const st = await p.peer.wait((s) => s.mode === 'game' && s.view?.phase === 'ended');
-      assert.equal(st.you.points, 100 + result.points[p.id], 'session score = starting 100 + game delta');
-      assert.equal(st.you.globalPoints, 100 + result.points[p.id], 'global profile also accumulates the delta');
+      assert.equal(st.you.points, 10 + result.points[p.id], 'session gems = starting 10 + game delta');
+      assert.equal(st.you.globalPoints, 10 + result.points[p.id], 'global profile also accumulates the delta');
       assert.equal(st.view.result.winner, 'citizens');
     }
     // Session history recorded once
@@ -612,16 +614,16 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.equal(tvs.session.history.length, 1);
     for (const p of players) {
       const st = await p.peer.wait((s) => s.mode === 'waiting');
-      assert.equal(st.you.points, 100 + result.points[p.id]);
+      assert.equal(st.you.points, 10 + result.points[p.id]);
       assert.ok(st.leaderboard.some((l) => l.id === p.id));
       const mine = st.standings.find((r) => r.id === p.id);
-      assert.equal(mine.points, 100 + result.points[p.id], 'tonight’s standings carry the session score');
+      assert.equal(mine.points, 10 + result.points[p.id], 'tonight’s standings carry the session score');
     }
     // Session history totals are session totals.
     const histPts = host.last.session.history[0].points;
     for (const row of histPts) {
-      assert.equal(row.total, 100 + result.points[row.userId]);
-      assert.equal(row.globalTotal, 100 + result.points[row.userId]);
+      assert.equal(row.total, 10 + result.points[row.userId]);
+      assert.equal(row.globalTotal, 10 + result.points[row.userId]);
     }
     // Room snapshot removed after finish
     assert.equal(await env.srv.data.getRoomSnapshot(gameCode), null);
@@ -675,7 +677,7 @@ test('admin keys → host session → join members → TV → full game → glob
     const stB = await peerB.wait((s) => s.session.code === sessionB.code && s.mode === 'waiting');
     assert.equal(stB.you.id, players[0].id, 'same global user');
     assert.equal(stB.you.points, 10, 'a new game night starts everyone at that session’s starting points');
-    assert.equal(stB.you.globalPoints, 100 + result.points[players[0].id], 'all-time points carried across sessions');
+    assert.equal(stB.you.globalPoints, 10 + result.points[players[0].id], 'all-time points carried across sessions');
     assert.equal(stB.you.gamesPlayed, 1);
     // A brand-new user in session B starts with session B's starting points (10)
     const jNew = await joinPlayer(env, sessionB.code, 'Fresh');
@@ -735,25 +737,26 @@ test('session setup: starting points default/override, removal, host setup, memb
   const env = await startServer();
   try {
     const adminCookie = await adminLogin(env);
-    await adminAction(env, adminCookie, { type: 'setSettings', defaultStartingPoints: 25 });
+    await adminAction(env, adminCookie, { type: 'setSettings', defaultStartingPoints: 6 });
     const key = await createKey(env, adminCookie);
-    // Omit startingPoints → uses global default (25)
+    // Omit startingPoints → uses global default (6)
     const hc = await post(env.url, '/api/host/create', { creationKey: key.id, hostName: 'Host', sessionName: 'Defaults' });
     assert.equal(hc.status, 200, JSON.stringify(hc.json));
     const hostCookie = hc.cookie;
     const code = hc.json.session.code;
     const host = await connectHost(env, hostCookie);
     await host.wait((s) => s.session.code === code);
-    assert.equal(host.last.session.startingPoints, 25);
+    assert.equal(host.last.session.startingPoints, 6);
 
-    // Starting points can be changed for future joiners
-    assert.equal((await host.ack('host:action', { type: 'setStartingPoints', startingPoints: 40 })).ok, true);
-    await host.wait((s) => s.session.startingPoints === 40);
+    // Starting gems above 10 are rejected; 0..10 allowed for future joiners
+    assert.equal((await host.ack('host:action', { type: 'setStartingPoints', startingPoints: 11 })).ok, false);
+    assert.equal((await host.ack('host:action', { type: 'setStartingPoints', startingPoints: 9 })).ok, true);
+    await host.wait((s) => s.session.startingPoints === 9);
     const u1 = await joinPlayer(env, code, 'First');
     assert.equal(u1.status, 200);
     const p1 = await connectPlayer(env, u1.cookie);
     const s1 = await p1.wait((s) => s.mode === 'waiting');
-    assert.equal(s1.you.points, 40);
+    assert.equal(s1.you.points, 9);
 
     // More players join; start is blocked below the game minimum (Virus: 7)
     for (let i = 2; i <= 6; i++) assert.equal((await joinPlayer(env, code, 'P' + i)).status, 200);
@@ -841,13 +844,14 @@ test('admin actions and hydration from the shared store (simulated second instan
   try {
     // Admin login/logout
     const adminCookie = await adminLogin(envA);
-    await adminAction(envA, adminCookie, { type: 'setSettings', defaultStartingPoints: 15 });
+    await adminAction(envA, adminCookie, { type: 'setSettings', defaultStartingPoints: 8 });
     const key = await createKey(envA, adminCookie);
     // Admin createKeys count validation
     const many = await adminAction(envA, adminCookie, { type: 'createKeys', count: 50 });
     assert.equal(many.json.keys.length, 20, 'capped at 20 per call');
     assert.equal((await adminAction(envA, adminCookie, { type: 'nope' })).status, 400);
     assert.equal((await adminAction(envA, adminCookie, { type: 'setSettings', defaultStartingPoints: -1 })).status, 400);
+    assert.equal((await adminAction(envA, adminCookie, { type: 'setSettings', defaultStartingPoints: 11 })).status, 400);
 
     // Host creates session on instance A
     const hc = await post(envA.url, '/api/host/create', { creationKey: key.id, hostName: 'Host', sessionName: 'Hydrate Night' });
@@ -857,7 +861,7 @@ test('admin actions and hydration from the shared store (simulated second instan
     const hostA = await connectHost(envA, hostCookie);
     await hostA.wait((s) => s.session.code === code);
     const sessionId = hostA.last.session.id;
-    assert.equal(hostA.last.session.startingPoints, 15, 'uses default starting points from settings');
+    assert.equal(hostA.last.session.startingPoints, 8, 'uses default starting points from settings');
 
     // 8 players join on instance A
     const joined = [];
@@ -954,13 +958,13 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     const { hostCookie, session } = await createSession(env, adminCookie, {
       hostName: 'Night Host',
       sessionName: 'Remove One Night',
-      startingPoints: 20,
+      startingPoints: 10,
     });
     const code = session.code;
     const host = await connectHost(env, hostCookie);
     await host.wait((s) => s.session.code === code);
 
-    // 8 players join — every one starts the game night at 20 points.
+    // 8 players join — every one starts the game night at 10 gems.
     const names = ['Ana', 'Ben', 'Cid', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
     const players = [];
     for (const name of names) {
@@ -968,7 +972,7 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
       assert.equal(j.status, 200, JSON.stringify(j.json));
       const peer = await connectPlayer(env, j.cookie);
       const st = await peer.wait((s) => s.mode === 'waiting');
-      assert.equal(st.you.points, 20);
+      assert.equal(st.you.points, 10);
       players.push({ id: st.you.id, name, cookie: j.cookie, peer });
     }
     await host.wait((s) => s.session.members.length === 8);
@@ -1053,8 +1057,8 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     assert.equal(r1.winningNumber, 1);
     assert.deepEqual(r1.voidNumbers, [3]);
     assert.ok(r1.kept.every((k) => typeof k.number === 'number'));
-    // Phone's private hand reflects used/held status; score = 1 card pt + 1 mark.
-    const anaView = await players[0].peer.wait((s) => s.view?.you?.score === 2);
+    // Phone's private hand reflects used/held status; score = exact card number won with (1).
+    const anaView = await players[0].peer.wait((s) => s.view?.you?.score === 1);
     assert.equal(anaView.view.you.cards.find((c) => c.number === 1).status, 'used');
     assert.equal(anaView.view.you.cards.find((c) => c.number === 2).status, 'held');
 
@@ -1078,18 +1082,18 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     assert.equal(res1.players.length, 8);
     assert.deepEqual(res1.players.map((p) => p.points), [4, 2, 1, 0, 0, 0, -1, -2]);
     assert.equal(hs.game.phase, 'ended');
-    // Session scores = starting 20 + game delta; global profile points likewise.
+    // Session scores = starting 10 + game delta; global profile points likewise.
     hs = host.last;
     const hostMembers = Object.fromEntries(hs.session.members.map((m) => [m.id, m]));
     const standings = Object.fromEntries(hs.standings.map((r) => [r.id, r]));
     for (const p of players) {
-      assert.equal(hostMembers[p.id].points, 20 + res1.points[p.id], `${p.name} session score after game 1`);
-      assert.equal(hostMembers[p.id].globalPoints, 20 + res1.points[p.id]);
-      assert.equal(standings[p.id].points, 20 + res1.points[p.id]);
+      assert.equal(hostMembers[p.id].points, 10 + res1.points[p.id], `${p.name} session score after game 1`);
+      assert.equal(hostMembers[p.id].globalPoints, 10 + res1.points[p.id]);
+      assert.equal(standings[p.id].points, 10 + res1.points[p.id]);
     }
     for (const p of players) {
       const st = await p.peer.wait((s) => s.mode === 'game' && s.view?.phase === 'ended');
-      assert.equal(st.you.points, 20 + res1.points[p.id], 'phone shows updated game-night score');
+      assert.equal(st.you.points, 10 + res1.points[p.id], 'phone shows updated game-night score');
       assert.equal(st.view.result.winnerId, res1.players[0].id);
       assert.equal(st.view.you.canPlay, false);
     }
@@ -1106,8 +1110,8 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     await tv.wait((s) => s.phase === 'waiting');
     for (const p of players) {
       const st = await p.peer.wait((s) => s.mode === 'waiting');
-      assert.equal(st.you.points, 20 + res1.points[p.id]);
-      assert.ok(st.standings.some((r) => r.id === p.id && r.points === 20 + res1.points[p.id]));
+      assert.equal(st.you.points, 10 + res1.points[p.id]);
+      assert.ok(st.standings.some((r) => r.id === p.id && r.points === 10 + res1.points[p.id]));
     }
 
     // ---- Second game in the same session: points accumulate ----
@@ -1132,7 +1136,7 @@ test('Remove One over sockets: full game, scores accumulate across games, final 
     hs = await host.wait((s) => s.game.ended === true && s.game.settled === true);
     const res2 = hs.game.result;
     const totals = {};
-    for (const p of players) totals[p.id] = 20 + res1.points[p.id] + res2.points[p.id];
+    for (const p of players) totals[p.id] = 10 + res1.points[p.id] + res2.points[p.id];
     for (const p of players) {
       const st = await p.peer.wait((s) => s.mode === 'game' && s.view?.phase === 'ended');
       assert.equal(st.you.points, totals[p.id], `${p.name} score accumulates across games`);
@@ -1619,7 +1623,7 @@ test('pre-game briefing gate: finishGame from briefing returns to waiting room w
     const { hostCookie, session } = await createSession(env, adminCookie, {
       hostName: 'Brief Host',
       sessionName: 'Briefing Night',
-      startingPoints: 15,
+      startingPoints: 8,
     });
     const host = await connectHost(env, hostCookie);
     await host.wait((s) => s.session.code === session.code);
@@ -1648,7 +1652,7 @@ test('pre-game briefing gate: finishGame from briefing returns to waiting room w
     await host.wait((s) => s.game === null);
     await tv.wait((s) => s.phase === 'waiting');
     const st = await firstPlayer.wait((s) => s.mode === 'waiting');
-    assert.equal(st.you.points, 15, 'cancelling the briefing awards no points');
+    assert.equal(st.you.points, 8, 'cancelling the briefing awards no points');
     assert.equal(host.last.session.history.length, 0);
     assert.equal(host.last.session.members.length, 8);
     // Room snapshot cleaned up; a fresh game can start afterwards.
@@ -1775,7 +1779,7 @@ test('host screen: Remove works during briefing/play and Return to lobby aborts 
     const { hostCookie, session } = await createSession(env, adminCookie, {
       hostName: 'Host Screen',
       sessionName: 'Controls Night',
-      startingPoints: 25,
+      startingPoints: 9,
     });
     const host = await connectHost(env, hostCookie);
     await host.wait((s) => s.session.code === session.code);
@@ -1805,7 +1809,7 @@ test('host screen: Remove works during briefing/play and Return to lobby aborts 
     await waitForKick(removed, 'session:kicked');
     assert.match(removed.peer.kicked || '', /removed/i);
     assert.equal(hs.session.members.some((m) => m.id === removed.id), false);
-    assert.ok(hs.session.members.every((m) => m.points === 25), 'removal awards/changes no points');
+    assert.ok(hs.session.members.every((m) => m.points === 9), 'removal awards/changes no points');
     const tvBrief = await tv.wait((s) => s.phase === 'briefing' && s.game?.code === hs.game.code);
     assert.equal(tvBrief.game.room.playerCount, 8);
 
@@ -1817,7 +1821,7 @@ test('host screen: Remove works during briefing/play and Return to lobby aborts 
     await host.wait((s) => s.game === null);
     await tv.wait((s) => s.phase === 'waiting');
     const stWait = await players[0].peer.wait((s) => s.mode === 'waiting');
-    assert.equal(stWait.you.points, 25);
+    assert.equal(stWait.you.points, 9);
     assert.equal(host.last.session.history.length, 0);
     await sleep(40);
     assert.equal(await env.srv.data.getRoomSnapshot(dealingCode), null);
@@ -1838,7 +1842,7 @@ test('host screen: Remove works during briefing/play and Return to lobby aborts 
     assert.equal(host.last.session.history.length, 0, 'aborted game awards no points/history');
     await sleep(40);
     assert.equal(await env.srv.data.getRoomSnapshot(playingCode), null);
-    assert.equal((await players[0].peer.wait((s) => s.mode === 'waiting')).you.points, 25);
+    assert.equal((await players[0].peer.wait((s) => s.mode === 'waiting')).you.points, 9);
 
     // 4) Remove mid-play (8 → 7): engine exclude hook kicks the phone and removes the seat.
     assert.equal((await host.ack('host:action', { type: 'startGame', gameId: 'virus' })).ok, true);

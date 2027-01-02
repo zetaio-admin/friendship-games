@@ -361,9 +361,8 @@ function centerPanel(v) {
   return `<div class="ro-stage-panel step-result">
     <div class="ro-panel-kicker">ROUND ${r.round} RESULT</div>
     <h2 class="ro-panel-title">${r.winnerId ? `${esc(r.winnerName)} WINS WITH ${r.winningNumber}` : 'ALL VOID — NOBODY SCORES'}</h2>
-    <p class="ro-panel-sub">${r.winnerId ? `+${r.winningNumber} point${r.winningNumber === 1 ? '' : 's'} · +1 victory mark` : 'Every kept number was duplicated.'}</p>
+    <p class="ro-panel-sub">${r.winnerId ? `+${r.winningNumber} point${r.winningNumber === 1 ? '' : 's'} (won with card ${r.winningNumber})` : 'Every kept number was duplicated.'}</p>
     ${keptGridHTML(r.kept, r.voidNumbers, r.winnerId, r.winningNumber)}
-    ${r.checkpoint ? `<div class="ro-cp-strip">CHECKPOINT · <b>${esc(r.checkpoint.championName)}</b> IS SAFE · +${r.checkpoint.bonus} toward the final score</div>` : ''}
     ${r.deckReset && r.round < v.totalRounds ? '<div class="ro-reset-strip">DECK RESET — all 8 cards return next round</div>' : ''}
     ${awaitingHost ? `<div class="ro-wait-strip">WAITING FOR THE HOST TO START ROUND ${v.nextRound ?? r.round + 1}</div>` : ''}
   </div>`;
@@ -428,7 +427,7 @@ function dashboardHTML() {
       <div class="ro-tv-grid">
         <section class="ro-tv-center">${centerPanel(v)}</section>
         <aside class="ro-tv-rail">
-          <div class="dash-sec-head"><h3>STANDINGS</h3><span>score = card pts + marks + 2×checkpoints</span></div>
+          <div class="dash-sec-head"><h3>STANDINGS</h3><span>score = winning card numbers</span></div>
           <div class="ro-board">${board}</div>
         </aside>
       </div>
@@ -560,29 +559,13 @@ async function revealRoundResolved(ev) {
       title: hasWinner ? `${ev.winnerName} WINS WITH ${ev.winningNumber}` : 'ALL VOID',
       extra: keptGridHTML(ev.kept, ev.voidNumbers, ev.winnerId, ev.winningNumber),
       sub: hasWinner
-        ? `+${ev.winningNumber} point${ev.winningNumber === 1 ? '' : 's'} · +1 victory mark${ev.voidNumbers?.length ? ` · void: ${ev.voidNumbers.join(', ')}` : ''}`
+        ? `+${ev.winningNumber} point${ev.winningNumber === 1 ? '' : 's'}${ev.voidNumbers?.length ? ` · void: ${ev.voidNumbers.join(', ')}` : ''}`
         : `Every kept number was duplicated (${(ev.voidNumbers || []).join(', ')}) — nobody scores.`,
       foot: ev.deckReset ? 'DECK RESET — all 8 cards return' : '',
     }),
     { tone: hasWinner ? 'spot' : 'plain' },
   );
-  await wait(2800);
-
-  if (ev.checkpoint) {
-    sound?.playCheckpoint?.();
-    showReveal(
-      bigReveal({
-        tone: 'mint',
-        kicker: `CHECKPOINT · ROUND ${ev.checkpoint.round}`,
-        title: 'SAFE!',
-        name: ev.checkpoint.championName,
-        sub: `Tally ${ev.checkpoint.championTally} · +${ev.checkpoint.bonus} toward the final score.`,
-        foot: 'Round points reset · victory marks stay',
-      }),
-      { tone: 'mint' },
-    );
-    await wait(2500);
-  }
+  await wait(4200);
 
   const total = payload?.view?.totalRounds ?? 0;
   if (ev.round < total) {
@@ -595,7 +578,7 @@ async function revealRoundResolved(ev) {
       }),
       { tone: 'spot' },
     );
-    await wait(1500);
+    await wait(2400);
   }
 }
 
@@ -624,9 +607,9 @@ function resultHTML(res) {
       (p) => `<div class="ro-tvr-row ${p.rank === 1 ? 'champ' : ''}">
         <span class="rk">${p.rank}</span>
         ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
-        <span class="who"><b>${esc(p.name)}</b><small>${p.cardPoints} card pts · ${p.marks} mark${p.marks === 1 ? '' : 's'} · ${p.checkpoints} checkpoint${p.checkpoints === 1 ? '' : 's'}</small></span>
+        <span class="who"><b>${esc(p.name)}</b><small>${p.cardPoints} pts · ${p.marks} round win${p.marks === 1 ? '' : 's'}</small></span>
         <span class="score">${p.score}</span>
-        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>
+        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>◆ GEMS</small></span>
       </div>`,
     )
     .join('');

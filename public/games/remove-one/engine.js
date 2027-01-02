@@ -25,7 +25,7 @@ export const MAX_PLAYERS = Infinity;
 export const DECK = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8]);
 export const ROUNDS_PER_CYCLE = 6;
 export const CHECKPOINT_EVERY = 3;
-export const CHECKPOINT_BONUS = 2;
+export const CHECKPOINT_BONUS = 0;
 export const RESULT_MS = 6000;
 
 // Game-night points paid at the end of the game by final rank.
@@ -119,7 +119,7 @@ export function availableCards(p) {
 }
 
 export function scoreOf(p) {
-  return p.cardPoints + p.marks + CHECKPOINT_BONUS * p.checkpoints;
+  return p.cardPoints;
 }
 
 function comparePlayers(a, b) {
@@ -351,7 +351,7 @@ function resolveKeep(state, now) {
   let checkpoint = null;
   if (round % CHECKPOINT_EVERY === 0) {
     const rows = allPlayers(state)
-      .map((p) => ({ player: p, tally: p.segmentPoints + p.marks }))
+      .map((p) => ({ player: p, tally: p.segmentPoints }))
       .sort(compareCheckpointRows);
     const champ = rows[0];
     champ.player.checkpoints += 1;
@@ -428,7 +428,7 @@ function endGame(state, now) {
     const rank = i + 1;
     const delta = payoutFor(rank, n);
     points[p.id] = delta;
-    const cps = `${p.checkpoints} checkpoint${p.checkpoints === 1 ? '' : 's'}`;
+    const winsTxt = `${p.marks} round win${p.marks === 1 ? '' : 's'}`;
     return {
       id: p.id,
       name: p.name,
@@ -439,7 +439,7 @@ function endGame(state, now) {
       marks: p.marks,
       checkpoints: p.checkpoints,
       points: delta,
-      detail: `${scoreOf(p)} score · ${p.cardPoints} card pts + ${p.marks} mark${p.marks === 1 ? '' : 's'} + ${cps} ×${CHECKPOINT_BONUS}`,
+      detail: `${scoreOf(p)} pts · ${winsTxt}`,
       team: rank === 1 ? 'champion' : null,
     };
   });
@@ -640,7 +640,7 @@ function hostFeed(state) {
       const voidText = r.voidNumbers.length ? ` · void: ${r.voidNumbers.join(', ')}` : '';
       lines.push({
         tone: 'round',
-        text: `Round ${r.round}: ${r.winnerName} wins with ${r.winningNumber} (+${r.winningNumber} pts, +1 mark)${voidText}`,
+        text: `Round ${r.round}: ${r.winnerName} wins with ${r.winningNumber} (+${r.winningNumber} pts)${voidText}`,
       });
     } else {
       lines.push({ tone: 'round', text: `Round ${r.round}: no winner — every kept number was void` });
@@ -648,7 +648,7 @@ function hostFeed(state) {
     if (r.checkpoint) {
       lines.push({
         tone: 'gold',
-        text: `Checkpoint: ${r.checkpoint.championName} is Safe (+${CHECKPOINT_BONUS} toward the final score)`,
+        text: `Checkpoint: ${r.checkpoint.championName} leads the stretch (${r.checkpoint.championTally} pts)`,
       });
     }
     if (r.deckReset && r.round < state.totalRounds) {
@@ -752,7 +752,7 @@ export function publicView(state, ctx = {}) {
         rank: i + 1,
         name: p.name,
         right: String(scoreOf(p)),
-        sub: `${p.cardPoints} card pts · ${p.marks} mark${p.marks === 1 ? '' : 's'} · ${p.checkpoints} checkpoint${p.checkpoints === 1 ? '' : 's'}`,
+        sub: `${p.cardPoints} pts · ${p.marks} win${p.marks === 1 ? '' : 's'}`,
       })),
     },
     result: state.ended ? state.result : null,

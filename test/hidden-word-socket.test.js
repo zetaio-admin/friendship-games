@@ -186,7 +186,7 @@ test('Hidden Word v3 over sockets: host turnsPerPlayer (2), #1→#N rotation, si
     const { hostCookie, session } = await createSession(env, adminCookie, {
       hostName: 'Night Host',
       sessionName: 'Hidden Word v3',
-      startingPoints: 100,
+      startingPoints: 10,
     });
     const code = session.code;
     const host = await connectHost(env, hostCookie);

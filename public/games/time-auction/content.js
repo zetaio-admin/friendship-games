@@ -13,49 +13,66 @@ export function formatRemaining(ms) {
 }
 
 export const GEM_COLORS = Object.freeze({
-  gold: { main: '#fbbf24', dark: '#92400e', light: '#fde68a' },
-  ruby: { main: '#f0645f', dark: '#991b1b', light: '#fca5a5' },
-  emerald: { main: '#34d399', dark: '#065f46', light: '#a7f3d0' },
-  sapphire: { main: '#60a5fa', dark: '#1e3a8a', light: '#bfdbfe' },
-  diamond: { main: '#7dd3fc', dark: '#075985', light: '#e0f2fe' },
+  bronze:  { main: '#D48446', dark: '#6E3812', light: '#F7C69C', rim: '#A35822', text: '#2B1304', label: 'BRONZE' },
+  silver:  { main: '#CBD5E1', dark: '#475569', light: '#F8FAFC', rim: '#94A3B8', text: '#0F172A', label: 'SILVER' },
+  emerald: { main: '#34D399', dark: '#065F46', light: '#A7F3D0', rim: '#059669', text: '#03291E', label: 'EMERALD' },
+  gold:    { main: '#FBBF24', dark: '#92400E', light: '#FEF08A', rim: '#D97706', text: '#351A03', label: 'GOLD' },
+  diamond: { main: '#7DD3FC', dark: '#075985', light: '#F0F9FF', rim: '#38BDF8', text: '#06283D', label: 'DIAMOND' },
 });
 
-/** Inline SVG picture for a gemstone type (gold bar, ruby, emerald, sapphire, diamond). */
-export function gemIcon(type, cls = '') {
+/**
+ * Animated colored auction coin (Bronze, Silver, Emerald, Gold, Diamond)
+ * with the karat stamped boldly right in the center of the coin face.
+ */
+export function coinHTML(token, { size = 'stage', animated = true } = {}) {
+  const type = token?.type || 'diamond';
+  const karat = Math.max(1, Math.trunc(Number(token?.karat) || 1));
   const tone = GEM_COLORS[type] || GEM_COLORS.diamond;
-  const c = `class="ta-gem-ico ${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"`;
-  switch (type) {
-    case 'gold':
-      return `<svg ${c}>
-        <path d="M5.2 14.6 7.9 7.8h8.2l2.7 6.8-1.7 4.2H6.9z" fill="${tone.main}" stroke="${tone.dark}" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M7.9 7.8 10 11.5h6.1l-1.3-3.7zM5.2 14.6h13.6M10 11.5l-1.2 7.3M14 11.5l1.3 7.3" fill="none" stroke="${tone.dark}" stroke-width="1.2" stroke-linejoin="round" opacity=".75"/>
-        <path d="M9.6 9.4h3.2" stroke="${tone.light}" stroke-width="1.4" stroke-linecap="round"/>
-      </svg>`;
-    case 'ruby':
-      return `<svg ${c}>
-        <path d="M7.4 4.2h9.2l4.2 5-8.8 11.4L3.2 9.2z" fill="${tone.main}" stroke="${tone.dark}" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M3.2 9.2h17.6M7.4 4.2l3 5 1.6 11.4M16.6 4.2l-3 5-1.6 11.4M10.4 9.2h3.2" fill="none" stroke="${tone.light}" stroke-width="1.15" stroke-linejoin="round" opacity=".85"/>
-      </svg>`;
-    case 'emerald':
-      return `<svg ${c}>
-        <path d="M7.2 3.6h9.6l3.6 3.6v9.6l-3.6 3.6H7.2l-3.6-3.6V7.2z" fill="${tone.main}" stroke="${tone.dark}" stroke-width="1.6" stroke-linejoin="round"/>
-        <rect x="8.1" y="7.5" width="7.8" height="9" rx="1.1" fill="none" stroke="${tone.dark}" stroke-width="1.2" opacity=".7"/>
-        <path d="M9.2 5.5h4.4l-1.1 3.1h-2.2z" fill="${tone.light}" opacity=".85"/>
-      </svg>`;
-    case 'sapphire':
-      return `<svg ${c}>
-        <circle cx="12" cy="12" r="8.6" fill="${tone.main}" stroke="${tone.dark}" stroke-width="1.6"/>
-        <circle cx="12" cy="12" r="5.2" fill="none" stroke="${tone.light}" stroke-width="1.25" opacity=".9"/>
-        <path d="M12 3.4v17.2M3.4 12h17.2M5.9 5.9l12.2 12.2M18.1 5.9 5.9 18.1" stroke="${tone.dark}" stroke-width="1.05" opacity=".55"/>
-        <path d="M8 8.4a5.3 5.3 0 0 1 2.7-1.4" fill="none" stroke="${tone.light}" stroke-width="1.5" stroke-linecap="round"/>
-      </svg>`;
-    default:
-      return `<svg ${c}>
-        <path d="M6.4 3.4h11.2L22 9.2 12 20.8 2 9.2z" fill="${tone.main}" stroke="${tone.dark}" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M2 9.2h20M8.7 3.4 12 20.8M15.3 3.4 12 20.8M6.4 3.4l2.3 5.8M17.6 3.4l-2.3 5.8" fill="none" stroke="${tone.dark}" stroke-width="1.15" stroke-linejoin="round" opacity=".7"/>
-        <path d="M8.4 6 7.3 9.2h2.4z" fill="${tone.light}" opacity=".85"/>
-      </svg>`;
-  }
+  const uid = `taCoin_${type}_${karat}_${size}`;
+  return `<div class="ta-coin is-${size} type-${type}${animated ? ' is-anim' : ''}" style="--coin-main:${tone.main};--coin-hi:${tone.light};--coin-dark:${tone.dark};--coin-rim:${tone.rim};--coin-ink:${tone.text}" aria-hidden="true">
+    <div class="ta-coin-disc">
+      <svg class="ta-coin-svg" viewBox="0 0 120 120" focusable="false">
+        <defs>
+          <radialGradient id="${uid}_face" cx="34%" cy="28%" r="72%">
+            <stop offset="0%" stop-color="${tone.light}"/>
+            <stop offset="46%" stop-color="${tone.main}"/>
+            <stop offset="100%" stop-color="${tone.dark}"/>
+          </radialGradient>
+          <linearGradient id="${uid}_rim" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="${tone.light}"/>
+            <stop offset="50%" stop-color="${tone.rim}"/>
+            <stop offset="100%" stop-color="${tone.dark}"/>
+          </linearGradient>
+          <clipPath id="${uid}_clip"><circle cx="60" cy="60" r="52"/></clipPath>
+        </defs>
+        <circle cx="60" cy="60" r="56" fill="url(#${uid}_rim)"/>
+        <circle cx="60" cy="60" r="52" fill="url(#${uid}_face)" stroke="${tone.light}" stroke-opacity="0.55" stroke-width="1.6"/>
+        <circle cx="60" cy="60" r="44" fill="none" stroke="${tone.dark}" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 3"/>
+        <circle cx="60" cy="60" r="39" fill="none" stroke="${tone.light}" stroke-opacity="0.42" stroke-width="1.2"/>
+        <text x="60" y="34" text-anchor="middle" fill="${tone.text}" fill-opacity="0.78" font-family="IBM Plex Mono, monospace" font-weight="800" font-size="9.5" letter-spacing="1.6">${tone.label}</text>
+        <text x="60" y="72" text-anchor="middle" fill="${tone.text}" font-family="Bricolage Grotesque, system-ui, sans-serif" font-weight="900" font-size="38" letter-spacing="-1">${karat}K</text>
+        <g clip-path="url(#${uid}_clip)">
+          <rect class="ta-coin-shine" x="-40" y="-10" width="32" height="140" fill="#FFFFFF" fill-opacity="0.34" transform="rotate(24 60 60)"/>
+        </g>
+      </svg>
+    </div>
+  </div>`;
+}
+
+/** Inline mini SVG coin icon for compact vault chips and legacy callers. */
+export function gemIcon(type, cls = '', karat = null) {
+  const tone = GEM_COLORS[type] || GEM_COLORS.diamond;
+  const c = `class="ta-gem-ico ${cls}" viewBox="0 0 28 28" aria-hidden="true" focusable="false"`;
+  return `<svg ${c}>
+    <circle cx="14" cy="14" r="12.5" fill="${tone.rim}"/>
+    <circle cx="14" cy="14" r="10.8" fill="${tone.main}" stroke="${tone.light}" stroke-width="1.2"/>
+    <circle cx="14" cy="14" r="8.2" fill="none" stroke="${tone.dark}" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="2 1.5"/>
+    ${
+      karat != null
+        ? `<text x="14" y="17.3" text-anchor="middle" fill="${tone.text}" font-family="Bricolage Grotesque, system-ui, sans-serif" font-weight="900" font-size="9.2">${karat}K</text>`
+        : `<path d="M14 8.5 17.8 14 14 19.5 10.2 14Z" fill="${tone.light}" stroke="${tone.dark}" stroke-width="0.9"/>`
+    }
+  </svg>`;
 }
 
 /** "6 × 2K = 12 pts" for a token. */
@@ -71,28 +88,27 @@ export function tokenValueText(value) {
 }
 
 export const PAYOUT_LINES = [
-  { rank: '1st', pts: '+4', note: 'Highest total gem value — champion of the game' },
-  { rank: '2nd', pts: '+2', note: '' },
-  { rank: '3rd', pts: '+1', note: '' },
-  { rank: 'Second-last', pts: '−1', note: 'With 5+ players' },
-  { rank: 'Last', pts: '−2', note: 'With 2 players: 2nd place is −2' },
-  { rank: 'Everyone else', pts: '0', note: '' },
+  { rank: '1st', pts: '+4 ◆', note: 'Highest total auction points — champion' },
+  { rank: '2nd', pts: '+2 ◆', note: '' },
+  { rank: '3rd', pts: '+1 ◆', note: '' },
+  { rank: 'Second-last', pts: '−1 ◆', note: 'With 5+ players' },
+  { rank: 'Last', pts: '−2 ◆', note: 'With 2 players: 2nd place is −2 ◆' },
+  { rank: 'Everyone else', pts: '0 ◆', note: '' },
 ];
 
 export const rulesSections = ({ playersCount } = {}) => [
   {
     heading: 'The idea',
-    html: `<p>You don’t bid points — you bid <b>your own time</b>. Everyone starts with a private clock (default <b>10:00</b>). A run of <b>gemstone tokens</b> goes under the hammer, one lot at a time.</p>
-      <p>Each lot is a <b>blind all-pay auction</b>: players bid by <b>holding the button</b> on their phone, and the length of the hold is the bid. The <b>longest bid wins the gemstone</b> — and every second you held is spent, whether you win or lose.</p>
-      <p>The winner of the whole auction is the player with the <b>highest total value of gemstones won</b> — not simply the most tokens.</p>`,
+    html: `<p>You don’t bid points — you bid <b>your own time</b>. Everyone starts with a private clock (default <b>5:00</b>). Collectible <b>auction coins</b> (Bronze, Silver, Emerald, Gold, Diamond) go up for sale on TV, one lot at a time.</p>
+      <p>Each lot is a <b>blind all-pay auction</b>: players bid by <b>holding the button</b> on their phone, and the length of the hold is the bid. The <b>longest bid wins the coin</b> — and every second you held is spent, whether you win or lose.</p>
+      <p>The winner of the auction is the player with the <b>highest total auction points</b> — not simply the most coins.</p>`,
   },
   {
-    heading: 'Gemstones & value',
-    html: `<p>Every token is a gemstone with a <b>type</b> and a <b>karat</b>. Its value is <b>type multiplier × karat</b>:</p>
+    heading: 'Auction coins & points',
+    html: `<p>Five coin tiers go on sale on TV: <b>Bronze</b>, <b>Silver</b>, <b>Emerald</b>, <b>Gold</b>, and <b>Diamond</b>. Each coin shows its karat in the center and its exact <b>point value</b> boldly below it.</p>
       <ul>
-        <li><b>Gold ×2</b> · <b>Ruby ×3</b> · <b>Emerald ×4</b> · <b>Sapphire ×5</b> · <b>Diamond ×6</b></li>
-        <li>Examples: Diamond 2K = 6 × 2 = <b>12 pts</b> · Gold 6K = 2 × 6 = <b>12 pts</b> · Emerald 4K = 4 × 4 = <b>16 pts</b>.</li>
-        <li>Before the first bid, your phone <b>privately shows every gemstone token on auction</b> — sorted like a catalogue. <b>The auction order stays hidden</b> until each lot opens.</li>
+        <li>Higher tiers and higher karats pay bigger auction points (from 3 pts up to 24 pts).</li>
+        <li>Before the first bid, your phone <b>privately shows every coin in the vault</b> — sorted like a catalogue. <b>The auction order stays hidden</b> until each lot opens.</li>
       </ul>`,
   },
   {
@@ -126,9 +142,9 @@ export const rulesSections = ({ playersCount } = {}) => [
     </ul>`,
   },
   {
-    heading: 'Final score & game points',
-    html: `<p>When the last lot is revealed, players are ranked by <b>total gemstone value won</b>. Ties go to <b>more remaining time</b>, then the <b>lower secret draw</b>.</p>
-      <p>Final rank pays out game-night points: <b>1st +4</b>, <b>2nd +2</b>, <b>3rd +1</b>, <b>second-last −1</b>, <b>last −2</b>; everyone else 0. With exactly 2 players: 1st <b>+4</b>, last <b>−2</b>.</p>`,
+    heading: 'Final score & session gems (◆)',
+    html: `<p>When the last lot is revealed, players are ranked by <b>total auction points won</b>. Ties go to <b>more remaining time</b>, then the <b>lower secret draw</b>.</p>
+      <p>Final rank pays out cross-game <b>Gems (◆)</b>: <b>1st +4 ◆</b>, <b>2nd +2 ◆</b>, <b>3rd +1 ◆</b>, <b>second-last −1 ◆</b>, <b>last −2 ◆</b>; everyone else 0 ◆. With exactly 2 players: 1st <b>+4 ◆</b>, last <b>−2 ◆</b>.</p>`,
   },
 ];
 
@@ -151,10 +167,10 @@ export function tvSlides() {
         <p class="ta-slide-note">Every bid is all-pay: win or lose, the seconds you held are gone.</p>`,
     },
     {
-      kicker: 'GEMSTONES & VALUE',
-      title: 'Every token is a gemstone. Type × karat = value.',
-      html: `<p class="ta-slide-lead">Gold ×2 · Ruby ×3 · Emerald ×4 · Sapphire ×5 · Diamond ×6. A <b>Diamond 2K</b> is worth 6 × 2 = <b>12 pts</b>; a <b>Gold 6K</b> is worth 2 × 6 = <b>12 pts</b>.</p>
-        <p class="ta-slide-note">Before the first bid, every phone privately shows the full set of tokens on auction — sorted like a catalogue, with <b>the auction order hidden</b>.</p>`,
+      kicker: 'AUCTION COINS',
+      title: 'Five tiers. Bold points. Live on TV.',
+      html: `<p class="ta-slide-lead"><b>Bronze · Silver · Emerald · Gold · Diamond</b> coins go up for auction one by one — each stamped with its karat and point value.</p>
+        <p class="ta-slide-note">Before the first bid, every phone privately shows every coin in the vault — with <b>the auction order hidden</b>.</p>`,
     },
     {
       kicker: 'HOW TO BID',
@@ -188,18 +204,18 @@ export function tvSlides() {
         <p class="ta-slide-note">The host can pause the clock or force a lot closed early.</p>`,
     },
     {
-      kicker: 'FINAL SCORE',
-      title: 'Highest total gem value takes the crown',
-      html: `<p class="ta-slide-lead">Final ranking: <b>total gem value</b> → <b>remaining time</b> → <b>secret draw</b>. Winning three small gems is not enough if someone takes one big Diamond.</p>
+      kicker: 'FINAL SCORE & GEMS',
+      title: 'Highest auction points takes the crown',
+      html: `<p class="ta-slide-lead">Final ranking: <b>total auction points</b> → <b>remaining time</b> → <b>secret draw</b>. Final rank pays out session <b>Gems (◆)</b>.</p>
         <div class="ta-slide-table">
-          <div><span>1st place</span><b>+4 game points</b></div>
-          <div><span>2nd place</span><b>+2</b></div>
-          <div><span>3rd place</span><b>+1</b></div>
-          <div><span>Second-last</span><b>−1</b></div>
-          <div><span>Last place</span><b>−2</b></div>
-          <div><span>Everyone else</span><b>0</b></div>
+          <div><span>1st place</span><b>+4 ◆ gems</b></div>
+          <div><span>2nd place</span><b>+2 ◆</b></div>
+          <div><span>3rd place</span><b>+1 ◆</b></div>
+          <div><span>Second-last</span><b>−1 ◆</b></div>
+          <div><span>Last place</span><b>−2 ◆</b></div>
+          <div><span>Everyone else</span><b>0 ◆</b></div>
         </div>
-        <p class="ta-slide-note">With 2 players: winner +4, last −2. Ranks feed the game-night scoreboard.</p>`,
+        <p class="ta-slide-note">With 2 players: winner +4 ◆, last −2 ◆. Gems carry across all games tonight.</p>`,
     },
   ];
 }

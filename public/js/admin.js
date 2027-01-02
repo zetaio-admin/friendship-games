@@ -445,7 +445,7 @@ function renderSessionDetail(s) {
           <div class="sd-stats">
             <div class="sd-stat"><span>Players</span><b>${s.memberCount}</b></div>
             <div class="sd-stat"><span>Games played</span><b>${s.historyCount}</b></div>
-            <div class="sd-stat"><span>Starting points</span><b>${s.startingPoints}</b></div>
+            <div class="sd-stat"><span>Starting gems (◆)</span><b>◆ ${s.startingPoints}</b></div>
             <div class="sd-stat"><span>Log entries</span><b>${s.logCount || 0}</b></div>
           </div>
           <dl class="sd-meta">
@@ -870,8 +870,8 @@ function renderOverview() {
         `<section class="card admin-card">
           <div class="card-head"><h2>Platform settings</h2></div>
           <form id="settings-form" class="inline-form">
-            <label class="field"><span class="label-row">Default starting points ${tipBtn('Applies to new players when a session does not override. Existing players keep their balance.', 'About default starting points')}</span>
-              <input id="default-points" type="number" min="0" step="1" value="${d.settings.defaultStartingPoints}">
+            <label class="field"><span class="label-row">Default starting gems (◆ max 10) ${tipBtn('Applies to new players when a session does not override (0–10). Existing players keep their balance.', 'About default starting gems')}</span>
+              <input id="default-points" type="number" min="0" max="10" step="1" value="${d.settings.defaultStartingPoints}">
             </label>
             <button class="btn primary small" type="submit">Save</button>
           </form>
@@ -1162,8 +1162,8 @@ function bindOverview() {
   settingsForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = Number(document.getElementById('default-points').value);
-    if (!Number.isFinite(v) || v < 0) {
-      toast('Enter a non-negative number.', 'error');
+    if (!Number.isFinite(v) || v < 0 || v > 10) {
+      toast('Enter a number between 0 and 10.', 'error');
       return;
     }
     await act({ type: 'setSettings', defaultStartingPoints: Math.trunc(v) }, { okMessage: 'Settings saved.' });

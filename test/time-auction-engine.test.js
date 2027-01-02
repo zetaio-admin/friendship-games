@@ -171,11 +171,11 @@ test('player deal view hides the draw until drawn; public dealing view leaks no 
 // ---------------------------------------------------------------------------
 
 test('gemstone tokens: type multipliers, karat values and scaled catalogues', () => {
-  assert.deepEqual([...GEM_TYPE_ORDER], ['gold', 'ruby', 'emerald', 'sapphire', 'diamond']);
-  assert.equal(GEM_TYPES.gold.multiplier, 2);
-  assert.equal(GEM_TYPES.ruby.multiplier, 3);
+  assert.deepEqual([...GEM_TYPE_ORDER], ['bronze', 'silver', 'emerald', 'gold', 'diamond']);
+  assert.equal(GEM_TYPES.bronze.multiplier, 2);
+  assert.equal(GEM_TYPES.silver.multiplier, 3);
   assert.equal(GEM_TYPES.emerald.multiplier, 4);
-  assert.equal(GEM_TYPES.sapphire.multiplier, 5);
+  assert.equal(GEM_TYPES.gold.multiplier, 5);
   assert.equal(GEM_TYPES.diamond.multiplier, 6);
   assert.equal(TOKEN_CATALOG.length, 24);
   for (const token of TOKEN_CATALOG) {
@@ -192,8 +192,9 @@ test('gemstone tokens: type multipliers, karat values and scaled catalogues', ()
     value: 12,
     label: 'Diamond 2K',
   });
-  assert.equal(makeToken('gold', 6).value, 12);
-  assert.throws(() => makeToken('unobtainium', 1), /Unknown gemstone/);
+  assert.equal(makeToken('bronze', 6).value, 12);
+  assert.equal(makeToken('gold', 4).value, 20);
+  assert.throws(() => makeToken('unobtainium', 1), /Unknown coin/);
   assert.throws(() => makeToken('gold', 0), /karat/);
 
   for (const [count, expectedMult] of [[9, 9], [13, 13], [19, 19]]) {

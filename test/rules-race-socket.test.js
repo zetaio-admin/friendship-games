@@ -144,7 +144,7 @@ async function createSession(env, adminCookie) {
     creationKey: key.id,
     hostName: 'Host',
     sessionName: 'Rules Race Night',
-    startingPoints: 50,
+    startingPoints: 10,
   });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   return { hostCookie: r.cookie, session: r.json.session };

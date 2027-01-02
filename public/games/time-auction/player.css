@@ -1035,11 +1035,53 @@
   .ta-token-gem-frame { width: 70px; height: 70px; }
 }
 
+.ta-coin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  perspective: 420px;
+}
+.ta-coin.is-sm {
+  width: 66px;
+  height: 66px;
+}
+.ta-coin-disc {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+.ta-coin.is-anim .ta-coin-disc {
+  animation: taCoinFloatPhone 4.2s ease-in-out infinite;
+}
+.ta-coin-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+.ta-coin.is-anim .ta-coin-shine {
+  animation: taCoinShinePhone 3.2s ease-in-out infinite;
+}
+@keyframes taCoinFloatPhone {
+  0%, 100% { transform: translateY(0) rotateY(-12deg); }
+  50% { transform: translateY(-4px) rotateY(12deg); }
+}
+@keyframes taCoinShinePhone {
+  0%, 28% { transform: translateX(-60px) rotate(24deg); opacity: 0; }
+  45% { opacity: 0.42; }
+  72% { transform: translateX(155px) rotate(24deg); opacity: 0; }
+  100% { transform: translateX(155px) rotate(24deg); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ta-draw-card.drawing,
   .ta-sheet,
   .ta-rules-panel,
-  .ta-window-state.is-open .ta-window-lamp i {
+  .ta-window-state.is-open .ta-window-lamp i,
+  .ta-coin.is-anim .ta-coin-disc,
+  .ta-coin.is-anim .ta-coin-shine {
     animation: none !important;
   }
   .ta-budget-bar i { transition: none; }

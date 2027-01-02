@@ -96,7 +96,7 @@ const WINNING_PHRASE_MAX = 80;
 const USER_COOKIE_MS = 365 * 24 * 60 * 60 * 1000;
 const HOST_COOKIE_MS = 7 * 24 * 60 * 60 * 1000;
 const ADMIN_COOKIE_MS = 2 * 24 * 60 * 60 * 1000;
-const MAX_STARTING_POINTS = 1_000_000;
+const MAX_STARTING_POINTS = 10;
 const ACTION_LOG_MAX = 300;
 
 // ---------------------------------------------------------------------------
@@ -2287,7 +2287,7 @@ export function createAppServer(options = {}) {
       if (session.gameCode) return fail('Finish the current game before changing starting points.');
       const n = Number(action.startingPoints);
       if (!Number.isFinite(n) || n < 0 || n > MAX_STARTING_POINTS) {
-        return fail(`Starting points must be between 0 and ${MAX_STARTING_POINTS}.`);
+        return fail(`Starting gems must be between 0 and ${MAX_STARTING_POINTS}.`);
       }
       session.startingPoints = Math.trunc(n);
       await saveSessionCached(session);
@@ -3443,7 +3443,7 @@ export function createAppServer(options = {}) {
       }
       startingPoints = Number(startingPoints);
       if (!Number.isFinite(startingPoints) || startingPoints < 0 || startingPoints > MAX_STARTING_POINTS) {
-        res.status(400).json({ ok: false, error: `Starting points must be between 0 and ${MAX_STARTING_POINTS}.` });
+        res.status(400).json({ ok: false, error: `Starting gems must be between 0 and ${MAX_STARTING_POINTS}.` });
         return;
       }
 
@@ -5529,7 +5529,7 @@ export function createAppServer(options = {}) {
       if (type === 'setSettings') {
         const n = Number(action.defaultStartingPoints);
         if (!Number.isFinite(n) || n < 0 || n > MAX_STARTING_POINTS) {
-          res.status(400).json({ ok: false, error: `Default starting points must be between 0 and ${MAX_STARTING_POINTS}.` });
+          res.status(400).json({ ok: false, error: `Default starting gems must be between 0 and ${MAX_STARTING_POINTS}.` });
           return;
         }
         const settings = await data.saveSettings({ defaultStartingPoints: Math.trunc(n) });

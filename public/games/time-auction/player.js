@@ -8,8 +8,8 @@ import {
   formatClock,
   formatRemaining,
   dealBlurb,
+  coinHTML,
   gemIcon,
-  tokenFormula,
   tokenValueText,
   GEM_COLORS,
 } from './content.js';
@@ -579,7 +579,7 @@ function renderBudgetStrip() {
         <b id="ta-budget-clock">${formatClock(you.remainingMs)}</b>
       </div>
       <div class="ta-strip-right">
-        <div class="ta-tokens"><span class="lbl">VALUE</span><b>${you.tokenValue ?? 0}</b><small>${you.tokens ?? 0} gem${(you.tokens ?? 0) === 1 ? '' : 's'}</small></div>
+        <div class="ta-tokens"><span class="lbl">POINTS</span><b>${you.tokenValue ?? 0}</b><small>${you.tokens ?? 0} coin${(you.tokens ?? 0) === 1 ? '' : 's'}</small></div>
         <button type="button" class="ta-chip-btn" id="ta-history-btn">VAULT</button>
       </div>
     </div>
@@ -594,7 +594,7 @@ function gemVars(type) {
 function renderLotCard() {
   const lot = view.lot || {
     number: view.round,
-    label: 'Gemstone',
+    label: 'Diamond 1K',
     type: 'diamond',
     karat: 1,
     multiplier: 6,
@@ -602,15 +602,14 @@ function renderLotCard() {
   };
   const type = lot.type || 'diamond';
   return `<div class="ta-lot-card ta-lot-gem" style="${gemVars(type)}">
-      <div class="ta-lot-meta"><span>LOT ${view.round} OF ${view.totalLots}</span><span>GEMSTONE ON BLOCK</span></div>
+      <div class="ta-lot-meta"><span>LOT ${view.round} OF ${view.totalLots}</span><span>ON SALE LIVE</span></div>
       <div class="ta-lot-gem-row">
         <div class="ta-token-gem-frame" aria-hidden="true">
-          ${gemIcon(type, 'ta-gem-lot')}
+          ${coinHTML(lot, { size: 'sm', animated: true })}
         </div>
         <div class="ta-lot-gem-copy">
-          <div class="ta-lot-kicker">ON THE BLOCK</div>
-          <h2 class="ta-lot-gem-name">${esc(lot.label)}</h2>
-          <div class="ta-lot-gem-value"><b>${esc(tokenValueText(lot.value))}</b><span>${esc(tokenFormula(lot))}</span></div>
+          <div class="ta-lot-kicker">${esc(lot.label)} COIN</div>
+          <div class="ta-lot-gem-value"><b>${esc(lot.value)} PTS</b></div>
         </div>
       </div>
     </div>`;
@@ -632,13 +631,12 @@ function tokenChipHTML(t, { auctioned = false, onBlock = false } = {}) {
   const type = t.type || 'diamond';
   const c = GEM_COLORS[type] || GEM_COLORS.diamond;
   return `<div class="ta-token-chip${auctioned ? ' is-auctioned' : ''}${onBlock ? ' is-on-block' : ''}" style="--gem:${c.main};--gem-hi:${c.light};--gem-dark:${c.dark};">
-      <span class="ta-token-chip-ico" aria-hidden="true">${gemIcon(type, 'ta-gem-chip')}</span>
+      <span class="ta-token-chip-ico" aria-hidden="true">${gemIcon(type, 'ta-gem-chip', t.karat)}</span>
       <span class="ta-token-chip-txt">
         <span class="ta-token-chip-top">
           <b>${esc(t.label)}${onBlock ? ' <em>LIVE</em>' : auctioned ? ' <em>SOLD</em>' : ''}</b>
           <span class="ta-token-chip-val">${esc(tokenValueText(t.value))}</span>
         </span>
-        <small>${esc(tokenFormula(t))}</small>
       </span>
     </div>`;
 }
@@ -681,7 +679,7 @@ function renderTokenPreview({ splitVault = false } = {}) {
         <div><div class="eyebrow">PRIVATE · ONLY YOU SEE THIS</div><h3>Vault catalogue</h3></div>
         <span class="ta-token-count">${tokens.length} GEMS</span>
       </div>
-      <p class="ta-token-preview-sub">Every gemstone coming up this game — <b>the auction order is hidden</b>. Value = type × karat.</p>
+      <p class="ta-token-preview-sub">Every coin coming up this game — <b>the auction order is hidden</b>.</p>
       <div class="ta-token-grid">${rows}</div>
     </section>`;
 }
@@ -759,7 +757,7 @@ function renderReveal() {
     .join('');
   let outcome;
   if (youWon) {
-    outcome = `<div class="ta-outcome win"><b>You won ${esc(r.label)} — +${esc(valTxt)}!</b><span>Your ${formatBid(r.winningDurationMs)} hold topped the lot. ${esc(tokenFormula(token))} added to your gem value.</span></div>`;
+    outcome = `<div class="ta-outcome win"><b>You won ${esc(r.label)} — +${esc(valTxt)}!</b><span>Your ${formatBid(r.winningDurationMs)} hold topped the lot.</span></div>`;
   } else if (youRow && youRow.hasBid) {
     outcome = `<div class="ta-outcome lost"><b>Outbid.</b><span>Your ${formatBid(youRow.durationMs)} hold is spent — ${esc(r.winnerName || 'the table')} took ${esc(r.label)} (${esc(valTxt)}).</span></div>`;
   } else {
@@ -767,14 +765,14 @@ function renderReveal() {
   }
   const headline = won
     ? `<h2 class="ta-reveal-title"><span class="ta-reveal-crown" aria-hidden="true">★</span>${esc(r.winnerName)} wins ${esc(r.label)} <em class="ta-reveal-val">+${esc(valTxt)}</em></h2>
-       <p class="ta-reveal-sub">${esc(tokenFormula(token))} · winning hold <b>${formatBid(r.winningDurationMs)}</b></p>`
+       <p class="ta-reveal-sub">Winning hold <b>${formatBid(r.winningDurationMs)}</b></p>`
     : `<h2 class="ta-reveal-title">Passed in</h2>
-       <p class="ta-reveal-sub">No positive bids — ${esc(r.label)} (${esc(tokenValueText(token.value))}) stays on the table.</p>`;
+       <p class="ta-reveal-sub">No positive bids — ${esc(r.label)} (${esc(tokenValueText(token.value))}) stays unsold.</p>`;
   const nextLabel =
     view.round >= view.totalRounds ? 'Final result coming up…' : `Next lot (${view.round + 1} of ${view.totalRounds}) starts automatically…`;
   return `<section class="ta-reveal-panel ${youWon ? 'you-won' : ''}">
       <div class="ta-reveal-hero ta-reveal-gem" style="${gemVars(type)}">
-        <div class="ta-token-gem-frame small" aria-hidden="true">${gemIcon(type, 'ta-gem-lot')}</div>
+        <div class="ta-token-gem-frame small" aria-hidden="true">${coinHTML(token, { size: 'sm', animated: true })}</div>
         <div class="ta-reveal-copy">
           <div class="eyebrow">LOT ${r.round} OF ${r.totalLots} · ${esc(r.label)} · ${esc(tokenValueText(token.value))} · ${won ? 'TOKEN AWARDED' : 'PASSED IN'}</div>
           ${headline}
@@ -941,10 +939,10 @@ function renderEnded() {
         <span class="rk">${p.rank}</span>
         <div class="who">
           <b>${esc(p.name)}${p.id === youId ? ' <em>you</em>' : ''}</b>
-          <small>${p.tokenValue ?? 0} gem value · ${p.tokens} gem${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left</small>
+          <small>${p.tokenValue ?? 0} auction pts · ${p.tokens} coin${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left</small>
         </div>
         <span class="tk">${p.tokenValue ?? 0}<small>PTS</small></span>
-        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}</span>
+        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points} ◆</span>
       </div>`,
     )
     .join('');
@@ -956,7 +954,7 @@ function renderEnded() {
         <h1>${esc(res.winnerName)} wins</h1>
         <p>${esc(res.subline || '')}</p>
       </div>
-      <div class="ta-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with <b>${youRow?.tokenValue ?? 0} gem value</b> from ${youRow?.tokens ?? 0} gem${(youRow?.tokens ?? 0) === 1 ? '' : 's'} — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} game point${Math.abs(delta) === 1 ? '' : 's'}</span>.</div>
+      <div class="ta-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with <b>${youRow?.tokenValue ?? 0} auction pts</b> from ${youRow?.tokens ?? 0} coin${(youRow?.tokens ?? 0) === 1 ? '' : 's'} — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} ◆ gem${Math.abs(delta) === 1 ? '' : 's'}</span>.</div>
       <section class="ta-end-card">
         <div class="ta-end-head"><h3>Final standings</h3><span>${res.totalLots} lots · value → time → draw</span></div>
         <div class="ta-end-list">${rows}</div>

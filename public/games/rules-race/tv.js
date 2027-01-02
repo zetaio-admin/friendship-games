@@ -1497,7 +1497,7 @@ function renderResult(res, view) {
           <span class="rr-res-sub">#${esc(p.seat)} · ${esc(status)} · ${esc(p.ruleFiredCount || 0)} rule fire${(p.ruleFiredCount || 0) === 1 ? '' : 's'}</span>
           ${rule}
         </span>
-        <span class="rr-res-pts ${p.points < 0 ? 'neg' : p.points > 0 ? 'pos' : ''}"><b>${p.points > 0 ? '+' : ''}${p.points}</b><small>GAME PTS</small></span>
+        <span class="rr-res-pts ${p.points < 0 ? 'neg' : p.points > 0 ? 'pos' : ''}"><b>${p.points > 0 ? '+' : ''}${p.points}</b><small>◆ GEMS</small></span>
       </div>`;
     })
     .join('');

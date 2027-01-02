@@ -518,7 +518,7 @@ export const GAME_EXPLORE_DETAILS = {
       },
       {
         heading: 'How You Win',
-        body: 'Play 3 rounds by default. Whoever wins the most rounds takes 1st place (+4 game points, 2nd +2, 3rd +1, last −2).',
+        body: 'Score the exact number of each card you win with. Highest total score takes 1st place (+4 ◆ gems, 2nd +2 ◆, 3rd +1 ◆, last −2 ◆).',
       },
     ],
   },

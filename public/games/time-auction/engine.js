@@ -53,20 +53,20 @@ export const POINTS_PAYOUT = Object.freeze({
   last: -2,
 });
 
-/** Gemstone token types. A token's value is `multiplier × karat`. */
-export const GEM_TYPE_ORDER = Object.freeze(['gold', 'ruby', 'emerald', 'sapphire', 'diamond']);
+/** Coin token types. A coin's point value is `multiplier × karat`. */
+export const GEM_TYPE_ORDER = Object.freeze(['bronze', 'silver', 'emerald', 'gold', 'diamond']);
 export const GEM_TYPES = Object.freeze({
-  gold: Object.freeze({ type: 'gold', label: 'Gold', multiplier: 2 }),
-  ruby: Object.freeze({ type: 'ruby', label: 'Ruby', multiplier: 3 }),
+  bronze: Object.freeze({ type: 'bronze', label: 'Bronze', multiplier: 2 }),
+  silver: Object.freeze({ type: 'silver', label: 'Silver', multiplier: 3 }),
   emerald: Object.freeze({ type: 'emerald', label: 'Emerald', multiplier: 4 }),
-  sapphire: Object.freeze({ type: 'sapphire', label: 'Sapphire', multiplier: 5 }),
+  gold: Object.freeze({ type: 'gold', label: 'Gold', multiplier: 5 }),
   diamond: Object.freeze({ type: 'diamond', label: 'Diamond', multiplier: 6 }),
 });
 
-/** One gemstone token: `value = type multiplier × karat` (e.g. Diamond 2K = 6 × 2 = 12). */
+/** One coin token: `value = type multiplier × karat` (e.g. Diamond 2K = 12 pts). */
 export function makeToken(type, karat) {
   const meta = GEM_TYPES[type];
-  if (!meta) throw new Error(`Unknown gemstone type: ${type}`);
+  if (!meta) throw new Error(`Unknown coin type: ${type}`);
   const k = Math.trunc(Number(karat));
   if (!Number.isFinite(k) || k < 1) throw new Error('Token karat must be a positive whole number.');
   return {
@@ -80,32 +80,32 @@ export function makeToken(type, karat) {
 }
 
 /**
- * The 24-token master catalogue (Gold ×2, Ruby ×3, Emerald ×4, Sapphire ×5,
+ * The 24-coin master catalogue (Bronze ×2, Silver ×3, Emerald ×4, Gold ×5,
  * Diamond ×6). Auto lot scaling deals 10+ lots based on player count so larger
- * tables always have enough gemstones to contest; `createGame` shuffles the
- * order so no one can infer which token comes up next from the catalogue.
+ * tables always have enough coins to contest; `createGame` shuffles the
+ * order so no one can infer which coin comes up next from the catalogue.
  */
 export const TOKEN_CATALOG = Object.freeze([
-  makeToken('gold', 2),
-  makeToken('gold', 3),
-  makeToken('gold', 4),
-  makeToken('gold', 5),
-  makeToken('gold', 6),
-  makeToken('ruby', 1),
-  makeToken('ruby', 2),
-  makeToken('ruby', 3),
-  makeToken('ruby', 4),
-  makeToken('ruby', 5),
-  makeToken('ruby', 6),
+  makeToken('bronze', 2),
+  makeToken('bronze', 3),
+  makeToken('bronze', 4),
+  makeToken('bronze', 5),
+  makeToken('bronze', 6),
+  makeToken('silver', 1),
+  makeToken('silver', 2),
+  makeToken('silver', 3),
+  makeToken('silver', 4),
+  makeToken('silver', 5),
+  makeToken('silver', 6),
   makeToken('emerald', 1),
   makeToken('emerald', 2),
   makeToken('emerald', 3),
   makeToken('emerald', 4),
   makeToken('emerald', 5),
-  makeToken('sapphire', 1),
-  makeToken('sapphire', 2),
-  makeToken('sapphire', 3),
-  makeToken('sapphire', 4),
+  makeToken('gold', 1),
+  makeToken('gold', 2),
+  makeToken('gold', 3),
+  makeToken('gold', 4),
   makeToken('diamond', 1),
   makeToken('diamond', 2),
   makeToken('diamond', 3),

@@ -382,13 +382,6 @@ function renderResultStep() {
       </div>`;
     })
     .join('');
-  const cp = r.checkpoint
-    ? `<div class="ro-checkpoint-card">
-        <div class="eyebrow">CHECKPOINT · ROUND ${r.checkpoint.round}</div>
-        <h3>${esc(r.checkpoint.championName)} is Safe</h3>
-        <p>Tally <b>${r.checkpoint.championTally}</b> → <b>+${r.checkpoint.bonus}</b> toward the final score. Round points reset; marks stay.</p>
-      </div>`
-    : '';
   const reset =
     r.deckReset && r.round < view.totalRounds
       ? `<div class="ro-reset-note">Deck reset — all 8 cards return for round ${r.round + 1}.</div>`
@@ -397,14 +390,14 @@ function renderResultStep() {
     ? `${esc(r.winnerName)} wins with ${r.winningNumber}`
     : 'No winner — every number was void';
   const sub = r.winnerId
-    ? `+${r.winningNumber} card point${r.winningNumber === 1 ? '' : 's'} and +1 victory mark.`
+    ? `+${r.winningNumber} point${r.winningNumber === 1 ? '' : 's'} (won with card ${r.winningNumber}).`
     : 'Duplicates cancel out; nothing scores this round.';
   return `<section class="ro-panel ro-result-step">
     <div class="eyebrow">ROUND ${r.round} · RESULT</div>
     <h2 class="ro-h2 ro-winner-line">${head}</h2>
     <p class="ro-sub">${sub}</p>
     <div class="ro-kept-grid">${chips}</div>
-    ${cp}${reset}
+    ${reset}
     <div class="ro-next-line ${view.awaitingNextRound ? 'waiting' : ''}">${view.awaitingNextRound ? `Waiting for the host to start Round ${view.nextRound ?? r.round + 1}…` : 'Next round starting…'}</div>
   </section>`;
 }
@@ -441,7 +434,7 @@ function renderSheet() {
       (s) => `<div class="ro-stand-row ${s.isYou ? 'you' : ''}">
         <span class="rk">${s.rank}</span>
         <span class="nm">${esc(s.name)}${s.isYou ? ' <em>you</em>' : ''}</span>
-        <span class="det">${s.cardPoints} card · ${s.marks}m · ${s.checkpoints}cp · ${s.cardsLeft} in hand</span>
+        <span class="det">${s.cardPoints} pts · ${s.marks} win${s.marks === 1 ? '' : 's'} · ${s.cardsLeft} in hand</span>
         <b class="sc">${s.score}</b>
       </div>`,
     )
@@ -450,7 +443,7 @@ function renderSheet() {
   return `<div class="ro-sheet-backdrop" data-close-sheet="1">
     <div class="ro-sheet" role="dialog" aria-modal="true" aria-label="Standings">
       <div class="ro-sheet-head">
-        <div><div class="eyebrow">ROUND ${view.round} / ${view.totalRounds}</div><h3>Standings ${tipBtn('Score = card points + marks + 2 per checkpoint title.', 'How score is calculated')}</h3></div>
+        <div><div class="eyebrow">ROUND ${view.round} / ${view.totalRounds}</div><h3>Standings ${tipBtn('Score equals the exact sum of the card numbers you won with.', 'How score is calculated')}</h3></div>
         <button class="ro-icon-btn" data-close-sheet="1" aria-label="Close standings">✕</button>
       </div>
       <div class="ro-stand-list">${rows}</div>
@@ -545,10 +538,10 @@ function renderEnded() {
         <span class="rk">${p.rank}</span>
         <div class="who">
           <b>${esc(p.name)}${p.id === view.you.id ? ' <em>you</em>' : ''}</b>
-          <small>${p.cardPoints} card pts · ${p.marks} mark${p.marks === 1 ? '' : 's'} · ${p.checkpoints} checkpoint${p.checkpoints === 1 ? '' : 's'}</small>
+          <small>${p.cardPoints} pts · ${p.marks} round win${p.marks === 1 ? '' : 's'}</small>
         </div>
         <span class="score">${p.score}</span>
-        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}</span>
+        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points} ◆</span>
       </div>`,
     )
     .join('');
@@ -560,7 +553,7 @@ function renderEnded() {
         <h1>${esc(res.winnerName)} wins</h1>
         <p>${esc(res.subline || '')}</p>
       </div>
-      <div class="ro-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with a score of <b>${youRow?.score ?? 0}</b> — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} game point${Math.abs(delta) === 1 ? '' : 's'}</span>.</div>
+      <div class="ro-end-you">You finished <b>#${youRow?.rank ?? '—'}</b> with <b>${youRow?.score ?? 0} pts</b> — <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} ◆ gem${Math.abs(delta) === 1 ? '' : 's'}</span>.</div>
       <section class="card ro-end-card">
         <div class="card-head"><h3>Final standings</h3><span class="muted small">${res.totalRounds} rounds</span></div>
         <div class="ro-end-list">${rows}</div>

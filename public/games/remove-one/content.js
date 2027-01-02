@@ -9,19 +9,19 @@ export const STEP_LABELS = {
 };
 
 export const PAYOUT_LINES = [
-  { rank: '1st', pts: '+4', note: 'Champion of the night’s game' },
-  { rank: '2nd', pts: '+2', note: '' },
-  { rank: '3rd', pts: '+1', note: '' },
-  { rank: 'Second-last', pts: '−1', note: 'Caught at the bottom' },
-  { rank: 'Last', pts: '−2', note: '' },
-  { rank: 'Everyone else', pts: '0', note: '' },
+  { rank: '1st', pts: '+4 ◆', note: 'Champion of the game' },
+  { rank: '2nd', pts: '+2 ◆', note: '' },
+  { rank: '3rd', pts: '+1 ◆', note: '' },
+  { rank: 'Second-last', pts: '−1 ◆', note: 'Caught at the bottom' },
+  { rank: 'Last', pts: '−2 ◆', note: '' },
+  { rank: 'Everyone else', pts: '0 ◆', note: '' },
 ];
 
 export const rulesSections = () => [
   {
     heading: 'The idea',
     html: `<p>Every player starts with one card of each number, <b>1 to 8</b>. Each round you play <b>two cards face down</b>, see everyone else’s pairs, then secretly <b>keep one and return the other</b>.</p>
-      <p>Kept cards are revealed together. Any number kept by two or more players is <b>void</b>. The <b>lowest unique number</b> wins: its owner scores that number in points plus <b>1 victory mark</b>. If every number is void, nobody scores.</p>`,
+      <p>Kept cards are revealed together. Any number kept by two or more players is <b>void</b>. The <b>lowest unique number</b> wins: its owner scores <b>exactly that card’s number</b> in points. If every number is void, nobody scores.</p>`,
   },
   {
     heading: 'Card economy',
@@ -33,14 +33,9 @@ export const rulesSections = () => [
       </ul>`,
   },
   {
-    heading: 'Checkpoints',
-    html: `<p>Every 3 rounds is a checkpoint. Your <b>tally</b> = points scored since the last checkpoint + <b>1 per victory mark you hold</b>.</p>
-      <p>The highest tally is <b>Safe</b> and earns a <b>+2 bonus</b> toward your final score. Ties go to more marks → most recent round win → lower pre-game draw. Then round points reset (marks stay).</p>`,
-  },
-  {
-    heading: 'Final score & game points',
-    html: `<p>After the last round, your <b>final score</b> = card points + victory marks + <b>2 per checkpoint title</b>. Ties: more marks → most recent round win → lower pre-game draw.</p>
-      <p>Final rank pays out game-night points: <b>1st +4</b>, <b>2nd +2</b>, <b>3rd +1</b>; <b>second-last −1</b>, <b>last −2</b>; everyone else 0.</p>`,
+    heading: 'Final score & game-night gems (◆)',
+    html: `<p>After the last round, your <b>in-game score</b> is the exact sum of the card numbers you won with. Ties break by most rounds won → most recent round win → lower pre-game draw.</p>
+      <p>Final rank awards cross-game <b>Gems (◆)</b>: <b>1st +4 ◆</b>, <b>2nd +2 ◆</b>, <b>3rd +1 ◆</b>; <b>second-last −1 ◆</b>, <b>last −2 ◆</b>; everyone else 0 ◆.</p>`,
   },
   {
     heading: 'Timeouts',
@@ -74,7 +69,7 @@ export function tvSlides() {
           <li><b>1 · Play two.</b> Secretly choose two available cards from 1–8 and lock them in. Nobody sees them until everyone has locked in, then all pairs flip face up.</li>
           <li><b>2 · See the table.</b> Every player's pair is on the TV. Work out what everyone else is likely to keep.</li>
           <li><b>3 · Keep one.</b> Secretly keep one of your two cards and return the other. Kept cards reveal together.</li>
-          <li><b>4 · Score.</b> Duplicates are void; the lowest unique kept number wins its value in card points + 1 victory mark. Then the host starts the next round.</li>
+          <li><b>4 · Score.</b> Duplicates are void; the lowest unique kept number wins its exact card number in points. Then the host starts the next round.</li>
         </ul>`,
     },
     {
@@ -82,9 +77,9 @@ export function tvSlides() {
       title: 'Be unique — and be low',
       html: `<ul class="ro-slide-list">
           <li><b>Keep a number someone else also keeps → it’s void.</b> Duplicates score nothing.</li>
-          <li><b>The lowest unique kept number wins.</b> Its owner scores the card’s value in points + 1 victory mark.</li>
+          <li><b>The lowest unique kept number wins.</b> Its owner scores that exact card number in points.</li>
           <li><b>Every number voided?</b> Nobody scores that round.</li>
-          <li><b>Example:</b> kept cards are 2, 2, 3, 5, 5, 6, 7, 8 → 2 and 5 are void; <b>3 wins</b> (+3 points, +1 mark).</li>
+          <li><b>Example:</b> kept cards are 2, 2, 3, 5, 5, 6, 7, 8 → 2 and 5 are void; <b>3 wins</b> (+3 points).</li>
         </ul>`,
     },
     {
@@ -98,24 +93,18 @@ export function tvSlides() {
         </ul>`,
     },
     {
-      kicker: 'CHECKPOINTS',
-      title: 'Every 3 rounds someone is Safe',
-      html: `<p class="ro-slide-lead">At each checkpoint, tally = <b>points scored since the last checkpoint</b> + <b>1 per victory mark held</b>. The highest tally is <b>Safe</b> and banks <b>+2</b> toward the final score.</p>
-        <p class="ro-slide-note">Ties: more marks → most recent round win → lower pre-game draw. Then round points reset — victory marks stay.</p>`,
-    },
-    {
-      kicker: 'FINAL SCORE',
+      kicker: 'FINAL SCORE & GEMS',
       title: 'How the winner is decided',
-      html: `<p class="ro-slide-lead"><b>Final score</b> = card points + victory marks + 2 per checkpoint title.</p>
+      html: `<p class="ro-slide-lead"><b>In-game score</b> = the exact sum of the card numbers you won with. Final rank pays out session <b>Gems (◆)</b>.</p>
         <div class="ro-slide-table">
-          <div><span>1st place</span><b>+4 game points</b></div>
-          <div><span>2nd place</span><b>+2</b></div>
-          <div><span>3rd place</span><b>+1</b></div>
-          <div><span>Second-last</span><b>−1</b></div>
-          <div><span>Last place</span><b>−2</b></div>
-          <div><span>Everyone else</span><b>0</b></div>
+          <div><span>1st place</span><b>+4 ◆ gems</b></div>
+          <div><span>2nd place</span><b>+2 ◆</b></div>
+          <div><span>3rd place</span><b>+1 ◆</b></div>
+          <div><span>Second-last</span><b>−1 ◆</b></div>
+          <div><span>Last place</span><b>−2 ◆</b></div>
+          <div><span>Everyone else</span><b>0 ◆</b></div>
         </div>
-        <p class="ro-slide-note">Ranks feed the game-night scoreboard. The host picks what plays next.</p>`,
+        <p class="ro-slide-note">Gems carry across every game tonight. The host picks what plays next.</p>`,
     },
   ];
 }

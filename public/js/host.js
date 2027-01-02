@@ -504,8 +504,8 @@ function renderCreate() {
           </label>
         </div>
         <div class="setup-row">
-          <label class="field"><span class="label-row">Starting points ${tipBtn('Optional starting balance for players joining tonight. Leave blank for default.', 'About starting points')}</span>
-            <input id="f-points" type="number" min="0" step="1" placeholder="Default" value="${esc(form.startingPoints)}">
+          <label class="field"><span class="label-row">Starting gems (◆) ${tipBtn('Optional starting gems (0–10) carried across games tonight. Leave blank for default.', 'About starting gems')}</span>
+            <input id="f-points" type="number" min="0" max="10" step="1" placeholder="0–10 (default)" value="${esc(form.startingPoints)}">
           </label>
           <label class="field"><span class="label-row">Recovery PIN (optional) ${tipBtn('4–8 digit backup PIN so you can resume hosting on another device if your phone dies.', 'About recovery PIN')}</span>
             <input id="f-pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="4–8 digits" value="${esc(form.hostPin)}">
@@ -905,7 +905,7 @@ function renderFinalView(p) {
       <section class="card final-hero">
         <div class="eyebrow">${winners.length === 1 ? 'WINNER' : 'WINNERS'}</div>
         <h2 class="final-winner">${esc(winnerNames)}</h2>
-        <p class="muted">${esc(String(topPts))} point${Math.abs(Number(topPts)) === 1 ? '' : 's'} · ${ranking.length} player${ranking.length === 1 ? '' : 's'} · ${hist} game${hist === 1 ? '' : 's'} played</p>
+        <p class="muted">◆ ${esc(String(topPts))} gem${Math.abs(Number(topPts)) === 1 ? '' : 's'} · ${ranking.length} player${ranking.length === 1 ? '' : 's'} · ${hist} game${hist === 1 ? '' : 's'} played</p>
         ${quoteHTML}
       </section>
       ${
@@ -934,7 +934,7 @@ function renderFinalView(p) {
                       <span class="fr-rank">${r.rank}</span>
                       <span class="fr-name"><span class="wh-pl-id">${avatarHTML(r.avatar || defaultAvatarFor(r.id || r.name), { size: 28, animated: true, decorative: true })}<span>${esc(r.name)}</span></span></span>
                       <span class="fr-games muted small">${r.gamesPlayed || 0} game${(r.gamesPlayed || 0) === 1 ? '' : 's'}</span>
-                      <b class="fr-pts">${r.points}</b>
+                      <b class="fr-pts">◆ ${r.points}</b>
                     </div>`,
                   )
                   .join('')
@@ -1042,7 +1042,7 @@ function renderMembersCard(s, meta, g) {
               <div class="m-name">${esc(m.name)}${m.hasWinningPhrase === false ? ' <span class="pill red" style="margin-left:6px;font-size:10px">Needs phrase</span>' : ''}</div>
               <div class="m-sub">${m.gamesPlayed} game${m.gamesPlayed === 1 ? '' : 's'} · ${m.wins || 0} win${(m.wins || 0) === 1 ? '' : 's'} · ${m.globalPoints ?? 0} all-time</div>
             </div>
-            <span class="m-pts">${m.points}</span>
+            <span class="m-pts">◆ ${m.points}</span>
             <button class="btn small ghost" data-remove-member="${esc(m.id)}" title="${inPlay ? 'Remove this player from the game and the session' : 'Remove from session'}">Remove</button>
           </div>`,
                 )
@@ -1050,8 +1050,8 @@ function renderMembersCard(s, meta, g) {
         }
       </div>
       <div class="inline-form" style="margin-top:12px">
-        <label class="field"><span class="label-row">Starting points ${tipBtn('Applies to players who join from now on; current players keep tonight’s scores.', 'About starting points')}</span>
-          <input id="starting-points-input" type="number" min="0" step="1" value="${s.startingPoints}" ${gameActive ? 'disabled' : ''}>
+        <label class="field"><span class="label-row">Starting gems (◆ max 10) ${tipBtn('Applies to players who join from now on (0–10); current players keep tonight’s gems.', 'About starting gems')}</span>
+          <input id="starting-points-input" type="number" min="0" max="10" step="1" value="${s.startingPoints}" ${gameActive ? 'disabled' : ''}>
         </label>
         <button class="btn small ${gameActive ? '' : 'primary'}" id="save-points-btn" ${gameActive ? 'disabled' : ''}>Save</button>
       </div>
@@ -1582,7 +1582,7 @@ function renderStandingsCard(p, memberIds) {
   const board = p.leaderboard || [];
   return `
     <section class="card">
-      <div class="card-head"><h2>Tonight’s standings</h2><span class="muted small">game-night points · highest wins</span></div>
+      <div class="card-head"><h2>Tonight’s standings</h2><span class="muted small">game-night gems (◆) · highest wins</span></div>
       <div class="leader-list">
         ${
           rows.length
@@ -1591,7 +1591,7 @@ function renderStandingsCard(p, memberIds) {
                   (r) => `<div class="leader-row in-session ${r.rank === 1 ? 'lead' : ''}">
                     <span class="lr-rank">${r.rank}</span>
                     <span class="lr-name"><span class="wh-pl-id">${avatarHTML(r.avatar || defaultAvatarFor(r.id || r.name), { size: 26, animated: true, decorative: true })}<span>${esc(r.name)} <span class="muted small">· ${r.gamesPlayed} game${r.gamesPlayed === 1 ? '' : 's'}</span></span></span></span>
-                    <span class="lr-pts">${r.points}</span>
+                    <span class="lr-pts">◆ ${r.points}</span>
                   </div>`,
                 )
                 .join('')
@@ -1608,7 +1608,7 @@ function renderStandingsCard(p, memberIds) {
                   (u, i) => `<div class="alltime-row">
                     <span class="lr-rank">${i + 1}</span>
                     <span class="lr-name"><span class="wh-pl-id">${avatarHTML(u.avatar || defaultAvatarFor(u.id || u.name), { size: 22, animated: true, decorative: true })}<span>${esc(u.name)}</span></span></span>
-                    <span class="lr-pts">${u.points}</span>
+                    <span class="lr-pts">◆ ${u.points}</span>
                   </div>`,
                 )
                 .join('')
@@ -1720,11 +1720,11 @@ function bindDashboard(p, joinUrl, tvUrl) {
     savePts.addEventListener('click', async () => {
       const input = document.getElementById('starting-points-input');
       const value = Number(input.value);
-      if (!Number.isFinite(value) || value < 0) {
-        toast('Starting points must be a non-negative number.', 'error');
+      if (!Number.isFinite(value) || value < 0 || value > 10) {
+        toast('Starting gems must be between 0 and 10.', 'error');
         return;
       }
-      await hostAct({ type: 'setStartingPoints', startingPoints: Math.trunc(value) }, { okMessage: 'Starting points saved.' });
+      await hostAct({ type: 'setStartingPoints', startingPoints: Math.trunc(value) }, { okMessage: 'Starting gems saved.' });
     });
   }
 

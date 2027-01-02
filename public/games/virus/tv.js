@@ -819,7 +819,7 @@ function resultHTML(res) {
           <b>${esc(p.name)}</b>
           <span>${esc(m.name)}${p.antibody ? ' · <em class="tvr-ab">antibody</em>' : ''}${p.alive ? '' : ` · died R${p.deathRound ?? '?'}`}</span>
         </span>
-        <span class="tvr-pts"><b>${p.points > 0 ? '+' : ''}${p.points}</b><small>PT${Math.abs(p.points) === 1 ? '' : 'S'}</small>${keeper ? `<em class="tvr-keeper">+3</em>` : ''}</span>
+        <span class="tvr-pts"><b>${p.points > 0 ? '+' : ''}${p.points}</b><small>◆ GEM${Math.abs(p.points) === 1 ? '' : 'S'}</small>${keeper ? `<em class="tvr-keeper">+3 ◆</em>` : ''}</span>
       </div>`;
     })
     .join('');

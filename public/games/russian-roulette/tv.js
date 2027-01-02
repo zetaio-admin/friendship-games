@@ -905,7 +905,7 @@ function showResult(withSound) {
         <span class="rk">#${p.rank}</span>
         ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, dead: !p.alive, decorative: true })}
         <span class="who"><b>#${p.number} ${esc(p.name)}</b><small>${esc(p.detail)}</small></span>
-        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>
+        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>◆ GEMS</small></span>
       </div>`,
     )
     .join('');

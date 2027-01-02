@@ -183,7 +183,7 @@ export class Data {
       gameLogs: {},
       hostToken,
       tvToken,
-      startingPoints: Math.trunc(Number(startingPoints) || 0),
+      startingPoints: Math.max(0, Math.min(10, Math.trunc(Number(startingPoints) || 0))),
       status: 'open',
       members: [],
       // Game-night scores: every member starts at `startingPoints` when they join

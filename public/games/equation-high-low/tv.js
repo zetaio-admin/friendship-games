@@ -490,7 +490,7 @@ function renderResult(res, view) {
                   <span>#${p.seat} · ${esc(p.detail || '')}</span>
                 </div>
                 <span class="ehl-res-chips">${ICONS.chip} ${p.chips}</span>
-                <span class="ehl-res-pts ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}"><b>${p.points > 0 ? '+' : ''}${p.points}</b><small>PTS</small></span>
+                <span class="ehl-res-pts ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}"><b>${p.points > 0 ? '+' : ''}${p.points}</b><small>◆ GEMS</small></span>
               </div>`,
             )
             .join('')}

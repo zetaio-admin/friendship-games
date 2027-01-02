@@ -143,7 +143,7 @@ test('state sync: versioned payloads, concurrent actions serialized, no stale ho
     const keyRes = await req(env.url, '/api/admin/action', { cookie: adminCookie, body: { type: 'createKeys', count: 1, label: 'sync' } });
     const keyId = keyRes.json.keys[0].id;
     const hc = await req(env.url, '/api/host/create', {
-      body: { creationKey: keyId, hostName: 'Sync Host', sessionName: 'Sync Night', startingPoints: 50 },
+      body: { creationKey: keyId, hostName: 'Sync Host', sessionName: 'Sync Night', startingPoints: 10 },
     });
     assert.equal(hc.status, 200, JSON.stringify(hc.json));
     const hostCookie = hc.cookie;
@@ -298,7 +298,7 @@ test('SQLite persistence: full server restart mid-game preserves exact round wit
     const adm = await req(env1.url, '/api/admin/login', { body: { key: ADMIN_KEY } });
     const keyRes = await req(env1.url, '/api/admin/action', { cookie: adm.cookie, body: { type: 'createKeys', count: 1, label: 'restart' } });
     const hc = await req(env1.url, '/api/host/create', {
-      body: { creationKey: keyRes.json.keys[0].id, hostName: 'Host', sessionName: 'Restart Night', startingPoints: 20 },
+      body: { creationKey: keyRes.json.keys[0].id, hostName: 'Host', sessionName: 'Restart Night', startingPoints: 10 },
     });
     hostCookie = hc.cookie;
     code = hc.json.session.code;

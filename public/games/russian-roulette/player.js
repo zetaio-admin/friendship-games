@@ -383,8 +383,8 @@ function renderMeStrip(you) {
       <b class="${you.secretMovesLeft > 0 ? 'is-sky' : 'is-dim'}">${you.secretMovesLeft}</b>
     </div>
     <div class="rr-me-cell rr-me-pts">
-      <span>PTS BANK</span>
-      <b>${you.availableGamePoints}${spent > 0 ? `<small> (−${spent})</small>` : ''}</b>
+      <span>GEMS ◆</span>
+      <b>◆ ${you.availableGamePoints}${spent > 0 ? `<small> (−${spent})</small>` : ''}</b>
     </div>
   </div>`;
 }
@@ -572,11 +572,11 @@ function renderYourTurn(you) {
     <div class="rr-buy-row">
       <button type="button" class="rr-buy-btn is-open" id="rr-buy-open" ${!paused && !busy && you.canBuyExtraOpen ? '' : 'disabled'}>
         <b>+1 Open Move</b>
-        <span>${you.extraOpenCost} pt · Announced</span>
+        <span>${you.extraOpenCost} ◆ gem · Announced</span>
       </button>
       <button type="button" class="rr-buy-btn is-secret" id="rr-buy-secret" ${!paused && !busy && you.canBuyExtraSecret ? '' : 'disabled'}>
         <b>+1 Secret Move</b>
-        <span>${you.extraSecretCost} pts · Silent (deducted at end)</span>
+        <span>${you.extraSecretCost} ◆ gems · Silent (deducted at end)</span>
       </button>
     </div>
 
@@ -772,8 +772,8 @@ function renderEnded() {
         <p>${esc(res.subline || '')}</p>
       </div>
       <div class="rr-end-you">
-        You finished <b>#${youRow?.rank ?? '—'}</b>${spent > 0 ? ` (−${spent} pts spent on extra moves)` : ''} —
-        <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} net game point${Math.abs(delta) === 1 ? '' : 's'}</span>.
+        You finished <b>#${youRow?.rank ?? '—'}</b>${spent > 0 ? ` (−${spent} ◆ spent on extra moves)` : ''} —
+        <span class="${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta} net ◆ gem${Math.abs(delta) === 1 ? '' : 's'}</span>.
       </div>
       <section class="rr-end-card">
         <div class="rr-end-head"><h3>Final standings &amp; settlement</h3><span>${res.round} round${res.round === 1 ? '' : 's'}</span></div>

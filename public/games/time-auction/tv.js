@@ -8,8 +8,7 @@ import {
   formatBid,
   formatClock,
   formatRemaining,
-  gemIcon,
-  tokenFormula,
+  coinHTML,
   tokenValueText,
   GEM_COLORS,
 } from './content.js';
@@ -386,26 +385,21 @@ function stageBidding(v) {
 
   return `<div class="ta-tv-stage-panel step-bidding ${open ? 'is-open' : ''}">
       ${lamp}
-      <div class="ta-vault-pedestal" style="${gemStyle(type)}">
+      <div class="ta-vault-pedestal ta-sale-showcase" style="${gemStyle(type)}">
         <div class="ta-vault-top">
           <span>LOT ${v.round} OF ${v.totalLots}</span>
-          <span>MUSEUM VAULT · GEMSTONE ON THE BLOCK</span>
+          <span>ON SALE LIVE · HIGHEST HOLD WINS</span>
         </div>
-        <div class="ta-vault-core">
-          <div class="ta-vault-plinth" aria-hidden="true">
-            ${gemIcon(type, 'ta-gem-pedestal')}
+        <div class="ta-sale-center">
+          <div class="ta-sale-stage">
+            ${coinHTML(lot, { size: 'stage', animated: true })}
           </div>
-          <div class="ta-vault-info">
-            <div class="ta-stage-kicker">ON THE BLOCK</div>
-            <h2 class="ta-vault-title">${esc(lot.label)}</h2>
-            <div class="ta-eq-bar" aria-label="Gem value equation: ${esc(tokenFormula(lot))}">
-              <span class="ta-eq-term"><b>${esc(String(type).toUpperCase())}</b><small>×${esc(lot.multiplier)}</small></span>
-              <span class="ta-eq-op" aria-hidden="true">×</span>
-              <span class="ta-eq-term"><b>${esc(lot.karat)}K</b><small>KARAT</small></span>
-              <span class="ta-eq-op" aria-hidden="true">=</span>
-              <span class="ta-eq-total"><b>${esc(lot.value)}</b><small>PTS</small></span>
+          <div class="ta-sale-meta">
+            <div class="ta-sale-name">${esc(lot.label)} COIN</div>
+            <div class="ta-sale-pts" aria-label="${esc(lot.value)} points">
+              <b>${esc(lot.value)}</b>
+              <span>POINTS</span>
             </div>
-            <p class="ta-vault-sub">Longest positive hold wins this gemstone.</p>
           </div>
         </div>
       </div>
@@ -447,9 +441,9 @@ function stageReveal(v) {
   const valTxt = tokenValueText(r.winningValue ?? lot.value ?? 0);
   const winnerCopy = r.winnerId
     ? `<h2 class="ta-tv-reveal-title"><span class="ta-tv-reveal-name">${esc(r.winnerName)}</span> wins ${esc(r.label)} <em class="ta-tv-reveal-val">+${esc(valTxt)}</em></h2>
-       <p class="ta-tv-reveal-sub">${esc(tokenFormula(lot))} · winning hold <b>${formatBid(r.winningDurationMs)}</b>${tieNote ? ` · ${esc(tieNote)}` : ''}</p>`
+       <p class="ta-tv-reveal-sub">Winning hold <b>${formatBid(r.winningDurationMs)}</b>${tieNote ? ` · ${esc(tieNote)}` : ''}</p>`
     : `<h2 class="ta-tv-reveal-title"><span class="ta-tv-reveal-name">Passed in</span></h2>
-       <p class="ta-tv-reveal-sub">Nobody bid more than 0 — ${esc(r.label)} (${esc(tokenValueText(lot.value))}) stays on the table.</p>`;
+       <p class="ta-tv-reveal-sub">Nobody bid more than 0 — ${esc(r.label)} (${esc(tokenValueText(lot.value))}) stays unsold.</p>`;
   const bids = r.bids || [];
   const twoCols = bids.length > 10;
   let bidsHTML;
@@ -466,7 +460,7 @@ function stageReveal(v) {
   return `<div class="ta-tv-stage-panel step-reveal ${r.winnerId ? '' : 'passed'}">
       <div class="ta-tv-reveal-hero" style="${gemStyle(type)}">
         <div class="ta-tv-gem-badge" aria-hidden="true">
-          ${gemIcon(type, 'ta-gem-hero')}
+          ${coinHTML(lot, { size: 'md', animated: true })}
         </div>
         <div class="ta-tv-reveal-copy">
           <div class="ta-stage-kicker">LOT ${r.round} OF ${r.totalLots} · ${esc(lot.label)} · ${esc(tokenValueText(lot.value))} · REVEAL</div>
@@ -516,7 +510,7 @@ function railHTML(v, showTimes) {
   return `<aside class="ta-tv-rail">
       <section class="ta-tv-rail-card ta-tv-stand-card">
         <div class="ta-tv-rail-head">
-          <h3>Gem value leaders</h3>
+          <h3>Auction points</h3>
           <span>${showTimes ? 'TIME LEFT' : 'TIME HIDDEN'}</span>
         </div>
         <div class="ta-tv-stands ${many ? 'many' : ''}">${rows}</div>
@@ -554,9 +548,9 @@ function resultHTML(res) {
       (p) => `<div class="ta-tvr-row ${p.rank === 1 ? 'champ' : ''}">
         <span class="rk">${p.rank}</span>
         ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
-        <span class="who"><b>${esc(p.name)}</b><small>${p.tokenValue ?? 0} gem value · ${p.tokens} gem${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left · ${formatBid(p.spentMs)} spent</small></span>
+        <span class="who"><b>${esc(p.name)}</b><small>${p.tokenValue ?? 0} auction pts · ${p.tokens} coin${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left · ${formatBid(p.spentMs)} spent</small></span>
         <span class="tk">${p.tokenValue ?? 0}<small>PTS</small></span>
-        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>
+        <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>◆ GEMS</small></span>
       </div>`,
     )
     .join('');

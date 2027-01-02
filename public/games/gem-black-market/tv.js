@@ -1345,7 +1345,7 @@ function resultHTML(res) {
           <div class="gbm-res-mblock"><small>MANITTO ${esc(winner.partnerName || '—')}’S TOTAL</small><b>${esc(num(winner.partnerScore))}</b></div>
           <span class="gbm-res-mop" aria-hidden="true">=</span>
           <div class="gbm-res-mblock is-total"><small>FINAL SCORE</small><b>${esc(num(winner.total))}</b></div>
-          <span class="gbm-res-mpay ${pointsOf(winner) > 0 ? 'pos' : pointsOf(winner) < 0 ? 'neg' : ''}"><b>${esc(prettyDelta(pointsOf(winner)))}</b><small>GAME PTS</small></span>
+          <span class="gbm-res-mpay ${pointsOf(winner) > 0 ? 'pos' : pointsOf(winner) < 0 ? 'neg' : ''}"><b>${esc(prettyDelta(pointsOf(winner)))}</b><small>◆ GEMS</small></span>
         </div>
       </div>`
     : '';
@@ -1363,7 +1363,7 @@ function resultHTML(res) {
           <b class="gbm-res-name">${esc(p.name || 'Player')}</b>
           <span class="gbm-res-mult"><i>${esc(num(p.ownScore))}</i> × Manitto <em>${esc(p.partnerName || '—')}</em>’s <i>${esc(num(p.partnerScore))}</i> = <strong>${esc(num(p.total))}</strong></span>
         </span>
-        <span class="gbm-res-pts ${pc}"><b>${esc(prettyDelta(pts))}</b><small>GAME PTS</small></span>
+        <span class="gbm-res-pts ${pc}"><b>${esc(prettyDelta(pts))}</b><small>◆ GEMS</small></span>
       </div>`;
     })
     .join('');

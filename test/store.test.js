@@ -161,7 +161,7 @@ for (const [name, make] of [
     assert.deepEqual((await data.getUsers([])).size, 0);
 
     // sessions + lookups
-    const s = await data.createSession({ hostName: 'Host', name: 'Night', startingPoints: 30, creationKeyId: 'k1' });
+    const s = await data.createSession({ hostName: 'Host', name: 'Night', startingPoints: 8, creationKeyId: 'k1' });
     assert.match(s.code, /^[A-Z0-9]{4,5}$/);
     assert.equal((await data.getSessionByCode(s.code.toLowerCase())).id, s.id);
     assert.equal((await data.getSessionByHostToken(s.hostToken)).id, s.id);

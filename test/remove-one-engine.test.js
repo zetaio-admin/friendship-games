@@ -236,12 +236,12 @@ test('keep step: choices stay sealed until everyone picks; duplicates void, lowe
   assert.equal(r.winnerId, p3);
   assert.equal(r.winnerName, 'P3');
 
-  // Winner: +card value points and +1 victory mark.
+  // Winner scores the exact card number they won with (+3 pts, +1 round win for tiebreaks).
   assert.equal(state.players[p3].cardPoints, 3);
   assert.equal(state.players[p3].segmentPoints, 3);
   assert.equal(state.players[p3].marks, 1);
   assert.equal(state.players[p3].lastWinRound, 1);
-  assert.equal(scoreOf(state.players[p3]), 4);
+  assert.equal(scoreOf(state.players[p3]), 3);
   // Losers score nothing.
   for (const id of ids.filter((x) => x !== p3)) {
     assert.equal(state.players[id].cardPoints, 0);
@@ -425,7 +425,7 @@ test('checkpoint after round 3: tally = segment points + marks; champion earns +
   assert.equal(r3.round, 3);
   assert.equal(r3.winnerId, p3);
   assert.ok(r3.checkpoint, 'round 3 is a checkpoint');
-  // Compute expected tally for everyone: segment points (including R3) + marks (including R3)
+  // Compute expected tally for everyone: segment points (exact card points since last checkpoint)
   const expectedTallies = ids.map((id) => ({
     id,
     seg: preSeg[id] + (id === p3 ? r3.winningNumber : 0),
@@ -433,7 +433,7 @@ test('checkpoint after round 3: tally = segment points + marks; champion earns +
     draw: state.players[id].draw,
     lastWin: state.players[id].lastWinRound ?? -1,
   }));
-  expectedTallies.forEach((t) => (t.tally = t.seg + t.marks));
+  expectedTallies.forEach((t) => (t.tally = t.seg));
   const expectedChamp = expectedTallies.slice().sort(
     (a, b) => b.tally - a.tally || b.marks - a.marks || b.lastWin - a.lastWin || a.draw - b.draw,
   )[0];
@@ -447,17 +447,17 @@ test('checkpoint after round 3: tally = segment points + marks; champion earns +
   assert.equal(cpRows[0].isChampion, true);
   for (let i = 1; i < cpRows.length; i++) assert.ok(cpRows[i - 1].tally >= cpRows[i].tally);
   for (const row of cpRows) {
-    assert.equal(row.tally, row.segmentPoints + row.marks);
+    assert.equal(row.tally, row.segmentPoints);
     assert.equal(row.isChampion, row.playerId === expectedChamp.id);
   }
-  // Segment points reset, victory marks stay.
+  // Segment points reset, round-win counts stay.
   for (const id of ids) {
     assert.equal(state.players[id].segmentPoints, 0);
     assert.equal(state.players[id].marks, preMarks[id] + (id === p3 ? 1 : 0));
   }
-  // Final score includes +2 per checkpoint title.
+  // Score equals exact card points won (zero checkpoint/mark inflation).
   const champ = state.players[expectedChamp.id];
-  assert.equal(scoreOf(champ), champ.cardPoints + champ.marks + CHECKPOINT_BONUS * 1);
+  assert.equal(scoreOf(champ), champ.cardPoints);
 });
 
 test('checkpoint tie-breaks: more marks → most recent round win → lower pre-game draw', () => {
@@ -482,19 +482,19 @@ test('checkpoint tie-breaks: more marks → most recent round win → lower pre-
     return state.lastRound.checkpoint;
   }
 
-  // --- Tie-break 1: more victory marks wins ---
+  // --- Tie-break 1: more round wins (marks) wins at the same tally ---
   {
     const { state, ids } = atRound3();
-    const [a, b, c, p1, p2] = ids; // a=p1, b=p2, c=p3
+    const [a, b, c] = ids; // a=p1, b=p2, c=p3
     state.players[a].marks = 2;
-    state.players[a].segmentPoints = 0;
+    state.players[a].segmentPoints = 2;
     state.players[b].marks = 1;
-    state.players[b].segmentPoints = 1;
+    state.players[b].segmentPoints = 2;
     state.players[b].lastWinRound = 2;
     state.players[c].marks = 0;
     state.players[c].segmentPoints = 2;
     const cp = resolveVoidRound3(state, 4000);
-    assert.equal(cp.championId, a, '2 marks beats 1 mark and 0 marks at the same tally');
+    assert.equal(cp.championId, a, '2 round wins beats 1 and 0 at the same tally');
   }
 
   // --- Tie-break 2: most recent round win wins when tally and marks are equal ---
@@ -826,7 +826,7 @@ test('playing views: no draw leakage, hand statuses, schedule and standings are 
   assert.equal(pvResult.you.canKeep, false);
   assert.equal(pvResult.roundState.winnerId, p1, '1 is unique (others kept 3)');
   assert.equal(pvResult.roundState.winningNumber, 1);
-  assert.equal(pvResult.you.score, 2, '1 card point + 1 mark');
+  assert.equal(pvResult.you.score, 1, 'exact winning card number (1 pt)');
   assert.equal(pvResult.lastRound.round, 1);
   // The result screen waits for the host; nobody is "still to act".
   assert.equal(pvResult.awaitingNextRound, true);
@@ -876,7 +876,7 @@ test('host feed reports round winners, void numbers, checkpoints and deck resets
   assert.equal(r3.round, 3);
   assert.ok(r3.checkpoint, 'round 3 produced a checkpoint');
   const pubAfter3 = publicView(state, { phase: 'playing' });
-  assert.ok(pubAfter3.host.feed.some((l) => l.text.includes('Checkpoint:') && l.text.includes('Safe')));
+  assert.ok(pubAfter3.host.feed.some((l) => l.text.includes('Checkpoint:')));
 
   handleHostAction(state, { type: 'endRound' }, 41_000); // → round 4
   assert.equal(state.round, 4);
