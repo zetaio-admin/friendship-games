@@ -43,10 +43,10 @@ export const FIRING_AIM_MS = 3200; // gun swings & rotates onto target seat
 export const FIRING_BLANK_HOLD_MS = 3800; // relief & cheers after a dry CLICK
 export const FIRING_LIVE_HOLD_MS = 5000; // shock & drama after a live BANG!
 
-export const TURN_SECONDS_CHOICES = Object.freeze([20, 35, 45, 60]);
+export const TURN_SECONDS_CHOICES = Object.freeze([45, 60, 90, 120, 180, 300]);
 
 export const DEFAULTS = Object.freeze({
-  turnSeconds: 35,
+  turnSeconds: 60,
 });
 
 export const POINTS_PAYOUT = Object.freeze({
@@ -105,10 +105,12 @@ export const meta = {
       type: 'select',
       default: DEFAULTS.turnSeconds,
       choices: [
-        { value: 20, label: '20 seconds (blitz)' },
-        { value: 35, label: '35 seconds (default)' },
-        { value: 45, label: '45 seconds' },
-        { value: 60, label: '60 seconds (deep strategy)' },
+        { value: 45, label: '45 seconds (fast)' },
+        { value: 60, label: '1 minute (default)' },
+        { value: 90, label: '1 min 30 sec' },
+        { value: 120, label: '2 minutes' },
+        { value: 180, label: '3 minutes' },
+        { value: 300, label: '5 minutes (deep strategy)' },
       ],
     },
   ],

@@ -362,22 +362,27 @@ test('cannot buy extra moves without enough cumulative game points', () => {
 // ---------------------------------------------------------------------------
 
 test('onTimer skips expired turn; pause freezes timer; excludePlayer skips & ends when 1 survivor left', () => {
-  const st = createGame({ players: makePlayers(3), options: { turnSeconds: 20 }, now: 1000, rng: makeRng(11) });
+  const st = createGame({ players: makePlayers(3), options: { turnSeconds: 45 }, now: 1000, rng: makeRng(11) });
   beginRound1(st, 2000);
   const first = st.currentPlayerId;
   const second = st.order[1];
 
-  // Pause at t=10000 (12s remaining)
+  // Pause at t=10000 (37s remaining out of 45s)
   assert.equal(handleHostAction(st, { type: 'pause' }, 10000).ok, true);
   assert.equal(st.timer.paused, true);
   assert.equal(handleAction(st, first, { type: 'end_turn' }, 11000).ok, false);
   onTimer(st, 99999);
   assert.equal(st.currentPlayerId, first);
 
-  // Resume at t=20000 -> expires at 32000 -> auto-skips to second
+  // Resume at t=20000 -> expires at 57000 -> auto-skips to second
   assert.equal(handleHostAction(st, { type: 'resume' }, 20000).ok, true);
-  onTimer(st, 32000);
+  onTimer(st, 57000);
   assert.equal(st.currentPlayerId, second);
+
+  // Also verify 5-minute deep strategy option (300s) is accepted
+  const stDeep = createGame({ players: makePlayers(3), options: { turnSeconds: 300 }, now: 1000, rng: makeRng(12) });
+  assert.equal(stDeep.options.turnSeconds, 300);
+  assert.equal(stDeep.roundMs, 300000);
 
   // Exclude second -> advances turn; exclude first -> only 1 survivor left -> game ends
   assert.equal(excludePlayer(st, second, 33000).ok, true);
@@ -396,7 +401,7 @@ function runFullBotGame(playerCount, { seed = 101, jsonRoundTrip = false } = {})
   const rng = makeRng(seed);
   let state = createGame({
     players: makePlayers(playerCount, 3),
-    options: { turnSeconds: 35 },
+    options: { turnSeconds: 60 },
     now: 1000,
     rng,
   });
