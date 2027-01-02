@@ -219,42 +219,118 @@
   appearance: none;
   border: 1.5px solid rgba(244, 239, 228, 0.12);
   background: rgba(255, 255, 255, 0.03);
-  border-radius: 12px;
-  padding: 6px 4px 5px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  border-radius: 14px;
+  padding: 7px;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1;
   cursor: pointer;
-  color: var(--muted, #9B9286);
   transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .wh-av-opt:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .wh-av-opt.is-selected {
   border-color: #E6A83A;
-  background: rgba(230, 168, 58, 0.14);
-  color: var(--ink, #F4EFE4);
-  box-shadow: 0 0 0 2px rgba(230, 168, 58, 0.25), 0 6px 14px rgba(0, 0, 0, 0.28);
-  transform: translateY(-1px);
+  background: rgba(230, 168, 58, 0.16);
+  box-shadow: 0 0 0 2px rgba(230, 168, 58, 0.28), 0 6px 16px rgba(0, 0, 0, 0.32);
+  transform: translateY(-1px) scale(1.03);
 }
 
 .wh-av-opt.is-selected .wh-av {
   border-color: #E6A83A;
 }
 
-.wh-av-opt-name {
-  font-size: 0.66rem;
+/* Dedicated Step-2 Join Avatar Selection Screen */
+.av-step-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.av-step-back {
+  appearance: none;
+  border: 1px solid rgba(244, 239, 228, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink, #F4EFE4);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: var(--font-ui, sans-serif);
+  font-size: 0.82rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.1;
-  max-width: 100%;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), border-color 160ms ease;
+}
+
+.av-step-back:active {
+  transform: scale(0.96);
+}
+
+.av-step-pill {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #E6A83A;
+}
+
+.av-step-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(244, 239, 228, 0.12);
+}
+
+.av-step-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.av-step-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.av-step-who b {
+  font-size: 1.05rem;
+  font-weight: 750;
+  color: var(--ink, #F4EFE4);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.av-step-who span {
+  font-family: var(--font-serif, 'Newsreader', serif);
+  font-style: italic;
+  font-size: 0.86rem;
+  color: var(--muted, #9B9286);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-theme="light"] .av-step-back {
+  border-color: rgba(18, 16, 14, 0.16);
+  background: rgba(18, 16, 14, 0.04);
+}
+
+[data-theme="light"] .av-step-hero {
+  background: rgba(18, 16, 14, 0.03);
+  border-color: rgba(18, 16, 14, 0.11);
 }
 
 [data-theme="light"] .av-shuffle-btn {

@@ -14,10 +14,11 @@ import {
   avatarPickerHTML,
 } from '../public/js/shared/avatars.js';
 
-test('avatar catalog provides 20 unique animated avatars across diverse genders and skin tones', () => {
+test('avatar catalog provides 20 unique nameless animated avatars across diverse genders and skin tones', () => {
   assert.equal(AVATARS.length, 20);
   assert.equal(new Set(AVATAR_IDS).size, 20);
-  assert.equal(new Set(AVATARS.map((a) => a.name)).size, 20);
+  assert.equal(new Set(AVATARS.map((a) => a.label)).size, 20);
+  assert.ok(AVATARS.every((a) => a.name === undefined), 'avatars must not carry pre-assigned character names');
 
   const genders = new Set(AVATARS.map((a) => a.gender));
   assert.ok(genders.has('woman'));
@@ -44,6 +45,7 @@ test('avatar catalog provides 20 unique animated avatars across diverse genders 
   const picker = avatarPickerHTML('av-04');
   assert.ok(picker.includes('data-pick-avatar="av-04"'));
   assert.ok(picker.includes('data-pick-avatar="av-20"'));
+  assert.ok(!picker.includes('wh-av-opt-name'), 'avatar picker must not render character names under avatars');
 });
 
 test('join flow persists chosen avatar across host, player, live games, and player:set_avatar updates', async () => {

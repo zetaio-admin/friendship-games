@@ -15,7 +15,7 @@ const SKIN = {
 export const AVATARS = [
   {
     id: 'av-01',
-    name: 'Maya',
+    label: 'Avatar 1',
     gender: 'woman',
     skin: 'ebony',
     hair: '#1A1311',
@@ -34,7 +34,7 @@ export const AVATARS = [
   },
   {
     id: 'av-02',
-    name: 'Kenji',
+    label: 'Avatar 2',
     gender: 'man',
     skin: 'olive',
     hair: '#1A1D24',
@@ -53,7 +53,7 @@ export const AVATARS = [
   },
   {
     id: 'av-03',
-    name: 'Zara',
+    label: 'Avatar 3',
     gender: 'woman',
     skin: 'tan',
     hair: '#1C5B48',
@@ -72,7 +72,7 @@ export const AVATARS = [
   },
   {
     id: 'av-04',
-    name: 'Marcus',
+    label: 'Avatar 4',
     gender: 'man',
     skin: 'espresso',
     hair: '#181412',
@@ -92,7 +92,7 @@ export const AVATARS = [
   },
   {
     id: 'av-05',
-    name: 'Chloe',
+    label: 'Avatar 5',
     gender: 'woman',
     skin: 'fair',
     hair: '#B84A24',
@@ -112,7 +112,7 @@ export const AVATARS = [
   },
   {
     id: 'av-06',
-    name: 'Mateo',
+    label: 'Avatar 6',
     gender: 'man',
     skin: 'chestnut',
     hair: '#221712',
@@ -132,7 +132,7 @@ export const AVATARS = [
   },
   {
     id: 'av-07',
-    name: 'Sora',
+    label: 'Avatar 7',
     gender: 'nonbinary',
     skin: 'olive',
     hair: '#A996D8',
@@ -151,7 +151,7 @@ export const AVATARS = [
   },
   {
     id: 'av-08',
-    name: 'Amara',
+    label: 'Avatar 8',
     gender: 'woman',
     skin: 'ebony',
     hair: '#1A1311',
@@ -170,7 +170,7 @@ export const AVATARS = [
   },
   {
     id: 'av-09',
-    name: 'Liam',
+    label: 'Avatar 9',
     gender: 'man',
     skin: 'fair',
     hair: '#B5894A',
@@ -190,7 +190,7 @@ export const AVATARS = [
   },
   {
     id: 'av-10',
-    name: 'Priya',
+    label: 'Avatar 10',
     gender: 'woman',
     skin: 'chestnut',
     hair: '#181417',
@@ -209,7 +209,7 @@ export const AVATARS = [
   },
   {
     id: 'av-11',
-    name: 'Devon',
+    label: 'Avatar 11',
     gender: 'man',
     skin: 'ebony',
     hair: '#1A1311',
@@ -229,7 +229,7 @@ export const AVATARS = [
   },
   {
     id: 'av-12',
-    name: 'Hana',
+    label: 'Avatar 12',
     gender: 'woman',
     skin: 'fair',
     hair: '#17171D',
@@ -248,7 +248,7 @@ export const AVATARS = [
   },
   {
     id: 'av-13',
-    name: 'Tariq',
+    label: 'Avatar 13',
     gender: 'man',
     skin: 'tan',
     hair: '#1B1715',
@@ -268,7 +268,7 @@ export const AVATARS = [
   },
   {
     id: 'av-14',
-    name: 'Elena',
+    label: 'Avatar 14',
     gender: 'woman',
     skin: 'olive',
     hair: '#2B1B14',
@@ -287,7 +287,7 @@ export const AVATARS = [
   },
   {
     id: 'av-15',
-    name: 'Noah',
+    label: 'Avatar 15',
     gender: 'man',
     skin: 'chestnut',
     hair: '#241B16',
@@ -306,7 +306,7 @@ export const AVATARS = [
   },
   {
     id: 'av-16',
-    name: 'Yuki',
+    label: 'Avatar 16',
     gender: 'nonbinary',
     skin: 'fair',
     hair: '#1A2429',
@@ -325,7 +325,7 @@ export const AVATARS = [
   },
   {
     id: 'av-17',
-    name: 'Nia',
+    label: 'Avatar 17',
     gender: 'woman',
     skin: 'espresso',
     hair: '#171210',
@@ -344,7 +344,7 @@ export const AVATARS = [
   },
   {
     id: 'av-18',
-    name: 'Viktor',
+    label: 'Avatar 18',
     gender: 'man',
     skin: 'fair',
     hair: '#9EA5AE',
@@ -364,7 +364,7 @@ export const AVATARS = [
   },
   {
     id: 'av-19',
-    name: 'Camila',
+    label: 'Avatar 19',
     gender: 'woman',
     skin: 'tan',
     hair: '#221510',
@@ -383,7 +383,7 @@ export const AVATARS = [
   },
   {
     id: 'av-20',
-    name: 'Omar',
+    label: 'Avatar 20',
     gender: 'man',
     skin: 'espresso',
     hair: '#1A1311',
@@ -823,21 +823,20 @@ export function avatarHTML(
     .join(' ');
   const aria = decorative
     ? 'aria-hidden="true"'
-    : `role="img" aria-label="${escAttr(name ? `${name} (${meta.name} avatar)` : `${meta.name} avatar`)}"`;
+    : `role="img" aria-label="${escAttr(name ? `${name} avatar` : meta.label)}"`;
   return `<span class="${classes}" style="--wh-av-size:${sz}px;--wh-av-accent:${meta.accent};--wh-av-delay:${meta.delay}" ${aria}>${avatarSVG(meta.id)}${dead ? '<span class="wh-av-dead-x" aria-hidden="true">✕</span>' : ''}</span>`;
 }
 
 /**
- * Render the 20-avatar visual selector grid for the Join screen or Waiting Room avatar switcher.
+ * Render the 20-avatar nameless visual selector grid for the Join step-2 screen or Waiting Room switcher.
  */
 export function avatarPickerHTML(selectedId, { compact = false } = {}) {
   const sel = normalizeAvatarId(selectedId) || AVATARS[0].id;
   return `<div class="wh-av-grid ${compact ? 'is-compact' : ''}" role="radiogroup" aria-label="Choose your avatar">
     ${AVATARS.map((a) => {
       const active = a.id === sel;
-      return `<button type="button" class="wh-av-opt ${active ? 'is-selected' : ''}" data-pick-avatar="${a.id}" role="radio" aria-checked="${active ? 'true' : 'false'}" aria-label="${escAttr(a.name)}" title="${escAttr(a.name)}">
-        ${avatarHTML(a.id, { size: compact ? 44 : 48, animated: true, decorative: true })}
-        <span class="wh-av-opt-name">${escAttr(a.name)}</span>
+      return `<button type="button" class="wh-av-opt ${active ? 'is-selected' : ''}" data-pick-avatar="${a.id}" role="radio" aria-checked="${active ? 'true' : 'false'}" aria-label="${escAttr(a.label)}">
+        ${avatarHTML(a.id, { size: compact ? 48 : 54, animated: true, decorative: true })}
       </button>`;
     }).join('')}
   </div>`;

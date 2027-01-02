@@ -9,7 +9,7 @@ import { PhoneSound } from '/js/phone-sound.js';
 import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
 import { tGame } from '/js/shared/i18n.js';
 import { mountFlashcardDeck, flashcardsForGame, gameExploreDetails, plainRulesHTML } from '/js/shared/flashcards.js';
-import { avatarHTML, avatarPickerHTML, avatarMeta, normalizeAvatarId, randomAvatarId, defaultAvatarFor } from '/js/shared/avatars.js';
+import { avatarHTML, avatarPickerHTML, normalizeAvatarId, randomAvatarId, defaultAvatarFor } from '/js/shared/avatars.js';
 
 initTooltips();
 initTheme();
@@ -40,6 +40,7 @@ let libraryQuery = '';
 let landError = '';
 let landName = '';
 let landPhrase = '';
+let landStep = 'details'; // 'details' | 'avatar'
 let landAvatar = (() => {
   try {
     const saved = normalizeAvatarId(localStorage.getItem('whisoo_avatar_v1'));
@@ -345,6 +346,7 @@ function leaveToLanding(message, { keepPrefill = false, reconnect = true } = {})
   editingPhrase = false;
   phraseDraft = '';
   phraseBusy = false;
+  landStep = 'details';
   if (!keepPrefill && scannedCode) landCode = scannedCode;
   landError = message || '';
   resetRev();
@@ -464,7 +466,7 @@ function openAvatarSwitcher(currentId) {
         toast(res?.error || 'Could not change avatar right now.', 'error');
         return;
       }
-      toast(`Avatar updated to ${avatarMeta(next).name}!`, 'ok');
+      toast('Avatar updated!', 'ok');
     });
   });
 }
@@ -473,7 +475,11 @@ function renderLanding() {
   closeAvatarSheet();
   screenKey = 'landing';
   document.body.dataset.screen = 'landing';
-  const curMeta = avatarMeta(landAvatar);
+  if (landStep === 'avatar' && landCode && landName && landPhrase) {
+    renderLandingAvatarStep();
+    return;
+  }
+  landStep = 'details';
   app.innerHTML = `
     <main class="landing">
       <header class="landing-brand">
@@ -490,25 +496,12 @@ function renderLanding() {
         <label class="field">Your name
           <input id="name-input" name="name" maxlength="24" placeholder="e.g. Maya" value="${esc(landName)}" required>
         </label>
-        <div class="av-picker-section">
-          <div class="av-picker-head">
-            <div class="av-picker-preview" id="join-av-preview">
-              ${avatarHTML(landAvatar, { size: 46, animated: true, decorative: true })}
-              <div class="av-picker-preview-txt">
-                <b>Choose your avatar</b>
-                <span id="join-av-label">${esc(curMeta.name)} · animated in-game</span>
-              </div>
-            </div>
-            <button type="button" class="av-shuffle-btn" id="join-av-shuffle" aria-label="Pick a random avatar">🎲 Random</button>
-          </div>
-          ${avatarPickerHTML(landAvatar)}
-        </div>
         <label class="field">Winning phrase
           <input id="phrase-input" name="winningPhrase" maxlength="80" placeholder="e.g. Told you I’d win!" value="${esc(landPhrase)}" required>
           <span class="field-hint">Displayed on the TV if you win tonight’s session.</span>
         </label>
         <p id="join-error" class="form-error" role="alert" ${landError ? '' : 'hidden'}>${esc(landError)}</p>
-        <button class="btn primary big" id="join-btn" type="submit" ${landBusy ? 'disabled' : ''}>${landBusy ? 'Joining…' : 'Join'}</button>
+        <button class="btn primary big" id="join-next-btn" type="submit">Next: Pick your avatar →</button>
       </form>
     </main>`;
   refreshThemeUi();
@@ -523,43 +516,8 @@ function renderLanding() {
     codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   });
 
-  const selectLandingAvatar = (nextId) => {
-    const clean = normalizeAvatarId(nextId);
-    if (!clean) return;
-    saveLocalAvatar(clean);
-    const meta = avatarMeta(clean);
-    const preview = document.getElementById('join-av-preview');
-    if (preview) {
-      preview.innerHTML = `${avatarHTML(clean, { size: 46, animated: true, decorative: true })}
-        <div class="av-picker-preview-txt">
-          <b>Choose your avatar</b>
-          <span id="join-av-label">${esc(meta.name)} · animated in-game</span>
-        </div>`;
-    }
-    form.querySelectorAll('[data-pick-avatar]').forEach((btn) => {
-      const on = btn.dataset.pickAvatar === clean;
-      btn.classList.toggle('is-selected', on);
-      btn.setAttribute('aria-checked', on ? 'true' : 'false');
-    });
-  };
-
-  form.querySelectorAll('[data-pick-avatar]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      sound.unlock();
-      sound.playTap();
-      selectLandingAvatar(btn.dataset.pickAvatar);
-    });
-  });
-
-  document.getElementById('join-av-shuffle')?.addEventListener('click', () => {
-    sound.unlock();
-    sound.playTap();
-    selectLandingAvatar(randomAvatarId([landAvatar]));
-  });
-
-  form.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (landBusy) return;
     sound.unlock();
     const code = codeInput.value.trim().toUpperCase();
     const name = nameInput.value.trim();
@@ -577,20 +535,110 @@ function renderLanding() {
     if (!code) return showErr('Enter the session code from the TV.');
     if (!name) return showErr('Enter your name.');
     if (!winningPhrase) return showErr('Enter your winning phrase — shown on the TV if you win!');
+    landError = '';
+    landStep = 'avatar';
+    sound.playTap();
+    renderLandingAvatarStep();
+  });
+}
+
+function renderLandingAvatarStep() {
+  screenKey = 'landing';
+  document.body.dataset.screen = 'landing';
+  app.innerHTML = `
+    <main class="landing">
+      <header class="landing-brand">
+        <div class="av-step-top">
+          <button type="button" class="av-step-back" id="join-av-back">← Back</button>
+          <span class="av-step-pill">STEP 2 OF 2</span>
+        </div>
+        <h1>Pick your avatar</h1>
+      </header>
+      <div class="join-card">
+        <div class="av-step-hero">
+          <div class="av-step-identity" id="join-av-preview">
+            ${avatarHTML(landAvatar, { size: 64, animated: true, decorative: true })}
+            <div class="av-step-who">
+              <b>${esc(landName)}</b>
+              <span>“${esc(landPhrase)}”</span>
+            </div>
+          </div>
+          <button type="button" class="av-shuffle-btn" id="join-av-shuffle" aria-label="Pick a random avatar">🎲 Random</button>
+        </div>
+        ${avatarPickerHTML(landAvatar)}
+        <p id="join-error" class="form-error" role="alert" ${landError ? '' : 'hidden'}>${esc(landError)}</p>
+        <button class="btn primary big" id="join-btn" type="button" ${landBusy ? 'disabled' : ''}>${landBusy ? 'Joining…' : `Join as ${esc(landName)}`}</button>
+      </div>
+    </main>`;
+  refreshThemeUi();
+
+  const selectLandingAvatar = (nextId) => {
+    const clean = normalizeAvatarId(nextId);
+    if (!clean) return;
+    saveLocalAvatar(clean);
+    const preview = document.getElementById('join-av-preview');
+    if (preview) {
+      preview.innerHTML = `${avatarHTML(clean, { size: 64, animated: true, decorative: true })}
+        <div class="av-step-who">
+          <b>${esc(landName)}</b>
+          <span>“${esc(landPhrase)}”</span>
+        </div>`;
+    }
+    app.querySelectorAll('[data-pick-avatar]').forEach((btn) => {
+      const on = btn.dataset.pickAvatar === clean;
+      btn.classList.toggle('is-selected', on);
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  };
+
+  document.getElementById('join-av-back')?.addEventListener('click', () => {
+    sound.unlock();
+    sound.playTap();
+    landStep = 'details';
+    renderLanding();
+  });
+
+  app.querySelectorAll('[data-pick-avatar]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.unlock();
+      sound.playTap();
+      selectLandingAvatar(btn.dataset.pickAvatar);
+    });
+  });
+
+  document.getElementById('join-av-shuffle')?.addEventListener('click', () => {
+    sound.unlock();
+    sound.playTap();
+    selectLandingAvatar(randomAvatarId([landAvatar]));
+  });
+
+  document.getElementById('join-btn')?.addEventListener('click', async () => {
+    if (landBusy) return;
+    sound.unlock();
     landBusy = true;
     landError = '';
     const btn = document.getElementById('join-btn');
-    btn.disabled = true;
-    btn.textContent = 'Joining…';
-    const res = await apiPost(base, '/join', { code, name, winningPhrase, avatar: landAvatar }, { role: 'player' });
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Joining…';
+    }
+    const res = await apiPost(
+      base,
+      '/join',
+      { code: landCode, name: landName, winningPhrase: landPhrase, avatar: landAvatar },
+      { role: 'player' },
+    );
     landBusy = false;
     if (!res.ok) {
-      showErr(res.error || 'Could not join. Check the code and try again.');
-      btn.disabled = false;
-      btn.textContent = 'Join';
+      // Return to Step 1 with the server error visible so they can fix code or duplicate name in 1 tap.
+      landError = res.error || 'Could not join. Check the code and try again.';
+      landStep = 'details';
+      sound.playLose();
+      renderLanding();
       return;
     }
     if (res.json?.playerToken) setAuthToken('player', res.json.playerToken);
+    landStep = 'details';
     scannedCode = '';
     clearUrlSessionParam();
     sound.playLock();
