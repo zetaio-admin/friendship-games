@@ -771,8 +771,19 @@ export function handleAction(state, playerId, action, now = Date.now()) {
 
     state.currentTurnActed = true;
 
+    const summaryTxt = results.map((r) => `${r.label}: ${r.state.toUpperCase()}`).join(' · ');
+
     if (visibility === 'open') {
-      for (const r of results) state.publicKnownChambers[r.index] = r.state;
+      // Open peek announces WHICH chambers were checked, NEVER the results!
+      // Only the acting player receives the live/blank answer privately on their phone.
+      appendSecretNote(actor, {
+        id: ++state.seq,
+        round: state.round,
+        kind: 'peek',
+        visibility: 'open',
+        results,
+        text: `Openly checked ${summaryTxt}`,
+      });
       pushEvent(
         state,
         {
@@ -781,17 +792,17 @@ export function handleAction(state, playerId, action, now = Date.now()) {
           actorId: actor.id,
           actorName: actor.name,
           actorNumber: actor.number,
-          results,
+          chambers: results.map((r) => r.label),
         },
         now,
       );
     } else {
       state.secretChangesCount += 1;
-      const summaryTxt = results.map((r) => `${r.label}: ${r.state.toUpperCase()}`).join(' · ');
       appendSecretNote(actor, {
         id: ++state.seq,
         round: state.round,
         kind: 'peek',
+        visibility: 'secret',
         results,
         text: `Secretly peeked ${summaryTxt}`,
       });
@@ -896,15 +907,21 @@ export function handleAction(state, playerId, action, now = Date.now()) {
     const toLbl = chamberLabel(toIdx);
 
     if (visibility === 'open') {
-      if (moved) {
-        state.publicKnownChambers[fromIdx] = 'blank';
-        state.publicKnownChambers[toIdx] = 'live';
-      } else {
-        // Publicly clear stale certainty if needed without leaking hidden bullet
-        if (state.publicKnownChambers[fromIdx] === 'live' && state.chambers[fromIdx] !== 'live') {
-          state.publicKnownChambers[fromIdx] = null;
-        }
-      }
+      // Open bullet shift announces WHICH chambers were targeted, NEVER whether a bullet actually moved!
+      // Only the acting player sees the true outcome privately on their phone.
+      appendSecretNote(actor, {
+        id: ++state.seq,
+        round: state.round,
+        kind: 'move_bullet',
+        visibility: 'open',
+        fromLabel: fromLbl,
+        toLabel: toLbl,
+        direction: dir,
+        moved,
+        text: moved
+          ? `Openly shifted ${fromLbl} → ${toLbl} ✓ (bullet moved)`
+          : `Openly tried ${fromLbl} → ${toLbl} (no bullet moved)`,
+      });
       pushEvent(
         state,
         {
@@ -918,7 +935,6 @@ export function handleAction(state, playerId, action, now = Date.now()) {
           fromLabel: fromLbl,
           toLabel: toLbl,
           direction: dir,
-          moved,
         },
         now,
       );
@@ -928,6 +944,7 @@ export function handleAction(state, playerId, action, now = Date.now()) {
         id: ++state.seq,
         round: state.round,
         kind: 'move_bullet',
+        visibility: 'secret',
         fromLabel: fromLbl,
         toLabel: toLbl,
         direction: dir,
@@ -1214,15 +1231,14 @@ function buildPublicCylinder(state) {
   }
   const chambers = Array.from({ length: m }, (_, i) => {
     const fired = firedByChamber.get(i) || null;
-    const known = state.publicKnownChambers[i] || null;
     const alignedSeatIdx = seatForChamber(i, shownRot, m);
     const alignedPlayerId = state.roundSeats[alignedSeatIdx] || null;
     const alignedPlayer = alignedPlayerId ? state.players[alignedPlayerId] : null;
     return {
       index: i,
       label: chamberLabel(i),
-      // Never expose raw state unless fired or openly peeked/moved!
-      publicState: fired ? fired.outcome : known,
+      // Chamber status is NEVER revealed on screen until actually fired!
+      publicState: fired ? fired.outcome : null,
       fired: !!fired,
       outcome: fired ? fired.outcome : null,
       alignedSeatIdx,
@@ -1363,12 +1379,12 @@ function hostSummary(state) {
   const feed = [];
   for (const ev of (state.events || []).slice(-10).reverse()) {
     if (ev.type === 'open_peek') {
-      const txt = (ev.results || []).map((r) => `${r.label}=${r.state.toUpperCase()}`).join(', ');
-      feed.push({ tone: 'gold', text: `#${ev.actorNumber} ${ev.actorName} OPENLY peeked ${txt}` });
+      const chList = (ev.chambers || []).join(' & ');
+      feed.push({ tone: 'gold', text: `#${ev.actorNumber} ${ev.actorName} OPENLY checked Chamber ${chList} (result private)` });
     } else if (ev.type === 'open_rotate') {
       feed.push({ tone: 'round', text: `#${ev.actorNumber} ${ev.actorName} OPENLY rotated 1 step ${ev.direction === 'cw' ? 'clockwise ↻' : 'anticlockwise ↺'}` });
     } else if (ev.type === 'open_move_bullet') {
-      feed.push({ tone: 'round', text: `#${ev.actorNumber} ${ev.actorName} OPENLY shifted ${ev.fromLabel} → ${ev.toLabel} (${ev.moved ? 'bullet moved' : 'no bullet moved'})` });
+      feed.push({ tone: 'round', text: `#${ev.actorNumber} ${ev.actorName} OPENLY attempted shift ${ev.fromLabel} → ${ev.toLabel} (result private)` });
     } else if (ev.type === 'secret_move') {
       feed.push({ tone: '', text: `#${ev.actorNumber} ${ev.actorName} performed a SECRET move` });
     } else if (ev.type === 'extra_open_bought') {

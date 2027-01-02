@@ -34,9 +34,16 @@ export function actions(view, ctx = {}) {
     return [{ type: 'end_turn' }];
   }
 
-  // If we know our currently aligned chamber is publicly LIVE, rotate or shift it away!
-  const myCh = cyl.chambers?.[myChIdx];
-  if (myCh?.publicState === 'live') {
+  // If our own private peek intel says our currently aligned chamber is LIVE, rotate or shift it away!
+  const privateLiveIndices = new Set();
+  for (const entry of you.secretLog || []) {
+    if (entry.round === view.round && entry.kind === 'peek') {
+      for (const r of entry.results || []) {
+        if (r.state === 'live') privateLiveIndices.add(r.index);
+      }
+    }
+  }
+  if (privateLiveIndices.has(myChIdx)) {
     if (rng() < 0.55) {
       return [{ type: 'rotate', visibility, direction: rng() < 0.5 ? 'cw' : 'ccw' }];
     }

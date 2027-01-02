@@ -172,12 +172,29 @@ test('peek requires 2 distinct chambers for 6+ players and 1 chamber for <=5; se
   assert.match(pvActor.you.secretLog[0].text, /A: LIVE/);
   assert.equal(pvOther.you.secretLog.length, 0);
 
-  // Open peek reveals publicly
+  // Open peek announces WHICH chambers were checked publicly, NEVER the live/blank results!
+  // Only the acting player gets the answer privately on their phone.
   const op = handleAction(st6, p1, { type: 'peek', visibility: 'open', chambers: [3, 4] }, 2300);
   assert.equal(op.ok, true);
+  assert.deepEqual(op.results, [
+    { index: 3, label: 'D', state: 'live' },
+    { index: 4, label: 'E', state: 'blank' },
+  ]);
   const pub2 = publicView(st6);
-  assert.equal(pub2.cylinder.chambers[3].publicState, 'live');
-  assert.equal(pub2.cylinder.chambers[4].publicState, 'blank');
+  const pvActor2 = playerView(st6, p1);
+  const pvOther2 = playerView(st6, p2);
+  assert.equal(pub2.cylinder.chambers[3].publicState, null, 'open peek must NOT expose chamber state on TV');
+  assert.equal(pub2.cylinder.chambers[4].publicState, null, 'open peek must NOT expose chamber state on TV');
+  assert.ok(!JSON.stringify(pub2).includes('"live"'), 'publicView must not leak open peek live chamber');
+  assert.ok(!JSON.stringify(pub2).includes('"blank"'), 'publicView must not leak open peek blank chamber');
+  const openPeekEv = pub2.events.find((e) => e.type === 'open_peek');
+  assert.ok(openPeekEv, 'open_peek event must be announced');
+  assert.deepEqual(openPeekEv.chambers, ['D', 'E']);
+  assert.equal(openPeekEv.results, undefined, 'open_peek public event must not carry results');
+  assert.equal(pvActor2.you.secretLog.length, 2, 'actor receives open peek answer privately on phone');
+  assert.equal(pvActor2.you.secretLog[1].visibility, 'open');
+  assert.match(pvActor2.you.secretLog[1].text, /D: LIVE/);
+  assert.equal(pvOther2.you.secretLog.length, 0, 'other players must not receive actor open peek results');
 
   // 4 players -> 1 bullet -> MUST pick exactly 1 chamber
   const st4 = createGame({ players: makePlayers(4), now: 1000, rng: makeRng(88) });
@@ -200,12 +217,16 @@ test('open vs secret rotate/move_bullet, silent 2-pt extra secret buy, and defer
   const p2 = st.order[1];
   const p3 = st.order[2];
 
-  // p1 uses free OPEN move to shift bullet A → B (right)
+  // p1 uses free OPEN move to shift bullet A → B (right) — announces action publicly, keeps chamber state hidden!
   const mvOpen = handleAction(st, p1, { type: 'move_bullet', visibility: 'open', chamber: 'A', direction: 'right' }, 2100);
   assert.equal(mvOpen.ok, true);
   assert.equal(mvOpen.moved, true);
   assert.deepEqual(st.chambers, ['blank', 'live', 'blank']);
-  assert.equal(publicView(st).cylinder.chambers[1].publicState, 'live');
+  assert.equal(publicView(st).cylinder.chambers[0].publicState, null, 'open move_bullet must not reveal chamber state on TV');
+  assert.equal(publicView(st).cylinder.chambers[1].publicState, null, 'open move_bullet must not reveal chamber state on TV');
+  const openMoveEv = publicView(st).events.find((e) => e.type === 'open_move_bullet');
+  assert.equal(openMoveEv.moved, undefined, 'open_move_bullet public event must not reveal whether bullet moved');
+  assert.equal(playerView(st, p1).you.secretLog.length, 1, 'actor gets open shift result privately');
 
   // p1 uses free SECRET move to rotate 1 step CW (so true rotationOffset=1, publicRotationOffset stays 0!)
   const rotSec = handleAction(st, p1, { type: 'rotate', visibility: 'secret', direction: 'cw' }, 2200);
@@ -441,7 +462,10 @@ test('content helpers & describePlayerAction produce clean output', () => {
   assert.ok(renderRulesHTML({ playersCount: 4 }).includes('1 live bullet'));
   assert.ok(renderTipsHTML().includes('Secret Move'));
 
-  assert.equal(publicEventMeta({ type: 'open_peek', actorNumber: 1, actorName: 'A', results: [{ label: 'A', state: 'live' }] }).badge, 'OPEN PEEK');
+  const openMeta = publicEventMeta({ type: 'open_peek', actorNumber: 1, actorName: 'A', chambers: ['A', 'D'] });
+  assert.equal(openMeta.badge, 'OPEN PEEK');
+  assert.match(openMeta.title, /Chamber A & D/);
+  assert.ok(!/LIVE|BLANK/i.test(openMeta.title + ' ' + openMeta.sub));
   assert.equal(publicEventMeta({ type: 'secret_move', actorNumber: 2, actorName: 'B' }).badge, 'SECRET');
   assert.equal(publicEventMeta({ type: 'shot_live', actorNumber: 3, actorName: 'C', chamberLabel: 'D', aliveRemaining: 4 }).badge, 'BANG!');
   assert.equal(publicEventMeta({ type: 'shot_blank', actorNumber: 4, actorName: 'D', chamberLabel: 'E' }).badge, 'CLICK');

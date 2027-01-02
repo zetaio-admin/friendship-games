@@ -8,6 +8,12 @@
 
 const STORE_KEY = 'fg_sound_muted';
 
+const PHONE_AUDIO_SAMPLES = {
+  revolverClick: '/audio/revolver-click.wav',
+  revolverCock: '/audio/revolver-cock.mp3',
+  revolverShot: '/audio/revolver-shot.mp3',
+};
+
 export class PhoneSound {
   constructor() {
     this.ctx = null;
@@ -16,6 +22,8 @@ export class PhoneSound {
     this.muted = false;
     this._noise = null;
     this._impulse = null;
+    this._buffers = new Map();
+    this._loadingBuffers = new Map();
     this._tickStreak = 0;
     this._lastTickAt = 0;
     try {
@@ -96,6 +104,54 @@ export class PhoneSound {
     }
 
     this.unlock();
+    this._preloadSamples();
+  }
+
+  _preloadSamples() {
+    for (const key of Object.keys(PHONE_AUDIO_SAMPLES)) {
+      this._loadSample(key);
+    }
+  }
+
+  _loadSample(key) {
+    if (!this.ctx || !PHONE_AUDIO_SAMPLES[key]) return Promise.resolve(null);
+    if (this._buffers.has(key)) return Promise.resolve(this._buffers.get(key));
+    if (this._loadingBuffers.has(key)) return this._loadingBuffers.get(key);
+    const p = fetch(PHONE_AUDIO_SAMPLES[key])
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((ab) => this.ctx.decodeAudioData(ab))
+      .then((buf) => {
+        this._buffers.set(key, buf);
+        this._loadingBuffers.delete(key);
+        return buf;
+      })
+      .catch(() => {
+        this._loadingBuffers.delete(key);
+        return null;
+      });
+    this._loadingBuffers.set(key, p);
+    return p;
+  }
+
+  _playSample(key, { gain = 0.85, offset = 0, wet = 0.1 } = {}) {
+    if (!this.ready) return null;
+    const buf = this._buffers.get(key);
+    if (!buf) {
+      this._loadSample(key);
+      return null;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const g = this.ctx.createGain();
+    g.gain.value = Math.max(0.001, Number(gain) || 0.85);
+    src.connect(g);
+    this._connectOut(g, wet);
+    const safeOffset = Math.max(0, Math.min(Math.max(0, buf.duration - 0.02), Number(offset) || 0));
+    src.start(this.ctx.currentTime, safeOffset);
+    return src;
   }
 
   _jitter(amount = 0.03) {
@@ -515,18 +571,30 @@ export class PhoneSound {
     this.vibrate([12, 24, 12, 30, 14, 42, 22]);
   }
 
+  playRevolverCock() {
+    if (!this.ready) return;
+    if (!this._playSample('revolverCock', { gain: 0.72, offset: 0.05, wet: 0.08 })) {
+      this.noise({ dur: 0.02, gain: 0.13, type: 'bandpass', freq: 2900, q: 3.4, attack: 0.001, wet: 0.08 });
+    }
+    this.vibrate([12, 55, 16]);
+  }
+
   playDryClick() {
     if (!this.ready) return;
-    this.noise({ dur: 0.015, gain: 0.19, type: 'bandpass', freq: 3700, q: 3.8, attack: 0.001, wet: 0.12 });
-    this.tone({ freq: 1520, endFreq: 560, type: 'triangle', dur: 0.028, gain: 0.13, attack: 0.001, cutoff: 4200, wet: 0.1 });
+    if (!this._playSample('revolverClick', { gain: 0.95, offset: 0, wet: 0.1 })) {
+      this.noise({ dur: 0.015, gain: 0.19, type: 'bandpass', freq: 3700, q: 3.8, attack: 0.001, wet: 0.12 });
+      this.tone({ freq: 1520, endFreq: 560, type: 'triangle', dur: 0.028, gain: 0.13, attack: 0.001, cutoff: 4200, wet: 0.1 });
+    }
     this.vibrate(24);
   }
 
   playGunshot() {
     if (!this.ready) return;
-    this.noise({ dur: 0.04, gain: 0.34, type: 'highpass', freq: 1200, attack: 0.001, wet: 0.22 });
-    this.noise({ dur: 0.26, gain: 0.26, type: 'bandpass', freq: 1650, endFreq: 320, q: 0.7, attack: 0.001, wet: 0.32 });
-    this.thump(0, 0.38, 185);
+    if (!this._playSample('revolverShot', { gain: 0.95, offset: 0.038, wet: 0.14 })) {
+      this.noise({ dur: 0.04, gain: 0.34, type: 'highpass', freq: 1200, attack: 0.001, wet: 0.22 });
+      this.noise({ dur: 0.26, gain: 0.26, type: 'bandpass', freq: 1650, endFreq: 320, q: 0.7, attack: 0.001, wet: 0.32 });
+      this.thump(0, 0.38, 185);
+    }
     this.vibrate([85, 40, 110]);
   }
 

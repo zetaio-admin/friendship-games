@@ -543,7 +543,7 @@ export const GAME_EXPLORE_DETAILS = {
         heading: 'Step-by-Step: Modifying the Gun (#1 → #N → #1)',
         steps: [
           'Before any shots fire, players take turns from Seat #1 up to #N, and then immediately back down from #N to #1.',
-          'Each round, you get 1 free Open move (everyone sees what you did) and 1 free Secret move (only you see the result in your private notebook).',
+          'Each round, you get 1 free Open move (the TV announces what action you took, while any peek or shift answer stays private on your phone) and 1 free Secret move (completely hidden from the table).',
           'On your turn, pick any move: Peek (check 2 chambers when 2 bullets are loaded, or 1 chamber when 1 bullet is loaded), Rotate (spin the cylinder 1 notch left or right), or Move 1 Bullet (try sliding a bullet 1 slot left or right).',
           'Need another move? On your turn you can buy +1 Open move for 1 game point (announced to everyone) or +1 Secret move for 2 game points (100% silent — nobody knows!). All spent points come off only at the very end of the game.',
         ],

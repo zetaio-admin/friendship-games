@@ -39,9 +39,9 @@ export function rulesSections({ playersCount } = {}) {
     {
       heading: 'The 3 cylinder moves (Open or Secret)',
       html: `<ul>
-        <li><b>Peek Chambers:</b> Select <b>${b} chamber${b === 1 ? '' : 's'}</b> (${b === 2 ? '2 when 2 bullets are loaded; 1 when 1 bullet is loaded' : '1 when 1 bullet is loaded; 2 when 2 bullets are loaded'}). Open peeks reveal contents to everyone; Secret peeks show ONLY on your phone.</li>
+        <li><b>Peek Chambers:</b> Select <b>${b} chamber${b === 1 ? '' : 's'}</b> (${b === 2 ? '2 when 2 bullets are loaded; 1 when 1 bullet is loaded' : '1 when 1 bullet is loaded; 2 when 2 bullets are loaded'}). An <b>Open Peek</b> announces on TV which chambers you checked, while <b>ONLY your phone sees the answer</b> — so you can share the truth or bluff the room! A <b>Secret Peek</b> hides even which chambers you checked.</li>
         <li><b>Rotate Cylinder:</b> Spin the entire cylinder <b>1 notch clockwise or anticlockwise</b>, shifting which chamber points at every seat.</li>
-        <li><b>Move 1 Bullet:</b> Pick any chamber and try to slide a bullet <b>1 step left or right</b> into the neighboring chamber.</li>
+        <li><b>Move 1 Bullet:</b> Pick any chamber and try to slide a bullet <b>1 step left or right</b> into the neighboring chamber. Open shifts announce which chambers you targeted, while only your phone sees whether a bullet actually moved.</li>
       </ul>`,
     },
     {
@@ -143,13 +143,15 @@ export function publicEventMeta(ev) {
         title: `Loaded ${ev.bullets} bullet${ev.bullets === 1 ? '' : 's'} in ${ev.chambers} chambers`,
         sub: `Pass 1 (#1 → #${ev.chambers}) opens with #${ev.starterNumber} ${ev.starterName}`,
       };
-    case 'open_peek':
+    case 'open_peek': {
+      const labels = (ev.chambers || (ev.results || []).map((r) => r.label)).join(' & ');
       return {
         tone: 'sky',
         badge: 'OPEN PEEK',
-        title: `#${ev.actorNumber} ${ev.actorName} peeked openly`,
-        sub: (ev.results || []).map((r) => `Chamber ${r.label}: ${r.state.toUpperCase()}`).join(' · '),
+        title: `#${ev.actorNumber} ${ev.actorName} checked Chamber ${labels}`,
+        sub: 'Result sent privately to their phone',
       };
+    }
     case 'open_rotate':
       return {
         tone: 'brass',
@@ -162,7 +164,7 @@ export function publicEventMeta(ev) {
         tone: 'brass',
         badge: 'OPEN SHIFT',
         title: `#${ev.actorNumber} ${ev.actorName} shifted ${ev.fromLabel} → ${ev.toLabel}`,
-        sub: ev.moved ? `Bullet slid into Chamber ${ev.toLabel}!` : 'No bullet moved',
+        sub: 'Outcome sent privately to their phone',
       };
     case 'secret_move':
       return {

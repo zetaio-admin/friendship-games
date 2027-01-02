@@ -259,8 +259,7 @@ function renderDealing(room, newly) {
 // ---------------------------------------------------------------------------
 
 function buildCircularArenaHTML(v) {
-  const players = (v.players || []).filter((p) => !p.excluded);
-  const n = players.length;
+  const allActive = (v.players || []).filter((p) => !p.excluded);
   const cyl = v.cylinder;
   const m = cyl?.total || 0;
   const rotOffset = cyl?.publicRotationOffset || 0;
@@ -273,7 +272,18 @@ function buildCircularArenaHTML(v) {
     shotByPlayer.set(r.playerId, r);
   }
 
-  // Compute seat angle for every player (clockwise starting at 12 o'clock = -90deg)
+  // Eliminated players leave the circle and stay in the Eliminated side panel!
+  // During 'firing', keep this round's seated ring geometry stable (previous rounds' deaths are already gone;
+  // a player shot earlier in the same firing pass leaves an empty vacated slot while moving to the side panel).
+  const players =
+    v.step === 'firing'
+      ? allActive
+          .filter((p) => p.roundSeatIdx !== null && p.roundSeatIdx !== undefined)
+          .sort((a, b) => a.roundSeatIdx - b.roundSeatIdx)
+      : allActive.filter((p) => p.alive);
+  const n = players.length;
+
+  // Compute seat angle for every circle player (clockwise starting at 12 o'clock = -90deg)
   const seatAngleMap = new Map();
   players.forEach((p, i) => {
     const deg = (i / Math.max(1, n)) * 360;
@@ -320,17 +330,18 @@ function buildCircularArenaHTML(v) {
       const rad = ((idx / Math.max(1, m)) * 360 - 90) * (Math.PI / 180);
       const cx = 100 + Math.cos(rad) * chamberRadius;
       const cy = 100 + Math.sin(rad) * chamberRadius;
-      const st = ch.fired ? `fired-${ch.outcome}` : ch.publicState ? `known-${ch.publicState}` : 'unknown';
+      // Chamber status is NEVER shown on TV until that chamber is actually fired!
+      const st = ch.fired ? `fired-${ch.outcome}` : 'unknown';
       const fill =
-        st === 'fired-live' || st === 'known-live'
+        st === 'fired-live'
           ? '#E03C31'
-          : st === 'fired-blank' || st === 'known-blank'
+          : st === 'fired-blank'
             ? '#2FB37E'
             : '#1F1C19';
       const stroke =
-        st === 'fired-live' || st === 'known-live'
+        st === 'fired-live'
           ? '#FF7B72'
-          : st === 'fired-blank' || st === 'known-blank'
+          : st === 'fired-blank'
             ? '#6EE7B7'
             : 'rgba(244,239,228,0.34)';
       // Counter-rotate letter so A, B, C... stay upright!
@@ -342,7 +353,7 @@ function buildCircularArenaHTML(v) {
     })
     .join('');
 
-  // Render seated player avatars around the outer ring (radius ~42% of arena container)
+  // Render seated player avatars around the outer ring (radius ~41.5% of arena container)
   const seatCards = players
     .map((p, i) => {
       const deg = (i / Math.max(1, n)) * 360;
@@ -350,6 +361,15 @@ function buildCircularArenaHTML(v) {
       const xPct = 50 + Math.cos(rad) * 41.5;
       const yPct = 50 + Math.sin(rad) * 41.5;
       const shot = shotByPlayer.get(p.id) || null;
+      const isJustShotLive =
+        v.step === 'firing' && firingSubstep === 'result' && latestShot?.playerId === p.id && latestShot?.outcome === 'live';
+      // Once the gun has moved past someone eliminated earlier this firing pass, vacate their circle seat cleanly
+      if (!p.alive && !isJustShotLive) {
+        return `
+          <div class="rr-seat-node is-vacated" style="left:${xPct.toFixed(2)}%;top:${yPct.toFixed(2)}%">
+            <div class="rr-vacated-ring" aria-label="Seat #${p.number} vacated">OUT</div>
+          </div>`;
+      }
       const color = AVATAR_TONES[(p.number - 1) % AVATAR_TONES.length];
       const classes = [
         'rr-seat-node',
@@ -372,9 +392,7 @@ function buildCircularArenaHTML(v) {
           ? '<span class="rr-seat-tag is-aim">AIMING</span>'
           : p.isCurrentTurn
             ? '<span class="rr-seat-tag is-turn">TURN</span>'
-            : !p.alive
-              ? `<span class="rr-seat-tag is-out">OUT R${p.deathRound ?? ''}</span>`
-              : '';
+            : '';
       return `
         <div class="${classes}" style="left:${xPct.toFixed(2)}%;top:${yPct.toFixed(2)}%">
           <div class="rr-avatar" style="--av:${color}">
@@ -597,6 +615,27 @@ function renderDashboard() {
     .filter(Boolean)
     .join('');
 
+  const eliminatedPlayers = (v.players || [])
+    .filter((p) => !p.excluded && !p.alive)
+    .sort((a, b) => (a.deathRound ?? 99) - (b.deathRound ?? 99) || a.number - b.number);
+
+  const eliminatedHtml = eliminatedPlayers.length
+    ? `<div class="rr-elim-box">
+        <div class="rr-rail-head"><h3>ELIMINATED</h3><span>${eliminatedPlayers.length} out of circle</span></div>
+        <div class="rr-elim-list">
+          ${eliminatedPlayers
+            .map((p) => {
+              const color = AVATAR_TONES[(p.number - 1) % AVATAR_TONES.length];
+              return `<div class="rr-elim-chip">
+                <span class="rr-elim-av" style="--av:${color}">✕</span>
+                <span class="rr-elim-who"><b>#${p.number} ${esc(p.name)}</b><small>Out Rd ${p.deathRound ?? v.round}</small></span>
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </div>`
+    : '';
+
   stageEl.innerHTML = `
     <div class="rr-tv-dash ${v.step === 'firing' ? 'is-firing' : ''}">
       <header class="rr-tv-top">
@@ -620,14 +659,15 @@ function renderDashboard() {
       <div class="rr-tv-body">
         <section class="rr-tv-arena-wrap">${buildCircularArenaHTML(v)}</section>
         <aside class="rr-tv-rail">
+          ${eliminatedHtml}
           <div class="rr-rail-box">
             <div class="rr-rail-head"><h3>TABLE LOG</h3><span>Open &amp; Firing</span></div>
             <div class="rr-feed">${recentFeed || '<div class="rr-feed-empty">Round started — waiting for Seat #1…</div>'}</div>
           </div>
           <div class="rr-rail-legend">
-            <div><i class="dot live"></i><span>Openly known LIVE / Fired BANG</span></div>
-            <div><i class="dot blank"></i><span>Openly known BLANK / Safe CLICK</span></div>
-            <div><i class="dot unk"></i><span>Unknown / Secretly modified</span></div>
+            <div><i class="dot live"></i><span>Fired BANG (LIVE)</span></div>
+            <div><i class="dot blank"></i><span>Fired CLICK (BLANK)</span></div>
+            <div><i class="dot unk"></i><span>Unfired Chamber (Hidden)</span></div>
           </div>
         </aside>
       </div>
@@ -737,13 +777,14 @@ async function handleEvent(ev) {
   }
   if (ev.type === 'open_peek') {
     sound?.playCardFlip?.();
-    const resTxt = (ev.results || []).map((r) => `Chamber ${r.label}: ${r.state.toUpperCase()}`).join('  ·  ');
+    const chList = (ev.chambers || []).map((c) => `Chamber ${c}`).join(' & ');
     showReveal(
       bigReveal({
         tone: 'sky',
         kicker: `OPEN PEEK · #${ev.actorNumber} ${ev.actorName}`,
-        title: resTxt,
-        sub: 'Announced openly to the entire table.',
+        title: `CHECKED ${chList.toUpperCase()}`,
+        sub: `Only #${ev.actorNumber} ${ev.actorName} sees the answer on their phone.`,
+        foot: 'Chamber state stays hidden on TV — talk it out!',
       }),
       { tone: 'sky' },
     );
@@ -782,6 +823,11 @@ async function handleEvent(ev) {
     swapScene('tension');
     hideReveal();
     sound?.playCylinderSpin?.();
+    setTimeout(() => {
+      if (root && payload?.view?.step === 'firing' && payload?.view?.cylinder?.firingSubstep === 'aiming') {
+        sound?.playRevolverCock?.();
+      }
+    }, 850);
     renderDashboard();
     return;
   }

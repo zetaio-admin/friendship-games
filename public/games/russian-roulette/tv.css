@@ -313,6 +313,25 @@
 .rr-seat-node.is-dead {
   opacity: 0.46;
 }
+.rr-seat-node.is-vacated {
+  width: 52px;
+  pointer-events: none;
+  z-index: 4;
+}
+.rr-vacated-ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(224, 60, 49, 0.42);
+  background: rgba(224, 60, 49, 0.06);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(255, 142, 135, 0.72);
+}
 .rr-seat-node.is-turn {
   transform: translate(-50%, -50%) scale(1.1);
   z-index: 9;
@@ -410,6 +429,71 @@
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+}
+.rr-elim-box {
+  background: rgba(28, 15, 14, 0.9);
+  border: 1px solid rgba(224, 60, 49, 0.34);
+  border-radius: 10px;
+  padding: 12px 14px;
+  flex-shrink: 0;
+}
+.rr-elim-box .rr-rail-head {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom-color: rgba(224, 60, 49, 0.22);
+}
+.rr-elim-box .rr-rail-head h3 {
+  color: #FF7B72;
+}
+.rr-elim-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+.rr-elim-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(12, 11, 10, 0.72);
+  border: 1px solid rgba(224, 60, 49, 0.24);
+  min-width: 0;
+}
+.rr-elim-av {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(224, 60, 49, 0.16);
+  border: 1.5px solid rgba(224, 60, 49, 0.58);
+  color: #FF7B72;
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+.rr-elim-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+.rr-elim-who b {
+  font-size: 0.76rem;
+  color: #E8DFD1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rr-elim-who small {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.64rem;
+  color: #FF8E87;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .rr-rail-box {
   flex: 1;

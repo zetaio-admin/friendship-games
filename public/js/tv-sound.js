@@ -11,6 +11,13 @@
 const JOIN_PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
 const FLIP_PENTATONIC = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66];
 
+const AUDIO_SAMPLES = {
+  revolverClick: '/audio/revolver-click.wav',
+  revolverCock: '/audio/revolver-cock.mp3',
+  revolverShot: '/audio/revolver-shot.mp3',
+  highStakesLoop: '/audio/high-stakes-loop.mp3',
+};
+
 export class TvSound {
   constructor() {
     this.ctx = null;
@@ -23,6 +30,8 @@ export class TvSound {
     this.pendingScene = 'none';
     this._noise = null;
     this._impulse = null;
+    this._buffers = new Map();
+    this._loadingBuffers = new Map();
     // Psychoacoustic combo & escalation streak memory
     this._joinStreak = 0;
     this._lastJoinAt = 0;
@@ -120,10 +129,69 @@ export class TvSound {
     }
 
     this.unlock();
+    this._preloadSamples();
 
     const pending = this.pendingScene;
     this.pendingScene = 'none';
     if (pending !== 'none') this.scene(pending);
+  }
+
+  _preloadSamples() {
+    for (const key of Object.keys(AUDIO_SAMPLES)) {
+      this._loadSample(key);
+    }
+  }
+
+  _loadSample(key) {
+    if (!this.ctx || !AUDIO_SAMPLES[key]) return Promise.resolve(null);
+    if (this._buffers.has(key)) return Promise.resolve(this._buffers.get(key));
+    if (this._loadingBuffers.has(key)) return this._loadingBuffers.get(key);
+    const p = fetch(AUDIO_SAMPLES[key])
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((ab) => this.ctx.decodeAudioData(ab))
+      .then((buf) => {
+        this._buffers.set(key, buf);
+        this._loadingBuffers.delete(key);
+        return buf;
+      })
+      .catch(() => {
+        this._loadingBuffers.delete(key);
+        return null;
+      });
+    this._loadingBuffers.set(key, p);
+    return p;
+  }
+
+  _playSample(key, { gain = 0.9, rate = 1, offset = 0, when = 0, target = null, wet = 0.16, loop = false } = {}) {
+    if (!this.ctx || !this.master) return null;
+    if (!loop && !this.ready) return null;
+    const buf = this._buffers.get(key);
+    if (!buf) {
+      this._loadSample(key);
+      return null;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = !!loop;
+    src.playbackRate.value = Math.max(0.5, Math.min(2.0, Number(rate) || 1));
+    const g = this.ctx.createGain();
+    g.gain.value = Math.max(0.001, Number(gain) || 0.9);
+    src.connect(g);
+    const out = target || this.fx || this.master;
+    g.connect(out);
+    if (wet > 0 && this.reverbSend && !loop) {
+      const send = this.ctx.createGain();
+      send.gain.value = wet;
+      g.connect(send);
+      send.connect(this.reverbSend);
+    }
+    const t0 = this.ctx.currentTime + Math.max(0, Number(when) || 0);
+    const safeOffset = Math.max(0, Math.min(Math.max(0, buf.duration - 0.02), Number(offset) || 0));
+    src.start(t0, safeOffset);
+    return src;
   }
 
   _makeImpulse(seconds = 1.7, decay = 2.8) {
@@ -571,6 +639,7 @@ export class TvSound {
 
   stopAmbience() {
     if (!this.amb) return;
+    this.amb.alive = false;
     const { bus, nodes, intervals } = this.amb;
     this.amb = null;
     intervals.forEach((id) => {
@@ -601,18 +670,20 @@ export class TvSound {
     const bus = ctx.createGain();
     bus.gain.value = 0;
     bus.connect(this.master);
-    // Victory podium groove fills the room; active-game beds leave vocal space for scheming.
+    // Victory podium groove fills the room; high-stakes game/tension beds drive excitement without drowning voices.
     const level =
       name === 'victory'
         ? 0.36
-        : name === 'result'
-          ? 0.22
-          : name === 'lobby'
-            ? 0.18
-            : name === 'tension'
-              ? 0.15
-              : 0.14;
-    bus.gain.linearRampToValueAtTime(level, ctx.currentTime + (name === 'victory' ? 0.55 : 1.1));
+        : name === 'tension'
+          ? 0.3
+          : name === 'game'
+            ? 0.24
+            : name === 'result'
+              ? 0.22
+              : name === 'lobby'
+                ? 0.18
+                : 0.16;
+    bus.gain.linearRampToValueAtTime(level, ctx.currentTime + (name === 'victory' ? 0.55 : 0.85));
     const nodes = [];
     const intervals = [];
 
@@ -700,41 +771,85 @@ export class TvSound {
       tick();
       intervals.push(setInterval(tick, stepMs));
     } else if (name === 'game' || name === 'tension') {
-      // Sleek Strategic Tension Pulse (104 BPM for tension, 96 BPM for game):
-      // Syncopated muted bass heartbeat, crisp clockwork offbeat ticks, sparse minor-9th kalimba.
-      const bpm = name === 'tension' ? 104 : 96;
-      const beat = 60 / bpm;
-      const barMs = Math.round(beat * 4 * 1000);
-      addDrone(55.0, 'sine', 0.15, 0.07, 0.04, 240);
-      addDrone(82.41, 'triangle', 0.055, 0.09, 0.025, 320);
-      const motifs = [
-        [220.0, 261.63, 329.63, 493.88],
-        [220.0, 293.66, 329.63, 392.0],
-        [196.0, 246.94, 329.63, 440.0],
-        [174.61, 220.0, 261.63, 329.63],
-      ];
-      let bar = 0;
-      const playTensionBar = () => {
-        if (!this.ready) return;
-        const m = motifs[bar % motifs.length];
-        // Taut heartbeat bass pulse (beats 1, 2.5, 3)
-        this.thump(0, name === 'tension' ? 0.16 : 0.11, 58, bus);
-        this.thump(beat * 2.5, name === 'tension' ? 0.11 : 0.08, 54, bus);
-        // Subtle clockwork tick accents on offbeats
-        for (let b = 0; b < 4; b++) {
-          this.rimClick(beat * (b + 0.5), b === 3 ? 0.032 : 0.018, b === 3 ? 1320 : 1040, bus);
-        }
-        // Mysterious syncopated marimba/kalimba plucks
-        this.marimba(m[0], beat * 0.0, 0.55, 0.06, bus, 0.38);
-        this.marimba(m[1], beat * 1.5, 0.55, 0.05, bus, 0.4);
-        this.pluck(m[2], beat * 2.75, 0.75, 0.048, bus, 0.42);
-        if (bar % 2 === 1) {
-          this.fmBell(m[3], beat * 3.5, 1.5, 0.032, { ratio: 2.0, modIndex: 1.2, target: bus, wet: 0.52 });
-        }
-        bar++;
+      // High-Stakes Broadcast Thriller Loop (CC0 Suspense_Thriller_Full.wav, exact 32s loop).
+      // 'game' plays sleek & brooding with vocal warmth; 'tension' opens up brighter & slightly faster for firing/climax.
+      const isTension = name === 'tension';
+      const ambRef = { name, bus, nodes, intervals, alive: true };
+      const fallbackNodes = [];
+      const fallbackIntervals = [];
+
+      const stopFallback = () => {
+        fallbackIntervals.forEach((id) => {
+          clearInterval(id);
+          clearTimeout(id);
+        });
+        fallbackIntervals.length = 0;
+        fallbackNodes.forEach((n) => {
+          try {
+            n.stop();
+          } catch {}
+        });
+        fallbackNodes.length = 0;
       };
-      playTensionBar();
-      intervals.push(setInterval(playTensionBar, barMs));
+
+      const startHighStakesBuffer = (buf) => {
+        if (!ambRef.alive || this.amb !== ambRef || !this.ctx || !buf) return false;
+        stopFallback();
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.playbackRate.value = isTension ? 1.055 : 1.0;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = isTension ? 14000 : 5600;
+        filter.Q.value = 0.65;
+
+        const loopGain = ctx.createGain();
+        loopGain.gain.setValueAtTime(0.001, ctx.currentTime);
+        loopGain.gain.linearRampToValueAtTime(isTension ? 1.0 : 0.86, ctx.currentTime + 0.65);
+
+        src.connect(filter);
+        filter.connect(loopGain);
+        loopGain.connect(bus);
+        src.start(ctx.currentTime);
+        nodes.push(src);
+        return true;
+      };
+
+      const startFallbackPulse = () => {
+        // Driving high-stakes ostinato fallback while the MP3 decodes (or if offline).
+        const bpm = isTension ? 124 : 114;
+        const beat = 60 / bpm;
+        const stepMs = Math.round((beat / 2) * 1000);
+        const ostinato = [110.0, 110.0, 130.81, 110.0, 146.83, 110.0, 164.81, 146.83];
+        let step = 0;
+        const tick = () => {
+          if (!ambRef.alive || !this.ready) return;
+          const f = ostinato[step % ostinato.length];
+          this.tone({ freq: f, type: 'sawtooth', dur: beat * 0.44, gain: isTension ? 0.14 : 0.1, attack: 0.006, cutoff: isTension ? 1250 : 880, when: 0, target: bus, wet: 0.16 });
+          if (step % 4 === 0) this.thump(0, isTension ? 0.24 : 0.17, 62, bus);
+          if (step % 2 === 1) this.rimClick(0, isTension ? 0.042 : 0.028, step % 8 === 7 ? 1560 : 1220, bus);
+          step++;
+        };
+        tick();
+        const id = setInterval(tick, stepMs);
+        fallbackIntervals.push(id);
+        intervals.push(id);
+      };
+
+      const existing = this._buffers.get('highStakesLoop');
+      if (existing) {
+        this.amb = ambRef;
+        startHighStakesBuffer(existing);
+        return;
+      }
+      startFallbackPulse();
+      this.amb = ambRef;
+      this._loadSample('highStakesLoop').then((buf) => {
+        if (buf) startHighStakesBuffer(buf);
+      });
+      return;
     } else if (name === 'result') {
       // Single-game celebratory scoreboard glow (108 BPM): bright Cmaj9 → Fmaj9 → G13 → Cadd9.
       const beat = 60 / 108;
@@ -1254,29 +1369,45 @@ export class TvSound {
     this.noise({ dur: 0.035, gain: 0.14, type: 'bandpass', freq: 1750, q: 3.2, when: t + 0.02, attack: 0.001, wet: 0.18 });
   }
 
-  /** Russian Roulette: chilling metallic firing-pin dry snap → relieved major-7th harmonic bloom! */
-  playDryClick() {
+  /** Russian Roulette: real mechanical revolver hammer cock before pulling the trigger. */
+  playRevolverCock() {
     if (!this.ready) return;
-    // Razor-sharp cold steel hammer snap
-    this.noise({ dur: 0.016, gain: 0.22, type: 'bandpass', freq: 3600, q: 3.8, attack: 0.001, wet: 0.18 });
-    this.tone({ freq: 1480, endFreq: 520, type: 'triangle', dur: 0.032, gain: 0.15, attack: 0.001, cutoff: 4200, wet: 0.14 });
-    this.tone({ freq: 240, endFreq: 110, type: 'sine', dur: 0.04, gain: 0.14, attack: 0.001, wet: 0.08 });
-    // 145ms breathless pause → warm relieved exhale + bright safe chime!
-    this.marimba(587.33, 0.15, 0.38, 0.11);
-    this.fmBell(880.0, 0.21, 0.95, 0.095, { ratio: 2.0, modIndex: 1.5 });
-    this.fmBell(1174.66, 0.28, 1.0, 0.068, { ratio: 2.0, modIndex: 1.3 });
+    if (this._playSample('revolverCock', { gain: 0.92, offset: 0.05, wet: 0.14 })) return;
+    // Procedural fallback if sample hasn't decoded yet
+    this.noise({ dur: 0.02, gain: 0.16, type: 'bandpass', freq: 2900, q: 3.4, when: 0, attack: 0.001, wet: 0.14 });
+    this.noise({ dur: 0.025, gain: 0.2, type: 'bandpass', freq: 2100, q: 3.0, when: 0.16, attack: 0.001, wet: 0.16 });
   }
 
-  /** Russian Roulette: cinematic revolver gunshot crack + concussion + room slap + brass casing clink. */
+  /** Russian Roulette: authentic revolver dry-fire hammer click → relieved safe bloom! */
+  playDryClick() {
+    if (!this.ready) return;
+    const played = this._playSample('revolverClick', { gain: 1.12, offset: 0, wet: 0.16 });
+    if (!played) {
+      // Procedural fallback if sample hasn't decoded yet
+      this.noise({ dur: 0.016, gain: 0.22, type: 'bandpass', freq: 3600, q: 3.8, attack: 0.001, wet: 0.18 });
+      this.tone({ freq: 1480, endFreq: 520, type: 'triangle', dur: 0.032, gain: 0.15, attack: 0.001, cutoff: 4200, wet: 0.14 });
+      this.tone({ freq: 240, endFreq: 110, type: 'sine', dur: 0.04, gain: 0.14, attack: 0.001, wet: 0.08 });
+    }
+    // 260ms breathless pause after the metallic click → warm relieved safe chime!
+    this.marimba(587.33, 0.26, 0.38, 0.1);
+    this.fmBell(880.0, 0.32, 0.95, 0.085, { ratio: 2.0, modIndex: 1.5 });
+    this.fmBell(1174.66, 0.39, 1.0, 0.06, { ratio: 2.0, modIndex: 1.3 });
+  }
+
+  /** Russian Roulette: authentic .357 Magnum revolver gunshot crack + room tail + sub impact. */
   playGunshot() {
     if (!this.ready) return;
-    // Muzzle crack blast (broadband transient sweeping down into room boom)
+    const played = this._playSample('revolverShot', { gain: 1.18, offset: 0.038, wet: 0.22 });
+    if (played) {
+      // Add subtle studio sub-bass weight beneath the real revolver recording
+      this.thump(0, 0.42, 112);
+      return;
+    }
+    // Procedural fallback if sample hasn't decoded yet
     this.noise({ dur: 0.045, gain: 0.44, type: 'highpass', freq: 950, q: 0.7, attack: 0.001, wet: 0.32 });
     this.noise({ dur: 0.36, gain: 0.36, type: 'bandpass', freq: 1500, endFreq: 210, q: 0.65, attack: 0.001, wet: 0.48 });
-    // Visceral chest-punch sub concussion
     this.thump(0, 0.76, 145);
     this.tone({ freq: 120, endFreq: 28, type: 'sine', dur: 0.62, gain: 0.45, attack: 0.002, wet: 0.25 });
-    // Subtle metallic shell casing ring on the studio floor
     this.fmBell(3850, 0.42, 0.22, 0.025, { ratio: 2.76, modIndex: 2.4, wet: 0.25 });
     this.fmBell(4120, 0.52, 0.16, 0.018, { ratio: 2.76, modIndex: 2.2, wet: 0.2 });
   }

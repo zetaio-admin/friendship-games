@@ -411,12 +411,12 @@ function renderSecretNotebook(you) {
       let badge = 'SECRET';
       let cls = '';
       if (entry.kind === 'peek') {
-        badge = 'PEEK';
+        badge = entry.visibility === 'open' ? 'OPEN PEEK' : 'SECRET PEEK';
         cls = (entry.results || []).some((r) => r.state === 'live') ? 'is-live' : 'is-blank';
       } else if (entry.kind === 'rotate') {
         badge = 'SPIN';
       } else if (entry.kind === 'move_bullet') {
-        badge = 'SHIFT';
+        badge = entry.visibility === 'open' ? 'OPEN SHIFT' : 'SECRET SHIFT';
         cls = entry.moved ? 'is-gold' : '';
       } else if (entry.kind === 'purchase') {
         badge = '+SECRET';
@@ -431,12 +431,12 @@ function renderSecretNotebook(you) {
 
   return `<section class="rr-notebook ${notebookShielded ? 'is-shielded' : ''}">
     <button type="button" class="rr-notebook-head" id="rr-notebook-shield" aria-pressed="${notebookShielded ? 'true' : 'false'}">
-      <span class="eyebrow">PRIVATE SECRET NOTEBOOK · ONLY ON YOUR PHONE</span>
+      <span class="eyebrow">YOUR PRIVATE INTEL · ONLY ON YOUR PHONE</span>
       <span class="rr-shutter-tag">${notebookShielded ? 'TAP TO SHOW' : 'TAP TO HIDE'}</span>
     </button>
     ${
       notebookShielded
-        ? `<div class="rr-notebook-masked">Secret notes shielded from nearby eyes. Tap to view.</div>`
+        ? `<div class="rr-notebook-masked">Private intel shielded from nearby eyes. Tap to view.</div>`
         : `<ul class="rr-note-list">${items}</ul>`
     }
   </section>`;
@@ -485,7 +485,7 @@ function renderYourTurn(you) {
     actionBody = `<div class="rr-act-panel">
       <p class="rr-act-prompt">
         Select <b>${peekCount} chamber${peekCount === 1 ? '' : 's'}</b> to inspect
-        (${isOpen ? 'revealed publicly on TV' : 'shown ONLY in your private notebook'}).
+        (${isOpen ? 'TV announces which chambers you checked; ONLY you see the answer' : 'completely hidden — ONLY you know what you checked and saw'}).
       </p>
       ${renderChamberGrid(cyl, { mode: 'peek' })}
       <button type="button" class="rr-exec-btn ${isOpen ? 'is-open' : 'is-secret'}" id="rr-submit-peek" ${ready ? '' : 'disabled'}>
@@ -523,7 +523,7 @@ function renderYourTurn(you) {
     actionBody = `<div class="rr-act-panel">
       <p class="rr-act-prompt">
         Pick a chamber, then try to slide <b>1 live bullet</b> left or right
-        (${isOpen ? 'announced publicly' : 'updated silently &amp; logged privately'}).
+        (${isOpen ? 'TV announces the chambers; ONLY you see if a bullet moved' : 'updated silently &amp; logged privately'}).
       </p>
       ${renderChamberGrid(cyl, { mode: 'move_bullet' })}
       <div class="rr-dir-row">
@@ -821,18 +821,16 @@ async function dispatchAction(action, { sound = 'playSelect', haptic = 14 } = {}
   if (action.type === 'peek') {
     selectedPeekChambers = [];
     sfx('playReveal');
-    if (action.visibility === 'secret') {
-      const txt = (res.results || []).map((r) => `${r.label}: ${r.state.toUpperCase()}`).join(' · ');
-      ctx?.toast?.(`Secret Peek — ${txt}`, 'info');
-    }
+    const txt = (res.results || []).map((r) => `${r.label}: ${r.state.toUpperCase()}`).join(' · ');
+    const prefix = action.visibility === 'secret' ? 'Secret Peek' : 'Open Peek (only you see this)';
+    ctx?.toast?.(`${prefix} — ${txt}`, 'info');
   } else if (action.type === 'move_bullet') {
     selectedMoveChamber = null;
-    if (action.visibility === 'secret') {
-      ctx?.toast?.(
-        res.moved ? `Secretly moved bullet ${res.fromLabel} → ${res.toLabel}` : `No bullet moved (${res.fromLabel} → ${res.toLabel})`,
-        'info',
-      );
-    }
+    const prefix = action.visibility === 'secret' ? 'Secretly' : 'Openly';
+    ctx?.toast?.(
+      res.moved ? `${prefix} moved bullet ${res.fromLabel} → ${res.toLabel}` : `${prefix} tried ${res.fromLabel} → ${res.toLabel} (no bullet moved)`,
+      'info',
+    );
   } else if (action.type === 'buy_extra_secret') {
     selectedVis = 'secret';
     ctx?.toast?.('Silently added +1 Secret move (2 pts deducted at game end).', 'info');
