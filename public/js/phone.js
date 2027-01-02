@@ -148,17 +148,22 @@ function soundToggleHTML() {
 // Toast
 // ---------------------------------------------------------------------------
 
-function toast(message, kind = 'info') {
+function toast(message, kind = 'info', durationMs = 5500) {
   if (!message) return;
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.textContent = message;
   toastRoot.appendChild(el);
   requestAnimationFrame(() => el.classList.add('show'));
-  setTimeout(() => {
+  let closed = false;
+  const dismiss = () => {
+    if (closed) return;
+    closed = true;
     el.classList.remove('show');
     setTimeout(() => el.remove(), 320);
-  }, 3400);
+  };
+  el.addEventListener('click', dismiss);
+  setTimeout(dismiss, Math.max(3000, Number(durationMs) || 5500));
 }
 
 // ---------------------------------------------------------------------------

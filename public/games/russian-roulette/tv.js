@@ -761,19 +761,39 @@ async function handleEvent(ev) {
       }),
       { tone: 'spot' },
     );
-    await wait(1900);
+    await wait(4200);
     return;
   }
   if (ev.type === 'open_rotate') {
     sound?.playCylinderSpin?.();
     renderDashboard();
-    await wait(700);
+    const dirLabel = ev.direction === 'cw' ? 'CLOCKWISE ↻' : 'ANTICLOCKWISE ↺';
+    showReveal(
+      bigReveal({
+        tone: 'spot',
+        kicker: `OPEN ROTATE · #${ev.actorNumber} ${ev.actorName}`,
+        title: `ROTATED 1 STEP ${dirLabel}`,
+        sub: 'Cylinder alignment shifted publicly around the table.',
+      }),
+      { tone: 'spot' },
+    );
+    await wait(3800);
     return;
   }
   if (ev.type === 'open_move_bullet') {
     sound?.playGunPass?.();
     renderDashboard();
-    await wait(700);
+    showReveal(
+      bigReveal({
+        tone: 'spot',
+        kicker: `OPEN BULLET SHIFT · #${ev.actorNumber} ${ev.actorName}`,
+        title: `SHIFTED CHAMBER ${ev.fromLabel} → ${ev.toLabel}`,
+        sub: `Only #${ev.actorNumber} ${ev.actorName} sees whether a bullet moved on their phone.`,
+        foot: 'Chamber state stays hidden on TV — talk it out!',
+      }),
+      { tone: 'spot' },
+    );
+    await wait(4400);
     return;
   }
   if (ev.type === 'open_peek') {
@@ -789,18 +809,37 @@ async function handleEvent(ev) {
       }),
       { tone: 'sky' },
     );
-    await wait(1700);
+    await wait(4600);
     return;
   }
   if (ev.type === 'extra_open_bought') {
     sound?.playSelect?.();
     renderDashboard();
+    showReveal(
+      bigReveal({
+        tone: 'spot',
+        kicker: `EXTRA MOVE · #${ev.actorNumber} ${ev.actorName}`,
+        title: 'BOUGHT +1 OPEN MOVE',
+        sub: `Costs ${ev.cost ?? 1} game point (deducted at game end).`,
+      }),
+      { tone: 'spot' },
+    );
+    await wait(3400);
     return;
   }
   if (ev.type === 'secret_move') {
-    sound?.playSelect?.();
+    sound?.playWhisperPing?.();
     renderDashboard();
-    await wait(450);
+    showReveal(
+      bigReveal({
+        tone: 'sky',
+        kicker: `SECRET MOVE · #${ev.actorNumber} ${ev.actorName}`,
+        title: 'MADE A SECRET MOVE',
+        sub: 'Peek, rotate, or bullet shift — hidden from the entire table.',
+      }),
+      { tone: 'sky' },
+    );
+    await wait(3200);
     return;
   }
   if (ev.type === 'firing_started') {
@@ -817,7 +856,7 @@ async function handleEvent(ev) {
       }),
       { tone: 'flame' },
     );
-    await wait(2200);
+    await wait(4200);
     return;
   }
   if (ev.type === 'firing_aim') {

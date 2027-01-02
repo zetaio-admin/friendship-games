@@ -831,20 +831,21 @@ async function dispatchAction(action, { sound = 'playSelect', haptic = 14 } = {}
     sfx('playReveal');
     const txt = (res.results || []).map((r) => `${r.label}: ${r.state.toUpperCase()}`).join(' · ');
     const prefix = action.visibility === 'secret' ? 'Secret Peek' : 'Open Peek (only you see this)';
-    ctx?.toast?.(`${prefix} — ${txt}`, 'info');
+    ctx?.toast?.(`${prefix} — ${txt}`, 'info', 6500);
   } else if (action.type === 'move_bullet') {
     selectedMoveChamber = null;
     const prefix = action.visibility === 'secret' ? 'Secretly' : 'Openly';
     ctx?.toast?.(
       res.moved ? `${prefix} moved bullet ${res.fromLabel} → ${res.toLabel}` : `${prefix} tried ${res.fromLabel} → ${res.toLabel} (no bullet moved)`,
       'info',
+      6500,
     );
   } else if (action.type === 'buy_extra_secret') {
     selectedVis = 'secret';
-    ctx?.toast?.('Silently added +1 Secret move (2 pts deducted at game end).', 'info');
+    ctx?.toast?.('Silently added +1 Secret move (2 pts deducted at game end).', 'info', 5500);
   } else if (action.type === 'buy_extra_open') {
     selectedVis = 'open';
-    ctx?.toast?.('Added +1 Open move (1 pt deducted at game end).', 'info');
+    ctx?.toast?.('Added +1 Open move (1 pt deducted at game end).', 'info', 5500);
   }
   if (root && view) {
     syncDefaultsForTurn(view);
