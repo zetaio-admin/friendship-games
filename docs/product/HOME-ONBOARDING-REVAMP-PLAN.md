@@ -1,114 +1,55 @@
-# Whisoo Homepage + Onboarding Rebuild: Plan v2
+# Whisoo Homepage + Onboarding Rebuild: Plan v3 (Final Approved)
 
-**Branch:** `feat/home-onboarding-revamp`, from `main` at `e871fb9`. No tag numbers while we work on it.
-**Workflow** (checked in `deploy/hetzner/deploy-staging.sh` + `whisoo-ctl.sh`):
-- While iterating: `sudo whisoo staging deploy --branch feat/home-onboarding-revamp`
-- **Accept:** merge to `main` → tag `0.0.3.<hash>` → `sudo whisoo deploy 0.0.3.<hash>`
-- **Abandon:** delete the branch → `sudo whisoo staging deploy 0.0.2.4ea0bf9` (or `sudo whisoo staging rollback`)
-
-The v1 sections that aren't mentioned below still apply. The competitor checks, the rejected "nobody eliminated" line and the logged parallel-heats work are all unchanged.
+**Branch:** `feat/home-onboarding-revamp` (cut from `main` at `e871fb9`, no tag numbers until merge)
+**Workflow** (`deploy/hetzner/deploy-staging.sh` + `whisoo-ctl.sh`):
+- Iterate on staging: `sudo whisoo staging deploy --branch feat/home-onboarding-revamp`
+- Accept: merge to `main` → tag `0.0.3.<hash>` → `sudo whisoo deploy 0.0.3.<hash>`
+- Abandon: delete branch → `sudo whisoo staging deploy 0.0.2.4ea0bf9` (or `sudo whisoo staging rollback`)
 
 ---
 
-## What your answers locked in
+## Locked Product & Pricing Decisions
 
-| # | Decision | What I'll build |
-|---|---|---|
-| 1 | Hero primary CTA = **Play a round now** | The demo opens full screen on mobile and inline on desktop. **Closing the demo** (or finishing it) shows a "Host for Free" layer: result, one line about the room, **Start my free trial** (email sheet), and "Not now" |
-| 2 | **Emailing the link stays the way in** (a real, verified email = a real lead) | Step 2 becomes **"Check your inbox"** with a **smart Open Inbox button** picked from the email domain: Gmail, Outlook/Hotmail/Live, Yahoo, iCloud, Proton, or a generic fallback that opens the `mailto:` app on mobile. The current **dead-end "Open Host Dashboard" button is removed**. Resend link and change email stay. The key is **never shown on screen**. If Resend fails we still revoke the key, same as today |
-| 3 | $29 Host Year Pass OK (price subject to review) + keep corporate plans with yearly prices + trial rethink | See sections A and B |
-| 4 | Branch and tag flow | Natural branch name, staging first, tag only on merge |
+### 1. Trial v2 — 14-Day Full-Table Trial → Free 4-Player Ongoing Tier
+- **Days 1–14:** Full access to every live game, up to **12 players**, unlimited test/play rooms (**1 active room at a time**), 12-hour room windows. No card, no subscription.
+- **After Day 14:** Same host key automatically steps down to **free hosting for up to 4 players** (1 active room at a time, 12-hour room windows). Never hits a 403 wall; naturally prompts upgrade when a 5th guest joins or when selecting 7+/8+ games (`The Virus Game`, `Gem Black Market`).
+- **Copy rule:** Worded cleanly without *"forever"* (e.g., *"Try everything free for 14 days (up to 12 players). After that, keep hosting free for up to 4 players."*).
+- **Concurrency security guard (`src/server.js`):** Enforce **1 active live room at a time per reusable key** (admin/marketplace reviewer test keys exempt or capped higher so Google Meet/Zoom reviewers are never blocked).
+- **Backward compatibility:** Existing single-use Free 1st Night keys, legacy paid keys (`night`, `bundle`, `party`, `team`, `venue`), and pending Google Meet (`13174449196`) / Zoom marketplace reviewer keys remain 100% untouched and protected by regression tests.
 
----
+### 2. Dedicated `/pricing` Page (Zero Pricing Table on `/`)
+- **Landing page (`/`):** 100% focused on **playing Remove One vs. 2 bots** and **signing up for Host for Free**. No pricing cards on `/` — only a clean `Pricing` nav/dock link and a quiet reassurance line (*"Start free, no card, no subscription. Friends always play free. See passes →"*).
+- **Legacy links preserved:** `/#pricing`, `/?plan=team#pricing`, and `/?kit=1` auto-redirect cleanly to `/pricing` preserving query params & UTMs. `#kit-modal` (Team Host Kit) lives on `/pricing`. All 17 SEO pages, `llms.txt`, `sitemap.xml`, email templates, `host.js`, and tests updated to `/pricing`.
+- **Tab 1 — Home & Parties (3 cards; `$5.99` Night & `$15.99` 5-Night Bundle removed from UI, kept as legacy SKUs in `src/billing.js` webhook parser only):**
+  1. **Free Trial — `$0`:** 14 days up to 12 players (all games, unlimited test/play rooms, 1 active at a time), then keep hosting free for up to 4 players.
+  2. **Host Year Pass — `$29`** *(Featured)*: One-time payment, **no auto-renew** · unlimited nights for 365 days · up to 12 players · 12-hour rooms · 1 active room at a time.
+  3. **Big Party Pass — `$19.99`:** One-time · 1 night · up to 40 players (Tournament Batches) · 24-hour room · valid 180 days.
+- **Tab 2 — Teams & Venues (3 clean cards):**
+  1. **Team & Offsite Pass — `$69`:** 1 commercial event · up to 40 players · 24h · PDF receipt + Run-of-Show.
+  2. **Venue & Campus Season — `$99`:** 90 days · unlimited 40-player nights · 24h · reusable commercial license.
+  3. **Annual Team & Venue Pass — `$299`** *(Featured)*: 365 days · unlimited 40-player events · 24h · reusable commercial license + PDF receipt + Run-of-Show + printable QR kit.
 
-## A. The trial: what I recommend
+### 3. Hero, Demo & Email Onboarding Flow
+- **Primary Hero CTA:** **`Play a round now`** → launches a real 3-round **Remove One vs. 2 bots** game running on the live browser-safe `public/games/remove-one/engine.js` + `bot.js`.
+  - Mobile: full-screen native-app-feel experience (bottom dock hides during gameplay).
+  - Desktop: inline TV + phone stage in hero.
+  - Finish (or close after ≥1 round): shows the **"Host for Free"** bridge layer inside the demo (`Start my 14-day free trial` + `Play again`). Immediate `✕` (0 moves) closes cleanly without an intrusive popup and shifts the mobile dock pill to `Host Free`.
+- **Email-verified Free Trial Link:** Key is emailed (never shown on screen). Step 2 removes the dead-end "Open Host Dashboard" button and shows **"Check your inbox"** + a **smart Open Inbox button** for major webmail providers (Gmail pre-filtered `from:whisoo`, Outlook, Yahoo, iCloud, Proton) + iOS Apple Mail (`message://`, never `mailto:`), plus `Resend link` and `Change email`.
+- **Email-Code Host Sign-In (OTP Wallet) on `/host`:** Enter email → 6-digit one-time code (10 min expiry, rate-limited, 5-attempt lockout, zero email enumeration, canonical email match, counts against transactional Resend bucket) → list of active passes with 1-tap launch. Pasting a UUID still works.
 
-I weighed 4 options. The deciding fact: **Whisoo is bought for an occasion, not used daily.** Most hosts play once every few weeks.
-
-| Option | Good | Bad | Verdict |
-|---|---|---|---|
-| **Free month** (time-based) | Great for corporate evaluators | A monthly host gets their one night free and then has no reason to pay. Trial emails would have to stretch over 30 days | ❌ Time isn't the value axis |
-| **Free selected games** (forever) | Builds habit, competitors do this | If the free games are the good ones, nobody pays. If they're weak, first impressions suffer. Needs game gating in host, TV and engine code. Shows only part of "one scoreboard all night" | ❌ Weakens the "full show" promise, and it's the biggest build |
-| **Free by player count** (e.g. free forever for 4 or fewer) | Natural, because people count *is* our value axis (12 → 40) | Free for couples and small groups forever cannibalizes the Game Night Pass. A forever-free key breaks the current trial lifecycle emails | ⏸ **Later A/B experiment**, not now |
-| **Free by number of rooms, short window** ✅ | Fixes a **real blocker we have today**: the current free key is single-use, so a host who opens a **test room** alone before the party **burns their free night**. Runs on the existing reusable-key engine. No new gating code | Needs small lead-tracking changes (below) | ✅ **Recommended** |
-
-### Recommended: "Free Trial: try everything for 14 days"
-- **Every game · up to 12 players** (same as Game Night, so the trial is the real product) · **up to 3 rooms** · 12-hour rooms · valid 14 days · no card.
-- Engine: **the same host-key engine**. The new trial key is `reusable: true, maxUses: 3, maxPlayers: 12, sessionHours: 12, tier: 'trial'`. The `/host/create` checks for reusable keys and `maxUses` already exist at `server.js:3394–3409`.
-- Upgrade triggers: a 4th room, the 14-day expiry, or 13+ guests → Game Night / Year Pass / Big Party.
-- Headline: *"Try everything free for 14 days. Test it alone, then host the real night."*
-- The podium guest loop (`podium_guest`) gives out the same trial.
-
-### The host key itself: keep it, add an email-code wallet
-The long UUID isn't a blocker **for the first night**, because it travels inside the emailed 1-click link. It **becomes** one with the **Year Pass** and corporate yearly plans: a long-lived reusable key gets used on many devices (TV laptop, office PC, a new phone).
-- **Add "Host sign-in with email code"** on `/host`: enter email → 6-digit one-time code (10 minutes, rate-limited, counts toward the transactional Resend reserve) → list of **your valid passes**, with tap-to-host. It looks up keys by the `buyerEmail` they already store.
-- No accounts and no passwords. Pasting a UUID still works. Nothing existing breaks.
-
----
-
-## B. Pricing layout (everything stays one-time, nothing auto-renews)
-
-**Home & Parties tab**
-
-| Plan | Price | Status |
-|---|---|---|
-| Free Trial | $0 · 14 days · 3 rooms · 12 players | **Replaces** the Free 1st Night on the page |
-| Game Night Pass | $5.99 · 12 players · 12h | Keep |
-| **Host Year Pass** | **$29** · reusable · unlimited nights · 12 players · 365 days | **New** |
-| Big Party Pass | $19.99 · 40 players · 24h | Keep |
-| 5-Night Bundle | $15.99 | Hidden from the page, still sellable (old links, gifts) |
-
-**Teams & Venues tab** (prices are a proposal for your review)
-
-| Plan | Price | Status |
-|---|---|---|
-| Team Event Pass | $69 · 1 event · 40 players · 24h · PDF receipt + run-of-show | Keep (renamed from "Team & Offsite Pass" on the page only; the SKU `team` is unchanged) |
-| **Team Year Pass** | **$299** · reusable · unlimited events · 40 players · 24h rooms · 365 days · PDF receipt + run-of-show | **New.** Priced at about 4 events, against vendors charging $1,000+ per session |
-| Venue & Campus Season | $99 · 90 days | Keep |
-| **Venue & Campus Year** | **$299** · 365 days | **New.** Same engine as the Season pass, longer validity |
-
-**Needs from you later:** create 3 Gumroad products (Host Year, Team Year, Venue Year) and send me the permalinks. Until then those cards show "Coming soon" on staging. Terms and refund copy go to the CLO for a redline.
+### 4. Mobile App-Shell Experience (`< 768px`)
+- One unified frosted-glass floating bottom dock (`Home · Games · Pricing` + integrated Studio Brass `Play` / `Host Free` pill), respecting `env(safe-area-inset-*)` and `100dvh`. Hidden during full-screen demo play.
+- Swipe-to-dismiss bottom sheets (`--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`) for Game Flashcards, Free Trial signup, and Pass details, with pointer-drag tracking, `:active { transform: scale(0.97) }`, `@media (hover: hover)`, and `prefers-reduced-motion`.
+- Swipeable scroll-snap game & lineup cards + **"How many are coming?"** interactive lineup picker (`2–5` / `6–12` / `13–40`) hydrated from `/api/games`.
+- Remove One and Time Auction headlined first; every game card displays truthful **players · minutes · energy · best for** labels.
 
 ---
 
-## C. Backward compatibility and downstream changes
+## Build Sequence & Approval Gates
 
-**Rule: the key engine and all existing key records stay exactly as they are.** Old keys keep their own `reusable`, `maxUses`, `maxPlayers`, `sessionHours` and `expiresAt`, so they behave exactly as before.
-
-| Existing thing | What happens |
-|---|---|
-| Already-issued Free 1st Night keys (single-use, 10 players) | Work as issued. Their lifecycle emails still make sense |
-| Paid keys (night, bundle, party, team, venue) | Untouched |
-| **Marketplace reviewer keys** (Google Meet `13174449196`, Zoom: reusable 90-day test host key) | Untouched, with a **regression test** that locks their behaviour. Embed auth (`/api/embed/*`) isn't modified |
-| `tier: 'trial'`, `leadType: 'trial'`, `podium_guest` | Kept as they are, so admin filters, campaigns segments and the host.js trial cap keep working |
-
-| Downstream piece | Change |
-|---|---|
-| `src/leads.js` `TRIAL_PLAN` | Add `reusable: true, maxUses: 3`, `maxPlayers: 12`. Versioned as `trialVersion: 2` on new keys and leads |
-| `src/server.js` trial claim + `/host/create` lead link | A lead can now have **several sessions**: keep `sessionId` (first), add `sessionIds[]`, look up by `keyId` (`findLeadByKeyId` already exists) |
-| `src/email-templates.js` | Trial email + Day-1 / mid / expiry / follow-up / Day-14 copy: "free night" becomes "14-day trial, 3 rooms" **only for v2 leads**. v1 leads keep their current copy. Add the OTP code email |
-| Lifecycle sweep (`server.js` ~488–620) | Still paused by default (`EMAIL_CAMPAIGNS_ENABLED=false`). Only the copy is version-aware |
-| `public/js/admin.js` | Keys list shows trial version + rooms used (x/3). Leads show rooms hosted. New plans appear in the pricing/keys views |
-| `public/js/host.js` | Trial banner: "Room 1 of 3 · 12 players · ends in X days". Email-code sign-in + passes list |
-| `src/billing.js` | 3 new plans (Host Year, Team Year, Venue Year) + webhook mapping; `bundle` flagged `hiddenOnPage` |
-| Marketing, SEO pages, `llms.txt`, FAQ JSON-LD, terms and privacy | Trial wording updated via `npm run seo:gen`. The CLO reviews terms |
-| Tests | Old-key regression suite + new trial, OTP and plan tests. Full `npm test` + `security:scan` must pass |
-
----
-
-## D. Build order on `feat/home-onboarding-revamp`
-
-| # | Step | Gate |
-|---|---|---|
-| 0 | Cut the branch, commit the competitor docs + this plan (`docs/product/`), local free-pass funnel check | — |
-| 1 | **Remove One vs 2 bots demo** (real engine + bot modules) + "Host for Free" layer when it closes | — |
-| 2 | **Isolated preview** of the new homepage: mobile app shell, desktop, light mode, demo, trial sheet with the smart inbox button, new pricing tabs. Playwright screenshots | **Your approval** |
-| 3 | Trial v2 (server, emails, host banner, admin) + backward-compat tests | — |
-| 4 | Email-code host sign-in + passes wallet | — |
-| 5 | New plans in `billing.js` + pricing UI (Gumroad links when you have them) | Gumroad permalinks |
-| 6 | Move the preview into live `marketing.*`, lineup SEO pages, analytics events, QA | — |
-| 7 | Deploy the branch to staging for you to review, keep iterating → accept (merge, tag `0.0.3.<hash>`, prod) or abandon | **Your sign-off** |
-
-## Still open (confirm or adjust)
-1. **Trial = 14 days · 3 rooms · 12 players** (recommended), or a different number of rooms, days or players?
-2. **Corporate yearly:** Team Year **$299** and Venue & Campus Year **$299**, or other prices?
+1. **Step 1:** Update plan doc *(done)*.
+2. **Step 2:** Build browser-native `public/js/demo/remove-one-demo.js` (real `engine.js` + `bot.js`) + unit tests.
+3. **Step 3 (GATE):** Build isolated preview (`/preview/home-0.0.3` and `/preview/pricing-0.0.3`, `noindex`), capture real Playwright screenshots (iPhone 390, Android 412, Desktop 1440, Light Mode, Full-Screen Mobile Demo, Pricing Tabs) and **pause for founder approval** before overwriting live `public/marketing.*`.
+4. **Step 4:** Implement Trial v2 (`src/leads.js`, `src/server.js`, `src/email-templates.js`, `src/campaigns.js`, `public/js/host.js`, `public/js/admin.js`), reusable-key concurrency guard, OTP Host Wallet, and new `billing.js` plans (`year`, `org_year`) + regression tests.
+5. **Step 5:** Promote approved preview into live `public/marketing.*` + `public/pricing.html`, update SEO generator + 3 new lineup pages (`/lineups/8-players`, `/12-players`, `/20-plus-players`), update analytics events + Terms redline.
+6. **Step 6:** Full `npm test`, `npm run security:scan`, and Playwright QA; push branch for staging deploy.

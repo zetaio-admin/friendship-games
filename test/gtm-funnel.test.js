@@ -96,15 +96,17 @@ test('5-tier pricing catalog exposes exact prices/specs and reusable 90-day Venu
     CHECKOUT_URL_TEAM: 'https://whisoo.gumroad.com/l/team',
     CHECKOUT_URL_VENUE: 'https://whisoo.gumroad.com/l/venue',
   });
-  assert.equal(plans.length, 5);
+  assert.equal(plans.length, 7);
   assert.deepEqual(
     plans.map((p) => [p.id, p.priceCents, p.maxPlayers, p.keyValidDays, !!p.reusable]),
     [
       ['night', 599, 12, 180, false],
       ['bundle', 1599, 12, 365, false],
+      ['year', 2900, 12, 365, true],
       ['party', 1999, 40, 180, false],
       ['team', 6900, 40, 365, false],
       ['venue', 9900, 40, 90, true],
+      ['org_year', 29900, 40, 365, true],
     ],
   );
 
@@ -145,7 +147,17 @@ test('5-tier pricing catalog exposes exact prices/specs and reusable 90-day Venu
     assert.equal(n1.status, 200);
     assert.equal(n1.json.session.maxPlayers, 40);
 
-    // Night 2 (new browser/cookie): Same reusable key opens room #2 cleanly!
+    // Concurrent room while Night 1 is still active is blocked (1 active room per reusable pass)
+    const conc = await req(env.url, '/api/host/create', {
+      body: { creationKey: venueKeyId, hostName: 'Venue Host 2', sessionName: 'Overlap' },
+    });
+    assert.equal(conc.status, 409);
+
+    // Close Night 1 -> Night 2 (new browser/cookie) opens room #2 cleanly!
+    const s1 = await env.srv.data.getSession(n1.json.session.id);
+    s1.closedAt = Date.now();
+    await env.srv.data.saveSession(s1);
+
     const n2 = await req(env.url, '/api/host/create', {
       body: { creationKey: venueKeyId, hostName: 'Venue Host 2', sessionName: 'Friday Mixer' },
     });
@@ -497,7 +509,7 @@ test('P1 capture surfaces (team kit, later_host without burning key, remote_wait
     assert.equal(ext.status, 200);
     assert.ok(ext.json.expiresAt >= oldExp + 6.9 * 86400000);
     const updatedKey = await env.srv.data.getKey(activatedLead.keyId);
-    assert.equal(updatedKey.expiresAt, ext.json.expiresAt);
+    assert.equal(updatedKey.trialEndsAt || updatedKey.expiresAt, ext.json.expiresAt);
 
     const vip = await req(env.url, '/api/admin/action', {
       cookie: adm.cookie,

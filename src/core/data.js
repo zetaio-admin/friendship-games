@@ -18,6 +18,7 @@ export const K = {
   campaign: (id) => `dp:campaign:${id}`,
   emailBudget: (day) => `dp:emailbudget:${day}`,
   rateLimit: (bucket) => `dp:rl:${bucket}`,
+  hostOtp: (canon) => `dp:hostotp:${canon}`,
   funnel: 'dp:funnel',
   adminSess: (token) => `dp:adminsession:${token}`,
   room: (code) => `dp:room:${code}`,
@@ -260,6 +261,10 @@ export class Data {
     expiresAt = null,
     reusable = false,
     maxUses = null,
+    maxConcurrentSessions = null,
+    trialVersion = null,
+    trialEndsAt = null,
+    postTrialMaxPlayers = null,
     orderId = null,
     buyerEmail = null,
   } = {}) {
@@ -267,6 +272,16 @@ export class Data {
     const parsedHours = Number.isFinite(Number(sessionHours)) && Number(sessionHours) > 0 ? Number(sessionHours) : null;
     const parsedExp = Number.isFinite(Number(expiresAt)) && Number(expiresAt) > 0 ? Math.trunc(Number(expiresAt)) : null;
     const parsedMaxUses = Number.isFinite(Number(maxUses)) && Number(maxUses) > 0 ? Math.trunc(Number(maxUses)) : null;
+    const parsedMaxConc =
+      Number.isFinite(Number(maxConcurrentSessions)) && Number(maxConcurrentSessions) > 0
+        ? Math.trunc(Number(maxConcurrentSessions))
+        : null;
+    const parsedTrialVer = Number.isFinite(Number(trialVersion)) && Number(trialVersion) > 0 ? Math.trunc(Number(trialVersion)) : null;
+    const parsedTrialEnds = Number.isFinite(Number(trialEndsAt)) && Number(trialEndsAt) > 0 ? Math.trunc(Number(trialEndsAt)) : null;
+    const parsedPostMax =
+      Number.isFinite(Number(postTrialMaxPlayers)) && Number(postTrialMaxPlayers) > 0
+        ? Math.trunc(Number(postTrialMaxPlayers))
+        : null;
     const key = {
       id: crypto.randomUUID(),
       label: String(label || '').slice(0, 60),
@@ -276,6 +291,10 @@ export class Data {
       expiresAt: parsedExp,
       reusable: !!reusable,
       maxUses: parsedMaxUses,
+      maxConcurrentSessions: parsedMaxConc,
+      trialVersion: parsedTrialVer,
+      trialEndsAt: parsedTrialEnds,
+      postTrialMaxPlayers: parsedPostMax,
       useCount: 0,
       lastUsedAt: null,
       sessionIds: [],
@@ -365,6 +384,49 @@ export class Data {
     return entries.map((e) => e.value).sort((a, b) => b.createdAt - a.createdAt);
   }
 
+  async listActiveSessionsForKey(keyId, now = Date.now()) {
+    const clean = String(keyId || '').trim().toLowerCase();
+    if (!clean) return [];
+    const sessions = await this.listSessions();
+    return sessions.filter((s) => {
+      if (!s || String(s.creationKeyId || '').toLowerCase() !== clean) return false;
+      if (s.endedAt || s.closedAt) return false;
+      if (s.expiresAt && now >= s.expiresAt) return false;
+      return true;
+    });
+  }
+
+  async findKeysByCanonicalEmail(canonicalEmail, normalizeEmailFn) {
+    const target = String(canonicalEmail || '').trim().toLowerCase();
+    if (!target) return [];
+    const all = await this.listKeys();
+    return all.filter((k) => {
+      if (!k || !k.buyerEmail) return false;
+      const norm = typeof normalizeEmailFn === 'function' ? normalizeEmailFn(k.buyerEmail) : null;
+      const canon = norm?.canonical || String(k.buyerEmail).trim().toLowerCase();
+      return canon === target;
+    });
+  }
+
+  async getHostOtp(canonicalEmail) {
+    const clean = String(canonicalEmail || '').trim().toLowerCase();
+    if (!clean) return null;
+    return this.store.get(K.hostOtp(clean));
+  }
+
+  async saveHostOtp(canonicalEmail, rec) {
+    const clean = String(canonicalEmail || '').trim().toLowerCase();
+    if (!clean || !rec) return null;
+    await this.store.set(K.hostOtp(clean), rec);
+    return rec;
+  }
+
+  async deleteHostOtp(canonicalEmail) {
+    const clean = String(canonicalEmail || '').trim().toLowerCase();
+    if (!clean) return;
+    await this.store.del(K.hostOtp(clean));
+  }
+
   // --- free-trial leads & validation funnel ------------------------------------
   async getLead(canonicalEmail) {
     const clean = String(canonicalEmail || '').trim().toLowerCase();
@@ -406,7 +468,7 @@ export class Data {
     const clean = String(sessionId || '').trim();
     if (!clean) return null;
     const all = await this.listLeads();
-    return all.find((l) => l.sessionId === clean) || null;
+    return all.find((l) => l.sessionId === clean || (Array.isArray(l.sessionIds) && l.sessionIds.includes(clean))) || null;
   }
 
   async listLeads() {

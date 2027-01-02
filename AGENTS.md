@@ -33,13 +33,14 @@
     6. `hidden-word` — **Hidden Word** (2+p, heats 2–8, 95% semantic AI similarity meter)
     7. `rules-race` — **Rules Race** (2+p, heats 2–8)
     8. `gem-black-market` — **Gem Black Market** (8+p, heats 8–12)
-  - **Pricing Tiers (`src/billing.js` — USD, one-time prepaid, friends join free):**
-    - **Free 1st Night Pass:** `$0` · up to 10 players · 12h room · valid 14 days · no card · timer starts only when a live room opens.
-    - **Game Night Pass:** `$5.99` · 1 single-use key · up to 12 players · 12h · valid 180d.
-    - **5-Night Bundle:** `$15.99` · 5 shareable keys · up to 12 players · 12h · valid 365d.
+  - **Pricing Tiers (`src/billing.js` — USD, one-time prepaid, friends join free; `/pricing`):**
+    - **14-Day Free Trial + Free 4p Tier:** `$0` · 14 days full access up to 12 players (all live games, unlimited test & play rooms, 1 active room at a time) → then seamlessly steps down to free hosting for up to 4 players (1 active room at a time; never worded as "forever").
+    - **Host Year Pass:** `$29` · 1 reusable personal key · unlimited 12-player nights for 365 days (12h rooms, 1 active at a time, no auto-renew).
     - **Big Party Pass:** `$19.99` · 1 single-use key · up to 40 players (Tournament Batches) · 24h · valid 180d.
     - **Team & Offsite Pass:** `$69` · 1 commercial key · up to 40 players · 24h · valid 365d · PDF tax receipt + Run-of-Show.
-    - **Venue & Campus Season Pass:** `$99` · 1 **reusable** commercial key · unlimited 40p nights for 90 days · 24h rooms.
+    - **Venue & Campus Season Pass:** `$99` · 1 reusable commercial key · unlimited 40p nights for 90 days · 24h rooms (1 active at a time).
+    - **Annual Team & Venue Pass:** `$299` · 1 reusable commercial key · unlimited 40p events for 365 days · 24h rooms (1 active at a time) · PDF tax receipt + Run-of-Show + QR kit.
+    - *(Legacy `$5.99` Game Night Pass & `$15.99` 5-Night Bundle remain in `src/billing.js` with `hiddenOnPage: true` for webhook & refund backward compatibility.)*
 
 ---
 

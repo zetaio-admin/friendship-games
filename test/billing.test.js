@@ -69,7 +69,7 @@ test('billing webhook mints single-use keys idempotently, claim returns them, at
     const plansRes = await req(env.url, '/api/billing/plans', { method: 'GET' });
     assert.equal(plansRes.status, 200);
     assert.equal(plansRes.json.pricingEnabled, true);
-    assert.equal(plansRes.json.plans.length, 5);
+    assert.equal(plansRes.json.plans.length, 7);
 
     // 2) Signed Stripe webhook for 5-Night Bundle mints 5 single-use keys idempotently
     const payload = {
@@ -265,7 +265,7 @@ test('host-based root routing serves marketing.html on whisoo.com and redirects 
     assert.equal(mkt.status, 200);
     const mktHtml = await mkt.text();
     assert.match(mktHtml, /Host live bluffing games on your TV and phones\./i);
-    assert.match(mktHtml, /Host a Free Night/i);
+    assert.match(mktHtml, /Host Tonight for Free|Play a round now/i);
     assert.match(mktHtml, /Every game, one scoreboard/i);
     assert.match(mktHtml, /<link rel="canonical" href="https:\/\/whisoo\.com\/" \/>/);
     const ldMatch = mktHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);

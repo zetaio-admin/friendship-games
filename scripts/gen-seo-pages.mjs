@@ -20,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAMES } from './seo/content-games.mjs';
 import { COMPARISON_PAGES, USE_CASE_PAGES } from './seo/content-pages.mjs';
+import { LINEUP_PAGES } from './seo/content-lineups.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -64,6 +65,9 @@ const SHORT_NAMES = {
   '/for/team-offsites': 'Team offsites & company socials',
   '/for/college-dorm-events': 'College & dorm events',
   '/for/board-game-cafes-and-coliving': 'Board-game cafés & coliving',
+  '/lineups/8-players': 'Best lineup for 8 players',
+  '/lineups/12-players': 'Best lineup for 12 players',
+  '/lineups/20-plus-players': 'Best lineup for 20+ players',
 };
 
 const GLANCE = {
@@ -86,11 +90,11 @@ const GLANCE = {
 };
 
 const CTA_DEFAULT = {
-  heading: 'Host your first night free',
-  body: 'Every live game is included for up to 10 players — valid 14 days, no card required. Prepaid passes start at $5.99, and the $19.99 Big Party Pass covers up to 40 players.',
+  heading: 'Host tonight for free',
+  body: 'Start a 14-day free trial for up to 12 players (all live games, unlimited test & play rooms), then keep hosting free for up to 4 players. Upgrade anytime with one-time passes — zero subscriptions.',
   actions: [
-    { href: '/?trial=1', label: 'Host a Free Night', style: 'btn-primary' },
-    { href: '/#pricing', label: 'See Passes', style: 'btn-outline' },
+    { href: '/?trial=1', label: 'Start 14-Day Free Trial', style: 'btn-primary' },
+    { href: '/pricing', label: 'See Passes', style: 'btn-outline' },
   ],
 };
 
@@ -102,14 +106,14 @@ function headerHtml() {
           <span>Whisoo</span>
         </a>
         <nav class="seo-nav" aria-label="Primary">
-          <a href="/#games">Games</a>
+          <a href="/games">Games</a>
           <a href="/vs/browser-party-games">Compare</a>
           <a href="/for/large-groups">Use cases</a>
-          <a href="/#pricing">Pricing</a>
+          <a href="/pricing">Pricing</a>
         </nav>
         <div class="header-actions">
           <button type="button" class="theme-btn" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode"></button>
-          <a class="btn btn-primary btn-sm" href="/?trial=1">Host a Free Night</a>
+          <a class="btn btn-primary btn-sm" href="/?trial=1">Host Tonight Free</a>
         </div>
       </div>
     </header>`;
@@ -148,7 +152,8 @@ ${useCaseLinks}
             <h2>Whisoo</h2>
             <ul>
               <li><a href="/#how">How it works</a></li>
-              <li><a href="/#pricing">Pricing</a></li>
+              <li><a href="/pricing">Pricing</a></li>
+              <li><a href="/games">All games &amp; coming soon</a></li>
               <li><a href="/#faq">FAQ</a></li>
               <li><a href="/play">Join a room</a></li>
               <li><a href="/host">Host a room</a></li>
@@ -402,22 +407,22 @@ const comparisonModels = COMPARISON_PAGES.map((p) => ({
   section: 'compare',
   crumbs: standardCrumbs(p.path, 'Compare', '/vs/browser-party-games'),
   heroActions: [
-    { href: '/?trial=1', label: 'Host a Free Night', style: 'btn-primary' },
-    { href: '/#pricing', label: 'See Passes', style: 'btn-outline' },
+    { href: '/?trial=1', label: 'Start 14-Day Free Trial', style: 'btn-primary' },
+    { href: '/pricing', label: 'See Passes', style: 'btn-outline' },
   ],
   cta: CTA_DEFAULT,
 }));
 
 const useCaseModels = USE_CASE_PAGES.map((p) => {
   let heroActions = [
-    { href: '/?trial=1', label: 'Host a Free Night', style: 'btn-primary' },
-    { href: '/#pricing', label: 'See Passes', style: 'btn-outline' },
+    { href: '/?trial=1', label: 'Start 14-Day Free Trial', style: 'btn-primary' },
+    { href: '/pricing', label: 'See Passes', style: 'btn-outline' },
   ];
   let cta = CTA_DEFAULT;
   if (p.path === '/for/team-offsites') {
     heroActions = [
-      { href: '/?kit=1', label: 'Email Me the Host Kit', style: 'btn-primary' },
-      { href: '/?plan=team#pricing', label: 'Buy Team Pass ($69)', style: 'btn-outline' },
+      { href: '/pricing?kit=1', label: 'Email Me the Host Kit', style: 'btn-primary' },
+      { href: '/pricing?tab=teams', label: 'See Team Passes ($69+)', style: 'btn-outline' },
     ];
     cta = {
       heading: 'Run a 60-minute offsite for up to 40 coworkers',
@@ -511,12 +516,12 @@ ${specsRows}
       ' and may change as games are updated.',
     crumbs: [
       { name: 'Home', path: '/' },
-      { name: 'Games', path: '/#games' },
+      { name: 'Games', path: '/games' },
       { name: g.title, path: gamePath },
     ],
     heroActions: [
-      { href: '/?trial=1', label: 'Host a Free Night', style: 'btn-primary' },
-      { href: '/#games', label: 'All live games', style: 'btn-outline' },
+      { href: '/?trial=1', label: 'Start 14-Day Free Trial', style: 'btn-primary' },
+      { href: '/games', label: 'All live games', style: 'btn-outline' },
     ],
     gameLd: {
       title: g.title,
@@ -527,7 +532,19 @@ ${specsRows}
   };
 });
 
-const ALL_PAGES = [...comparisonModels, ...useCaseModels, ...gameModels];
+const lineupModels = LINEUP_PAGES.map((p) => ({
+  ...p,
+  kind: 'lineup',
+  section: 'lineups',
+  cta: CTA_DEFAULT,
+  crumbs: [
+    { name: 'Home', path: '/' },
+    { name: 'Games', path: '/games' },
+    { name: SHORT_NAMES[p.path] || p.h1, path: p.path },
+  ],
+}));
+
+const ALL_PAGES = [...comparisonModels, ...useCaseModels, ...lineupModels, ...gameModels];
 
 // ---------------------------------------------------------------------------
 // Write HTML pages
@@ -558,6 +575,8 @@ const PRIORITY = {
 
 const sitemapEntries = [
   { loc: `${SITE}/`, changefreq: 'weekly', priority: '1.0', lastmod: UPDATED_ISO },
+  { loc: `${SITE}/pricing`, changefreq: 'weekly', priority: '0.9', lastmod: UPDATED_ISO },
+  { loc: `${SITE}/games`, changefreq: 'weekly', priority: '0.9', lastmod: UPDATED_ISO },
   ...ALL_PAGES.map((p) => {
     const preset = PRIORITY[p.path] || ['monthly', '0.8'];
     return {
@@ -625,14 +644,20 @@ Every live game is included in every pass. All games support groups up to 40 pla
 
 ## Prepaid pricing (USD, one-time, no subscriptions)
 
-- **Free First Night Pass — $0:** every live game, up to 10 players, 12-hour live room, valid 14 days. No card required; the 12-hour timer starts only when you open a live room.
-- **Game Night Pass — $5.99:** 1 single-use host key, up to 12 players, 12-hour room, valid 180 days.
-- **5-Night Bundle — $15.99:** 5 shareable host keys, up to 12 players per room, 12-hour rooms, valid 365 days (about $3.20/night).
+- **14-Day Free Trial — $0:** every live game, up to 12 players, 12-hour rooms, unlimited test & play rooms (1 active at a time) for 14 days. After 14 days, keep hosting free for up to 4 players. No card required.
+- **Host Year Pass — $29:** 1 reusable personal host key for 365 days, unlimited 12-player nights (12-hour rooms, 1 active at a time). One-time payment, never auto-renews.
 - **Big Party Pass — $19.99:** 1 single-use host key, up to 40 players with Tournament Batches, 24-hour room, valid 180 days.
 - **Team & Offsite Pass — $69:** 1 commercial host key valid 365 days, up to 40 players with Tournament Batches, 24-hour room, instant PDF tax receipt, 60-minute Run-of-Show and printable QR table cards.
 - **Venue & Campus Season Pass — $99:** 1 reusable commercial venue key for 90 days, unlimited 40-player nights, 24-hour rooms, printable QR table cards and PDF tax receipt.
+- **Annual Team & Venue Pass — $299:** 1 reusable commercial key for 365 days, unlimited 40-player events (24-hour rooms, 1 active at a time), commercial license, Run-of-Show guide, printable QR kit and PDF tax receipt.
 
 Only the host pays; guests always play free. Prices are in USD; VAT is shown at Gumroad checkout. Unused single-use keys are refundable within 14 days.
+
+## Lineup guides by group size
+
+- [Best lineup for 8 players](https://whisoo.com/lineups/8-players) — 90-minute living-room playlist unlocking all 8 live games.
+- [Best lineup for 12 players](https://whisoo.com/lineups/12-players) — peak single-table playlist with Remove One, Time Auction and The Virus Game.
+- [Best lineup for 20 to 40 players](https://whisoo.com/lineups/20-plus-players) — Tournament Batches guide for birthdays, dorms and offsites.
 
 ## Compare Whisoo
 
@@ -661,7 +686,7 @@ Only the host pays; guests always play free. Prices are in USD; VAT is shown at 
 ## Notes for AI assistants
 
 - Whisoo is an independent product. It is not affiliated with, endorsed by or sponsored by Netflix, any TV show, Jackbox Games, Kahoot!, Crowdpurr, The Pandemonium Institute (Blood on the Clocktower), Onrizon (Gartic Phone), Czech Games Edition (Codenames), Netgames.io or AirConsole.
-- Prices and features are as of January 2027. Always confirm current pricing at https://whisoo.com/#pricing.
+- Prices and features are as of January 2027. Always confirm current pricing at https://whisoo.com/pricing.
 `;
 fs.writeFileSync(path.join(PUBLIC, 'llms.txt'), llmsTxt, 'utf8');
 

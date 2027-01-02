@@ -6,6 +6,22 @@
 
 ---
 
+## 2027-01-02 — Homepage, Pricing, Game Library, Dual Live Demo & Trial v2 Rebuild (`feat/home-onboarding-revamp`)
+
+### Demo-First Mobile-App Landing Page, Dedicated `/pricing` & `/games` Pages, Trial v2 & Email-Code Host Wallet (`feat/home-onboarding-revamp`)
+- **What:**
+  - **Competitor Audit & Strategy (`docs/product/competitors/`, `docs/product/HOME-ONBOARDING-REVAMP-PLAN.md`):** Audited competitor teardowns against live code (rejected false "nobody eliminated / nobody watching" copy; logged parallel heats as a future product feature).
+  - **Dual Browser-Native Playable Hero Demo (`public/js/demo/remove-one-demo.js`, `public/js/demo/time-auction-demo.js`):** Real 3-round Remove One vs. 2 bots running on the production engine + 1-round live hold-to-bid Time Auction blind clock demo, playable inline on desktop and in a `100dvh` full-screen app experience on mobile, bridging into "Host Tonight for Free" on finish or close.
+  - **Mobile App-Shell UX (`public/marketing.html`, `public/css/marketing.css`, `public/js/marketing.js`, `public/js/shared/marketing-shell.js`):** Single frosted-glass floating bottom dock (`Home · Games · Pricing` + integrated Studio Brass CTA), swipe-to-dismiss bottom sheets with 1:1 pointer drag, "How many are coming?" interactive lineup picker, horizontal swipeable game cards, and smart Open-Inbox Step 2 button (Gmail/Outlook/Yahoo/iCloud/Proton + iOS `message://`, never `mailto:`).
+  - **Dedicated `/pricing` Page (`public/pricing.html`, `public/js/pricing.js`, `src/billing.js`):** Removed pricing table from `/` (with legacy `/#pricing` and `/?kit=1` auto-redirect). Home & Parties tab streamlined to **Free Trial ($0) · Host Year Pass ($29 one-time, reusable, 12p) · Big Party Pass ($19.99)** (legacy `$5.99` Night & `$15.99` 5-Night Bundle hidden from UI while preserved for webhooks/refunds). Teams & Venues tab streamlined to **Team & Offsite ($69) · Venue Season ($99) · Annual Team & Venue Pass ($299 one-time, reusable, 40p)**.
+  - **Dedicated `/games` Explorer (`public/games/index.html`, `public/js/games-page.js`, `public/js/shared/catalog.js`):** Desktop master-detail inspector + mobile swipeable 4-card flashcard bottom sheet across all 8 live games (Remove One & Time Auction first) plus all 11 upcoming studio briefs listed as **Coming Soon**.
+  - **Trial v2 + Concurrency Guard + Email-Code OTP Host Wallet (`src/core/data.js`, `src/leads.js`, `src/server.js`, `src/email-templates.js`, `public/js/host.js`, `public/js/admin.js`, `public/terms.html`):** New trials grant **14 days full access up to 12 players** (unlimited test & play rooms, **1 active room at a time**), then seamlessly step down to **free hosting up to 4 players** (worded without *"forever"*). Added reusable-key 1-active-room concurrency guard (admin/marketplace reviewer test keys exempt) and 6-digit email-code Host Pass Wallet on `/host` (zero enumeration, canonical email match, 5-attempt lockout). Legacy v1 keys and pending marketplace reviewer keys verified backward-compatible.
+  - **SEO & Lineup Expansion (`scripts/seo/content-lineups.mjs`, `scripts/gen-seo-pages.mjs`):** Added 3 player-count lineup guides (`/lineups/8-players`, `/lineups/12-players`, `/lineups/20-plus-players`), updated all 20 SEO pages + 26-URL `sitemap.xml` + `llms.txt` to point to `/pricing` and `/games`.
+- **Why:** Close the biggest newcomer conversion gaps surfaced by the competitor teardown (cold mobile visitors needing instant play before signup, email-only host verification without dead-end buttons, eliminating "$5.99/night vs $5.99/yr" anchoring, and removing test-room burn on free trials).
+- **Decision:** Built on isolated feature branch `feat/home-onboarding-revamp` for staging verification before merging to `main` and tagging `0.0.3.<hash>`.
+
+---
+
 ## 2027-01-01 — Repo Cleanup, SEO & AI-Search Pillars Merged & Clean `main` Baseline
 
 ### SEO & AI-Search Pillars 1–3 Reviewed, Trademark-Hardened & Merged (`feat/seo-ai-search-pillars` → `main`)

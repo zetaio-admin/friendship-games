@@ -88,6 +88,14 @@ let recoverCode = '';
 let recoverPin = '';
 let recoverError = '';
 let recoverBusy = false;
+let walletOpen = false;
+let walletStep = 'email'; // 'email' | 'code' | 'passes'
+let walletEmail = '';
+let walletCode = '';
+let walletMsg = '';
+let walletError = '';
+let walletBusy = false;
+let walletPasses = [];
 let createError = '';
 let createBusy = false;
 
@@ -430,7 +438,7 @@ function render() {
 // ---------------------------------------------------------------------------
 
 function buyPassUrl() {
-  return /^play\.whisoo\.com$/i.test(location.hostname) ? 'https://whisoo.com/#pricing' : '/#pricing';
+  return /^play\.whisoo\.com$/i.test(location.hostname) ? 'https://whisoo.com/pricing' : '/pricing';
 }
 
 function trialPassUrl() {
@@ -469,15 +477,15 @@ function renderCreate() {
             </div>`
           : `<div class="card auth-card host-pass-cta">
               <div class="hpc-copy">
-                <span class="pill">First session free</span>
+                <span class="pill">14-day free trial</span>
                 <div>
                   <b>Need a host key?</b>
-                  <span>Try 1 free session (up to 10 players) or grab a prepaid pass from $5.99.</span>
+                  <span>Start a 14-day free trial (up to 12 players, then free up to 4) or grab a $29 Host Year Pass.</span>
                 </div>
               </div>
               <div class="hpc-actions">
-                <a class="btn primary small" id="try-free-cta" href="${esc(trialHref)}"${extAttrs}>Get Free Host Pass</a>
-                <a class="btn ghost small" id="buy-pass-cta" href="${esc(passHref)}"${extAttrs}>Buy a Pass</a>
+                <a class="btn primary small" id="try-free-cta" href="${esc(trialHref)}"${extAttrs}>Start Free Trial</a>
+                <a class="btn ghost small" id="buy-pass-cta" href="${esc(passHref)}"${extAttrs}>See Passes</a>
                 <a class="btn ghost small" href="${esc(playHref)}">Join as Player</a>
               </div>
             </div>`
@@ -512,6 +520,56 @@ function renderCreate() {
         <p id="create-error" class="form-error" ${createError ? '' : 'hidden'}>${esc(createError)}</p>
         <button class="btn primary big block" id="create-btn" type="submit" ${createBusy ? 'disabled' : ''}>${createBusy ? 'Creating…' : 'Create session'}</button>
       </form>
+      <div class="card auth-card" style="margin-top:14px">
+        <div class="card-head" style="margin-bottom:${walletOpen ? '10px' : '0'}">
+          <h2 style="font-size:17px">Sign in with email code</h2>
+          <button class="btn small ghost" type="button" id="toggle-wallet-btn">${walletOpen ? 'Hide' : 'Find my passes'}</button>
+        </div>
+        ${
+          walletOpen
+            ? walletStep === 'email'
+              ? `<form id="wallet-email-form" autocomplete="on">
+                  <p class="hint" style="margin:0 0 10px">Have a Free Trial, Host Year Pass, or Annual Pass? Get a 6-digit code to see your active passes without hunting for your key.</p>
+                  <label class="field">Your email address
+                    <input id="w-email" type="email" inputmode="email" autocomplete="email" placeholder="alex@gmail.com" value="${esc(walletEmail)}" required>
+                  </label>
+                  <p id="wallet-error" class="form-error" ${walletError ? '' : 'hidden'}>${esc(walletError)}</p>
+                  <button class="btn primary block" type="submit" ${walletBusy ? 'disabled' : ''}>${walletBusy ? 'Sending code…' : 'Email 6-digit sign-in code'}</button>
+                </form>`
+              : walletStep === 'code'
+                ? `<form id="wallet-code-form" autocomplete="off">
+                    <p class="hint" style="margin:0 0 10px">${esc(walletMsg || `Enter the 6-digit code sent to ${walletEmail}.`)}</p>
+                    <label class="field">6-digit code
+                      <input id="w-code" class="mono" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" value="${esc(walletCode)}" required>
+                    </label>
+                    <p id="wallet-error" class="form-error" ${walletError ? '' : 'hidden'}>${esc(walletError)}</p>
+                    <div style="display:flex;gap:8px">
+                      <button class="btn primary" style="flex:1" type="submit" ${walletBusy ? 'disabled' : ''}>${walletBusy ? 'Checking…' : 'View my passes'}</button>
+                      <button class="btn ghost" type="button" id="wallet-back-btn">Change email</button>
+                    </div>
+                  </form>`
+                : `<div>
+                    <p class="hint" style="margin:0 0 10px">Active passes for <strong>${esc(walletEmail)}</strong>. Tap one to prefill your host key:</p>
+                    ${
+                      walletPasses.length
+                        ? `<div class="claimed-bundle" style="margin-bottom:10px">${walletPasses
+                            .map(
+                              (p) => `<div class="cb-row" style="justify-content:space-between;align-items:center;gap:8px;padding:8px 0">
+                                <div>
+                                  <strong>${esc(p.label)}</strong>
+                                  <div class="hint" style="margin:2px 0 0">${p.maxPlayers ? `Up to ${p.maxPlayers} players` : 'Unlimited'}${p.inTrialWindow && p.trialEndsAt ? ` · full trial until ${esc(fmtWhen(p.trialEndsAt))}` : p.expiresAt ? ` · valid until ${esc(fmtWhen(p.expiresAt))}` : ''}</div>
+                                </div>
+                                <button class="btn small primary" type="button" data-use-pass="${esc(p.id)}">Use pass</button>
+                              </div>`,
+                            )
+                            .join('')}</div>`
+                        : '<p class="empty-note">No active passes found for this email.</p>'
+                    }
+                    <button class="btn small ghost" type="button" id="wallet-back-btn">Sign in with another email</button>
+                  </div>`
+            : ''
+        }
+      </div>
       <div class="card auth-card" style="margin-top:14px">
         <div class="card-head" style="margin-bottom:${recoverOpen ? '10px' : '0'}">
           <h2 style="font-size:17px">Resume an active session</h2>
@@ -590,6 +648,69 @@ function renderCreate() {
     form.creationKey = '';
     form.hostPin = '';
     reconnectSocket(); // host:state will arrive on the new socket
+  });
+
+  document.getElementById('toggle-wallet-btn')?.addEventListener('click', () => {
+    walletOpen = !walletOpen;
+    walletError = '';
+    renderCreate();
+  });
+  document.getElementById('wallet-back-btn')?.addEventListener('click', () => {
+    walletStep = 'email';
+    walletCode = '';
+    walletError = '';
+    renderCreate();
+  });
+  document.getElementById('wallet-email-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (walletBusy) return;
+    walletEmail = (document.getElementById('w-email')?.value || '').trim();
+    if (!walletEmail) return;
+    walletBusy = true;
+    walletError = '';
+    renderCreate();
+    const res = await apiPost(base, '/host/auth/request-code', { email: walletEmail });
+    walletBusy = false;
+    if (!res.ok) {
+      walletError = res.error || 'Could not send code right now.';
+      renderCreate();
+      return;
+    }
+    walletMsg = res.json?.message || `Check ${walletEmail} for your 6-digit code.`;
+    walletStep = 'code';
+    renderCreate();
+  });
+  document.getElementById('wallet-code-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (walletBusy) return;
+    walletCode = (document.getElementById('w-code')?.value || '').replace(/\D+/g, '').slice(0, 6);
+    if (walletCode.length !== 6) {
+      walletError = 'Enter the 6-digit code from your email.';
+      renderCreate();
+      return;
+    }
+    walletBusy = true;
+    walletError = '';
+    renderCreate();
+    const res = await apiPost(base, '/host/auth/verify-code', { email: walletEmail, code: walletCode });
+    walletBusy = false;
+    if (!res.ok) {
+      walletError = res.error || 'Invalid or expired code.';
+      renderCreate();
+      return;
+    }
+    walletPasses = Array.isArray(res.json?.passes) ? res.json.passes : [];
+    walletStep = 'passes';
+    renderCreate();
+  });
+  document.querySelectorAll('[data-use-pass]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      form.creationKey = btn.dataset.usePass || '';
+      walletOpen = false;
+      toast('Host pass loaded — enter your name to launch.', 'ok');
+      renderCreate();
+      document.getElementById('f-host')?.focus();
+    });
   });
 
   document.getElementById('toggle-recover-btn')?.addEventListener('click', () => {
@@ -787,16 +908,16 @@ function renderFinalView(p) {
         ${quoteHTML}
       </section>
       ${
-        s.tier === 'trial'
-          ? `<section class="trial-upgrade-card" aria-label="Upgrade after free night">
+        s.tier === 'trial' || s.tier === 'trial_free'
+          ? `<section class="trial-upgrade-card" aria-label="Upgrade host pass">
               <div class="tuc-copy">
-                <span class="tuc-tag">FREE HOST PASS COMPLETE</span>
-                <h3>That was your free night — keep the rivalry going.</h3>
-                <p>Unlock up to 12 players (or 40 for parties) with zero subscriptions. Friends still play free.</p>
+                <span class="tuc-tag">${s.tier === 'trial_free' ? 'FREE 4-PLAYER TIER' : '14-DAY FREE TRIAL'}</span>
+                <h3>${s.tier === 'trial_free' ? 'Ready for a bigger table next time?' : 'Love hosting? Keep unlimited 12-player nights all year.'}</h3>
+                <p>Upgrade to the one-time $29 Host Year Pass (no auto-renew) or a $19.99 Big Party Pass for up to 40 guests. Friends always play free.</p>
               </div>
               <div class="tuc-actions">
-                <a class="tuc-btn-primary" href="${esc(buyPassUrl())}" target="_blank" rel="noopener">Get Next Night — $5.99</a>
-                <a class="tuc-btn-secondary" href="${esc(buyPassUrl())}" target="_blank" rel="noopener">5-Night Bundle — $15.99</a>
+                <a class="tuc-btn-primary" href="${esc(buyPassUrl())}" target="_blank" rel="noopener">Host Year Pass — $29</a>
+                <a class="tuc-btn-secondary" href="${esc(buyPassUrl())}" target="_blank" rel="noopener">See All Passes</a>
               </div>
             </section>`
           : ''
@@ -903,8 +1024,8 @@ function renderMembersCard(s, meta, g) {
         <span class="pill ${ready ? 'live' : ''}">${n}${s.maxPlayers ? ` / ${s.maxPlayers}` : ''} joined${meta ? ` · needs ${limitLabel}` : ''}</span>
       </div>
       ${
-        s.tier === 'trial' && s.maxPlayers && n >= s.maxPlayers
-          ? `<p class="trial-cap-note">Free night cap reached (${n}/${s.maxPlayers}). <a href="${esc(buyPassUrl())}" target="_blank" rel="noopener">Paid passes</a> support 12–40 players.</p>`
+        (s.tier === 'trial' || s.tier === 'trial_free') && s.maxPlayers && n >= s.maxPlayers
+          ? `<p class="trial-cap-note">${s.tier === 'trial_free' ? `Free tier limit reached (${n}/${s.maxPlayers}).` : `Trial cap reached (${n}/${s.maxPlayers}).`} <a href="${esc(buyPassUrl())}" target="_blank" rel="noopener">Upgrade to Host Year ($29) or Big Party ($19.99)</a> for 12–40 players.</p>`
           : ''
       }
       <div class="members-list">
