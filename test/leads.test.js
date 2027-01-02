@@ -416,7 +416,7 @@ test('Full funnel tracking, 10-player / 14-day trial cap, lifecycle email sweep,
       body: { email: 'hostA@gmail.com', marketingOptIn: true, utmSource: 'tiktok', deviceId: 'device_fun_0001' },
     });
     assert.equal(claimA.status, 200);
-    assert.equal(claimA.json.maxPlayers, 10);
+    assert.equal(claimA.json.maxPlayers, 12);
     assert.equal(claimA.json.keyValidDays, 14);
     await req(env.url, '/api/trial/phone', {
       body: { leadToken: claimA.json.leadToken, phone: '+447700900123' },
@@ -432,24 +432,24 @@ test('Full funnel tracking, 10-player / 14-day trial cap, lifecycle email sweep,
     assert.ok(leadA?.keyId);
     assert.ok(leadB?.keyId);
 
-    // 3) Host A redeems trial key via /api/host/create -> enforces 10-player cap
+    // 3) Host A redeems trial key via /api/host/create -> enforces 12-player cap
     const createRes = await req(env.url, '/api/host/create', {
       body: { creationKey: leadA.keyId, hostName: 'Alice', sessionName: 'Trial Night' },
     });
     assert.equal(createRes.status, 200);
-    assert.equal(createRes.json.session.maxPlayers, 10);
+    assert.equal(createRes.json.session.maxPlayers, 12);
     const code = createRes.json.session.code;
 
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= 12; i++) {
       const jr = await req(env.url, '/api/join', {
         body: { code, name: `Player${i}`, winningPhrase: `Phrase ${i}` },
       });
       assert.equal(jr.status, 200, `player ${i} should join`);
     }
-    const eleventh = await req(env.url, '/api/join', {
-      body: { code, name: 'Player11', winningPhrase: 'Too many' },
+    const thirteenth = await req(env.url, '/api/join', {
+      body: { code, name: 'Player13', winningPhrase: 'Too many' },
     });
-    assert.equal(eleventh.status, 409);
+    assert.equal(thirteenth.status, 409);
 
     // Re-claiming Lead A's email after key redemption returns 409 alreadyClaimed
     const reclaim = await req(env.url, '/api/trial/claim', {

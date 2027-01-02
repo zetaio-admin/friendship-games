@@ -199,42 +199,53 @@ export function paymentConfirmationEmail({
   };
 }
 
-/** Free Host Pass Instant Delivery */
+/** Free Host Pass Instant Delivery (supports both Trial v2 14d/12p->4p and legacy v1 single-use keys) */
 export function trialPassEmail({
   keyId = '',
   expiresAt = null,
   hostBaseUrl = 'https://play.whisoo.com',
   unsubUrl = '',
   gameCount = null,
-  maxPlayers = 10,
+  maxPlayers = 12,
   keyValidDays = 14,
+  trialVersion = 2,
+  postTrialMaxPlayers = 4,
 } = {}) {
   const base = String(hostBaseUrl || 'https://play.whisoo.com').replace(/\/$/, '');
   const hostLink = `${base}/host?key=${encodeURIComponent(keyId)}&utm_source=resend&utm_medium=email&utm_campaign=trial_welcome`;
   const expDate = expiresAt ? new Date(expiresAt).toUTCString().replace(/ GMT$/, ' UTC') : `${keyValidDays} days`;
   const gamesText = gameCount ? `all ${gameCount} games` : 'every Whisoo game';
+  const isV2 = Number(trialVersion) >= 2;
+
+  const introLine = isV2
+    ? `Tap the button below when you’re ready to host. For the next <strong>${esc(String(keyValidDays))} days</strong>, you get <strong>${esc(gamesText)}</strong> for <strong>up to ${esc(String(maxPlayers))} players</strong> with unlimited test &amp; play rooms (1 active at a time). After ${esc(String(keyValidDays))} days, this same link lets you keep hosting free for up to ${esc(String(postTrialMaxPlayers))} players.`
+    : `Tap the button below when you’re ready to host. Your free night unlocks <strong>${esc(gamesText)}</strong> for <strong>up to ${esc(String(maxPlayers))} players</strong> (12-hour live room, valid ${esc(String(keyValidDays))} days — friends always join free on their phones).`;
 
   const bodyHtml = `
-    <p style="margin:0 0 12px">Tap the button below when you’re ready to host. Your free night unlocks <strong>${esc(gamesText)}</strong> for <strong>up to ${esc(String(maxPlayers))} players</strong> (12-hour live room, valid ${esc(String(keyValidDays))} days — friends always join free on their phones).</p>
-    <p style="margin:0 0 8px;font-size:13px;color:#9B9286">Or paste this single-use host key at <code>play.whisoo.com/host</code>:</p>
+    <p style="margin:0 0 12px">${introLine}</p>
+    <p style="margin:0 0 8px;font-size:13px;color:#9B9286">Or paste this host key at <code>play.whisoo.com/host</code> (or sign in with your email code anytime):</p>
     <p style="margin:0 0 14px;padding:11px 14px;background:#161412;border:1px solid rgba(244,239,228,0.16);border-left:3px solid #E6A83A;border-radius:6px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#E6A83A;word-break:break-all">${esc(keyId)}</p>
     <p style="margin:14px 0 6px;font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:#9B9286;font-weight:700">60-SECOND DRY RUN BEFORE GUESTS ARRIVE</p>
     <ol style="margin:0 0 12px;padding-left:20px;color:#DDD5C7;font-size:14px;line-height:1.58">
       <li>Open your TV link on a laptop hooked to your TV (HDMI/AirPlay/Chromecast) or smart TV browser.</li>
       <li>Scan the lobby QR code with your own phone to verify both screens sync cleanly.</li>
-      <li>Start with <strong>Remove One</strong> (15 min) to warm up the room before jumping into <strong>The Virus Game</strong> or <strong>Gem Black Market</strong>.</li>
+      <li>Start with <strong>Remove One</strong> (15 min) or <strong>Time Auction</strong> (15 min) to warm up the room before jumping into <strong>The Virus Game</strong> or <strong>Gem Black Market</strong>.</li>
     </ol>
     <p style="margin:0;font-size:13.5px;color:#DDD5C7">Tip: Tell guests to write a funny secret <strong>Winning Phrase</strong> when they scan in. Whoever tops the evening scoreboard gets it flashed across the TV with confetti at the end.</p>
   `;
 
-  const subject = `Your free Whisoo Host Pass (${gamesText}, up to ${maxPlayers} players)`;
+  const subject = isV2
+    ? `Your 14-day free Whisoo trial (${gamesText}, up to ${maxPlayers} players)`
+    : `Your free Whisoo Host Pass (${gamesText}, up to ${maxPlayers} players)`;
   const text = [
-    `WHISOO — FREE HOST PASS`,
+    isV2 ? `WHISOO — 14-DAY FREE TRIAL` : `WHISOO — FREE HOST PASS`,
     ``,
-    `Your free game night is ready (${gamesText}, up to ${maxPlayers} players, 12-hour room, valid ${keyValidDays} days).`,
+    isV2
+      ? `Your 14-day free trial is ready (${gamesText}, up to ${maxPlayers} players, unlimited test & play rooms, 1 active at a time). After 14 days, keep hosting free for up to ${postTrialMaxPlayers} players.`
+      : `Your free game night is ready (${gamesText}, up to ${maxPlayers} players, 12-hour room, valid ${keyValidDays} days).`,
     `Open Host Dashboard: ${hostLink}`,
-    `Single-use key: ${keyId}`,
-    `Valid until: ${expDate}`,
+    `Host key: ${keyId}`,
+    `Full-table trial until: ${expDate}`,
     ``,
     `Quick dry run: connect your laptop to the TV, scan the QR with your phone, and open with Remove One (15 min).`,
     `Reply directly to this email if you want game suggestions for your group size.`,
@@ -247,16 +258,43 @@ export function trialPassEmail({
     subject,
     headers: unsubHeaders(unsubUrl),
     html: emailShell({
-      preheader: `Tap to open your free Whisoo Host Dashboard (${gamesText}, up to ${maxPlayers} players, valid ${keyValidDays} days).`,
-      kicker: 'WHISOO · FREE HOST PASS',
-      title: 'Your free game night is ready',
+      preheader: isV2
+        ? `Tap to open your 14-day Whisoo trial (${gamesText}, up to ${maxPlayers} players — then free up to ${postTrialMaxPlayers}).`
+        : `Tap to open your free Whisoo Host Dashboard (${gamesText}, up to ${maxPlayers} players, valid ${keyValidDays} days).`,
+      kicker: isV2 ? 'WHISOO · 14-DAY FREE TRIAL' : 'WHISOO · FREE HOST PASS',
+      title: isV2 ? 'Your 14-day free trial is ready' : 'Your free game night is ready',
       bodyHtml,
       ctaLabel: 'Open Host Dashboard',
       ctaHref: hostLink,
-      footerNote: `Key valid until ${esc(expDate)} (works once). Set a 4-digit Recovery PIN when creating your room so you can switch devices mid-night. Reply to this email anytime if you need help.`,
+      footerNote: isV2
+        ? `Full 12-player trial runs until ${esc(expDate)}, then this key stays active for up to ${esc(String(postTrialMaxPlayers))} players. Set a 4-digit Recovery PIN when creating your room so you can switch devices mid-night.`
+        : `Key valid until ${esc(expDate)} (works once). Set a 4-digit Recovery PIN when creating your room so you can switch devices mid-night. Reply to this email anytime if you need help.`,
       unsubUrl,
     }),
     text,
+  };
+}
+
+/** 6-Digit Host Wallet One-Time Sign-In Code */
+export function hostOtpEmail({ code = '', expiresMinutes = 10 } = {}) {
+  const cleanCode = String(code || '').trim();
+  const bodyHtml = `
+    <p style="margin:0 0 12px">Use this 6-digit code on <strong>play.whisoo.com/host</strong> to view and launch your active Whisoo passes:</p>
+    <p style="margin:0 0 14px;padding:16px;text-align:center;background:#161412;border:1px solid rgba(230,168,58,0.45);border-radius:10px;font-family:ui-monospace,Menlo,monospace;font-size:30px;font-weight:700;letter-spacing:0.22em;color:#E6A83A">${esc(cleanCode)}</p>
+    <p style="margin:0;font-size:13.5px;color:#9B9286">This code expires in ${esc(String(expiresMinutes))} minutes and works once. If you didn’t request it, you can safely ignore this email.</p>
+  `;
+  return {
+    subject: `${cleanCode} is your Whisoo host sign-in code`,
+    html: emailShell({
+      preheader: `Use code ${cleanCode} on play.whisoo.com/host (expires in ${expiresMinutes} minutes).`,
+      kicker: 'WHISOO · HOST SIGN-IN CODE',
+      title: 'Your host sign-in code',
+      bodyHtml,
+      ctaLabel: 'Open Host Dashboard',
+      ctaHref: 'https://play.whisoo.com/host',
+      footerNote: `Expires in ${esc(String(expiresMinutes))} minutes. Never share your sign-in code.`,
+    }),
+    text: `WHISOO HOST SIGN-IN CODE: ${cleanCode}\n\nEnter this code at https://play.whisoo.com/host to access your active passes.\nExpires in ${expiresMinutes} minutes.`,
   };
 }
 
@@ -452,7 +490,7 @@ export function trialPostNightFollowupEmail({
 } = {}) {
   const site = String(marketingUrl || 'https://whisoo.com').replace(/\/$/, '');
   const isOrg = ['team', 'campus', 'venue'].includes(String(leadSegment || '').toLowerCase());
-  const pricingHref = `${site}/#pricing?utm_source=resend&utm_medium=email&utm_campaign=post_session_bundle`;
+  const pricingHref = `${site}/pricing?utm_source=resend&utm_medium=email&utm_campaign=post_session_bundle`;
 
   const offerBoxHtml = isOrg
     ? `<div style="margin:16px 0;padding:16px;background:#F4EFE4;color:#0C0B0A;border-radius:6px">
@@ -526,7 +564,7 @@ export function trialDay14WinbackEmail({
   unsubUrl = '',
 } = {}) {
   const site = String(marketingUrl || 'https://whisoo.com').replace(/\/$/, '');
-  const pricingHref = `${site}/#pricing?utm_source=resend&utm_medium=email&utm_campaign=day14_winback`;
+  const pricingHref = `${site}/pricing?utm_source=resend&utm_medium=email&utm_campaign=day14_winback`;
 
   const bodyHtml = `
     <p style="margin:0 0 12px">Got a birthday, dorm floor night, or office social on the calendar this month? Whisoo scales past living-room tables cleanly.</p>
@@ -580,8 +618,8 @@ export function teamRunOfShowEmail({
   const greet = name ? `Hi ${name},` : 'Hi there,';
   const orgNote = organization ? ` for ${organization}` : '';
   const previewLink = previewKeyId ? `${base}/host?key=${encodeURIComponent(previewKeyId)}&utm_source=resend&utm_medium=email&utm_campaign=team_kit_preview` : `${base}/host`;
-  const teamHref = teamCheckoutUrl || `${site}/#pricing`;
-  const venueHref = venueCheckoutUrl || `${site}/#pricing`;
+  const teamHref = teamCheckoutUrl || `${site}/pricing`;
+  const venueHref = venueCheckoutUrl || `${site}/pricing`;
   const isVenue = leadSegment === 'venue' || leadSegment === 'campus';
 
   const bodyHtml = `
@@ -903,7 +941,7 @@ export function newGameLaunchEmail({
       ctaLabel,
       ctaHref,
       secondaryLabel: 'See Passes ($5.99)',
-      secondaryHref: 'https://whisoo.com/#pricing',
+      secondaryHref: 'https://whisoo.com/pricing',
       footerNote: 'Already have a pass key? Your new game is waiting inside your Host Dashboard right now.',
       unsubUrl,
     }),
@@ -917,7 +955,7 @@ export function weekendGameNightEmail({
   headline = 'Turn your living-room TV into a game show in 60 seconds.',
   body = 'Skip the 45-minute rulebook setup. Put Whisoo on the TV, let everyone scan the QR code on their phone, and jump straight into bluffing, blind auctions, and hidden-role chaos.\n\nOnly the host needs a pass — friends always play free with zero app downloads.',
   ctaLabel = 'Get a Game Night Pass — $5.99',
-  ctaHref = 'https://whisoo.com/#pricing',
+  ctaHref = 'https://whisoo.com/pricing',
   unsubUrl = '',
 } = {}) {
   const paras = String(body || '')
@@ -1008,7 +1046,7 @@ export const CAMPAIGN_TEMPLATES = Object.freeze([
       headline: 'Turn your living-room TV into a game show in 60 seconds.',
       body: 'Skip the 45-minute rulebook setup. Put Whisoo on the TV, let everyone scan the QR code on their phone, and jump straight into bluffing, blind auctions, and hidden-role chaos.\n\nOnly the host needs a pass — friends always play free with zero app downloads.',
       ctaLabel: 'Get a Game Night Pass — $5.99',
-      ctaHref: 'https://whisoo.com/#pricing',
+      ctaHref: 'https://whisoo.com/pricing',
     },
   },
   {

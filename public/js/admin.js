@@ -826,7 +826,7 @@ function renderOverview() {
                         <span class="key-id">${esc(k.id)}</span>
                         ${status}
                         ${canManage ? `<button class="btn small ghost" data-copy="${esc(k.id)}">Copy</button><button class="btn small ghost" data-revoke-key="${esc(k.id)}">Revoke</button>` : ''}
-                        <span class="key-meta">${esc(k.label || 'No label')}${k.maxPlayers ? ` · max ${k.maxPlayers}p` : ''}${k.sessionHours ? ` · ${k.sessionHours}h pass` : ''}${k.reusable ? ' · reusable' : ''} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
+                        <span class="key-meta">${esc(k.label || 'No label')}${k.trialVersion >= 2 ? ` · Trial v2 (${k.trialEndsAt && Date.now() >= k.trialEndsAt ? `post-trial ${k.postTrialMaxPlayers || 4}p` : `12p→${k.postTrialMaxPlayers || 4}p`})` : k.maxPlayers ? ` · max ${k.maxPlayers}p` : ''}${k.sessionHours ? ` · ${k.sessionHours}h pass` : ''}${k.reusable ? ' · reusable' : ''} · created ${esc(fmtWhen(k.createdAt))}${k.usedAt ? ` · used ${esc(fmtWhen(k.usedAt))}` : ''}${k.revokedAt ? ` · revoked ${esc(fmtWhen(k.revokedAt))}` : ''}</span>
                       </div>`;
                     })
                     .join('')

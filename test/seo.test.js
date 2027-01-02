@@ -15,12 +15,12 @@ const SITE = 'https://whisoo.com';
 
 const EXPECTED_GAME_SLUGS = [
   'remove-one',
-  'russian-roulette',
-  'the-virus-game',
   'time-auction',
-  'equation-high-low',
+  'russian-roulette',
   'hidden-word',
+  'equation-high-low',
   'rules-race',
+  'the-virus-game',
   'gem-black-market',
 ];
 const EXPECTED_COMPARISON = [
@@ -36,10 +36,16 @@ const EXPECTED_USE_CASES = [
   '/for/college-dorm-events',
   '/for/board-game-cafes-and-coliving',
 ];
+const EXPECTED_LINEUPS = [
+  '/lineups/8-players',
+  '/lineups/12-players',
+  '/lineups/20-plus-players',
+];
 const EXPECTED_GAME_PATHS = EXPECTED_GAME_SLUGS.map((s) => `/games/${s}`);
 const EXPECTED_ALL_PATHS = [
   ...EXPECTED_COMPARISON,
   ...EXPECTED_USE_CASES,
+  ...EXPECTED_LINEUPS,
   ...EXPECTED_GAME_PATHS,
 ];
 
@@ -82,12 +88,14 @@ test('public/llms.txt is a complete, factual brief with every canonical page URL
   }
 
   // Exact prepaid pricing
-  for (const price of ['$0', '$5.99', '$15.99', '$19.99', '$69', '$99']) {
+  for (const price of ['$0', '$29', '$19.99', '$69', '$99', '$299']) {
     assert.ok(llms.includes(price), `llms.txt must include price ${price}`);
   }
-  assert.match(llms, /Free First Night Pass — \$0/);
+  assert.match(llms, /14-Day Free Trial — \$0/);
+  assert.match(llms, /Host Year Pass — \$29/);
   assert.match(llms, /Team & Offsite Pass — \$69/);
   assert.match(llms, /Venue & Campus Season Pass — \$99/);
+  assert.match(llms, /Annual Team & Venue Pass — \$299/);
 
   // Canonical URLs to every comparison, use-case and game page
   for (const p of EXPECTED_ALL_PATHS) {
@@ -114,10 +122,10 @@ test('public/sitemap.xml lists every canonical URL with a valid lastmod and mapp
   assert.equal(new Set(seen.keys()).size, seen.size, 'sitemap must not contain duplicate URLs');
 
   assert.ok(seen.has(`${SITE}/`), 'sitemap must include the homepage');
-  for (const p of ['/support', '/terms', '/privacy', ...EXPECTED_ALL_PATHS]) {
+  for (const p of ['/pricing', '/games', '/support', '/terms', '/privacy', ...EXPECTED_ALL_PATHS]) {
     const loc = `${SITE}${p}`;
     assert.ok(seen.has(loc), `sitemap must include ${loc}`);
-    const rel = p === '/' ? 'marketing.html' : `${p.slice(1)}.html`;
+    const rel = p === '/' ? 'marketing.html' : p === '/games' ? 'games/index.html' : `${p.slice(1)}.html`;
     assert.ok(fs.existsSync(path.join(PUBLIC, rel)), `sitemap URL ${loc} must map to public/${rel}`);
   }
 });
@@ -216,7 +224,11 @@ for (const pagePath of EXPECTED_ALL_PATHS) {
     // Play-free CTA + internal links + stylesheet/theme wiring + trademark hygiene.
     assert.equal(/Devil[’']s Plan|The Traitors|Squid Game/i.test(html), false, `${pagePath} must not reference third-party TV show trademarks`);
     assert.ok(html.includes('href="/?trial=1"'), 'page needs a play-free CTA');
-    assert.ok(html.includes('href="/#pricing"') || html.includes('href="/?plan=team#pricing"'));
+    assert.ok(
+      html.includes('href="/pricing"') ||
+        html.includes('href="/#pricing"') ||
+        html.includes('href="/?plan=team#pricing"'),
+    );
     assert.ok(html.includes('/css/seo-pages.css'));
     assert.ok(html.includes('/js/shared/theme.js'));
     assert.ok(html.includes('https://whisoo.com/games/') || html.includes('href="/games/'));
@@ -237,9 +249,9 @@ test('local server serves clean URLs for new SEO pages, llms.txt and sitemap.xml
 
     const sitemap = await fetch(`${base}/sitemap.xml`);
     assert.equal(sitemap.status, 200);
-    assert.match(await sitemap.text(), /<lastmod>2027-01-01<\/lastmod>/);
+    assert.match(await sitemap.text(), /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 
-    for (const p of ['/vs/jackbox', '/vs/kahoot', '/for/team-offsites', '/games/remove-one', '/games/the-virus-game']) {
+    for (const p of ['/pricing', '/games', '/lineups/8-players', '/vs/jackbox', '/vs/kahoot', '/for/team-offsites', '/games/remove-one', '/games/the-virus-game']) {
       const res = await fetch(`${base}${p}`);
       assert.equal(res.status, 200, `${p} must be served at its clean URL`);
       const text = await res.text();

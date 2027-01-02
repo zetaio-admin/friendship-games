@@ -107,3 +107,13 @@
 - **Envisioned Solution:**
   - Measure real **Day 0–14 activation** (`host_night_activated`: ≥1 round with ≥2 joined devices) against separate **Day 15–45 paid conversion** cohorts before iterating pricing or hero copy.
   - Once validated with real hosts, add genuine permissioned host testimonials, an authentic living-room photo, and a real hosted-nights counter to `public/marketing.html` (never fabricate social proof).
+
+---
+
+## 9. Parallel Tournament Heats & Event/Lineup Builder (Post-0.0.3 Product P1)
+- **Status:** Planned after `0.0.3` homepage + onboarding validation.
+- **File Residence:** `src/core/tournament.js`, `public/js/host.js`, `docs/product/HOME-ONBOARDING-REVAMP-PLAN.md`
+- **Envisioned Solution:**
+  - **Parallel Heats (`src/core/tournament.js`):** Allow multiple heats to run simultaneously on phones while the TV broadcasts a multi-heat live ticker, so 15–40 player events have zero long spectator waits before we ever make "nobody just watching" copy claims.
+  - **Saved Event/Lineup Builder:** Let hosts name an evening, queue 3–5 games with a weighted finale, and save/re-host favorite lineups across Trial, Host Year, and Annual Team & Venue passes.
+  - **New Gumroad Products for 0.0.3 Yearly Passes:** Create live Gumroad products & set `CHECKOUT_URL_YEAR` / `GUMROAD_PERMALINK_YEAR` (`$29`) and `CHECKOUT_URL_ORG_YEAR` / `GUMROAD_PERMALINK_ORG_YEAR` (`$299`) in production `.env`.

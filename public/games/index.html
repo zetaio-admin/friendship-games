@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>All Live Games &amp; Coming Soon — Whisoo</title>
+    <meta
+      name="description"
+      content="Explore every live Whisoo TV + phone bluffing and strategy game with swipeable 4-card visual briefings, host tips, and upcoming studio releases."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://whisoo.com/games" />
+    <meta name="theme-color" content="#0C0B0A" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="/icons/whisoo.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <script src="/js/shared/theme-boot.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&family=Onest:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/flashcards.css?v=60" />
+    <link rel="stylesheet" href="/css/marketing.css?v=60" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <header class="site-header" id="site-header">
+      <div class="container nav-inner">
+        <a href="/" class="brand" aria-label="Whisoo home">
+          <img src="/icons/whisoo-mark.svg" alt="" class="brand-mark-dark" data-theme-static width="32" height="20" aria-hidden="true" />
+          <img src="/icons/whisoo-mark-light.svg" alt="" class="brand-mark-light" data-theme-static width="32" height="20" aria-hidden="true" />
+          <span>Whisoo</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/#lineup" class="nav-link">Lineups</a>
+          <a href="/games" class="nav-link is-active">Games</a>
+          <a href="/pricing" class="nav-link">Pricing</a>
+        </nav>
+
+        <div class="nav-right">
+          <a href="/play" data-app-href="/play" class="nav-util-link">Join room</a>
+          <a href="/host" data-app-href="/host" class="nav-util-link nav-host-desktop">Host login</a>
+          <button type="button" class="theme-btn" data-theme-toggle aria-label="Switch theme" title="Switch theme"></button>
+          <button type="button" class="btn btn-brass btn-sm nav-cta-desktop" data-open-trial="games_nav">
+            Host Tonight Free
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section class="section" style="border-top: 0; padding-top: 38px">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <div class="section-eyebrow">Every game, one scoreboard</div>
+              <h1 class="hero-h1" style="font-size: clamp(32px, 4vw, 48px); margin-bottom: 10px">Whisoo Game Library</h1>
+              <p class="section-intro">
+                Select any live game to swipe its 4-card TV briefing, read room-tested host tips, and check full plain-English rules.
+              </p>
+            </div>
+            <div class="clip-tabs" role="tablist" aria-label="Filter live games">
+              <div class="clip-tabs-base">
+                <button type="button" class="clip-tab-btn" role="tab" aria-selected="true" data-game-filter="all" id="games-filter-all">All live</button>
+                <button type="button" class="clip-tab-btn" role="tab" aria-selected="false" data-game-filter="small">2–5p</button>
+                <button type="button" class="clip-tab-btn" role="tab" aria-selected="false" data-game-filter="table">6–12p</button>
+                <button type="button" class="clip-tab-btn" role="tab" aria-selected="false" data-game-filter="tournament">Up to 40p</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desktop Master-Detail Split Workspace / Mobile Cards -> Swipeable Bottom Sheet -->
+          <div class="games-workspace">
+            <div class="games-list-2col" id="live-games-list"></div>
+            <aside class="game-inspector" id="desktop-inspector" aria-label="Selected game guide"></aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMING SOON — STUDIO PIPELINE FROM GAME-BRIEFS -->
+      <section class="section" id="coming-soon" aria-labelledby="soon-heading">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <div class="section-eyebrow">In studio production</div>
+              <h2 class="section-h2" id="soon-heading">Coming soon to Whisoo</h2>
+              <p class="section-intro">
+                New live TV + phone bluffing, trading, and deduction formats in development. Every new release unlocks automatically on active passes.
+              </p>
+            </div>
+            <button type="button" class="btn btn-brass" data-open-trial="games_soon_cta">Host Tonight for Free</button>
+          </div>
+
+          <div class="coming-soon-grid" id="coming-soon-grid"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom" style="border-top: 0; padding-top: 0">
+          <span>Whisoo · Live TV + phone mind-games</span>
+          <div style="display: flex; gap: 18px; flex-wrap: wrap">
+            <a href="/">Home</a>
+            <a href="/pricing">Pricing</a>
+            <a href="/play" data-app-href="/play">Join a room</a>
+            <a href="/host" data-app-href="/host">Host login</a>
+            <a href="/terms">Terms</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/support">Support</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- UNIFIED MOBILE FLOATING APP DOCK (< 768px) -->
+    <nav class="mobile-dock" aria-label="App navigation">
+      <a href="/" class="dock-tab">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20h14V9.5" />
+        </svg>
+        <span>Home</span>
+      </a>
+      <a href="/games" class="dock-tab is-active">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        <span>Games</span>
+      </a>
+      <a href="/pricing" class="dock-tab">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1a2 2 0 0 0 0 4v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1a2 2 0 0 0 0-4V9Z" />
+        </svg>
+        <span>Pricing</span>
+      </a>
+      <button type="button" class="dock-cta" data-open-trial="games_dock">Host Free</button>
+    </nav>
+
+    <!-- MOBILE SWIPEABLE GAME SHEET -->
+    <div class="sheet-backdrop" id="game-sheet" aria-hidden="true">
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-game-title">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div>
+            <h2 class="sheet-title" id="sheet-game-title">Remove One</h2>
+            <p class="sheet-sub mono-num" id="sheet-game-meta" style="font-size: 12px"></p>
+          </div>
+          <button type="button" class="sheet-close" data-close-sheet aria-label="Close game guide">✕</button>
+        </div>
+        <div id="sheet-flashcard-host"></div>
+        <div class="inspector-tips" id="sheet-tips-host"></div>
+        <details style="margin: 12px 0 16px">
+          <summary style="cursor: pointer; font-weight: 600; font-size: 14px; color: var(--brass)">Full plain-English rules</summary>
+          <div id="sheet-rules-host" style="margin-top: 10px; font-size: 14px; color: var(--chalk-soft)"></div>
+        </details>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap">
+          <a href="/games/remove-one" class="btn btn-outline btn-sm" id="sheet-guide-link">Full guide →</a>
+          <button type="button" class="btn btn-brass" style="flex: 1" data-close-sheet data-open-trial="games_mobile_sheet">Host Tonight Free</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FREE TRIAL SHEET -->
+    <div class="sheet-backdrop" id="trial-sheet" aria-hidden="true">
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="trial-title">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div id="trial-step-1">
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title" id="trial-title">Start your 14-day free trial</h2>
+              <p class="sheet-sub">Every game up to 12 players for 14 days (unlimited test &amp; play rooms, 1 active at a time), then keep hosting free up to 4 players.</p>
+            </div>
+            <button type="button" class="sheet-close" data-close-sheet aria-label="Close">✕</button>
+          </div>
+          <form id="trial-form" novalidate>
+            <div class="form-field">
+              <label class="form-label" for="trial-email">Email address</label>
+              <input class="form-input" id="trial-email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="alex@gmail.com" required />
+              <div class="form-error" id="trial-email-error" role="alert"></div>
+              <div class="typo-hint" id="trial-typo-hint">
+                <span>Did you mean <strong id="trial-typo-suggestion"></strong>?</span>
+                <button type="button" class="typo-apply" id="trial-typo-apply">Use it</button>
+              </div>
+            </div>
+            <div class="trial-hp" aria-hidden="true"><input id="trial-website" name="website" type="text" tabindex="-1" autocomplete="off" /></div>
+            <button type="submit" class="btn btn-brass btn-lg" style="width: 100%" id="trial-submit-btn">Email My 1-Click Host Link</button>
+            <label class="optin-row">
+              <input type="checkbox" id="trial-optin" name="marketingOptIn" />
+              <span>Send me new game releases and host tips (optional).</span>
+            </label>
+          </form>
+        </div>
+        <div id="trial-step-2" hidden>
+          <div class="sheet-head">
+            <div>
+              <div class="step2-badge" aria-hidden="true">✓</div>
+              <h2 class="sheet-title">Check your inbox</h2>
+              <p class="sheet-sub">We emailed your 1-click host link to <strong id="trial-confirmed-email" style="color: var(--chalk)"></strong>.</p>
+            </div>
+            <button type="button" class="sheet-close" data-close-sheet aria-label="Close">✕</button>
+          </div>
+          <a href="#" target="_blank" rel="noopener" class="btn btn-brass btn-lg" style="width: 100%" id="trial-inbox-btn">Open Gmail ↗</a>
+          <div class="inbox-hint" id="trial-inbox-fallback" hidden>Open your email app and search for <strong>Whisoo</strong>.</div>
+          <div class="step2-links">
+            <button type="button" id="trial-resend">Resend link</button>
+            <span aria-hidden="true">·</span>
+            <button type="button" id="trial-change-email">Change email</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-host" id="toast-host" role="status" aria-live="polite"></div>
+    <script defer src="/js/shared/analytics.js?v=80"></script>
+    <script type="module" src="/js/games-page.js?v=80"></script>
+  </body>
+</html>

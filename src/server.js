@@ -66,6 +66,7 @@ import {
   sendRemoteWaitlistEmail,
   sendReferralBonusKeyEmail,
   notifyFounderHighIntentLead,
+  sendHostOtpEmail,
 } from './leads.js';
 import {
   CAMPAIGN_TEMPLATES,
@@ -1369,7 +1370,7 @@ export function createAppServer(options = {}) {
     }
     await saveSessionCached(session);
     if (!session.sandbox) {
-      if (session.tier === 'trial') {
+      if (session.tier === 'trial' || session.tier === 'trial_free') {
         const lead = await data.findLeadBySessionId(session.id);
         if (lead && !lead.gameFinishedAt) {
           lead.gameFinishedAt = now;
@@ -3396,7 +3397,8 @@ export function createAppServer(options = {}) {
         if (!key || key.revokedAt) {
           return { status: 403, error: 'Invalid session creation key. Ask the admin for a fresh key.' };
         }
-        if (key.expiresAt && Date.now() >= key.expiresAt) {
+        const nowTs = Date.now();
+        if (key.expiresAt && nowTs >= key.expiresAt) {
           return { status: 403, error: 'This session creation key has expired.' };
         }
         if (!key.reusable && key.usedAt) {
@@ -3405,19 +3407,36 @@ export function createAppServer(options = {}) {
         if (key.reusable && key.maxUses && (key.useCount || 0) >= key.maxUses) {
           return { status: 403, error: 'This reusable pass has reached its maximum number of sessions.' };
         }
+        // Concurrency guard for reusable keys (admin/marketplace reviewer keys exempt)
+        if (key.reusable && key.createdBy !== 'admin') {
+          const maxConcurrent = Number.isFinite(Number(key.maxConcurrentSessions)) && key.maxConcurrentSessions > 0
+            ? Math.trunc(Number(key.maxConcurrentSessions))
+            : 1;
+          const active = await data.listActiveSessionsForKey(key.id, nowTs);
+          if (active.length >= maxConcurrent) {
+            return {
+              status: 409,
+              error: `You already have an active live room (${active[0].code}) on this pass. Close it or recover it with your PIN before starting another.`,
+            };
+          }
+        }
+        const isPostTrialFree = !!(key.trialVersion >= 2 && key.trialEndsAt && nowTs >= key.trialEndsAt);
+        const effectiveMaxPlayers = isPostTrialFree
+          ? key.postTrialMaxPlayers || TRIAL_PLAN.postTrialMaxPlayers || 4
+          : key.maxPlayers || null;
+        const effectiveTier = isPostTrialFree ? 'trial_free' : key.tier || 'standard';
         const pinObj = hostPin ? hashHostPin(hostPin) : { salt: null, hash: null };
         const session = await data.createSession({
           hostName,
           name: sessionName,
           startingPoints: Math.trunc(startingPoints),
           creationKeyId: key.id,
-          tier: key.tier || 'standard',
-          maxPlayers: key.maxPlayers || null,
+          tier: effectiveTier,
+          maxPlayers: effectiveMaxPlayers,
           sessionHours: key.sessionHours || null,
           hostPinHash: pinObj.hash,
           hostPinSalt: pinObj.salt,
         });
-        const nowTs = Date.now();
         key.useCount = (key.useCount || 0) + 1;
         key.lastUsedAt = nowTs;
         key.usedBySessionId = session.id;
@@ -3437,9 +3456,11 @@ export function createAppServer(options = {}) {
       setAuthCookie(req, res, 'dp_host', session.hostToken, HOST_COOKIE_MS);
       const lead = await data.findLeadByKeyId(keyId);
       if (lead) {
-        lead.sessionId = session.id;
+        if (!lead.sessionId) lead.sessionId = session.id;
+        lead.sessionIds = [...new Set([...(Array.isArray(lead.sessionIds) ? lead.sessionIds : []), session.id])].slice(-50);
         lead.sessionCode = session.code;
-        lead.sessionCreatedAt = Date.now();
+        lead.sessionCreatedAt = lead.sessionCreatedAt || Date.now();
+        lead.lastSessionCreatedAt = Date.now();
         await data.saveLead(lead);
         const src = lead.source || 'direct';
         await data.recordFunnelEvent('key_redeemed', src);
@@ -3470,6 +3491,169 @@ export function createAppServer(options = {}) {
           expiresAt: session.expiresAt || null,
         },
       });
+    }),
+  );
+
+  // ---- Email-code Host Pass Wallet (zero accounts / passwords) -----------------
+  const HOST_OTP_TTL_MS = 10 * 60 * 1000;
+  const HOST_OTP_MAX_ATTEMPTS = 5;
+
+  function hashHostOtp(canonicalEmail, code, salt) {
+    return crypto
+      .createHash('sha256')
+      .update(`${canonicalEmail}:${salt}:${String(code || '').trim()}`)
+      .digest('hex');
+  }
+
+  function safeHexEqual(a, b) {
+    const ba = Buffer.from(String(a || ''), 'utf8');
+    const bb = Buffer.from(String(b || ''), 'utf8');
+    if (!ba.length || ba.length !== bb.length) return false;
+    return crypto.timingSafeEqual(ba, bb);
+  }
+
+  api.post(
+    '/host/auth/request-code',
+    wrap(async (req, res) => {
+      const now = Date.now();
+      const ip = clientIpFromReq(req);
+      const ipLim = await data.checkRateLimit(`otp:ip:${ip}`, { max: 10, windowMs: 15 * 60 * 1000, now });
+      if (!ipLim.allowed) {
+        res.status(429).json({ ok: false, error: 'Too many code requests. Wait a few minutes and try again.' });
+        return;
+      }
+      const norm = normalizeEmail(req.body?.email);
+      if (!norm.ok) {
+        res.status(400).json({ ok: false, error: 'Enter a valid email address.' });
+        return;
+      }
+      const emailLim = await data.checkRateLimit(`otp:email:${norm.canonical}`, { max: 3, windowMs: 15 * 60 * 1000, now });
+      if (!emailLim.allowed) {
+        res.status(429).json({ ok: false, error: 'We already sent a code recently. Check your inbox or wait a few minutes.' });
+        return;
+      }
+
+      const genericMsg = 'If there are active passes for that email, we sent a 6-digit sign-in code.';
+      const keys = await data.findKeysByCanonicalEmail(norm.canonical, normalizeEmail);
+      const activeKeys = keys.filter((k) => {
+        if (!k || k.revokedAt) return false;
+        if (k.expiresAt && now >= k.expiresAt) return false;
+        if (!k.reusable && k.usedAt) return false;
+        if (k.reusable && k.maxUses && (k.useCount || 0) >= k.maxUses) return false;
+        return true;
+      });
+
+      if (!activeKeys.length) {
+        res.json({ ok: true, message: genericMsg });
+        return;
+      }
+
+      const code = String(crypto.randomInt(100000, 1000000));
+      const salt = crypto.randomBytes(12).toString('hex');
+      await data.saveHostOtp(norm.canonical, {
+        canonicalEmail: norm.canonical,
+        salt,
+        hash: hashHostOtp(norm.canonical, code, salt),
+        attempts: 0,
+        createdAt: now,
+        expiresAt: now + HOST_OTP_TTL_MS,
+      });
+
+      const resendConfigured = !!(String(env.RESEND_API_KEY || '').trim() && String(env.EMAIL_FROM || '').trim());
+      if (resendConfigured) {
+        const mail = await sendHostOtpEmail({ to: norm.email, code, expiresMinutes: 10, env, fetchImpl });
+        if (mail.sent) await data.recordDailyEmailSend('transactional', 1, now);
+      }
+
+      analytics.record({
+        event: 'host_otp_requested',
+        path: '/host',
+        target: 'wallet',
+        sessionId: req.headers['x-whisoo-sid'] || '',
+        ip,
+        ua: req.headers['user-agent'] || '',
+        ignoreBot: false,
+      });
+
+      const body = { ok: true, message: genericMsg };
+      if (!resendConfigured && String(env.NODE_ENV || '').toLowerCase() === 'test') {
+        body.devCode = code;
+      }
+      res.json(body);
+    }),
+  );
+
+  api.post(
+    '/host/auth/verify-code',
+    wrap(async (req, res) => {
+      const now = Date.now();
+      const ip = clientIpFromReq(req);
+      const norm = normalizeEmail(req.body?.email);
+      const rawCode = String(req.body?.code || '').replace(/\s+/g, '');
+      if (!norm.ok || !/^\d{6}$/.test(rawCode)) {
+        res.status(400).json({ ok: false, error: 'Enter your email and the 6-digit code.' });
+        return;
+      }
+      const otp = await data.getHostOtp(norm.canonical);
+      if (!otp || now >= otp.expiresAt) {
+        if (otp) await data.deleteHostOtp(norm.canonical);
+        res.status(401).json({ ok: false, error: 'That code is invalid or expired. Request a new one.' });
+        return;
+      }
+      if ((otp.attempts || 0) >= HOST_OTP_MAX_ATTEMPTS) {
+        await data.deleteHostOtp(norm.canonical);
+        res.status(429).json({ ok: false, error: 'Too many failed attempts. Request a fresh code.' });
+        return;
+      }
+      const expected = hashHostOtp(norm.canonical, rawCode, otp.salt);
+      if (!safeHexEqual(expected, otp.hash)) {
+        otp.attempts = (otp.attempts || 0) + 1;
+        if (otp.attempts >= HOST_OTP_MAX_ATTEMPTS) {
+          await data.deleteHostOtp(norm.canonical);
+          res.status(429).json({ ok: false, error: 'Too many failed attempts. Request a fresh code.' });
+          return;
+        }
+        await data.saveHostOtp(norm.canonical, otp);
+        res.status(401).json({ ok: false, error: 'Incorrect code. Check your email and try again.' });
+        return;
+      }
+
+      await data.deleteHostOtp(norm.canonical);
+      const keys = await data.findKeysByCanonicalEmail(norm.canonical, normalizeEmail);
+      const passes = keys
+        .filter((k) => {
+          if (!k || k.revokedAt) return false;
+          if (k.expiresAt && now >= k.expiresAt) return false;
+          if (!k.reusable && k.usedAt) return false;
+          if (k.reusable && k.maxUses && (k.useCount || 0) >= k.maxUses) return false;
+          return true;
+        })
+        .map((k) => {
+          const isPostTrialFree = !!(k.trialVersion >= 2 && k.trialEndsAt && now >= k.trialEndsAt);
+          return {
+            id: k.id,
+            label: isPostTrialFree ? 'Free Host Pass (up to 4 players)' : k.label || 'Whisoo Host Pass',
+            tier: isPostTrialFree ? 'trial_free' : k.tier || 'standard',
+            reusable: !!k.reusable,
+            maxPlayers: isPostTrialFree ? k.postTrialMaxPlayers || 4 : k.maxPlayers || null,
+            sessionHours: k.sessionHours || null,
+            expiresAt: k.expiresAt || null,
+            trialEndsAt: k.trialEndsAt || null,
+            inTrialWindow: !!(k.trialVersion >= 2 && k.trialEndsAt && now < k.trialEndsAt),
+          };
+        });
+
+      analytics.record({
+        event: 'host_otp_verified',
+        path: '/host',
+        target: String(passes.length),
+        sessionId: req.headers['x-whisoo-sid'] || '',
+        ip,
+        ua: req.headers['user-agent'] || '',
+        ignoreBot: false,
+      });
+
+      res.json({ ok: true, email: norm.email, passes });
     }),
   );
 
@@ -3575,6 +3759,7 @@ export function createAppServer(options = {}) {
             sessionHours: plan.sessionHours,
             expiresAt,
             reusable: !!plan.reusable,
+            maxConcurrentSessions: plan.maxConcurrentSessions || null,
             orderId: parsed.orderId,
             buyerEmail: parsed.buyerEmail || null,
           });
@@ -3992,15 +4177,20 @@ export function createAppServer(options = {}) {
         // Leads from `later_host` or `remote_waitlist` (no keyId yet) can upgrade cleanly into a Free Host Pass.
         if (existing && existing.keyId) {
           const existingKey = await data.getKey(existing.keyId);
-          const keyStillUsable =
-            existingKey && !existingKey.usedAt && !existingKey.revokedAt && (!existingKey.expiresAt || existingKey.expiresAt > now);
+          const alreadyRedeemed = existingKey && existingKey.trialVersion >= 2
+            ? (existingKey.useCount || 0) > 0 || (existingKey.trialEndsAt && now >= existingKey.trialEndsAt)
+            : !existingKey || !!existingKey.usedAt || !!existingKey.revokedAt || (existingKey.expiresAt && existingKey.expiresAt <= now);
+          const keyStillUsable = existingKey && !existingKey.revokedAt && !alreadyRedeemed;
           if (!keyStillUsable) {
             return {
               status: 409,
               body: {
                 ok: false,
                 alreadyClaimed: true,
-                error: 'This email has already used its Free Host Pass. Grab a Game Night Pass ($5.99) anytime — friends still play free.',
+                error:
+                  existingKey?.trialVersion >= 2
+                    ? 'This email already has a Free Trial pass. Use "Sign in with email code" on play.whisoo.com/host to access it, or upgrade to a $29 Host Year Pass.'
+                    : 'This email has already used its Free Host Pass. Grab a Host Year Pass ($29) anytime — friends still play free.',
               },
             };
           }
@@ -4024,12 +4214,14 @@ export function createAppServer(options = {}) {
           const mail = await sendTrialPassEmail({
             to: existing.email,
             keyId: existingKey.id,
-            expiresAt: existingKey.expiresAt,
+            expiresAt: existingKey.trialEndsAt || existingKey.expiresAt,
             hostBaseUrl,
             unsubUrl: unsubUrlFor(req, existing.unsubscribeToken),
             gameCount: listGameMetas().length,
             maxPlayers: existingKey.maxPlayers || TRIAL_PLAN.maxPlayers,
             keyValidDays: TRIAL_PLAN.keyValidDays,
+            trialVersion: existingKey.trialVersion || 1,
+            postTrialMaxPlayers: existingKey.postTrialMaxPlayers || null,
             env,
             fetchImpl,
           });
@@ -4162,14 +4354,19 @@ export function createAppServer(options = {}) {
           };
         }
 
-        const expiresAt = now + TRIAL_PLAN.keyValidDays * 24 * 60 * 60 * 1000;
+        const trialEndsAt = now + TRIAL_PLAN.keyValidDays * 24 * 60 * 60 * 1000;
         const key = await data.createKey({
           label: TRIAL_PLAN.name,
           createdBy: leadType === 'podium_guest' ? 'podium' : 'trial',
           tier: TRIAL_PLAN.tier,
           maxPlayers: TRIAL_PLAN.maxPlayers,
+          postTrialMaxPlayers: TRIAL_PLAN.postTrialMaxPlayers,
+          trialVersion: TRIAL_PLAN.trialVersion,
+          trialEndsAt,
+          reusable: true,
+          maxConcurrentSessions: TRIAL_PLAN.maxConcurrentSessions || 1,
           sessionHours: TRIAL_PLAN.sessionHours,
-          expiresAt,
+          expiresAt: null,
           buyerEmail: norm.email,
         });
         const leadToken = existing?.leadToken || makeToken(20);
@@ -4178,12 +4375,14 @@ export function createAppServer(options = {}) {
         const mail = await sendTrialPassEmail({
           to: norm.email,
           keyId: key.id,
-          expiresAt,
+          expiresAt: trialEndsAt,
           hostBaseUrl,
           unsubUrl: unsubUrlFor(req, unsubscribeToken),
           gameCount: listGameMetas().length,
           maxPlayers: TRIAL_PLAN.maxPlayers,
           keyValidDays: TRIAL_PLAN.keyValidDays,
+          trialVersion: TRIAL_PLAN.trialVersion,
+          postTrialMaxPlayers: TRIAL_PLAN.postTrialMaxPlayers,
           env,
           fetchImpl,
         });
@@ -4226,7 +4425,8 @@ export function createAppServer(options = {}) {
           referredByEmail: referredByEmail || existing?.referredByEmail || null,
           referrer: existing?.referrer || referrer,
           keyId: key.id,
-          keyExpiresAt: expiresAt,
+          keyExpiresAt: trialEndsAt,
+          trialVersion: TRIAL_PLAN.trialVersion,
           leadToken,
           unsubscribeToken,
           deviceId: activeDeviceId,
@@ -4515,8 +4715,8 @@ export function createAppServer(options = {}) {
         await data.saveLead(lead);
 
         const plans = getPlans(env);
-        const teamUrl = plans.find((p) => p.id === 'team')?.checkoutUrl || `${marketingUrl}/#pricing`;
-        const venueUrl = plans.find((p) => p.id === 'venue')?.checkoutUrl || `${marketingUrl}/#pricing`;
+        const teamUrl = plans.find((p) => p.id === 'team')?.checkoutUrl || `${marketingUrl}/pricing?tab=teams`;
+        const venueUrl = plans.find((p) => p.id === 'venue')?.checkoutUrl || `${marketingUrl}/pricing?tab=teams`;
         const mail = await sendTeamRunOfShowEmail({
           to: norm.email,
           name: lead.name,
@@ -5206,9 +5406,13 @@ export function createAppServer(options = {}) {
           res.status(409).json({ ok: false, error: 'This lead’s key has already been used or revoked.' });
           return;
         }
-        const baseTs = Math.max(Date.now(), Number(key.expiresAt || 0));
+        const baseTs = Math.max(Date.now(), Number((key.trialVersion >= 2 ? key.trialEndsAt : key.expiresAt) || 0));
         const nextExp = baseTs + days * 24 * 60 * 60 * 1000;
-        key.expiresAt = nextExp;
+        if (key.trialVersion >= 2) {
+          key.trialEndsAt = nextExp;
+        } else {
+          key.expiresAt = nextExp;
+        }
         await data.saveKey(key);
         lead.keyExpiresAt = nextExp;
         lead.expiryReminderSentAt = null;
@@ -5630,6 +5834,8 @@ export function createAppServer(options = {}) {
       );
     });
     app.get('/marketing', (req, res) => sendNoCacheHtml(res, 'marketing.html'));
+    app.get('/pricing', (req, res) => sendNoCacheHtml(res, 'pricing.html'));
+    app.get('/games', (req, res) => sendNoCacheHtml(res, 'games/index.html'));
     app.get('/', (req, res) => {
       // play.whisoo.com goes straight to /host (with Buy Passes & Join links);
       // whisoo.com (and localhost) serve the conversion marketing landing page.
@@ -5643,7 +5849,7 @@ export function createAppServer(options = {}) {
     // Static SEO guide pages use clean URLs (matching Vercel's cleanUrls).
     // /games/<slug> can share a name with a game asset directory (public/games/<id>/),
     // so resolve the .html guide file first and fall through to static assets otherwise.
-    for (const seoRoute of [/^\/(?:vs|for)\/[a-z0-9-]+$/, /^\/games\/[a-z0-9-]+$/]) {
+    for (const seoRoute of [/^\/(?:vs|for|lineups)\/[a-z0-9-]+$/, /^\/games\/[a-z0-9-]+$/]) {
       app.get(seoRoute, (req, res, next) => {
         const rel = `${req.path.slice(1)}.html`;
         if (fs.existsSync(path.join(PUBLIC_DIR, rel))) {

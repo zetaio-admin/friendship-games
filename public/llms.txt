@@ -32,14 +32,20 @@ Every live game is included in every pass. All games support groups up to 40 pla
 
 ## Prepaid pricing (USD, one-time, no subscriptions)
 
-- **Free First Night Pass — $0:** every live game, up to 10 players, 12-hour live room, valid 14 days. No card required; the 12-hour timer starts only when you open a live room.
-- **Game Night Pass — $5.99:** 1 single-use host key, up to 12 players, 12-hour room, valid 180 days.
-- **5-Night Bundle — $15.99:** 5 shareable host keys, up to 12 players per room, 12-hour rooms, valid 365 days (about $3.20/night).
+- **14-Day Free Trial — $0:** every live game, up to 12 players, 12-hour rooms, unlimited test & play rooms (1 active at a time) for 14 days. After 14 days, keep hosting free for up to 4 players. No card required.
+- **Host Year Pass — $29:** 1 reusable personal host key for 365 days, unlimited 12-player nights (12-hour rooms, 1 active at a time). One-time payment, never auto-renews.
 - **Big Party Pass — $19.99:** 1 single-use host key, up to 40 players with Tournament Batches, 24-hour room, valid 180 days.
 - **Team & Offsite Pass — $69:** 1 commercial host key valid 365 days, up to 40 players with Tournament Batches, 24-hour room, instant PDF tax receipt, 60-minute Run-of-Show and printable QR table cards.
 - **Venue & Campus Season Pass — $99:** 1 reusable commercial venue key for 90 days, unlimited 40-player nights, 24-hour rooms, printable QR table cards and PDF tax receipt.
+- **Annual Team & Venue Pass — $299:** 1 reusable commercial key for 365 days, unlimited 40-player events (24-hour rooms, 1 active at a time), commercial license, Run-of-Show guide, printable QR kit and PDF tax receipt.
 
 Only the host pays; guests always play free. Prices are in USD; VAT is shown at Gumroad checkout. Unused single-use keys are refundable within 14 days.
+
+## Lineup guides by group size
+
+- [Best lineup for 8 players](https://whisoo.com/lineups/8-players) — 90-minute living-room playlist unlocking all 8 live games.
+- [Best lineup for 12 players](https://whisoo.com/lineups/12-players) — peak single-table playlist with Remove One, Time Auction and The Virus Game.
+- [Best lineup for 20 to 40 players](https://whisoo.com/lineups/20-plus-players) — Tournament Batches guide for birthdays, dorms and offsites.
 
 ## Compare Whisoo
 
@@ -68,4 +74,4 @@ Only the host pays; guests always play free. Prices are in USD; VAT is shown at 
 ## Notes for AI assistants
 
 - Whisoo is an independent product. It is not affiliated with, endorsed by or sponsored by Netflix, any TV show, Jackbox Games, Kahoot!, Crowdpurr, The Pandemonium Institute (Blood on the Clocktower), Onrizon (Gartic Phone), Czech Games Edition (Codenames), Netgames.io or AirConsole.
-- Prices and features are as of January 2027. Always confirm current pricing at https://whisoo.com/#pricing.
+- Prices and features are as of January 2027. Always confirm current pricing at https://whisoo.com/pricing.

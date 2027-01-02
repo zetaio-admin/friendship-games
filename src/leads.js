@@ -17,14 +17,19 @@ import {
   remoteWaitlistEmail,
   referralBonusKeyEmail,
   founderHighIntentLeadEmail,
+  hostOtpEmail,
 } from './email-templates.js';
 import { sendResendEmail } from './campaigns.js';
 
 export const TRIAL_PLAN = {
   id: 'trial',
-  name: 'Free Host Pass',
+  name: '14-Day Free Trial',
   tier: 'trial',
-  maxPlayers: 10,
+  trialVersion: 2,
+  reusable: true,
+  maxConcurrentSessions: 1,
+  maxPlayers: 12,
+  postTrialMaxPlayers: 4,
   sessionHours: 12,
   keyValidDays: 14,
   keyCount: 1,
@@ -428,6 +433,8 @@ export async function sendTrialPassEmail({
   gameCount = null,
   maxPlayers = TRIAL_PLAN.maxPlayers,
   keyValidDays = TRIAL_PLAN.keyValidDays,
+  trialVersion = TRIAL_PLAN.trialVersion,
+  postTrialMaxPlayers = TRIAL_PLAN.postTrialMaxPlayers,
   env = process.env,
   fetchImpl = fetch,
 }) {
@@ -439,6 +446,8 @@ export async function sendTrialPassEmail({
     gameCount,
     maxPlayers,
     keyValidDays,
+    trialVersion,
+    postTrialMaxPlayers,
   });
   return sendResendEmail({
     to,
@@ -446,6 +455,18 @@ export async function sendTrialPassEmail({
     html: rendered.html,
     text: rendered.text,
     headers: rendered.headers,
+    env,
+    fetchImpl,
+  });
+}
+
+export async function sendHostOtpEmail({ to, code, expiresMinutes = 10, env = process.env, fetchImpl = fetch }) {
+  const rendered = hostOtpEmail({ code, expiresMinutes });
+  return sendResendEmail({
+    to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
     env,
     fetchImpl,
   });

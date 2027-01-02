@@ -1,10 +1,10 @@
 {
   "tool": "Whisoo SAST + SCA Security Scanner",
-  "scannedAt": "2026-12-30T14:46:19.014Z",
+  "scannedAt": "2027-01-02T09:52:49.253Z",
   "nodeVersion": "v24.19.0",
   "git": {
-    "commit": "2a3c59f",
-    "branch": "main"
+    "commit": "0a6cff2",
+    "branch": "feat/home-onboarding-revamp"
   },
   "summary": {
     "critical": 0,
@@ -17,8 +17,8 @@
     "securityTestsFailed": 0
   },
   "sast": {
-    "filesScanned": 100,
-    "linesScanned": 67915,
+    "filesScanned": 128,
+    "linesScanned": 76275,
     "rulesEvaluated": 7,
     "findings": []
   },
