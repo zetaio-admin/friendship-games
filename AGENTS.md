@@ -50,7 +50,7 @@ Read these rules **before editing any file or running any git/deploy action**.
 
 ### A. Git Branching & Release Workflow
 1. **Branching Policy (Strict Founder Rule):**
-   - **Must use a separate `feat/<name>` branch first** (deploy & verify on staging before merging to `main`) for:
+   - **Must use a separate `feat/<name>` branch first** (push to `origin`, then deploy & verify on staging before merging to `main`) for:
      - Any new third-party integration (e.g., Teams, Meet, Zoom)
      - Any big UI/UX overhaul or architecture change
      - Any big new feature or removing a big existing feature
@@ -107,8 +107,11 @@ Read these rules **before editing any file or running any git/deploy action**.
 - **Zero AI Copy & Visual Tells:** Banned: `"It's not X, it's Y"`, `"No X, no Y, no Z"`, em dashes in marketing/social copy, `"unleash"`, `"elevate"`, `"game-changer"`, `"reimagined"`, purple/blue SaaS gradients, robot heads, neural-net clichés.
 - **Meeting Plugin Copy Rule:** Use **`Host a Game`** (never `"Host a Game Night"`) inside Meet/Zoom/Teams plugins so daytime corporate offsites fit naturally.
 - **Social Carousel Cover Rule:** Slide 1 (`01-cover.png`) MUST be a bold poster where the official game SVG emblem dominates **60–70% of the card face**, with only the bold game title and compact `Players · Duration · Vibe` pills below (no paragraphs or quote walls).
-- **Founder Communication Preferences:**
-  - Always give **complete, click-by-click setup guides** (never half-baked steps).
+- **Founder Way of Working & Communication Preferences (Mandatory):**
+  - **External Setup Guides (`docs/product/guides/`):** Always write complete, click-by-click external setup guides (Gumroad, hosting, third-party portals — outside dedicated store kits in `docs/marketplaces/`) in **`docs/product/guides/`**. NEVER put setup guides inside `docs/product/TODO.md` (`TODO.md` is strictly the concise product backlog; link to the guide from `TODO.md` instead).
+  - **Raw Pasteable `.env` Key Blocks in Guides:** Every external setup guide must include a raw, unformatted `KEY=value` / `KEY=` block (no comments mixed inside) with known values prefilled and externally fetched values ending cleanly with `=`.
+  - **Keep `.env.example` & `deploy/hetzner/env.example` in Sync (Zero Real Secrets):** Both example templates are tracked on `main`; keep new env keys documented in both (always placeholder/empty values only — never commit real `.env` files or secrets).
+  - **Persist Every Way-of-Working Update in `AGENTS.md`:** Whenever the founder introduces or clarifies a workflow/documentation preference, record it immediately in `AGENTS.md`.
   - Save long copy-pasteable text (emails, reviewer notes, store listings) to plain `.txt`/`.md` files rather than forcing terminal copying.
   - For big UI revamps, build an interactive preview and present **real Playwright screenshots** (with macOS `open ...` Preview command) for founder approval *before* overwriting live files.
 
@@ -152,7 +155,7 @@ Read these rules **before editing any file or running any git/deploy action**.
 | `.agents/skills/` | 50+ installed vendor-agnostic `SKILL.md` playbooks (Brand, CRO, Copywriting, Legal, Apple/Emil Motion, Taste, Social, GTM, Remotion) |
 | `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md` | Universal agent operating manual, Claude Code pointer, and full chronological history / decision & spin-off log |
 | `docs/README.md` | Quick-find index of all specialized agent folders under `docs/` |
-| `docs/product/` | `FUTURE-PLANS.md` (planned work registry), `TODO.md` (active backlog), `DESIGN-PRINCIPLES.md`, `WHISOO-PRODUCT-BRIEF.md`, `roadmap-briefs.md`, `ON-AIR-OVERHAUL-PLAN.md` |
+| `docs/product/` | `FUTURE-PLANS.md` (planned work registry), `TODO.md` (concise active backlog only), `guides/` (external click-by-click setup guides e.g. `GUMROAD-SETUP.md`), `competitors/`, `DESIGN-PRINCIPLES.md`, `WHISOO-PRODUCT-BRIEF.md`, `roadmap-briefs.md`, `ON-AIR-OVERHAUL-PLAN.md` |
 | `docs/brand/` | `WHISOO-BRAND-GUIDE.md`, `WHISOO-CLIP-SCRIPT.md` |
 | `docs/gtm/` | Independent GTM Lead dossiers (`01`–`12`), SEO/AI-search playbook, off-site consensus kit & `trackers/` |
 | `docs/social/carousels/` | **48 official `1080×1350` social carousel PNGs** (8 games × 6 slides with 65% hero-emblem covers + real gameplay captures) + `CAPTIONS.md` |
