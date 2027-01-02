@@ -18,6 +18,7 @@ import { initTooltips, tipBtn } from '/js/shared/tooltip.js';
 import { initTheme, refreshThemeUi, themeIconFor } from '/js/shared/theme.js';
 import { tGame, onLangChange } from '/js/shared/i18n.js';
 import { mountFlashcardDeck, flashcardsForGame } from '/js/shared/flashcards.js';
+import { avatarHTML, defaultAvatarFor } from '/js/shared/avatars.js';
 
 initTooltips();
 initTheme();
@@ -931,7 +932,7 @@ function renderFinalView(p) {
                   .map(
                     (r) => `<div class="final-row ${r.rank === 1 ? 'champ' : ''}">
                       <span class="fr-rank">${r.rank}</span>
-                      <span class="fr-name">${esc(r.name)}</span>
+                      <span class="fr-name"><span class="wh-pl-id">${avatarHTML(r.avatar || defaultAvatarFor(r.id || r.name), { size: 28, animated: true, decorative: true })}<span>${esc(r.name)}</span></span></span>
                       <span class="fr-games muted small">${r.gamesPlayed || 0} game${(r.gamesPlayed || 0) === 1 ? '' : 's'}</span>
                       <b class="fr-pts">${r.points}</b>
                     </div>`,
@@ -1036,6 +1037,7 @@ function renderMembersCard(s, meta, g) {
                 .map(
                   (m) => `
           <div class="member-row">
+            ${avatarHTML(m.avatar || defaultAvatarFor(m.id || m.name), { size: 34, animated: true, decorative: true })}
             <div style="flex:1;min-width:0">
               <div class="m-name">${esc(m.name)}${m.hasWinningPhrase === false ? ' <span class="pill red" style="margin-left:6px;font-size:10px">Needs phrase</span>' : ''}</div>
               <div class="m-sub">${m.gamesPlayed} game${m.gamesPlayed === 1 ? '' : 's'} · ${m.wins || 0} win${(m.wins || 0) === 1 ? '' : 's'} · ${m.globalPoints ?? 0} all-time</div>
@@ -1588,7 +1590,7 @@ function renderStandingsCard(p, memberIds) {
                 .map(
                   (r) => `<div class="leader-row in-session ${r.rank === 1 ? 'lead' : ''}">
                     <span class="lr-rank">${r.rank}</span>
-                    <span class="lr-name">${esc(r.name)} <span class="muted small">· ${r.gamesPlayed} game${r.gamesPlayed === 1 ? '' : 's'}</span></span>
+                    <span class="lr-name"><span class="wh-pl-id">${avatarHTML(r.avatar || defaultAvatarFor(r.id || r.name), { size: 26, animated: true, decorative: true })}<span>${esc(r.name)} <span class="muted small">· ${r.gamesPlayed} game${r.gamesPlayed === 1 ? '' : 's'}</span></span></span></span>
                     <span class="lr-pts">${r.points}</span>
                   </div>`,
                 )
@@ -1605,7 +1607,7 @@ function renderStandingsCard(p, memberIds) {
                 .map(
                   (u, i) => `<div class="alltime-row">
                     <span class="lr-rank">${i + 1}</span>
-                    <span class="lr-name">${esc(u.name)}</span>
+                    <span class="lr-name"><span class="wh-pl-id">${avatarHTML(u.avatar || defaultAvatarFor(u.id || u.name), { size: 22, animated: true, decorative: true })}<span>${esc(u.name)}</span></span></span>
                     <span class="lr-pts">${u.points}</span>
                   </div>`,
                 )

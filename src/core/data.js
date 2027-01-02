@@ -2,6 +2,7 @@
 // admin sessions, settings and game-room snapshots — all stored as JSON docs
 // in the key-value Store (see src/core/store.js).
 import crypto from 'node:crypto';
+import { normalizeAvatarId, defaultAvatarFor } from '../../public/js/shared/avatars.js';
 
 export const K = {
   settings: 'dp:settings',
@@ -33,6 +34,7 @@ export function publicUser(u) {
   return {
     id: u.id,
     name: u.name,
+    avatar: normalizeAvatarId(u.avatar) || defaultAvatarFor(u.id || u.name),
     points: u.points || 0,
     gamesPlayed: u.gamesPlayed || 0,
     wins: u.wins || 0,
@@ -68,11 +70,13 @@ export class Data {
   }
 
   // --- users (global identities + points) ------------------------------------
-  async createUser({ name, points = 0, bot = false }) {
+  async createUser({ name, points = 0, bot = false, avatar = null }) {
     const now = Date.now();
+    const id = crypto.randomUUID();
     const user = {
-      id: crypto.randomUUID(),
+      id,
       name,
+      avatar: normalizeAvatarId(avatar) || defaultAvatarFor(id || name),
       token: randomToken(24),
       points: Math.trunc(Number(points) || 0),
       gamesPlayed: 0,

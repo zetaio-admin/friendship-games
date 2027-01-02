@@ -5,6 +5,7 @@
 import { tvSlides, publicEventMeta } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let sound = null;
@@ -240,7 +241,7 @@ function renderDealing(room, newly) {
           .map(
             (p) => `
           <div class="rr-dcard ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="rr-dcard-face">${p.drawn ? '★' : '?'}</div>
+            <div class="rr-dcard-face">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 44, animated: true, decorative: true })}</div>
             <div class="rr-dcard-name">${esc(p.name)}</div>
             <div class="rr-dcard-st">${p.drawn ? 'SEATED' : 'DRAWING…'}</div>
           </div>`,
@@ -396,7 +397,7 @@ function buildCircularArenaHTML(v) {
       return `
         <div class="${classes}" style="left:${xPct.toFixed(2)}%;top:${yPct.toFixed(2)}%">
           <div class="rr-avatar" style="--av:${color}">
-            <span class="rr-av-init">${p.alive ? esc(initialsOf(p.name)) : '✕'}</span>
+            ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 52, animated: p.alive, dead: !p.alive, decorative: true })}
             <span class="rr-av-num">#${p.number}</span>
             ${chBadge}
           </div>
@@ -627,7 +628,7 @@ function renderDashboard() {
             .map((p) => {
               const color = AVATAR_TONES[(p.number - 1) % AVATAR_TONES.length];
               return `<div class="rr-elim-chip">
-                <span class="rr-elim-av" style="--av:${color}">✕</span>
+                ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 28, animated: false, dead: true, decorative: true })}
                 <span class="rr-elim-who"><b>#${p.number} ${esc(p.name)}</b><small>Out Rd ${p.deathRound ?? v.round}</small></span>
               </div>`;
             })
@@ -863,6 +864,7 @@ function showResult(withSound) {
     .map(
       (p) => `<div class="rr-end-row ${p.rank === 1 ? 'champ' : ''}">
         <span class="rk">#${p.rank}</span>
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, dead: !p.alive, decorative: true })}
         <span class="who"><b>#${p.number} ${esc(p.name)}</b><small>${esc(p.detail)}</small></span>
         <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>
       </div>`,

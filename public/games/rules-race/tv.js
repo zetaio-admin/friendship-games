@@ -7,6 +7,7 @@ import {
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let ctx = null;
@@ -854,7 +855,7 @@ function renderDeal(room, view) {
         ${players
           .map(
             (p) => `<div class="rr-dt-card ${p.drawn ? 'drawn' : ''}">
-              <div class="rr-dt-back"><span>${p.drawn ? '★' : '?'}</span></div>
+              <div class="rr-dt-back">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 42, animated: true, decorative: true })}</div>
               <div class="rr-dt-name">${esc(p.name)}</div>
               <div class="rr-dt-status">${p.drawn ? 'DRAWN' : 'DRAWING…'}</div>
             </div>`,
@@ -1013,7 +1014,7 @@ function buildTokens(view) {
     el.dataset.playerId = p.id;
     el.innerHTML = `
       <span class="rr-token-orbit">
-        <span class="rr-token-cameo">${RACER_ICON}</span>
+        <span class="rr-token-cameo" style="padding:0;overflow:hidden">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 34, animated: true, decorative: true })}</span>
         <span class="rr-token-seat">#${p.seat}</span>
         <span class="rr-token-skip" title="Misses next turn">SKIP</span>
       </span>
@@ -1404,7 +1405,7 @@ function renderGame(view) {
               .map((f) => {
                 const pl = (view.players || []).find((p) => p.id === f.id);
                 const tone = pl ? TOKEN_COLORS[(pl.seat - 1) % TOKEN_COLORS.length] : 'spot';
-                return `<li class="rr-finish-row"><span class="rr-finish-place">${f.place}</span><span class="rr-finish-dot rr-tok-${tone}">${RACER_ICON}</span><b>${esc(f.name)}</b></li>`;
+                return `<li class="rr-finish-row"><span class="rr-finish-place">${f.place}</span>${avatarHTML(avatarFromRoom(payload?.room, f), { size: 24, animated: true, decorative: true })}<b>${esc(f.name)}</b></li>`;
               })
               .join('')}</ol>`
           : '<p class="rr-rail-empty">No one has reached the finish yet.</p>'
@@ -1490,7 +1491,7 @@ function renderResult(res, view) {
         : '';
       return `<div class="rr-res-row ${p.rank === 1 ? 'is-winner' : ''}" style="--tc:var(--${tone})">
         <span class="rr-res-rank">${p.rank}</span>
-        <span class="rr-res-cameo rr-tok-${tone}">${RACER_ICON}</span>
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 34, animated: true, decorative: true })}
         <span class="rr-res-who">
           <b>${esc(p.name)}</b>
           <span class="rr-res-sub">#${esc(p.seat)} · ${esc(status)} · ${esc(p.ruleFiredCount || 0)} rule fire${(p.ruleFiredCount || 0) === 1 ? '' : 's'}</span>

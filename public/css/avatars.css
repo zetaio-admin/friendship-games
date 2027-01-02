@@ -1,0 +1,408 @@
+/* Shared Animated Studio Avatar Portraits (public/js/shared/avatars.js) */
+
+.wh-av {
+  --wh-av-size: 36px;
+  --wh-av-accent: #E6A83A;
+  --wh-av-delay: 0s;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--wh-av-size);
+  height: var(--wh-av-size);
+  min-width: var(--wh-av-size);
+  min-height: var(--wh-av-size);
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid color-mix(in srgb, var(--wh-av-accent) 62%, rgba(244, 239, 228, 0.25));
+  background: #141210;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+  vertical-align: middle;
+}
+
+.wh-av-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wh-av.is-dead .wh-av-svg {
+  filter: grayscale(0.92) brightness(0.62) contrast(1.06);
+}
+
+.wh-av-dead-x {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(120, 18, 14, 0.42);
+  color: #FF8E87;
+  font-weight: 800;
+  font-size: calc(var(--wh-av-size) * 0.44);
+  line-height: 1;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* GPU-composited portrait micro-animations (transform + opacity only) */
+.wh-av.is-anim .wh-av-head {
+  transform-box: fill-box;
+  transform-origin: 50% 78%;
+  animation: whAvHeadBob 4.2s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-anim .wh-av-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: whAvBreathe 4.2s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-anim .wh-av-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: whAvBlink 4.8s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-anim .wh-av-brows {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: whAvBrowLift 6.4s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-anim .wh-av-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 10%;
+  animation: whAvSway 3.6s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-anim .wh-av-hair-bob {
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+  animation: whAvHairBob 4.2s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-anim .wh-av-glint {
+  animation: whAvGlint 3.8s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-anim .wh-av-pulse {
+  animation: whAvPulse 2.4s ease-in-out var(--wh-av-delay) infinite;
+}
+
+.wh-av.is-dead .wh-av-head,
+.wh-av.is-dead .wh-av-body,
+.wh-av.is-dead .wh-av-eyes,
+.wh-av.is-dead .wh-av-brows,
+.wh-av.is-dead .wh-av-sway,
+.wh-av.is-dead .wh-av-hair-bob,
+.wh-av.is-dead .wh-av-glint,
+.wh-av.is-dead .wh-av-pulse {
+  animation: none;
+}
+
+@keyframes whAvHeadBob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-1.2px) rotate(-1.3deg); }
+  55% { transform: translateY(0.4px) rotate(1.1deg); }
+  80% { transform: translateY(-0.8px) rotate(-0.5deg); }
+}
+
+@keyframes whAvBreathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-0.7px) scaleY(1.015); }
+}
+
+@keyframes whAvBlink {
+  0%, 88%, 94%, 100% { transform: scaleY(1); }
+  91% { transform: scaleY(0.08); }
+}
+
+@keyframes whAvBrowLift {
+  0%, 74%, 86%, 100% { transform: translateY(0); }
+  80% { transform: translateY(-1.1px); }
+}
+
+@keyframes whAvSway {
+  0%, 100% { transform: rotate(0deg); }
+  35% { transform: rotate(2.4deg); }
+  70% { transform: rotate(-2.2deg); }
+}
+
+@keyframes whAvHairBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.9px); }
+}
+
+@keyframes whAvGlint {
+  0%, 62%, 100% { opacity: 0.28; }
+  74% { opacity: 0.95; }
+  84% { opacity: 0.25; }
+}
+
+@keyframes whAvPulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+/* Avatar Picker (Join Screen & Waiting Room Switcher) */
+.av-picker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.av-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.av-picker-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.av-picker-preview-txt {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.av-picker-preview-txt b {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink, #F4EFE4);
+}
+
+.av-picker-preview-txt span {
+  font-size: 0.74rem;
+  color: var(--muted, #9B9286);
+}
+
+.av-shuffle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 239, 228, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink, #F4EFE4);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), border-color 160ms ease, background-color 160ms ease;
+}
+
+.av-shuffle-btn:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .av-shuffle-btn:hover {
+    border-color: rgba(230, 168, 58, 0.55);
+    background: rgba(230, 168, 58, 0.12);
+  }
+}
+
+.wh-av-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wh-av-opt {
+  appearance: none;
+  border: 1.5px solid rgba(244, 239, 228, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 12px;
+  padding: 6px 4px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--muted, #9B9286);
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.wh-av-opt:active {
+  transform: scale(0.95);
+}
+
+.wh-av-opt.is-selected {
+  border-color: #E6A83A;
+  background: rgba(230, 168, 58, 0.14);
+  color: var(--ink, #F4EFE4);
+  box-shadow: 0 0 0 2px rgba(230, 168, 58, 0.25), 0 6px 14px rgba(0, 0, 0, 0.28);
+  transform: translateY(-1px);
+}
+
+.wh-av-opt.is-selected .wh-av {
+  border-color: #E6A83A;
+}
+
+.wh-av-opt-name {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme="light"] .av-shuffle-btn {
+  border-color: rgba(18, 16, 14, 0.16);
+  background: rgba(18, 16, 14, 0.04);
+}
+
+[data-theme="light"] .wh-av-opt {
+  border-color: rgba(18, 16, 14, 0.11);
+  background: rgba(18, 16, 14, 0.03);
+}
+
+[data-theme="light"] .wh-av-opt.is-selected {
+  border-color: #C78412;
+  background: rgba(230, 168, 58, 0.18);
+  box-shadow: 0 0 0 2px rgba(230, 168, 58, 0.28);
+}
+
+/* Inline player identity helper (avatar + name) */
+.wh-pl-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Waiting room large avatar trigger */
+.gr-my-av-btn {
+  position: relative;
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0 auto 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.gr-my-av-btn:active {
+  transform: scale(0.95);
+}
+
+.gr-my-av-edit {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #E6A83A;
+  color: #12100E;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.6rem;
+  font-weight: 700;
+  border: 2px solid #0C0B0A;
+  letter-spacing: 0.03em;
+}
+
+[data-theme="light"] .gr-my-av-edit {
+  border-color: #F5F0E6;
+}
+
+/* Waiting room avatar switcher modal */
+.av-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(10, 9, 8, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+.av-sheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: 86vh;
+  overflow-y: auto;
+  background: var(--deck, #161412);
+  border: 1px solid rgba(244, 239, 228, 0.16);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.av-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.av-sheet-head h2 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+/* Podium & TV player chip alignment */
+.tv-pod-av {
+  margin-bottom: 6px;
+}
+
+.tv-pod.p1 .wh-av {
+  border-width: 3px;
+  box-shadow: 0 0 0 4px rgba(230, 168, 58, 0.28), 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+/* Flush fit inside game-specific circular frames (no double rings) */
+.rr-avatar .wh-av,
+.cn-medal .wh-av,
+.rr-token-cameo .wh-av,
+.gr-av .wh-av {
+  border: none;
+  box-shadow: none;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.rr-avatar {
+  overflow: visible;
+}
+
+.rr-avatar > .wh-av {
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+@media (max-width: 360px) {
+  .wh-av-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wh-av.is-anim .wh-av-head,
+  .wh-av.is-anim .wh-av-body,
+  .wh-av.is-anim .wh-av-eyes,
+  .wh-av.is-anim .wh-av-brows,
+  .wh-av.is-anim .wh-av-sway,
+  .wh-av.is-anim .wh-av-hair-bob,
+  .wh-av.is-anim .wh-av-glint,
+  .wh-av.is-anim .wh-av-pulse {
+    animation: none !important;
+  }
+}

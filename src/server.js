@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { createStoreFromEnv } from './core/store.js';
 import { Data, randomCode, randomToken, publicUser } from './core/data.js';
+import { AVATARS, normalizeAvatarId, defaultAvatarFor } from '../public/js/shared/avatars.js';
 import {
   tournamentConfigFor,
   canRunTournament,
@@ -1039,7 +1040,13 @@ export function createAppServer(options = {}) {
       tournamentMeta: room.tournamentMeta ? { ...room.tournamentMeta } : null,
       gameState: room.gameState,
       settled: !!room.settled,
-      players: [...room.players.values()].map((p) => ({ id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot })),
+      players: [...room.players.values()].map((p) => ({
+        id: p.id,
+        name: p.name,
+        avatar: normalizeAvatarId(p.avatar) || defaultAvatarFor(p.id || p.name),
+        drawn: !!p.drawn,
+        bot: !!p.bot,
+      })),
       botLog: (room.botLog || []).slice(-40),
       startedAt: room.startedAt || null,
       actionSeq: room.actionSeq || 0,
@@ -1059,7 +1066,12 @@ export function createAppServer(options = {}) {
       tournamentMeta: snap.tournamentMeta ? { ...snap.tournamentMeta } : null,
       gameState: snap.gameState || null,
       settled: !!snap.settled,
-      players: new Map((snap.players || []).map((p) => [p.id, { id: p.id, name: p.name, drawn: !!p.drawn, bot: !!p.bot }])),
+      players: new Map(
+        (snap.players || []).map((p) => [
+          p.id,
+          { id: p.id, name: p.name, avatar: normalizeAvatarId(p.avatar) || defaultAvatarFor(p.id || p.name), drawn: !!p.drawn, bot: !!p.bot },
+        ]),
+      ),
       botLog: Array.isArray(snap.botLog) ? snap.botLog : [],
       startedAt: snap.startedAt || null,
       actionSeq: Number.isFinite(snap.actionSeq) ? snap.actionSeq : 0,
@@ -1402,11 +1414,17 @@ export function createAppServer(options = {}) {
   }
 
   /** Session standings (this game night only): highest score first; equal scores share a rank. */
+  function avatarForUser(u) {
+    if (!u) return defaultAvatarFor('whisoo');
+    return normalizeAvatarId(u.avatar) || defaultAvatarFor(u.id || u.name);
+  }
+
   function standingsFor(session, members) {
     const rows = members
       .map((u) => ({
         id: u.id,
         name: u.name,
+        avatar: avatarForUser(u),
         points: sessionScoreFor(session, u.id),
         gamesPlayed: u.gamesPlayed || 0,
         wins: u.wins || 0,
@@ -1426,11 +1444,13 @@ export function createAppServer(options = {}) {
   }
 
   function finalRankingFor(session, members) {
+    const memberById = new Map((members || []).map((u) => [u.id, u]));
     if (Array.isArray(session.finalRanking) && session.finalRanking.length) {
       return session.finalRanking
         .slice()
         .map((row) => ({
           ...row,
+          avatar: normalizeAvatarId(row.avatar) || avatarForUser(memberById.get(row.id) || row),
           winningPhrase: normalizeWinningPhrase(row.winningPhrase || winningPhraseFor(session, row.id)),
         }))
         .sort((a, b) => a.rank - b.rank || b.points - a.points || String(a.name).localeCompare(String(b.name)));
@@ -1701,12 +1721,28 @@ export function createAppServer(options = {}) {
   }
 
   function roomWrapper(room, mod) {
+    const plist = [...room.players.values()];
+    const avatars = {};
+    const avatarsByName = {};
+    for (const p of plist) {
+      const av = normalizeAvatarId(p.avatar) || defaultAvatarFor(p.id || p.name);
+      avatars[p.id] = av;
+      avatarsByName[p.name] = av;
+    }
     return {
       code: room.code,
       gameId: room.gameId,
       gameTitle: mod.meta.title,
       phase: room.phase,
-      players: [...room.players.values()].map((p) => ({ name: p.name, drawn: !!p.drawn, isHost: false })),
+      players: plist.map((p) => ({
+        id: p.id,
+        name: p.name,
+        avatar: avatars[p.id],
+        drawn: !!p.drawn,
+        isHost: false,
+      })),
+      avatars,
+      avatarsByName,
       playerCount: room.players.size,
       minPlayers: mod.meta.minPlayers,
       maxPlayers: mod.meta.maxPlayers,
@@ -1727,6 +1763,7 @@ export function createAppServer(options = {}) {
       members: members.map((u) => ({
         id: u.id,
         name: u.name,
+        avatar: avatarForUser(u),
         points: sessionScoreFor(session, u.id),
         globalPoints: u.points || 0,
       })),
@@ -1764,6 +1801,7 @@ export function createAppServer(options = {}) {
         players: list.map((p) => ({
           id: p.id,
           name: p.name,
+          avatar: normalizeAvatarId(p.avatar) || defaultAvatarFor(p.id || p.name),
           drawn: !!p.drawn,
           alive: st?.players?.[p.id]?.alive !== false,
           deathRound: st?.players?.[p.id]?.deathRound ?? null,
@@ -1819,6 +1857,7 @@ export function createAppServer(options = {}) {
         members: members.map((u) => ({
           id: u.id,
           name: u.name,
+          avatar: avatarForUser(u),
           points: sessionScoreFor(session, u.id),
           globalPoints: u.points || 0,
           gamesPlayed: u.gamesPlayed || 0,
@@ -1849,7 +1888,7 @@ export function createAppServer(options = {}) {
         startingPoints: session.startingPoints,
         memberCount: members.length,
         finalized: !!session.finalizedAt,
-        members: members.map((u) => ({ name: u.name, points: sessionScoreFor(session, u.id) })),
+        members: members.map((u) => ({ id: u.id, name: u.name, avatar: avatarForUser(u), points: sessionScoreFor(session, u.id) })),
         history: (session.history || [])
           .slice(-5)
           .reverse()
@@ -1950,6 +1989,7 @@ export function createAppServer(options = {}) {
         members: members.map((u) => ({
           id: u.id,
           name: u.name,
+          avatar: avatarForUser(u),
           points: sessionScoreFor(session, u.id),
           isYou: u.id === user.id,
         })),
@@ -2022,6 +2062,13 @@ export function createAppServer(options = {}) {
       now: Date.now(),
     };
     const view = mod.playerView(room.gameState, user.id, ctx);
+    const avatars = {};
+    const avatarsByName = {};
+    for (const p of list) {
+      const av = normalizeAvatarId(p.avatar) || defaultAvatarFor(p.id || p.name);
+      avatars[p.id] = av;
+      avatarsByName[p.name] = av;
+    }
     return {
       ...base,
       mode: 'game',
@@ -2031,14 +2078,17 @@ export function createAppServer(options = {}) {
         gameId: room.gameId,
         gameTitle: mod.meta.title,
         phase: room.phase,
-        you: { id: user.id, name: user.name, isHost: false },
+        you: { id: user.id, name: user.name, avatar: avatarForUser(user), isHost: false },
         players: list.map((p) => ({
           id: p.id,
           name: p.name,
+          avatar: avatars[p.id],
           isHost: false,
           drawn: !!p.drawn,
           isYou: p.id === user.id,
         })),
+        avatars,
+        avatarsByName,
         playerCount: list.length,
         minPlayers: mod.meta.minPlayers,
         maxPlayers: mod.meta.maxPlayers,
@@ -2146,6 +2196,7 @@ export function createAppServer(options = {}) {
       players: members.map((u) => ({
         id: u.id,
         name: u.name,
+        avatar: avatarForUser(u),
         sessionPoints: sessionScoreFor(session, u.id),
       })),
       options: createOptions,
@@ -2166,7 +2217,7 @@ export function createAppServer(options = {}) {
       tournamentMeta: tournamentMeta ? { ...tournamentMeta } : null,
       gameState: state,
       settled: false,
-      players: new Map(members.map((u) => [u.id, { id: u.id, name: u.name, drawn: false, bot: !!u.bot }])),
+      players: new Map(members.map((u) => [u.id, { id: u.id, name: u.name, avatar: avatarForUser(u), drawn: false, bot: !!u.bot }])),
       botLog: [],
       startedAt: now,
       actionSeq: 0,
@@ -3211,6 +3262,7 @@ export function createAppServer(options = {}) {
       const code = normalizeCode(req.body?.code);
       const name = normalizeName(req.body?.name);
       const winningPhrase = normalizeWinningPhrase(req.body?.winningPhrase);
+      const requestedAvatar = normalizeAvatarId(req.body?.avatar);
       if (!name) {
         res.status(400).json({ ok: false, error: 'Please enter your name.' });
         return;
@@ -3249,6 +3301,10 @@ export function createAppServer(options = {}) {
             user.name = name;
             await saveUserCached(user);
           }
+        }
+        if (requestedAvatar && requestedAvatar !== user.avatar) {
+          user.avatar = requestedAvatar;
+          await saveUserCached(user);
         }
         if (winningPhrase && winningPhrase !== winningPhraseFor(session, user.id)) {
           if (!session.winningPhrases || typeof session.winningPhrases !== 'object') session.winningPhrases = {};
@@ -3305,10 +3361,12 @@ export function createAppServer(options = {}) {
       if (!user) {
         const settings = await data.getSettings();
         const startPts = Number.isFinite(session.startingPoints) ? session.startingPoints : settings.defaultStartingPoints;
-        user = await data.createUser({ name, points: startPts });
+        user = await data.createUser({ name, points: startPts, avatar: requestedAvatar });
         log(`[user] new global user ${user.name} (starting points ${user.points})`);
       } else {
         user.name = name;
+        if (requestedAvatar) user.avatar = requestedAvatar;
+        else if (!normalizeAvatarId(user.avatar)) user.avatar = defaultAvatarFor(user.id || name);
       }
       if (!session.members.includes(user.id)) {
         session.members.push(user.id);
@@ -5573,7 +5631,12 @@ export function createAppServer(options = {}) {
         if (!session.winningPhrases || typeof session.winningPhrases !== 'object') session.winningPhrases = {};
         for (let bi = 0; bi < bots; bi++) {
           const nm = TEST_BOT_NAMES[bi] || String(bi + 1);
-          const bot = await data.createUser({ name: `Bot ${nm}`, points: session.startingPoints, bot: true });
+          const bot = await data.createUser({
+            name: `Bot ${nm}`,
+            points: session.startingPoints,
+            bot: true,
+            avatar: AVATARS[bi % AVATARS.length].id,
+          });
           bot.sessionId = session.id;
           await saveUserCached(bot);
           session.members.push(bot.id);
@@ -6282,6 +6345,43 @@ export function createAppServer(options = {}) {
         } catch (err) {
           logErr('[player:set_winning_phrase]', err);
           ack(fail('Could not save your winning phrase. Try again.'));
+        }
+      });
+
+      socket.on('player:set_avatar', async (dataPayload, cb) => {
+        const ack = typeof cb === 'function' ? cb : () => {};
+        try {
+          const r = await resolvePlayerSocket(socket);
+          if (!r) {
+            socket.emit('player:no_session');
+            ack(fail('Your session is no longer active. Please rejoin.'));
+            return;
+          }
+          const avatar = normalizeAvatarId(dataPayload?.avatar ?? dataPayload);
+          if (!avatar) {
+            ack(fail('Please pick a valid avatar.'));
+            return;
+          }
+          const res = await withSessionLock(r.session.id, async () => {
+            const sess = (await getSessionCached(r.session.id)) || r.session;
+            if (sess.finalizedAt) return fail('The session has already ended.');
+            if (sess.gameCode) {
+              const room = await getLiveRoom(sess.gameCode);
+              if (room && room.players.has(r.user.id) && room.phase !== 'ended') {
+                return fail('You can change your avatar between games.');
+              }
+            }
+            const freshUser = (await getUserCached(r.user.id)) || r.user;
+            freshUser.avatar = avatar;
+            await saveUserCached(freshUser);
+            invalidateCtx(sess.id);
+            await broadcastSession(sess);
+            return ok({ avatar });
+          });
+          ack(res);
+        } catch (err) {
+          logErr('[player:set_avatar]', err);
+          ack(fail('Could not update your avatar. Try again.'));
         }
       });
 

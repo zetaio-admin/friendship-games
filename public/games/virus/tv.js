@@ -8,6 +8,7 @@ import {
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let ctx = null;
@@ -302,7 +303,7 @@ function renderDealing(room, newly) {
           .map(
             (p) => `
           <div class="dt-card ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="dt-back"><span class="dt-mark">${p.drawn ? '✓' : '◈'}</span></div>
+            <div class="dt-back">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 42, animated: true, decorative: true })}</div>
             <div class="dt-name">${esc(p.name)}</div>
             <div class="dt-status">${p.drawn ? 'DRAWN' : 'DRAWING…'}</div>
           </div>`,
@@ -346,14 +347,14 @@ function dashboardHTML() {
       const up = Math.sin(angle) < -0.15;
       if (p.alive) {
         return `<div class="circle-node alive${up ? ' up' : ''}" style="${pos}" role="listitem" aria-label="Number ${p.number}, ${esc(p.name)}, alive">
-          <span class="cn-medal" aria-hidden="true"><span class="cn-ico">${HUMAN_ICON}</span></span>
+          <span class="cn-medal" aria-hidden="true">${avatarHTML(avatarFromRoom(payload?.room, p), { size: crowded ? 42 : 52, animated: true, decorative: true })}</span>
           <span class="cn-num" aria-hidden="true">${p.number}</span>
           <span class="cn-name" aria-hidden="true">${esc(p.name)}</span>
         </div>`;
       }
       const m = ROLE_META[p.role] || ROLE_META.citizen;
       return `<div class="circle-node dead${up ? ' up' : ''}" style="${pos};--rc:${m.color}" role="listitem" aria-label="Number ${p.number}, ${esc(p.name)}, eliminated, was ${esc(roleName(p.role))}">
-        <span class="cn-medal" aria-hidden="true"><span class="cn-ico">${m.icon}</span><span class="cn-out">OUT</span></span>
+        <span class="cn-medal" aria-hidden="true">${avatarHTML(avatarFromRoom(payload?.room, p), { size: crowded ? 42 : 52, animated: false, dead: true, decorative: true })}</span>
         <span class="cn-num" aria-hidden="true">${p.number}</span>
         <span class="cn-name" aria-hidden="true">${esc(p.name)}</span>
         <span class="cn-role" aria-hidden="true">${esc(roleName(p.role))}</span>
@@ -813,7 +814,7 @@ function resultHTML(res) {
       const keeper = res.secretBonus?.recipients?.includes(p.id);
       return `<div class="tvr-row ${p.alive ? '' : 'dead'} ${keeper ? 'keeper' : ''}" style="--rc:${m.color}">
         <span class="tvr-num">${p.number}</span>
-        <span class="tvr-ico" aria-hidden="true">${m.icon}</span>
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: p.alive, dead: !p.alive, decorative: true })}
         <span class="tvr-who">
           <b>${esc(p.name)}</b>
           <span>${esc(m.name)}${p.antibody ? ' · <em class="tvr-ab">antibody</em>' : ''}${p.alive ? '' : ` · died R${p.deathRound ?? '?'}`}</span>

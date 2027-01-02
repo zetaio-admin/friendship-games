@@ -5,6 +5,7 @@
 import { ICONS, cardHTML, eventLine, tvSlides, formatNumber } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let ctx = null;
@@ -180,7 +181,7 @@ function renderDeal(room, view) {
         ${players
           .map(
             (p) => `<div class="ehl-dt-card ${p.drawn ? 'drawn' : ''}">
-              <div class="ehl-dt-back"><span>${p.drawn ? '★' : '?'}</span></div>
+              <div class="ehl-dt-back">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 42, animated: true, decorative: true })}</div>
               <div class="ehl-dt-name">${esc(p.name)}</div>
               <div class="ehl-dt-status">${p.drawn ? 'SEATED' : 'DRAWING…'}</div>
             </div>`,
@@ -360,6 +361,7 @@ function seatCardHTML(p, view) {
   return `<article class="ehl-seat ${p.isCurrent ? 'is-current' : ''} ${p.folded ? 'is-folded' : ''} ${p.eliminated ? 'is-eliminated' : ''} ${won > 0 ? 'is-winner' : ''}">
     <div class="ehl-seat-head">
       <div class="ehl-seat-who">
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 28, animated: !p.eliminated, dead: !!p.eliminated, decorative: true })}
         <span class="ehl-seat-num">#${p.seat}</span>
         <b>${esc(p.name)}</b>
         ${p.isDealer ? '<span class="ehl-dealer-btn" title="Dealer">D</span>' : ''}
@@ -430,7 +432,7 @@ function renderGame(view) {
               .map(
                 (p, i) => `<li class="${p.eliminated ? 'is-out' : ''}">
                   <span class="ehl-st-rank">${i + 1}</span>
-                  <b>${esc(p.name)}</b>
+                  <b class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 22, animated: !p.eliminated, dead: !!p.eliminated, decorative: true })}<span>${esc(p.name)}</span></b>
                   <span class="ehl-st-chips">${p.chips}</span>
                 </li>`,
               )
@@ -482,6 +484,7 @@ function renderResult(res, view) {
             .map(
               (p) => `<div class="ehl-res-row ${p.rank === 1 ? 'is-winner' : ''}">
                 <span class="ehl-res-rank">${p.rank}</span>
+                ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
                 <div class="ehl-res-who">
                   <b>${esc(p.name)}</b>
                   <span>#${p.seat} · ${esc(p.detail || '')}</span>

@@ -16,6 +16,7 @@ import { confetti } from '/js/shared/reveal.js';
 import { TvSound } from '/js/tv-sound.js';
 import { initTheme, refreshThemeUi, themeIconFor, toggleTheme } from '/js/shared/theme.js';
 import { tGame } from '/js/shared/i18n.js';
+import { avatarHTML, defaultAvatarFor } from '/js/shared/avatars.js';
 import { mountFlashcardDeck, flashcardsForGame } from '/js/shared/flashcards.js';
 
 initTheme();
@@ -593,7 +594,7 @@ function showFinal(p) {
   const third = top3.find((r) => r.rank === 3);
   const podium = (r, cls, label) =>
     r
-      ? `<div class="tv-pod ${cls}"><span class="tv-pod-name">${esc(r.name)}</span><span class="tv-pod-pts">${esc(String(r.points))} PTS</span><div class="tv-pod-block">${label}</div></div>`
+      ? `<div class="tv-pod ${cls}"><div class="tv-pod-av">${avatarHTML(r.avatar || defaultAvatarFor(r.id || r.name), { size: cls === 'p1' ? 76 : 58, animated: true, decorative: true })}</div><span class="tv-pod-name">${esc(r.name)}</span><span class="tv-pod-pts">${esc(String(r.points))} PTS</span><div class="tv-pod-block">${label}</div></div>`
       : '';
   const podiumHTML = firstRows.length
     ? `<section class="tv-podium" aria-label="Top three">
@@ -638,7 +639,7 @@ function showFinal(p) {
           .map(
             (r, i) => `<div class="tvf-row ${r.rank === 1 ? 'champ' : ''}" style="--i:${i}">
               <span class="tvf-rank">${r.rank}</span>
-              <span class="tvf-name">${esc(r.name)}</span>
+              <span class="tvf-name"><span class="wh-pl-id">${avatarHTML(r.avatar || defaultAvatarFor(r.id || r.name), { size: 32, animated: true, decorative: true })}<span>${esc(r.name)}</span></span></span>
               <span class="tvf-games">${r.gamesPlayed || 0} game${(r.gamesPlayed || 0) === 1 ? '' : 's'}</span>
               <b class="tvf-pts">${r.points}</b>
             </div>`,
@@ -724,7 +725,7 @@ function showWaiting() {
                 ? members
                     .map(
                       (m) =>
-                        `<span class="ltv-player"><i>${m.points}</i><b>${esc(m.name)}</b></span>`,
+                        `<span class="ltv-player">${avatarHTML(m.avatar || defaultAvatarFor(m.id || m.name), { size: 32, animated: true, decorative: true })}<b>${esc(m.name)}</b><i>${m.points}</i></span>`,
                     )
                     .join('')
                 : '<span class="ltv-waiting">Waiting for the first player to join…</span>'
@@ -740,7 +741,7 @@ function showWaiting() {
           ${
             (p.standings || [])
               .slice(0, 5)
-              .map((u, i) => `<span class="tw-leader"><i>${u.rank ?? i + 1}</i>${esc(u.name)} <b>${u.points}</b></span>`)
+              .map((u, i) => `<span class="tw-leader"><i>${u.rank ?? i + 1}</i>${avatarHTML(u.avatar || defaultAvatarFor(u.id || u.name), { size: 22, animated: true, decorative: true })}<span>${esc(u.name)}</span> <b>${u.points}</b></span>`)
               .join('') || '<span class="tw-foot-muted">No players yet</span>'
           }
         </div>

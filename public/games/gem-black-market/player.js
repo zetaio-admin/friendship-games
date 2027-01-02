@@ -16,6 +16,7 @@ import {
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { stageSteps, confetti } from '/js/shared/reveal.js';
 import { tipBtn, initTooltips } from '/js/shared/tooltip.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let ctx = null;
@@ -940,7 +941,7 @@ function renderSwapChooser() {
           .map((p) => {
             const sel = swapSel?.kind === 'player' && swapSel.playerId === p.id;
             return `<button type="button" class="gbm-target gbm-target-player ${sel ? 'is-selected' : ''}" data-gbm-target="player" data-player-id="${esc(p.id)}" aria-pressed="${sel}" aria-label="Swap with ${esc(p.name || 'player')}, draw ${esc(p.draw ?? '—')}" ${busy ? 'disabled' : ''}>
-              <span class="gbm-target-avatar" aria-hidden="true">${esc(initials(p.name))}</span>
+              <span class="gbm-target-avatar" style="padding:0;overflow:hidden;border:none;background:transparent" aria-hidden="true">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 34, animated: true, decorative: true })}</span>
               <span class="gbm-target-txt"><b>${esc(p.name || 'Player')}</b><small>Draw #${esc(p.draw ?? '—')}</small></span>
               <span class="gbm-target-check" aria-hidden="true">${CHECK_ICON}</span>
             </button>`;

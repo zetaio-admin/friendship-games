@@ -5,6 +5,7 @@
 import { tvSlides, scoreBand, fmtScore, STAGE_BANK, STAGE_BONUS } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let ctx = null;
@@ -257,7 +258,7 @@ function renderDealing(room, newly) {
           .map(
             (p) => `
           <div class="hw-dt-card ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="hw-dt-back"><span>${p.drawn ? '★' : '?'}</span></div>
+            <div class="hw-dt-back">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 42, animated: true, decorative: true })}</div>
             <div class="hw-dt-name">${esc(p.name)}</div>
             <div class="hw-dt-status">${p.drawn ? 'DRAWN' : 'DRAWING…'}</div>
           </div>`,
@@ -495,7 +496,7 @@ function centerPanel(v) {
     const rows = (tr.guesses || [])
       .map(
         (g) => `<div class="hw-result-row ${g.correct ? 'right' : ''}">
-          <span class="nm">${esc(g.name)}</span>
+          <span class="nm"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, g), { size: 22, animated: true, decorative: true })}<span>${esc(g.name)}</span></span></span>
           <span class="wd">${esc((g.words || []).join(' / ') || '—')}</span>
           <span class="pt">${g.correct ? `+${g.points}` : '—'}</span>
         </div>`,
@@ -569,7 +570,7 @@ function dashboardHTML() {
     .map(
       (s) => `<div class="hw-board-row ${s.rank === 1 ? 'lead' : ''}">
         <span class="rk">${s.rank}</span>
-        <b class="nm">${esc(s.name)}</b>
+        <b class="nm"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, s), { size: 24, animated: true, decorative: true })}<span>${esc(s.name)}</span></span></b>
         <span class="sub">${s.correctGuesses}✓${s.extrasPaid ? ` · ${s.extrasPaid} extra` : ''}</span>
         <span class="sc">${s.score}</span>
       </div>`,
@@ -819,7 +820,7 @@ async function revealTurnResolved(ev) {
   const chips = (ev.guesses || [])
     .map(
       (g) => `<div class="hw-rv-guess ${g.correct ? 'right' : ''}">
-        <span class="nm">${esc(g.name)}</span>
+        <span class="nm"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, g), { size: 22, animated: true, decorative: true })}<span>${esc(g.name)}</span></span></span>
         <span class="wd">${esc((g.words || []).join(' / ') || '—')}</span>
         <span class="pt">${g.correct ? `+${g.points}` : '—'}</span>
       </div>`,
@@ -867,6 +868,7 @@ function resultHTML(res) {
     .map(
       (p) => `<div class="hw-tvr-row ${p.rank === 1 ? 'champ' : ''}">
         <span class="rk">${p.rank}</span>
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
         <span class="who"><b>${esc(p.name)}</b><small>${p.score} pts · ${p.correctGuesses} correct · ${p.extrasPaid} extra paid</small></span>
         <span class="score">${p.score}</span>
         <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>

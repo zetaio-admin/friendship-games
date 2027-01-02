@@ -15,6 +15,7 @@ import {
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 // ---------------------------------------------------------------------------
 // Module state
@@ -467,7 +468,7 @@ function renderDealing(room, players, v, newly) {
           const just = !!(newly && newly.has(p.name));
           return `<div class="gbm-dt-card ${isDrawn ? 'drawn' : ''} ${just ? 'just' : ''}">
             <div class="gbm-dt-back" aria-hidden="true">
-              <span class="gbm-dt-emblem">${isDrawn ? GEM_MARK : '<span class="gbm-dt-q">?</span>'}</span>
+              ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 42, animated: true, decorative: true })}
               ${isDrawn ? '<span class="gbm-dt-check">✓</span>' : ''}
             </div>
             <div class="gbm-dt-name">${esc(p.name || 'Player')}</div>
@@ -791,7 +792,7 @@ function bidPanelHTML(v) {
   const chips = players
     .map(
       (p) =>
-        `<span class="gbm-bidchip ${p.bidSubmitted ? 'in' : 'out'}">${esc(p.name || 'Player')}${p.bidSubmitted ? ' <i aria-hidden="true">✓</i>' : ''}</span>`,
+        `<span class="gbm-bidchip ${p.bidSubmitted ? 'in' : 'out'}"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 22, animated: true, decorative: true })}<span>${esc(p.name || 'Player')}${p.bidSubmitted ? ' <i aria-hidden="true">✓</i>' : ''}</span></span></span>`,
     )
     .join('');
   return `<div class="gbm-bid-panel ${b.resolved ? 'is-resolved' : ''}">
@@ -859,6 +860,7 @@ function seatsHTML(v) {
       return `<div class="gbm-seat ${cur ? 'is-current' : ''}"${cur ? ' aria-current="true"' : ''}>
         <span class="gbm-seat-arrow" aria-hidden="true">▶</span>
         ${cardBackHTML(cardSize)}
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: big ? 36 : 28, animated: true, decorative: true })}
         <div class="gbm-seat-info">
           <b class="gbm-seat-name">${esc(p.name || 'Player')}</b>
           <span class="gbm-seat-sub">${p.draw != null ? `DRAW #${esc(p.draw)}` : 'PLAYER'}${cur ? ' · <em>MUST SWAP</em>' : ''}</span>
@@ -1356,6 +1358,7 @@ function resultHTML(res) {
       const champ = !!winner && p.id === winner.id;
       return `<div class="gbm-res-row ${champ ? 'is-champ' : ''}" role="listitem" style="--i:${i}">
         <span class="gbm-res-rank">${esc(p.rank ?? i + 1)}</span>
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
         <span class="gbm-res-who">
           <b class="gbm-res-name">${esc(p.name || 'Player')}</b>
           <span class="gbm-res-mult"><i>${esc(num(p.ownScore))}</i> × Manitto <em>${esc(p.partnerName || '—')}</em>’s <i>${esc(num(p.partnerScore))}</i> = <strong>${esc(num(p.total))}</strong></span>

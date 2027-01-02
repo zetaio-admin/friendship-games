@@ -15,6 +15,7 @@ import {
 } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let ctx = null;
@@ -273,7 +274,7 @@ function renderDealing(room, newly) {
           .map(
             (p) => `
           <div class="ta-dt-card ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="ta-dt-coin"><span>${p.drawn ? '★' : '?'}</span></div>
+            <div class="ta-dt-coin">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 42, animated: true, decorative: true })}</div>
             <div class="ta-dt-name">${esc(p.name)}</div>
             <div class="ta-dt-status">${p.drawn ? 'READY' : 'DRAWING…'}</div>
           </div>`,
@@ -375,6 +376,7 @@ function stageBidding(v) {
   const seats = players
     .map(
       (p) => `<div class="ta-roster-pill">
+          ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 24, animated: true, decorative: true })}
           <span class="nm">${esc(p.name)}</span>
           <span class="pts">${Number(p.tokenValue) || 0}<small>PTS</small></span>
           <span class="cnt">${p.tokens || 0}g</span>
@@ -416,7 +418,7 @@ function stageBidding(v) {
 
 function bidRowHTML(b, isYou = false) {
   return `<div class="ta-tv-bid-row ${b.isWinner ? 'win' : ''} ${!b.hasBid ? 'nobid' : ''}">
-      <span class="nm">${b.isWinner ? '<i class="crown" aria-hidden="true">★</i>' : ''}${esc(b.name)}</span>
+      <span class="nm"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, b), { size: 24, animated: true, decorative: true })}<span>${b.isWinner ? '<i class="crown" aria-hidden="true">★</i>' : ''}${esc(b.name)}</span></span></span>
       <span class="dur">${b.hasBid ? formatBid(b.durationMs) : 'no bid'}</span>
       <span class="rem">${formatRemaining(b.remainingMs)}</span>
     </div>`;
@@ -505,7 +507,7 @@ function railHTML(v, showTimes) {
     .map(
       (s) => `<div class="ta-tv-stand-row ${(s.tokenValue ?? 0) > 0 && s.rank === 1 ? 'leader' : ''}" title="${s.tokens ?? 0} gem${(s.tokens ?? 0) === 1 ? '' : 's'} won">
         <span class="rk">${s.rank}</span>
-        <span class="nm">${esc(s.name)}</span>
+        <span class="nm"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, s), { size: 22, animated: true, decorative: true })}<span>${esc(s.name)}</span></span></span>
         <span class="tm">${showTimes && Number.isFinite(s.remainingMs) ? formatRemaining(s.remainingMs) : '—'}</span>
         <span class="tk">${s.tokenValue ?? 0}<small>PTS</small></span>
       </div>`,
@@ -551,6 +553,7 @@ function resultHTML(res) {
     .map(
       (p) => `<div class="ta-tvr-row ${p.rank === 1 ? 'champ' : ''}">
         <span class="rk">${p.rank}</span>
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
         <span class="who"><b>${esc(p.name)}</b><small>${p.tokenValue ?? 0} gem value · ${p.tokens} gem${p.tokens === 1 ? '' : 's'} · ${formatClock(p.remainingMs)} left · ${formatBid(p.spentMs)} spent</small></span>
         <span class="tk">${p.tokenValue ?? 0}<small>PTS</small></span>
         <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>

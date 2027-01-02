@@ -4,6 +4,7 @@
 import { tvSlides } from './content.js';
 import { esc, timerAttrs, tickCountdowns } from '/js/shared/util.js';
 import { bigReveal, confetti } from '/js/shared/reveal.js';
+import { avatarHTML, avatarFromRoom } from '/js/shared/avatars.js';
 
 let root = null;
 let ctx = null;
@@ -254,7 +255,7 @@ function renderDealing(room, newly) {
           .map(
             (p) => `
           <div class="ro-dt-card ${p.drawn ? 'drawn' : ''} ${newly.has(p.name) ? 'just' : ''}">
-            <div class="ro-dt-back"><span>${p.drawn ? '★' : '?'}</span></div>
+            <div class="ro-dt-back">${avatarHTML(avatarFromRoom(payload?.room, p), { size: 42, animated: true, decorative: true })}</div>
             <div class="ro-dt-name">${esc(p.name)}</div>
             <div class="ro-dt-status">${p.drawn ? 'DRAWN' : 'DRAWING…'}</div>
           </div>`,
@@ -305,7 +306,7 @@ function pairsGridHTML(played, extraClass = '') {
   const layout = pairsLayout((played || []).length);
   const sizeClass = `rows-${Math.min(6, Math.max(1, layout.rows))}`;
   const pairs = (played || [])
-    .map((r) => `<div class="ro-pair"><span class="nm">${esc(r.name)}</span><span class="cards"><i>${r.cards[0]}</i><i>${r.cards[1]}</i></span></div>`)
+    .map((r) => `<div class="ro-pair"><span class="nm"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, r), { size: 26, animated: true, decorative: true })}<span>${esc(r.name)}</span></span></span><span class="cards"><i>${r.cards[0]}</i><i>${r.cards[1]}</i></span></div>`)
     .join('');
   return `<div class="ro-pairs-grid ${extraClass} ${sizeClass}" data-cols="${layout.cols}" data-rows="${layout.rows}" style="--ro-pair-cols:${layout.cols};--ro-pair-rows:${layout.rows}">${pairs}</div>`;
 }
@@ -321,7 +322,7 @@ function keptGridHTML(kept, voidNumbers, winnerId, winningNumber) {
       const isWin = !!winnerId && k.playerId === winnerId;
       return `<div class="ro-kept-chip ${isVoid ? 'void' : ''} ${isWin ? 'win' : ''}">
         <b>${k.number}</b>
-        <span>${esc(k.name)}</span>
+        <span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, k), { size: 24, animated: true, decorative: true })}<span>${esc(k.name)}</span></span>
         <em>${isVoid ? 'VOID' : isWin ? `+${winningNumber} PTS` : 'KEPT'}</em>
       </div>`;
     })
@@ -392,7 +393,7 @@ function dashboardHTML() {
     .map(
       (s) => `<div class="ro-board-row ${s.rank === 1 ? 'lead' : ''}">
         <span class="rk">${s.rank}</span>
-        <b class="nm">${esc(s.name)}</b>
+        <b class="nm"><span class="wh-pl-id">${avatarHTML(avatarFromRoom(payload?.room, s), { size: 24, animated: true, decorative: true })}<span>${esc(s.name)}</span></span></b>
         <span class="left">${s.cardsLeft} left</span>
         <span class="sc">${s.score}</span>
       </div>`,
@@ -622,6 +623,7 @@ function resultHTML(res) {
     .map(
       (p) => `<div class="ro-tvr-row ${p.rank === 1 ? 'champ' : ''}">
         <span class="rk">${p.rank}</span>
+        ${avatarHTML(avatarFromRoom(payload?.room, p), { size: 32, animated: true, decorative: true })}
         <span class="who"><b>${esc(p.name)}</b><small>${p.cardPoints} card pts · ${p.marks} mark${p.marks === 1 ? '' : 's'} · ${p.checkpoints} checkpoint${p.checkpoints === 1 ? '' : 's'}</small></span>
         <span class="score">${p.score}</span>
         <span class="delta ${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${p.points > 0 ? '+' : ''}${p.points}<small>PTS</small></span>
