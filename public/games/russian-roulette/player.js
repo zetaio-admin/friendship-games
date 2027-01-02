@@ -148,6 +148,14 @@ function update(p, skewMs) {
       selectedMoveChamber = null;
     }
     onStateTransition(prevView, view, prevKey);
+  } else if (
+    prevView?.you &&
+    view.you &&
+    (prevView.you.hasActedThisTurn !== view.you.hasActedThisTurn ||
+      prevView.you.openMovesLeft !== view.you.openMovesLeft ||
+      prevView.you.secretMovesLeft !== view.you.secretMovesLeft)
+  ) {
+    busy = false;
   }
 
   // Unshield private secret notebook automatically when a new secret entry arrives
@@ -837,6 +845,10 @@ async function dispatchAction(action, { sound = 'playSelect', haptic = 14 } = {}
   } else if (action.type === 'buy_extra_open') {
     selectedVis = 'open';
     ctx?.toast?.('Added +1 Open move (1 pt deducted at game end).', 'info');
+  }
+  if (root && view) {
+    syncDefaultsForTurn(view);
+    render();
   }
   return res;
 }
