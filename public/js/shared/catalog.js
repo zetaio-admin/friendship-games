@@ -4,6 +4,7 @@
 export const LIVE_GAME_ORDER = [
   'remove-one',
   'time-auction',
+  'winning-streak-rps',
   'russian-roulette',
   'hidden-word',
   'equation-high-low',
@@ -151,9 +152,36 @@ export const LIVE_GAMES = {
       'Use Tournament Batches automatically when 15+ guests are in the room.',
     ],
   },
+  'winning-streak-rps': {
+    id: 'winning-streak-rps',
+    series: 'winning-streak',
+    seriesTitle: 'Winning Streak Series',
+    title: 'Winning Streak: Rock Paper Scissors',
+    players: '5–40p',
+    time: '15–25 min',
+    energy: 'Streak showdown',
+    bestFor: 'Friends · High energy · Parties',
+    hook: 'Step up in seat order and face every rival one by one at Rock Paper Scissors. Longest streak wins.',
+    seoPath: '/games/winning-streak-rps',
+    featured: true,
+    sizes: ['small', 'table', 'tournament'],
+    hostTips: [
+      'The whole room watches every clash live on TV — encourage cheering and table mind-games.',
+      '2-way ties for 1st go straight into a Best of 3 face-off; 3+ ties trigger a mini Winning Streak.',
+      'More Winning Streak Series editions are on the way using the same gauntlet format.',
+    ],
+  },
 };
 
 export const COMING_SOON_GAMES = Object.freeze([
+  {
+    id: 'winning-streak-more',
+    title: 'Winning Streak: More Editions',
+    players: '5–40p',
+    time: '15–25 min',
+    energy: 'Streak series',
+    hook: 'New rapid-fire 1v1 gauntlet games built on the Winning Streak Series engine (Best-of-3 & mini-streak tiebreakers).',
+  },
   {
     id: 'either-or',
     title: 'Either Or',

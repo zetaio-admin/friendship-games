@@ -802,4 +802,106 @@ export const GAMES = [
       { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Tournament Batches and group playlists.' },
     ],
   },
+
+  {
+    id: 'winning-streak-rps',
+    slug: 'winning-streak-rps',
+    title: 'Winning Streak: Rock Paper Scissors',
+    metaTitle: 'Winning Streak: Rock Paper Scissors Rules & How to Play | Whisoo',
+    metaDescription:
+      'Winning Streak: Rock Paper Scissors rules and strategy for 5–40 players: step up in turn order, face every rival one by one, and chase the longest undefeated streak.',
+    kicker: 'Winning Streak Series · Head-to-head gauntlet',
+    h1: 'Winning Streak: Rock Paper Scissors rules, tiebreakers &amp; how to play',
+    lead: 'Winning Streak: Rock Paper Scissors is the first edition in Whisoo’s Winning Streak Series for 5+ players. Every player steps into the spotlight in seat order to challenge every other player one by one — one loss ends your run, and the longest streak wins.',
+    quickAnswer:
+      'Starting with Seat #1 facing #2, #3, #4, #5 in order (then Seat #2 facing #1, #3, #4, #5 and so on), each win extends your streak and moves you immediately to the next rival. If 2 players tie for 1st they play a Best of 3; if 3 or more tie for 1st, those tied players run their own mini Winning Streak.',
+    schemaDescription:
+      'Winning Streak Series head-to-head gauntlet for 5+ players (heats of 5–8; up to 40 with Tournament Batches). Step up in turn order to challenge every rival one by one at Rock Paper Scissors. Longest undefeated streak wins, with Best-of-3 (2-way) or mini-streak (3+-way) tiebreakers. 15–25 minutes.',
+    genre: ['Party game', 'Bluffing', 'Head-to-head'],
+    minPlayers: 5,
+    specs: [
+      ['Players', '5+ in a room (heats of 5–8; up to 40 with Tournament Batches)'],
+      ['Duration', '15–25 min (10s, 15s, 20s or 30s throw timer; 15s default)'],
+      ['Series', 'Winning Streak Series — more head-to-head editions coming soon'],
+      ['Best vibe', 'Loud, rapid-fire 1v1 showdowns — house parties, offsites, warmups'],
+      ['Setup time', SETUP],
+      ['Pass', ALL_PASSES],
+    ],
+    sections: [
+      {
+        id: 'how-to-play',
+        heading: 'How to play Winning Streak: Rock Paper Scissors',
+        directAnswer:
+          'Every player gets one full gauntlet run as the Challenger in seat order. Both active players secretly pick Rock, Paper, or Scissors on their phones while the TV reveals both hands live to the room.',
+        html: `
+<ol class="steps">
+  <li><strong>Draw your Gauntlet Seat.</strong> Before Round 1, everyone taps their phone to draw a secret seat number from #1 to #N. That number sets the Challenger order.</li>
+  <li><strong>Run the gauntlet in order.</strong> Seat #1 starts and faces #2, #3, #4, #5… one by one. After Seat #1 finishes, Seat #2 steps up and faces #1, #3, #4, #5… until every player has taken a turn.</li>
+  <li><strong>Win to advance, draw to rethrow, lose to stop.</strong> Rock crushes Scissors, Scissors cuts Paper, Paper covers Rock. A win adds +1 to your streak and moves you straight to the next rival. A draw replays immediately. One loss ends your run and locks in your streak.</li>
+  <li><strong>Settle 1st-place ties dramatically.</strong> The longest streak takes 1st place and +4 ◆ Gems. If exactly 2 players tie for 1st, they face off in a sudden-death <strong>Best of 3</strong> (first to 2 wins). If 3 or more tie for 1st, only those tied players run their own mini <strong>Winning Streak</strong> against each other!</li>
+</ol>`,
+      },
+      {
+        id: 'strategy-tips',
+        heading: '3 pro strategy tips',
+        directAnswer:
+          'Because the whole table watches every earlier clash on the TV, Winning Streak: Rock Paper Scissors turns classic RPS into a live pattern-reading mind game.',
+        html: `
+<div class="card-grid">
+  <article class="info-card">
+    <span class="card-num">1</span>
+    <h3>Study opening throws on the TV</h3>
+    <p>Most players have a comfort opener when they feel pressured as a Defender. Watch what #3 and #4 throw when defending early runs — then counter it on your turn.</p>
+  </article>
+  <article class="info-card">
+    <span class="card-num">2</span>
+    <h3>Switch after a draw</h3>
+    <p>When both hands clash in a draw, an immediate rethrow puts both players on the clock. Many players reflexively repeat or shift one step — break your own habit deliberately.</p>
+  </article>
+  <article class="info-card">
+    <span class="card-num">3</span>
+    <h3>Play loose when defending</h3>
+    <p>As a Defender you have nothing to lose except letting a rival pad their streak. Stopping a leader at 2 or 3 wins directly protects your own chance to win the table.</p>
+  </article>
+</div>`,
+      },
+      {
+        id: 'tiebreakers',
+        heading: 'How 1st-place tiebreakers work',
+        directAnswer:
+          'Winning Streak never settles 1st place with a coin flip. Two tied leaders always play a Best of 3, while three or more tied leaders drop into a dedicated mini Winning Streak.',
+        html: `
+<p>If two players finish with the same longest streak (for example, both reach 3 wins), the TV immediately switches to a <strong>Best of 3 Final</strong> with a live match scoreboard — first to 2 wins takes 1st place (+4 ◆ Gems) and the runner-up takes 2nd (+2 ◆ Gems).</p>
+<p>If three or more players share the top streak, the other players move to the sidelines while only the tied leaders run a fresh <strong>Tiebreaker Winning Streak</strong> facing just each other. If two of them remain tied after that round, it funnels cleanly into a Best of 3.</p>`,
+      },
+    ],
+    faqs: [
+      [
+        'How many players can play Winning Streak: Rock Paper Scissors?',
+        '5 or more players in one room. Single-table heats run 5–8 players, and groups up to 40 split automatically into Tournament Batches with a Grand Final.',
+      ],
+      [
+        'What order do players face each other?',
+        'Everyone draws a seat (#1 to #N). Player #1 faces #2, #3, #4, #5… in order. Then Player #2 faces #1, #3, #4, #5… and so on until every player has had a run.',
+      ],
+      [
+        'What happens on a draw in Rock Paper Scissors?',
+        'A draw replays immediately between the same two players. Your streak does not increase and does not end until one player wins the clash.',
+      ],
+      [
+        'How are ties for 1st place broken?',
+        'If 2 players tie for 1st, they play a Best of 3 face-off (first to 2 wins). If 3 or more players tie for 1st, those tied players run their own mini Winning Streak against each other.',
+      ],
+      [
+        'What is the Winning Streak Series?',
+        'Winning Streak is an upcoming Whisoo series of head-to-head gauntlet games built around the same chain-your-streak and tiebreaker format, starting with Rock Paper Scissors.',
+      ],
+    ],
+    related: [
+      { href: '/games/remove-one', title: 'Remove One', desc: 'Fast two-card bluffing warmup for 2–40 players.' },
+      { href: '/games/russian-roulette', title: 'Russian Roulette', desc: 'Cylinder deduction and bluffing for 3–12 players.' },
+      { href: '/games/time-auction', title: 'Time Auction', desc: 'Blind all-pay clock bidding for 2–40 players.' },
+      { href: '/for/large-groups', title: 'Games for 15–40 players', desc: 'Tournament Batches and group playlists.' },
+    ],
+  },
 ];

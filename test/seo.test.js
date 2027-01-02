@@ -22,6 +22,7 @@ const EXPECTED_GAME_SLUGS = [
   'rules-race',
   'the-virus-game',
   'gem-black-market',
+  'winning-streak-rps',
 ];
 const EXPECTED_COMPARISON = [
   '/vs/jackbox',
@@ -81,6 +82,7 @@ test('public/llms.txt is a complete, factual brief with every canonical page URL
     ['Hidden Word', '20–45 min'],
     ['Rules Race', '20–35 min'],
     ['Gem Black Market', '30–45 min'],
+    ['Winning Streak: Rock Paper Scissors', '15–25 min'],
   ];
   for (const [name, duration] of gameFacts) {
     assert.ok(llms.includes(name), `llms.txt must name ${name}`);
@@ -155,8 +157,8 @@ test('marketing.html JSON-LD exposes Organization sameAs profiles and all 8 game
 
   const list = nodes.find((n) => n['@type'] === 'ItemList');
   assert.ok(list, 'ItemList node required');
-  assert.equal(list.numberOfItems, 8);
-  assert.equal(list.itemListElement.length, 8);
+  assert.equal(list.numberOfItems, 9);
+  assert.equal(list.itemListElement.length, 9);
 
   const listedSlugs = [];
   for (const entry of list.itemListElement) {

@@ -1545,6 +1545,7 @@ const BRAND_GAME_ICONS = [
   { id: 'time-auction', label: 'Time Auction' },
   { id: 'russian-roulette', label: 'Russian Roulette' },
   { id: 'equation-high-low', label: 'Equation High-Low' },
+  { id: 'winning-streak-rps', label: 'Winning Streak: RPS' },
   { id: 'tournament', label: 'Tournament Batches' },
 ];
 

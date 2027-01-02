@@ -259,7 +259,7 @@ test('admin keys → host session → join members → TV → full game → glob
     assert.equal(hs.session.hostName, 'Game Master');
     assert.equal(hs.session.startingPoints, 10);
     assert.equal(hs.session.members.length, 0);
-    assert.deepEqual(hs.games.map((g) => g.id), ['virus', 'remove-one', 'hidden-word', 'rules-race', 'gem-black-market', 'time-auction', 'russian-roulette', 'equation-high-low']);
+    assert.deepEqual(hs.games.map((g) => g.id), ['virus', 'remove-one', 'hidden-word', 'rules-race', 'gem-black-market', 'time-auction', 'russian-roulette', 'equation-high-low', 'winning-streak-rps']);
     assert.equal(hs.games[0].optionDefs[0].key, 'roundMinutes');
     assert.ok(hs.games[1].optionDefs.some((d) => d.key === 'cycles'), 'Remove One options are exposed');
     assert.ok(hs.games[2].optionDefs.some((d) => d.key === 'clueSeconds'), 'Hidden Word options are exposed');

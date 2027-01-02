@@ -24,6 +24,8 @@ const GAME_IDS = [
   'gem-black-market',
   'time-auction',
   'russian-roulette',
+  'equation-high-low',
+  'winning-streak-rps',
 ];
 
 test('normalizeLang maps browser locale variants cleanly to all 7 supported languages', () => {

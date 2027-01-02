@@ -9,6 +9,7 @@ import gemBlackMarket from '../public/games/gem-black-market/engine.js';
 import timeAuction from '../public/games/time-auction/engine.js';
 import russianRoulette from '../public/games/russian-roulette/engine.js';
 import equationHighLow from '../public/games/equation-high-low/engine.js';
+import winningStreakRps from '../public/games/winning-streak-rps/engine.js';
 import { hasBot } from './bots.js';
 
 export const games = {
@@ -20,6 +21,7 @@ export const games = {
   [timeAuction.meta.id]: timeAuction,
   [russianRoulette.meta.id]: russianRoulette,
   [equationHighLow.meta.id]: equationHighLow,
+  [winningStreakRps.meta.id]: winningStreakRps,
 };
 
 export function getGame(id) {
@@ -37,6 +39,8 @@ export function listGameMetas() {
     playersLabel: g.meta.playersLabel,
     durationLabel: g.meta.durationLabel,
     accent: g.meta.accent,
+    series: g.meta.series || null,
+    seriesTitle: g.meta.seriesTitle || null,
     tournament: g.meta.tournament || null,
     // Games with a registered public/games/<id>/bot.js brain can be run from
     // the admin test bench without real phones.

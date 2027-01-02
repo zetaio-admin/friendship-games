@@ -479,6 +479,66 @@ export const GAME_FLASHCARDS = {
         </div>`,
     },
   ],
+
+  'winning-streak-rps': [
+    {
+      tag: '1 · THE GOAL',
+      title: 'Chain the longest win streak',
+      body: 'Every player gets one turn as the Challenger. Beat rivals one by one at Rock Paper Scissors — longest streak wins.',
+      tone: 'flame',
+      scene: `
+        <div class="fc-scene fc-versus">
+          <div class="fc-team-box is-spot">
+            <span class="fc-team-ico">#1</span>
+            <b>CHALLENGER</b>
+            <span>Faces #2→#3→#4→#5</span>
+          </div>
+          <span class="fc-vs">VS</span>
+          <div class="fc-team-box is-flame">
+            <span class="fc-team-ico">⚡</span>
+            <b>THE TABLE</b>
+            <span>1 loss ends run</span>
+          </div>
+        </div>`,
+    },
+    {
+      tag: '2 · WHAT YOU DO',
+      title: 'Throw in secret on your phone',
+      body: 'Player #1 faces #2, #3, #4, #5 in order. Then #2 faces #1, #3, #4, #5. Draws replay right away until someone wins.',
+      tone: 'spot',
+      scene: `
+        <div class="fc-scene fc-trio">
+          <div class="fc-token-card is-spot"><b>ROCK</b><span>Crushes Scissors</span><em>THROW</em></div>
+          <div class="fc-token-card is-sky"><b>PAPER</b><span>Covers Rock</span><em>THROW</em></div>
+          <div class="fc-token-card is-flame"><b>SCISSORS</b><span>Cuts Paper</span><em>THROW</em></div>
+        </div>`,
+    },
+    {
+      tag: '3 · THE TWIST',
+      title: 'Ties for 1st fight it out',
+      body: '2 tied for 1st play a Best of 3. 3 or more tied run their own mini Winning Streak.',
+      tone: 'sky',
+      scene: `
+        <div class="fc-scene fc-rr-pull">
+          <div class="fc-split-outcomes">
+            <span class="fc-pill is-spot">2-WAY TIE → BEST OF 3</span>
+            <span class="fc-pill is-flame">3+ TIED → MINI STREAK</span>
+          </div>
+        </div>`,
+    },
+    {
+      tag: '4 · HOW YOU WIN',
+      title: 'Hold the crown for +4 ◆ Gems',
+      body: 'Outlast every challenger to finish #1 and collect +4 ◆ Gems toward tonight’s scoreboard.',
+      tone: 'mint',
+      scene: `
+        <div class="fc-scene fc-bars">
+          <div class="fc-bar-row is-top"><b>Maya</b><i style="width:94%"></i><span>4 STREAK · #1</span></div>
+          <div class="fc-bar-row"><b>Leo</b><i style="width:68%"></i><span>3 STREAK</span></div>
+          <div class="fc-bar-row"><b>Zoe</b><i style="width:44%"></i><span>2 STREAK</span></div>
+        </div>`,
+    },
+  ],
 };
 
 export function flashcardsForGame(gameId) {
@@ -745,6 +805,37 @@ export const GAME_EXPLORE_DETAILS = {
       {
         heading: 'How You Win',
         body: 'Help your secret partner finish strong while dumping Bombs on rivals. Highest final multiplied score wins!',
+      },
+    ],
+  },
+
+  'winning-streak-rps': {
+    intro: 'Step up in seat order and challenge every other player one by one at Rock Paper Scissors. One loss ends your run — longest streak takes 1st.',
+    inPlay: 'The TV spotlights the live 1v1 clash, streak counter, and rival queue. Only the two active players lock in secretly on their phones.',
+    rules: [
+      {
+        heading: 'The Big Idea',
+        body: 'Winning Streak: Rock Paper Scissors (part of the Winning Streak Series) is a fast, loud gauntlet for 5+ players. Everyone gets one full shot at running the table.',
+      },
+      {
+        heading: 'How the Gauntlet Runs',
+        steps: [
+          'Before Round 1, every player taps their phone to draw a secret Gauntlet Seat (#1 to #N).',
+          'Seat #1 steps up first and faces #2, #3, #4, #5… one by one in order.',
+          'Each clash is standard Rock Paper Scissors locked in secretly on phones. Win to add +1 to your streak and move straight to the next rival. Draws replay immediately.',
+          'One loss ends your run and locks in your streak. Then Seat #2 steps up to face #1, #3, #4, #5… until everyone has had a turn.',
+        ],
+      },
+      {
+        heading: 'Tiebreakers for 1st Place',
+        bullets: [
+          'Exactly 2 players tied for 1st: they battle head-to-head in a Best of 3 face-off (first to 2 wins takes the crown).',
+          '3 or more players tied for 1st: only the tied players enter their own mini Winning Streak against each other until 1st place is decided!',
+        ],
+      },
+      {
+        heading: 'How You Win',
+        body: 'Finish with the longest winning streak (or win the tiebreaker) to take 1st place and +4 ◆ Gems toward tonight’s scoreboard.',
       },
     ],
   },

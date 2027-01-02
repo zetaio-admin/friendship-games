@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <!-- Winning Streak ring (Chalk outline) -->
+  <circle cx="24" cy="24" r="17.5" stroke="#F4EFE4" stroke-width="2.6"/>
+  <!-- 3-node RPS cycle markers -->
+  <circle cx="24" cy="6.5" r="3.2" fill="#E6A83A"/>
+  <circle cx="39.2" cy="32.8" r="3.2" fill="#F25C54"/>
+  <circle cx="8.8" cy="32.8" r="3.2" fill="#7BA7D9"/>
+  <!-- Center Streak Bolt (solid Coral / Brass highlight) -->
+  <path d="M26.5 12.5L16.5 25.5H23.5L21.5 35.5L31.5 22.5H24.5L26.5 12.5Z" fill="#F25C54" stroke="#F4EFE4" stroke-width="1.8" stroke-linejoin="round"/>
+</svg>

@@ -104,6 +104,11 @@ export default {
       tagline: 'Build the sharpest formula. Bet High (20), Low (1), or Swing for both.',
       description: 'Math-poker showdown with 1 hidden card, 3 open cards, and rare × / √ modifiers. Target 20 (High), 1 (Low), or Swing to sweep the pot.',
     },
+    'winning-streak-rps': {
+      title: 'Winning Streak: Rock Paper Scissors',
+      tagline: 'Face the whole table in order. Longest streak takes the crown.',
+      description: 'Players step up in turn order to challenge every rival one by one at Rock Paper Scissors. Longest streak wins, with Best-of-3 or mini-streak tiebreakers.',
+    },
   },
   phrases: {},
   patterns: [],

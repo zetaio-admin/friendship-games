@@ -102,6 +102,11 @@ export default {
       tagline: 'Créez la formule idéale. Pariez Haut (20), Bas (1) ou Swing pour les deux.',
       description: 'Poker mathématique avec 1 carte cachée, 3 cartes ouvertes et modificateurs × / √. Visez 20 (Haut), 1 (Bas) ou Swing pour tout rafler.',
     },
+    'winning-streak-rps': {
+      title: 'Winning Streak : Pierre-Feuille-Ciseaux',
+      tagline: 'Affrontez toute la table dans l’ordre. La plus longue série gagne.',
+      description: 'Chaque joueur défie tous les autres un par un à Pierre-Feuille-Ciseaux. Une défaite stoppe votre série — tie-break en Bo3 (2 ex æquo) ou mini-série (3+).',
+    },
   },
   phrases: {
     'Skip to content': 'Aller au contenu',

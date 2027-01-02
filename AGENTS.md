@@ -24,7 +24,7 @@
   - **Hosting:** Hetzner VPS managed via `whisoo` CLI (`deploy/hetzner/whisoo-ctl.sh`).
   - **Commerce & Email:** Gumroad (Merchant of Record, USD prepaid one-time keys, zero subscriptions) + Resend (transactional delivery; marketing campaigns paused by default).
   - **Languages (7):** English (`en`), French (`fr`), Chinese (`zh`), Spanish (`es`), Korean (`ko`), Japanese (`ja`), Portuguese (`pt`) via `public/js/shared/i18n.js`.
-  - **Live Games (8 registered in `src/games.js`):**
+  - **Live Games (9 registered in `src/games.js`):**
     1. `remove-one` — **Remove One** (2+p, heats 2–8, default 3 rounds)
     2. `russian-roulette` — **Russian Roulette: Cylinder Strategy** (3–12p, heats 3–8)
     3. `virus` — **The Virus Game** (7+p, heats 7–12)
@@ -33,6 +33,7 @@
     6. `hidden-word` — **Hidden Word** (2+p, heats 2–8, 95% semantic AI similarity meter)
     7. `rules-race` — **Rules Race** (2+p, heats 2–8)
     8. `gem-black-market` — **Gem Black Market** (8+p, heats 8–12)
+    9. `winning-streak-rps` — **Winning Streak: Rock Paper Scissors** (5+p, heats 5–8; Winning Streak Series built on reusable `public/games/shared/winning-streak-engine.js`)
   - **Pricing Tiers (`src/billing.js` — USD, one-time prepaid, friends join free; `/pricing`):**
     - **14-Day Free Trial + Free 4p Tier:** `$0` · 14 days full access up to 12 players (all live games, unlimited test & play rooms, 1 active room at a time) → then seamlessly steps down to free hosting for up to 4 players (1 active room at a time; never worded as "forever").
     - **Host Year Pass:** `$29` · 1 reusable personal key · unlimited 12-player nights for 365 days (12h rooms, 1 active at a time, no auto-renew).

@@ -87,6 +87,8 @@ const GLANCE = {
     'Rules Race is a board-race strategy game for 2+ players that lasts 20–35 minutes. Every player secretly runs a self-written rule while the TV tracks the track, offices, prison and every rule trigger.',
   'gem-black-market':
     'Gem Black Market is a forced-swap trading game for 8+ players that lasts 30–45 minutes. Gems, bombs and secret Manittos live on phones while the TV runs the swap passes, buyer reveals and final multiplication.',
+  'winning-streak-rps':
+    'Winning Streak: Rock Paper Scissors is a head-to-head gauntlet game for 5+ players that lasts 15–25 minutes. Players step up in seat order to challenge every rival one by one, chasing the longest streak with Best-of-3 or mini-streak tiebreakers.',
 };
 
 const CTA_DEFAULT = {
@@ -629,11 +631,12 @@ const llmsTxt = `# Whisoo
 - Languages: English, French, Chinese, Spanish, Korean, Japanese, Portuguese.
 - Checkout: One-time prepaid passes in USD via Gumroad (VAT shown at checkout). Unused single-use keys are refundable within 14 days.
 
-## Live games (8)
+## Live games (9)
 
 Every live game is included in every pass. All games support groups up to 40 players through automatic Tournament Batches.
 
-- [Remove One](https://whisoo.com/games/remove-one) — 2+ players (heats 2–8) · 15–30 min. Fast bluffing opener: play two number cards (1–8) face down, see the table, secretly keep one; duplicate numbers are void and the lowest unique kept number scores its value plus a victory mark.
+- [Remove One](https://whisoo.com/games/remove-one) — 2+ players (heats 2–8) · 15–30 min. Fast bluffing opener: play two number cards (1–8) face down, see the table, secretly keep one; duplicate numbers are void and the lowest unique kept number scores its value.
+- [Winning Streak: Rock Paper Scissors](https://whisoo.com/games/winning-streak-rps) — 5+ players (heats 5–8) · 15–25 min. Winning Streak Series gauntlet: players step up in seat order (#1 faces #2, #3, #4, #5…; #2 faces #1, #3, #4, #5…) for Rock Paper Scissors; longest undefeated streak wins, with Best-of-3 (2-way) or mini Winning Streak (3+-way) tiebreakers for 1st.
 - [Russian Roulette](https://whisoo.com/games/russian-roulette) — 3–12 players (heats 3–8) · 15–30 min. Cylinder-strategy elimination: one chamber per survivor (2 live bullets at 6+ alive, 1 at 5 or fewer); snake turns of open or secret Peek, Rotate and Move Bullet moves before the host fires clockwise; last player standing wins.
 - [The Virus Game](https://whisoo.com/games/the-virus-game) — 7+ players (heats 7–12) · 45–120 min. Hidden-role social deduction: secret Terrorists spread a virus along a circle of numbered seats while Citizens, Researchers, a Journalist, an Officer and a Fanatic bluff, investigate and race to complete a two-sample cure. No Storyteller or moderator required.
 - [Time Auction](https://whisoo.com/games/time-auction) — 2+ players (heats ideally 8, max 10) · 15–35 min. Blind all-pay auction using your own clock (10:00 default) as currency: hold your phone button to bid seconds for gemstone lots (value = type multiplier × karat; Gold ×2, Ruby ×3, Emerald ×4, Sapphire ×5, Diamond ×6); longest hold wins and every second is spent.

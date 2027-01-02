@@ -139,6 +139,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://whisoo.com/games/winning-streak-rps</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://whisoo.com/support</loc>
     <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>

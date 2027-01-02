@@ -102,6 +102,11 @@ export default {
       tagline: 'Crea la mejor fórmula. Apuesta Alto (20), Bajo (1) o Swing por ambos.',
       description: 'Póker matemático con 1 carta oculta, 3 abiertas y modificadores × / √. Acércate a 20 (Alto), 1 (Bajo) o haz Swing para llevarte todo el bote.',
     },
+    'winning-streak-rps': {
+      title: 'Winning Streak: Piedra, Papel o Tijera',
+      tagline: 'Enfrenta a toda la mesa en orden. La racha más larga gana.',
+      description: 'Cada jugador desafía a los demás uno a uno en Piedra, Papel o Tijera. Una derrota corta tu racha; empates en 1.º van a Mejor de 3 o mini-racha.',
+    },
   },
   phrases: {
     'Skip to content': 'Ir al contenido',

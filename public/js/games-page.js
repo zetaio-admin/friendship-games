@@ -30,6 +30,7 @@ function renderDesktopInspector(gameId) {
     <div class="inspector-head">
       <img class="game-emblem" src="/icons/games/${esc(g.id)}.svg" alt="" width="48" height="48" />
       <div>
+        ${g.seriesTitle ? `<div class="mono-num" style="font-size:11px;color:var(--brass);letter-spacing:0.08em;text-transform:uppercase;margin-bottom:2px">${esc(g.seriesTitle)}</div>` : ''}
         <h2>${esc(g.title)}</h2>
         <div class="mono-num" style="font-size:12px;color:var(--tungsten)">${esc(g.players)} · ${esc(g.time)} · ${esc(g.energy)}</div>
       </div>
@@ -101,7 +102,7 @@ function renderLiveGames() {
         <button type="button" class="game-card ${active ? 'is-selected' : ''}" data-select-game="${id}">
           <div class="game-card-head">
             <img class="game-emblem" src="/icons/games/${id}.svg" alt="" width="44" height="44" />
-            ${g.featured ? '<span class="game-badge-featured">Host favorite</span>' : ''}
+            ${g.seriesTitle ? `<span class="game-badge-featured">${esc(g.seriesTitle)}</span>` : g.featured ? '<span class="game-badge-featured">Host favorite</span>' : ''}
           </div>
           <h3>${esc(g.title)}</h3>
           <p>${esc(g.hook)}</p>
