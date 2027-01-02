@@ -40,7 +40,9 @@ test('Remove One browser demo plays a full 3-round game vs 2 bots using the real
     assert.ok(snap.tableTalk && snap.tableTalk.speaker && snap.tableTalk.quote);
 
     // Keep one card and resolve against the 2 bots
-    const keepRes = demo.submitKeep(snap.keepOptions[0]);
+    const keptCard = snap.keepOptions[0];
+    const returnedCard = snap.keepOptions[1];
+    const keepRes = demo.submitKeep(keptCard);
     assert.equal(keepRes.ok, true);
     snap = keepRes.snapshot;
     assert.equal(snap.completedRounds, r);
@@ -51,6 +53,17 @@ test('Remove One browser demo plays a full 3-round game vs 2 bots using the real
       assert.equal(snap.ended, false);
       const nextRes = demo.nextRound();
       assert.equal(nextRes.ok, true);
+      const nextSnap = nextRes.snapshot;
+      // Regression check: kept card is marked 'used', returned card is marked 'held' at their exact card numbers (no off-by-1!)
+      assert.equal(nextSnap.cards[keptCard]?.status, 'used', `kept card ${keptCard} must be marked used`);
+      assert.equal(nextSnap.cards[returnedCard]?.status, 'held', `returned card ${returnedCard} must be marked held`);
+      for (let n = 1; n <= 8; n++) {
+        assert.equal(
+          nextSnap.cards[n]?.status === 'available',
+          nextSnap.available.includes(n),
+          `card ${n} visual status must match available[]`,
+        );
+      }
     } else {
       assert.equal(snap.step, 'ended');
       assert.equal(snap.ended, true);

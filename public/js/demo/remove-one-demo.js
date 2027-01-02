@@ -159,6 +159,10 @@ export function createRemoveOneDemo({ rng = Math.random, totalRounds = DEMO_ROUN
     const standings = computeDemoStandings(state);
     const youRow = standings.find((r) => r.isYou) || standings[0];
     const winner = standings[0] || null;
+    const cardMap = {};
+    for (const c of view?.you?.cards || []) {
+      cardMap[c.number] = { number: c.number, status: c.status };
+    }
     return {
       round: state.round,
       totalRounds,
@@ -167,7 +171,7 @@ export function createRemoveOneDemo({ rng = Math.random, totalRounds = DEMO_ROUN
       ended: demoEnded,
       selectedPair: selectedPair.slice(),
       available: view?.you?.available || [],
-      cards: view?.you?.cards || {},
+      cards: cardMap,
       keepOptions: view?.you?.keepOptions || [],
       played:
         state.step === 'keep'
